@@ -271,6 +271,15 @@ struct State {
     rare: Option<Box<Rare>>,
 }
 
+/// Where an entity is after [`EntityBase::move_by`]
+pub struct Moved {
+    pub position: Vec3f,
+    /// See [`EntityBase::offset`]
+    pub offset: f32,
+    /// See [`EntityBase::bedrock_rotation`]
+    pub previous_rotation: Vec3f,
+}
+
 /// Everybody who sees an entity knows it by the same names.
 #[derive(Default, Clone, PartialEq, Eq, Hash)]
 struct Names {
@@ -317,6 +326,11 @@ struct Rare {
 }
 
 impl State {
+    /// How much higher the position of the entity is on Bedrock
+    fn offset(&self) -> f32 {
+        self.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(self.offset)
+    }
+
     fn change_names(&mut self, change: impl FnOnce(&mut Names)) {
         let mut names = self.names.as_deref().cloned().unwrap_or_default();
         change(&mut names);
@@ -655,8 +669,7 @@ impl EntityBase {
     }
 
     pub fn offset(&self) -> f32 {
-        let state = self.state.read();
-        state.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(state.offset)
+        self.state.read().offset()
     }
 
     pub fn offset_override(&self) -> Option<f32> {
@@ -859,14 +872,19 @@ impl EntityBase {
         (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
     }
 
-    /// Moves and turns the entity. Gives back where it is then, and the rotation of before as [`Self::bedrock_rotation`]
-    /// tells it.
-    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> (Vec3f, Vec3f) {
+    /// Moves and turns the entity, with one lock for everything that the packet about it needs
+    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> Moved {
         let mut state = self.state.write();
-        let previous = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
+        let previous_rotation = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
         state.position = state.position.add(delta);
         (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
-        (state.position, previous)
+        Moved { position: state.position, offset: state.offset(), previous_rotation }
+    }
+
+    /// The position, and the rotation as [`Self::bedrock_rotation`] tells it
+    pub fn position_and_rotation(&self) -> (Vec3f, Vec3f) {
+        let state = self.state.read();
+        (state.position, Vec3f::new(state.pitch, state.yaw, state.head_yaw))
     }
 
     /// Get Bedrock-format rotation vector (pitch, yaw, head_yaw)
@@ -1109,17 +1127,23 @@ pub trait Entity: Send + Sync {
 
     /// How much higher the position of this entity is on Bedrock, `Entity.getOffset()` in Java
     fn bedrock_offset(&self) -> f32 {
+        self.bedrock_offset_from(self.base().offset())
+    }
+
+    /// The same for somebody who has [`EntityBase::offset`] already
+    fn bedrock_offset_from(&self, offset: f32) -> f32 {
         let is_in_bed = self.class().find::<AvatarEntity>().is_some_and(AvatarEntity::is_in_bed);
-        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) {
-            0.2
-        } else {
-            self.base().offset()
-        }
+        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) { 0.2 } else { offset }
     }
 
     /// The position on Bedrock
     fn bedrock_position(&self) -> Vec3f {
-        self.position().up(self.bedrock_offset())
+        self.bedrock_position_from(self.position(), self.base().offset())
+    }
+
+    /// The same for somebody who has the position and [`EntityBase::offset`] already
+    fn bedrock_position_from(&self, position: Vec3f, offset: f32) -> Vec3f {
+        position.up(self.bedrock_offset_from(offset))
     }
 
     /// Whether Bedrock has the entity

@@ -10,7 +10,10 @@ use geyserite_api::network::message::PacketMessage;
 use geyserite_api::{CameraData, GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
-use geyserite_protocol_java::packets::serverbound::{ServerboundCustomPayloadPacket, ServerboundKeepAlivePacket};
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundConfigurationAcknowledgedPacket, ServerboundCustomPayloadPacket, ServerboundFinishConfigurationPacket,
+    ServerboundKeepAlivePacket,
+};
 use geyserite_protocol_java::{MinecraftPacket, MINECRAFT_CODEC};
 use parking_lot::Mutex;
 use tokio::io::AsyncReadExt;
@@ -23,6 +26,9 @@ use crate::session::lifecycle::SessionConnection;
 use crate::session::listener_for_test;
 use crate::translator::protocol::java::finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
+};
+use crate::translator::protocol::java::start_configuration::{
+    ClientboundStartConfigurationPacket, JavaStartConfigurationTranslator,
 };
 use crate::translator::PacketTranslator;
 
@@ -108,6 +114,23 @@ async fn removed_scores_pass_the_handlers_in_every_version() {
         assert_eq!(sent.len(), 1, "{game_version}");
         assert_eq!((sent[0].infos[0].scoreboard_id, &sent[0].infos[0].objective_id[..]), (7, "points2"));
     }
+}
+
+#[tokio::test]
+async fn a_server_can_not_fill_the_memory_before_the_game_starts() {
+    let session = GeyserSession::shared_for_test().await;
+    let packet = Bytes::from(vec![5; 1_000_000]);
+    for _ in 0..4 {
+        session.queue_post_start_game_bytes(packet.clone());
+        assert!(!session.is_closed());
+    }
+    session.queue_post_start_game_bytes(packet.clone());
+    assert!(session.is_closed());
+    let [kick] = &session.take_sent::<DisconnectPacket>()[..] else { panic!("they don't know why") };
+    assert_eq!(kick.kick_message, "The server sent too much before the game started.");
+    // Nothing of it stays or comes back
+    session.queue_post_start_game_bytes(packet);
+    assert_eq!(session.upstream().write().next_post_start_game_packet(), None);
 }
 
 #[tokio::test]
@@ -285,6 +308,60 @@ async fn packets_of_the_configuration_leave_before_it_ends() {
     server.read_exact(&mut sent).await.unwrap();
     // The length and the id of each
     assert_eq!(sent, [9, 4, 0, 0, 0, 0, 0, 0, 0, 7, 1, 3]);
+}
+
+/// An extension handles the answers and sends packets from a thread of its own, while the state changes
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_packet_has_an_id_of_another_state() {
+    use geyserite_protocol_java::ProtocolState::{Configuration, Game};
+
+    const SENT_EACH_TIME: i64 = 30;
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let (downstream, _reader, mut take) = DownstreamSession::with_queue().await;
+    session.set_downstream(downstream.clone());
+    let keep_alive = java_channel::<ServerboundKeepAlivePacket>("test");
+    let handler = |_: &mut PacketMessage<ServerboundKeepAlivePacket>| Ok(HandlerState::Unhandled);
+    event(&session).define_packet(&keep_alive).serverbound(handler).register().unwrap();
+    let answers = java_channel::<ServerboundConfigurationAcknowledgedPacket>("test");
+    event(&session).define_packet(&answers).serverbound(|_| Ok(HandlerState::Handled)).register().unwrap();
+
+    let id = |state| MINECRAFT_CODEC.get_registry(state).unwrap().get_serverbound_id::<ServerboundKeepAlivePacket>();
+    for round in 0..200 {
+        let (before, after) = if round % 2 == 0 { (Configuration, Game) } else { (Game, Configuration) };
+        let last = match before {
+            Game => ServerboundConfigurationAcknowledgedPacket::PACKET_ID,
+            _ => ServerboundFinishConfigurationPacket::PACKET_ID,
+        };
+        downstream.set_state_sync(before);
+        let sending = std::thread::spawn({
+            let (session, keep_alive) = (session.clone(), keep_alive.clone());
+            move || {
+                let connection = SessionConnection::new(session.clone());
+                for number in 0..SENT_EACH_TIME {
+                    session.send_java_packet(&ServerboundKeepAlivePacket::new(number));
+                    // Doesn't wait for the others
+                    let packet = ServerboundKeepAlivePacket::new(-1);
+                    connection.network().send_packet(&keep_alive, &packet, MessageDirection::Serverbound, &[]).unwrap();
+                }
+            }
+        });
+        session.execute_in_event_loop(move |session| match before {
+            Game => JavaStartConfigurationTranslator.translate(session, ClientboundStartConfigurationPacket),
+            _ => JavaFinishConfigurationTranslator.translate(session, ClientboundFinishConfigurationPacket),
+        });
+        tokio::task::block_in_place(|| sending.join().unwrap());
+        session.wait_for_event_loop().await;
+
+        let sent = take();
+        let end = sent.iter().position(|packet| packet.id == last).expect("the answer is sent");
+        assert!(sent[..end].iter().all(|packet| Some(packet.id) == id(before)), "round {round}");
+        assert!(sent[end + 1..].iter().all(|packet| Some(packet.id) == id(after)), "round {round}");
+        // What we send ourselves is never lost
+        let numbers = sent.iter().filter(|packet| packet.id != last);
+        let numbers = numbers.map(|packet| i64::from_be_bytes(packet.data[..].try_into().unwrap()));
+        assert!(numbers.filter(|number| *number >= 0).eq(0..SENT_EACH_TIME), "round {round}");
+    }
 }
 
 #[tokio::test]

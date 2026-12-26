@@ -7,6 +7,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use super::disk::Disk;
+use super::space::PAGE;
 use super::*;
 
 const BUDGET: usize = 64 * 1024;
@@ -16,12 +17,15 @@ const BUDGET: usize = 64 * 1024;
 struct TestDisk {
     data: Mutex<Vec<u8>>,
     writes: AtomicUsize,
+    written_bytes: AtomicUsize,
     reads: AtomicUsize,
     /// Reads wait until it isn't anymore
     is_stuck: AtomicBool,
     /// Where somebody reads while it is stuck
     waiting: Mutex<BTreeSet<u64>>,
     is_full: AtomicBool,
+    /// 0 if nobody knows it
+    size: AtomicUsize,
     fails_to_write: AtomicBool,
     fails_to_sync: AtomicBool,
     fails_to_read: AtomicBool,
@@ -48,10 +52,13 @@ impl Disk for Arc<TestDisk> {
 
     fn write(&self, bytes: &[u8], position: u64) -> io::Result<()> {
         self.writes.fetch_add(1, Ordering::Relaxed);
+        // The system would have to read the other part of the page first
+        assert_eq!((position % u64::from(PAGE), bytes.len() % PAGE as usize), (0, 0));
         fail_if(&self.fails_to_write)?;
         if self.is_full.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::StorageFull.into());
         }
+        self.written_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
         let position = position as usize;
         let mut data = self.data.lock();
         let end = data.len().max(position + bytes.len());
@@ -68,6 +75,39 @@ impl Disk for Arc<TestDisk> {
         self.data.lock().resize(length as usize, 0);
         Ok(())
     }
+
+    fn free(&self) -> io::Result<u64> {
+        match self.size.load(Ordering::Relaxed) {
+            0 => Err(io::ErrorKind::Unsupported.into()),
+            size => Ok(size.saturating_sub(self.data.lock().len()) as u64),
+        }
+    }
+}
+
+#[test]
+fn the_file_leaves_most_of_the_disk_to_others() {
+    let (store, disk) = store(u32::MAX);
+    disk.size.store(4 * 1024 * 1024, Ordering::Relaxed);
+    let owned: Vec<_> = (0..4000u32).map(|index| store.add(&noise(index))).collect();
+    store.sweep();
+    let length = disk.data.lock().len();
+    assert!(length > 900 * 1024 && length <= 1024 * 1024, "{length}");
+    // Everything is still there, the rest in memory
+    for (index, number) in owned.iter().enumerate() {
+        assert!(store.read(*number).unwrap()[..] == noise(index as u32)[..]);
+    }
+}
+
+/// 1000 bytes that nobody else has
+fn noise(seed: u32) -> Vec<u8> {
+    let mut noise = seed;
+    std::iter::repeat_with(|| {
+        noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (noise >> 24) as u8
+    })
+    .take(996)
+    .chain(seed.to_le_bytes())
+    .collect()
 }
 
 /// Nothing sweeps by itself here
@@ -103,6 +143,30 @@ fn nothing_is_written_while_there_is_room() {
 }
 
 #[test]
+fn a_file_that_does_not_keep_up_frees_no_memory() {
+    assert!(!ByteStore::default().frees_memory());
+    let (store, disk) = store(u32::MAX);
+    assert!(store.frees_memory());
+    // Nothing was written yet
+    add(&store, 0..500);
+    assert!(!store.frees_memory());
+    store.sweep();
+    assert!(store.frees_memory());
+    disk.fails_to_write.store(true, Ordering::Relaxed);
+    add(&store, 500..1000);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
+fn a_full_file_frees_no_memory() {
+    let (store, _) = store(100_000);
+    add(&store, 0..500);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
 fn all_bytes_are_the_same_after_they_were_in_the_file() {
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..500);
@@ -134,7 +198,11 @@ fn everything_is_written_only_once() {
         numbers.iter().for_each(|(number, _)| assert!(store.read(*number).is_some()));
     }
     store.sweep();
-    assert_eq!(disk.writes.load(Ordering::Relaxed), 200);
+    let all: usize = numbers.iter().map(|(_, seed)| bytes(*seed).len()).sum();
+    let written = disk.written_bytes.load(Ordering::Relaxed);
+    assert!((all..all + PAGE as usize * 6).contains(&written), "{written} for {all}");
+    // Many of them at once
+    assert!(disk.writes.load(Ordering::Relaxed) < 20);
 }
 
 #[test]
@@ -448,4 +516,29 @@ fn cold_reads() {
         times.sort_unstable();
         println!("cold: {is_cold}, median {:?}, 90 % {:?}, 99 % {:?}, slowest {:?}", times[500], times[900], times[990], times[999]);
     }
+}
+
+#[test]
+fn the_file_can_get_a_size() {
+    const LIMIT: u64 = 64 << 20;
+    let maximum = |setting| super::maximum_length(setting, LIMIT);
+    assert_eq!([None, Some("true"), Some("nonsense"), Some("1g"), Some("9g")].map(maximum), [256 << 20, 256 << 20, 256 << 20, 1 << 30, u32::MAX]);
+}
+
+#[test]
+fn sizes_tell_whose_bytes_are_where() {
+    let (store, _) = store(u32::MAX);
+    let numbers: Vec<_> = add(&store, 0..6).into_iter().map(|(number, _)| number).collect();
+    let length = |seed: u64| bytes(seed).len();
+    // Two have the first one, but it is only there once
+    assert_eq!(store.add(&bytes(0)), numbers[0]);
+    let file = store.file.get().unwrap();
+    [1, 2, 4].map(|index| file.move_one(&store.table, numbers[index]));
+    store.table.lock().lose(numbers[2]);
+    store.remove_owner(numbers[5]);
+
+    let chunks = [0, 1, 2].map(|index| numbers[index]).into();
+    let [of_chunks, others] = store.table.lock().sizes(&chunks);
+    assert_eq!(of_chunks, Sizes { in_memory: length(0), in_file: length(1) });
+    assert_eq!(others, Sizes { in_memory: length(3), in_file: length(4) });
 }

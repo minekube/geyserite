@@ -1,4 +1,7 @@
 //! What a server has sent about its registries, before it is read
+//!
+//! No Java counterpart: Java reads each registry for every player when it comes. Here it waits for all of
+//! them, as players of the same server share what was read.
 
 use geyserite_protocol_java::packets::clientbound::RegistryEntry;
 use nbtx::Value;

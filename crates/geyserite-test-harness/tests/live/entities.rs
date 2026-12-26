@@ -1,6 +1,7 @@
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{EntityLinkType, PlayerAuthInputData, SetEntityLinkPacket, UpdateTradePacket};
+use bedrock_protocol_rs::packet::{AddPaintingPacket, EntityLinkType, PlayerAuthInputData, SetEntityLinkPacket, UpdateTradePacket};
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, SeenEntity};
+use geyserite_test_harness::process::is_original;
 
 use crate::live::{Live, GROUND};
 
@@ -64,10 +65,35 @@ pub async fn item_frame(live: &Live) -> Result<()> {
         state.block_entities.get(&place).is_some_and(|it| format!("{it:?}").contains(item))
     };
     steve.until("a clock is in the item frame", |state| shows(state, "minecraft:clock")).await?;
+    steve.click_block(X, GROUND, 3).await?;
+    steve
+        .until("the clock is turned", |state| {
+            state.block_entities.get(&place).is_some_and(|it| it.get("ItemRotation") == Some(&nbtx::Value::Float(45.0)))
+        })
+        .await?;
     live.command("data merge entity @e[type=item_frame,tag=live,limit=1] {Item:{id:\"minecraft:map\",count:1}}").await?;
     steve.until("an empty map is in the item frame", |state| shows(state, "map")).await?;
     live.command("kill @e[type=item_frame,tag=live]").await?;
     steve.until("the item frame is gone", |state| state.block(X, GROUND, 3) == Some("minecraft:air")).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// Paper doesn't send the variant of this one, as it is the default.
+pub async fn first_painting(live: &Live) -> Result<()> {
+    const X: i32 = 3250;
+    if is_original() {
+        println!("        the original does not show it");
+        return Ok(());
+    }
+    let steve = arrive(live, X).await?;
+    live.command(&format!("fill {X} {GROUND} 4 {X} {} 4 minecraft:stone", GROUND + 1)).await?;
+    let since = steve.now();
+    live.command(&format!("summon minecraft:painting {X} {GROUND} 3 {{Tags:[\"live\"],facing:2b,variant:\"minecraft:alban\"}}")).await?;
+    let painting = steve.packet::<AddPaintingPacket>(since, "there is a painting", |_| true).await?;
+    ensure!(painting.motive == "Alban", "they see {painting:?}");
+    live.command("kill @e[type=painting,tag=live]").await?;
+    is_gone(&steve, "minecraft:painting").await?;
     steve.leave().await;
     Ok(())
 }

@@ -72,6 +72,7 @@ impl InventoryTranslator for MerchantTranslator {
 
         let mut packet = AddEntityPacket::new(villager as i64, villager, "minecraft:villager_v2")
             .with_position(position.x, position.y - 3.0, position.z);
+        packet.metadata.set(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(300));
         for size in [entity_data_id::SCALE, entity_data_id::WIDTH, entity_data_id::HEIGHT] {
             packet.metadata.set(size, EntityDataValue::Float(0.0));
         }
@@ -173,4 +174,26 @@ pub fn select_trade(session: &GeyserSession, holder: &InventoryHolder, index: i3
     let mut metadata = EntityDataMap::new();
     metadata.set(entity_data_id::TRADE_EXPERIENCE, EntityDataValue::Int(experience));
     session.send_packet(&SetEntityDataPacket::new(villager as u64).with_metadata(metadata));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::Inventory;
+
+    #[tokio::test]
+    async fn the_client_trades_with_a_villager_that_nobody_sees() {
+        let session = GeyserSession::for_test().await;
+        let holder = InventoryHolder::new(Inventory::new(1, 3, None), Arc::new(translator()));
+        assert!(translator().prepare_inventory(&session, &holder));
+
+        let villager = session.take_sent::<AddEntityPacket>().pop().unwrap();
+        assert_eq!(holder.inventory().holder_id(), villager.unique_entity_id);
+        assert_eq!(villager.identifier, "minecraft:villager_v2");
+        let is = |id| villager.metadata.get(id).cloned();
+        assert_eq!(is(entity_data_id::SCALE), Some(EntityDataValue::Float(0.0)));
+        assert_eq!(is(entity_data_id::AIR_SUPPLY), Some(EntityDataValue::Short(300)));
+        let link = session.take_sent::<SetEntityLinkPacket>().pop().unwrap().entity_link;
+        assert_eq!((link.to, link.immediate), (villager.unique_entity_id, true));
+    }
 }

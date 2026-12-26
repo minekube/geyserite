@@ -1,4 +1,6 @@
 //! The file itself, which has no name and is gone with the process
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::fs::File;
 use std::io;
@@ -12,6 +14,8 @@ pub(super) trait Disk: Send + Sync {
     /// can use the memory for something else.
     fn sync(&self) -> io::Result<()>;
     fn set_length(&self, length: u64) -> io::Result<()>;
+    /// How many bytes are free on the disk
+    fn free(&self) -> io::Result<u64>;
 }
 
 impl Disk for File {
@@ -57,6 +61,27 @@ impl Disk for File {
 
     fn set_length(&self, length: u64) -> io::Result<()> {
         self.set_len(length)
+    }
+
+    #[cfg(unix)]
+    fn free(&self) -> io::Result<u64> {
+        use std::os::fd::AsRawFd;
+
+        let mut system = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
+        // SAFETY: the file is open and the buffer is what the function fills
+        let system = unsafe {
+            if libc::fstatvfs(self.as_raw_fd(), system.as_mut_ptr()) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            system.assume_init()
+        };
+        // Without what is only for the administrator
+        Ok((system.f_bavail as u64).saturating_mul(system.f_frsize as u64))
+    }
+
+    #[cfg(not(unix))]
+    fn free(&self) -> io::Result<u64> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 }
 
@@ -126,6 +151,8 @@ mod tests {
         Disk::read(&file, &mut read, 7).unwrap();
         assert_eq!(&read, b"234");
         assert!(Disk::read(&file, &mut read, 13).is_err());
+        #[cfg(unix)]
+        assert!(Disk::free(&file).unwrap() > 0);
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;

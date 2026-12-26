@@ -2,7 +2,7 @@
 name = "geyserite-test-harness"
 version.workspace = true
 edition.workspace = true
-description = "E2E testing infrastructure for Geyserite with packet replay"
+description = "Players, servers and processes for the end-to-end tests of Geyserite"
 
 [dependencies]
 # Async runtime
@@ -14,11 +14,7 @@ serde_json = { workspace = true }
 base64 = "0.22"
 
 # Error handling
-thiserror = { workspace = true }
 anyhow = { workspace = true }
-
-# Logging
-tracing = { workspace = true }
 
 # Utilities
 bytes = { workspace = true }
@@ -29,34 +25,38 @@ nbtx = { workspace = true }
 valence_nbt = { workspace = true }
 
 # Login of the clients
-p384 = { workspace = true, features = ["ecdsa"] }
+p384.workspace = true
 rand = { workspace = true }
 sha2 = { workspace = true }
 
-# Compression (for Bedrock packet compression)
 flate2 = { workspace = true }
-snap = "1.1"
 
-# RakNet client for mock Bedrock connections - our maintained fork
-rak-rs = { path = "../rak-rs" }
-
-# Internal crates - reuse geyserite-debug types
-geyserite-debug = { workspace = true }
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
 # Of the benchmark, whose packets the memory test sends
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["png"] }
 libc = "0.2"
 md-5 = { workspace = true }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
+# Clients that only have a connection
+rak-rs = { path = "../rak-rs" }
 
 # Needs Docker, so only who asks for it gets it
+[[test]]
+name = "network"
+path = "tests/network/main.rs"
+harness = false
+test = false
+
 [[test]]
 name = "live"
 path = "tests/live/main.rs"
@@ -67,6 +67,18 @@ test = false
 [[test]]
 name = "hostile"
 path = "tests/hostile/main.rs"
+test = false
+
+[[test]]
+name = "compare"
+path = "tests/compare/main.rs"
+harness = false
+test = false
+
+# Takes minutes, and only measures
+[[test]]
+name = "slow_lines"
+path = "tests/slow_lines/main.rs"
 test = false
 
 # The memory of the proxy with up to 100 players, measured from outside. Takes minutes

@@ -97,9 +97,8 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.set_old_smithing_table(old_smithing_table);
         crafting_data_packet.potion_mix_data = potion_mixes(session.item_mappings(), &packet.item_sets);
 
-        // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
-        // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
-        // Each output with its size, because it is kept once for every input.
+        // Group stonecutter recipes by the Java id of the input. Only the order of the ones with
+        // the same input matters. Each output with its size, because it is kept once for every input.
         let mut raw_stonecutter_data: IndexMap<i32, Vec<(&ItemStackTemplate, usize)>> = IndexMap::new();
         let mut left = MAX_STONECUTTER_RECIPES;
         let mut budget = RecipeBudget::default();
@@ -342,6 +341,57 @@ mod tests {
         // The next update takes the place of this one
         JavaUpdateRecipesTranslator.translate(&session, packet());
         assert!(cache.stonecutter_recipe(first).is_none());
+    }
+
+    /// A client without the blocks of 26.70 sees others, but the server still gets the button of the real ones
+    #[tokio::test]
+    async fn the_stonecutter_of_old_clients_shows_blocks_that_they_have() {
+        use bedrock_protocol_rs::packet::{ItemComponentPacket, ItemDescriptor};
+
+        const NEWEST: [&str; 3] = ["snow_bricks", "snow_brick_slab", "calcite_slab"];
+        const OLDER: [&str; 3] = ["quartz_bricks", "quartz_slab", "diorite_slab"];
+        for (protocol, game_version, [bricks, brick_slab, calcite_slab]) in [
+            (2168, "1.26.40", OLDER),
+            (2168, "1.26.44", OLDER),
+            (2169, "1.26.45", OLDER),
+            (2193, "1.26.50", OLDER),
+            (2225, "1.26.60", OLDER),
+            (2259, "1.26.70", NEWEST),
+        ] {
+            let session = GeyserSession::for_test_with(protocol, game_version).await;
+            session.connect();
+            let items = session.take_sent::<ItemComponentPacket>().remove(0).items;
+            session.sent_packets.lock().clear();
+
+            let id = |name: &str| session.item_mappings().get_by_identifier(&format!("minecraft:{name}")).unwrap().java_id;
+            let recipe = |input: &str, output: &str| StonecutterRecipeEntry {
+                input: HolderSet::Direct(vec![id(input)]),
+                result: SlotDisplay::ItemStack(ItemStackTemplate {
+                    item_id: id(output),
+                    count: 2,
+                    data_components: Default::default(),
+                }),
+            };
+            let stonecutter_recipes = vec![recipe("snow_bricks", "snow_brick_slab"), recipe("calcite", "calcite_slab")];
+            let packet = ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes };
+            JavaUpdateRecipesTranslator.translate(&session, packet);
+
+            let recipes = session.take_sent::<CraftingDataPacket>().remove(0).crafting_data;
+            let recipes: Vec<_> = recipes.iter().filter(|recipe| recipe.tag == "stonecutter").collect();
+            let shown = recipes.iter().map(|recipe| {
+                let ItemDescriptor::Default { identifier: Some(input), .. } = &recipe.inputs[0].descriptor else {
+                    panic!("{game_version} {recipe:?}")
+                };
+                let output = i16::try_from(recipe.outputs[0].runtime_id).unwrap();
+                let output = &items.iter().find(|item| item.runtime_id == output).unwrap().identifier;
+                [input, output].map(|name| name.trim_start_matches("minecraft:"))
+            });
+            assert_eq!(shown.collect::<Vec<_>>(), [[bricks, brick_slab], ["calcite", calcite_slab]], "{game_version}");
+            for (recipe, output) in recipes.iter().zip(["snow_brick_slab", "calcite_slab"]) {
+                let kept = session.recipe_cache().stonecutter_recipe(recipe.net_id as i32).unwrap();
+                assert_eq!((kept.button_id, kept.output.item_id), (0, id(output)), "{game_version}");
+            }
+        }
     }
 
     /// The client doesn't get the data of a plugin, but it is kept for every item that goes in

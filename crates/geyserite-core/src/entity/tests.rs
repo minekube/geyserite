@@ -27,6 +27,7 @@ use serde_json::json;
 
 use super::*;
 use crate::entity::class::{Cx, PlayerClass};
+use crate::inventory::GeyserItemStack;
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -544,6 +545,46 @@ async fn text_comes_and_goes_with_its_entity() {
     assert_eq!(shown(), [false]);
 }
 
+/// Only the items in an inventory have one, the client refers to them with it
+#[tokio::test]
+async fn what_a_mob_holds_has_no_net_id() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let sword = item(&session, "minecraft:iron_sword");
+    let stack = GeyserItemStack::from(&sword);
+    wear(&session, 5, EquipmentSlotJava::MainHand, sword);
+    let held = session.take_sent::<MobEquipmentPacket>().pop().unwrap().item;
+    assert!(!held.is_air());
+    assert_eq!((held.using_net_id, held.net_id), (false, 0));
+    let in_inventory = session.item_data(&stack);
+    assert_eq!((in_inventory.using_net_id, in_inventory.net_id), (true, stack.net_id()));
+}
+
+#[tokio::test]
+async fn an_entity_without_a_name_has_no_name_data() {
+    let session = session().await;
+    let pig = spawn(&session, 5, EntityType::Pig as i32);
+    let name = || pig.base().build_entity_data().entries.get(&entity_data_id::NAME).cloned();
+    assert_eq!(name(), None);
+    // As for players, whose name is known without it
+    pig.base().set_nametag("Pig".to_string());
+    assert_eq!(name(), None);
+    pig.set_custom_name(Some("Porky".to_string()), &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()));
+    assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
+}
+
+#[tokio::test]
+async fn the_heart_of_a_warden_gets_faster_with_its_anger() {
+    const ANGER: u8 = 16;
+    let session = session().await;
+    let warden = spawn(&session, 5, EntityType::Warden as i32);
+    let interval =
+        || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
+    assert_eq!(interval(), Some(EntityDataValue::Int(0)));
+    set_data(&session, 5, ANGER, EntityMetadataValue::Int(80));
+    assert_eq!(interval(), Some(EntityDataValue::Int(10)));
+}
+
 fn shown_text(session: &GeyserSession) -> usize {
     // Our own codec doesn't read texts that are as long
     session.sent_packets.lock().drain(..).last().unwrap().len()
@@ -710,6 +751,29 @@ async fn mobs_walk_in_steps_and_fly_off_at_once() {
     // Too far away to walk there
     go_to(200.0);
     assert_eq!(cow.position().x, 200.0);
+}
+
+/// Java never says that a mob is at its next step at once since the snap is a field of its own.
+#[tokio::test]
+async fn since_26_40_only_projectiles_are_there_at_once() {
+    use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+    let session = session().await;
+    session.player_entity().set_position(&session, Vec3f::new(1.0, 64.0, 1.0));
+    for (id, version) in [(5, 1001), (10, 2168)] {
+        session.upstream().write().set_protocol_version(version);
+        let snaps = |packet: MoveEntityDeltaPacket| packet.force_move || packet.has_flag(MoveEntityDeltaFlag::Teleporting);
+        for (index, kind, has_field) in [(0, EntityType::Cow, false), (1, EntityType::Minecart, false), (2, EntityType::Arrow, true)] {
+            let entity = spawn(&session, id + index, kind as i32);
+            let cx = Cx::new(&session, entity.as_ref());
+            session.take_sent::<MoveEntityDeltaPacket>();
+            cx.class().move_absolute(cx, entity.position().add(Vec3f::new(3.0, 0.0, 0.0)), cx.rotation(), true, true);
+            cx.class().tick(cx);
+            let packet = session.take_sent::<MoveEntityDeltaPacket>().remove(0);
+            assert!(!packet.has_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity), "{kind:?}");
+            assert_eq!(snaps(packet), version == 1001 || has_field, "{kind:?} {version}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -890,6 +954,25 @@ async fn an_enderman_holds_its_block() {
         assert_eq!(packets.len(), 1);
         assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
         assert!(!packets[0].item.using_net_id, "only items in an inventory have one");
+    }
+}
+
+#[tokio::test]
+async fn piglins_and_pillagers_aim_with_every_crossbow() {
+    let session = session().await;
+    for (id, kind) in [(5, EntityType::Piglin), (6, EntityType::Pillager)] {
+        let mob = spawn(&session, id, kind as i32);
+        for (weapon, is_loaded) in [("crossbow", true), ("golden_sword", false)] {
+            wear(&session, id, EquipmentSlotJava::MainHand, item(&session, &format!("minecraft:{weapon}")));
+            if kind == EntityType::Pillager && !is_loaded {
+                // Java only looks at crossbows, so it stays as it was
+                continue;
+            }
+            let flags = [EntityFlag::Charged, EntityFlag::UsingItem].map(|flag| mob.base().get_flag(flag));
+            assert_eq!(flags, [is_loaded; 2], "{kind:?} with {weapon}");
+            let amount = mob.base().get_entity_data(entity_data_id::CHARGE_AMOUNT);
+            assert_eq!(amount, Some(EntityDataValue::Byte(if is_loaded { i8::MAX } else { 0 })));
+        }
     }
 }
 

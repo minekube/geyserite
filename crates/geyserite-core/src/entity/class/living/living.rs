@@ -203,24 +203,23 @@ impl EntityClass for LivingEntity {
     }
 
     fn move_relative(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        if cx.session.should_simulate_vehicle(cx.entity.geyser_id()) {
+        if cx.is_simulated() {
             return;
         }
-        let position = cx.base().position();
+        let (position, previous) = cx.base().position_and_rotation();
         if delta == Vec3f::zero() || !cx.class().should_lerp(cx) || !is_near_player(cx, position) {
             self.parent.move_relative(cx, delta, rotation, on_ground);
             return;
         }
-        let previous = cx.rotation();
         let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
+        cx.session.move_client_vehicle(cx.entity, delta.to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
-            dirty_yaw: rotation.yaw != previous.yaw,
-            dirty_pitch: rotation.pitch != previous.pitch,
-            dirty_head_yaw: rotation.head_yaw != previous.head_yaw,
+            dirty_yaw: rotation.yaw != previous.y,
+            dirty_pitch: rotation.pitch != previous.x,
+            dirty_head_yaw: rotation.head_yaw != previous.z,
         });
     }
 
@@ -274,6 +273,7 @@ impl EntityClass for LivingEntity {
             head_yaw: rotation.head_yaw,
             ..Default::default()
         };
+        // Without `force_move`, as in Java, clients since 26.40 move it smoothly between the steps
         packet.set_flag(MoveEntityDeltaFlag::Teleporting, true);
         packet.set_flag(MoveEntityDeltaFlag::OnGround, base.is_on_ground());
         packet.set_flag(MoveEntityDeltaFlag::HasX, position.x != previous.x);
@@ -516,6 +516,13 @@ impl Cx<'_> {
     /// Whether the client can move this entity when it rides it
     pub fn is_client_vehicle(self) -> bool {
         VehicleKind::from_java_type(self.java_type()).is_some()
+    }
+
+    /// Whether the session player steers this entity and we move it. For most entities that needs no look at the player.
+    ///
+    /// Ported from: `this instanceof ClientVehicle clientVehicle && clientVehicle.shouldSimulateMovement()`
+    pub fn is_simulated(self) -> bool {
+        self.is_client_vehicle() && self.session.should_simulate_vehicle(self.entity.geyser_id())
     }
 
     pub fn send_main_hand(self, item: &GeyserItemStack, hotbar_slot: u8) {

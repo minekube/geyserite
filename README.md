@@ -111,9 +111,40 @@ pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported syste
 `--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
 that as an environment variable.
 
+### Memory
+
+Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
+together are about 39 MiB over NetherNet and 63 MiB over RakNet. There is one budget for everything that waits for all players, an
+eighth of the memory limit, but at least 8 MiB:
+
+- What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
+  players with the most have to wait. Everybody may have 64 KiB, and one more packet of any size, so nobody waits forever.
+- What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
+  processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
+  wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  the budget. Without a memory limit this kind does not count.
+- Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
+  alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+  login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB, and only as many as there is memory
+  free, but always the budget. Whoever has been waiting for the longest has to leave then, after all free memory was given back.
+  A message that waits for an earlier one or for the rest of it for 30 seconds ends its connection.
+
+Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
+system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
+ends, and `geyser profile stats` shows it.
+Files that the system can read again do not count. Without a limit nothing of this happens.
+
+`GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something
+else runs in the same container, as the limit of the container is for both of them. Then only the memory of Geyserite counts.
+
+A program that runs Geyserite as its child and wants the kernel to end Geyserite before itself sets `GEYSER_OOM_SCORE_ADJ`, for
+example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` when it starts, from -1000 (never) to 1000 (first).
+It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
+`CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
+
 ### Little memory
 
-If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+If there is a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
 than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
 
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
@@ -122,8 +153,10 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
   waits when a player needs a chunk from a slow disk.
 
-If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
-there is no file. `geyser profile stats` shows how large it is.
+The environment variable `GEYSER_MEMORY_FILE` sets how large the file may get, such as `1g`, and 4 GB at most. It only grows if it is
+needed, and never gets more than a quarter of what is free on the disk. Players with slow lines need up to 5 MB each while they
+load a world. If the disk of a hoster makes trouble, turn it off with `GEYSER_MEMORY_FILE=false`. Without a memory limit there is
+no file. `geyser profile stats` shows how large it is.
 
 ### Profiling
 
@@ -173,6 +206,12 @@ Each JSONL line has exactly this fixed schema:
 record order across tasks. The artifact intentionally contains no timestamps, error text, packet
 IDs or names, addresses, identities, names, UUIDs, XUIDs, locales, or payloads.
 An event ending in `_seen` means the corresponding lifecycle packet was decoded successfully.
+
+## Known problems
+
+- With custom biomes from a mapping, clients of Bedrock 26.45 leave by themselves about 10 seconds after they joined, with the
+  word "Block" as the error code. The Java Geyser has the same problem (checked with the real client at its commit `c1372cf`),
+  so Geyserite does the same on purpose and has no workaround.
 
 ## Architecture
 

@@ -5,6 +5,7 @@
 //! - [`Session`] is the protocol itself, without sockets or tasks
 //! - [`proxy_protocol`] reads the PROXY protocol headers of a proxy in front of the server
 
+mod bit_queue;
 pub mod client;
 mod connection;
 mod datagram;
@@ -15,10 +16,12 @@ mod session;
 mod sliding_window;
 mod split_packet;
 mod ticks;
+mod unfinished;
 
 pub use client::Client;
 pub use connection::{Connection, DisconnectReason, SendError};
 pub use protocol::Reliability;
 pub use server::cookie::{CookieMode, Cookies};
-pub use server::{Listener, ListenerConfig, ServerHandler, Throttle};
+pub use server::{Listener, ListenerConfig, ServerHandler, Throttle, Throttled};
 pub use session::{Priority, Session};
+pub use unfinished::{limit_unfinished_bytes, unfinished_bytes, Share as UnfinishedShare};

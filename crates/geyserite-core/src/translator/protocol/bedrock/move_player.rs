@@ -151,10 +151,10 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
 }
 
 fn is_valid_move(old: Vec3f, new: Vec3f) -> bool {
-    new.x.is_finite()
-        && new.y.is_finite()
-        && new.z.is_finite()
-        && old.distance_squared(new) <= MAX_MOVEMENT
+    // The old position is NaN if the client said so in a vehicle, where nothing checks it. As in Java, the next
+    // real one is fine then.
+    let too_far = old.distance_squared(new) > MAX_MOVEMENT;
+    new.x.is_finite() && new.y.is_finite() && new.z.is_finite() && !too_far
 }
 
 /// Whether there is an entity below the player they collide with. Looks a bit ahead, so that the
@@ -177,4 +177,116 @@ fn lands_on_entity(session: &GeyserSession, velocity: Vec3f) -> bool {
             )
             .intersects(&path)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        encoded, place, spawn, standing, standing_player, tick,
+    };
+    use crate::level::block::java_block::JavaBlock;
+    use bytes::Bytes;
+    use geyserite_protocol_java::data::{EntityType, ResourceKey};
+    use std::collections::HashMap;
+
+    /// The packets about where the player is, looks or stands
+    fn moves(session: &GeyserSession, packet: PlayerAuthInputPacket) -> Vec<(i32, Bytes)> {
+        let mut sent = tick(session, packet);
+        sent.retain(|(id, _)| {
+            [
+                ServerboundMovePlayerPosPacket::PACKET_ID,
+                ServerboundMovePlayerPosRotPacket::PACKET_ID,
+                ServerboundMovePlayerRotPacket::PACKET_ID,
+                ServerboundMovePlayerStatusOnlyPacket::PACKET_ID,
+            ]
+            .contains(id)
+        });
+        sent
+    }
+
+    #[tokio::test]
+    async fn sleepers_do_not_move() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        player.set_bed_position(&session, Some((8, 64, 8)));
+        let before = player.position();
+        let mut packet = standing(&session, &[]);
+        packet.position.0 += 0.2;
+        packet.rotation.1 += 10.0;
+        assert!(moves(&session, packet).is_empty());
+        assert_eq!(player.position(), before);
+
+        player.set_bed_position(&session, None);
+        let mut packet = standing(&session, &[]);
+        packet.position.0 += 0.2;
+        assert_eq!(moves(&session, packet).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_look_in_no_direction_is_ignored() {
+        let session = standing_player().await;
+        for rotation in [(f32::NAN, 0.0, 0.0), (0.0, f32::INFINITY, 0.0)] {
+            let mut packet = standing(&session, &[]);
+            packet.position.0 += 0.2;
+            packet.rotation = rotation;
+            assert!(moves(&session, packet).is_empty());
+            assert_eq!(session.player_entity().position().x, 8.5);
+        }
+    }
+
+    #[tokio::test]
+    async fn who_was_nowhere_in_a_vehicle_can_walk_again() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        let real = standing(&session, &[]);
+        let vehicle = spawn(&session, 7, EntityType::Minecart, (8.5, 64.0, 8.5));
+        player.base().set_vehicle(Some(vehicle.geyser_id()));
+        let mut nowhere = real.clone();
+        nowhere.position.0 = f32::NAN;
+        tick(&session, nowhere);
+        assert!(player.position().x.is_nan(), "Java stores it, too");
+
+        player.base().set_vehicle(None);
+        let sent = (0..20).flat_map(|_| moves(&session, real.clone()));
+        let sent = sent.filter(|(id, _)| *id == ServerboundMovePlayerPosPacket::PACKET_ID);
+        assert_eq!(sent.count(), 1, "the position is repeated after a second at the latest");
+        assert_eq!(player.position().x, 8.5);
+    }
+
+    /// Bedrock only tells the velocity of a climb if there is a wall
+    #[tokio::test]
+    async fn who_climbs_does_not_stand() {
+        let session = standing_player().await;
+        assert!(moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])).is_empty());
+        place(&session, (8, 64, 8), "minecraft:ladder");
+        let ladder = JavaBlock::by_identifier("minecraft:ladder").unwrap().registry_id();
+        let climbable = HashMap::from([(ResourceKey::minecraft("climbable"), vec![ladder])]);
+        let tags = HashMap::from([(ResourceKey::minecraft("block"), climbable)]);
+        session.java_registry_cache().load_tags(tags);
+        let in_the_air =
+            encoded(|buf| ServerboundMovePlayerStatusOnlyPacket::new(false, false).encode(buf));
+        assert_eq!(
+            moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])),
+            [(ServerboundMovePlayerStatusOnlyPacket::PACKET_ID, in_the_air)]
+        );
+    }
+
+    #[tokio::test]
+    async fn below_the_world_only_entities_stop_a_fall() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        let bottom = (session.bedrock_dimension_type().min_y - 5) as f32;
+        let fall_to = |y: f32| {
+            player.set_position(&session, Vec3f::new(8.5, bottom + 0.5, 8.5));
+            let mut packet = standing(&session, &[]);
+            packet.position.1 = y + PLAYER_OFFSET;
+            moves(&session, packet);
+            session.no_clip()
+        };
+        assert!(!fall_to(bottom + 0.1));
+        assert!(fall_to(bottom - 0.1));
+        spawn(&session, 5, EntityType::OakBoat, (8.5, f64::from(bottom) - 1.0, 8.5));
+        assert!(!fall_to(bottom - 0.1));
+    }
 }

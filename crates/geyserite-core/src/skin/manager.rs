@@ -121,7 +121,7 @@ pub struct SharedSkin {
 }
 
 impl SharedSkin {
-    pub(super) fn new(session: &GeyserSession, shown: SkinData) -> Self {
+    pub(crate) fn new(session: &GeyserSession, shown: SkinData) -> Self {
         Self {
             skin_id: shown.skin.texture_url.clone(),
             shown,

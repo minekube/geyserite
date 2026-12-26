@@ -76,7 +76,7 @@ mod tests {
     use crate::entity::{PlayerEntity, PlayerListing};
     use crate::skin::{manager, provider, Avatar};
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_late_skin_does_not_bring_a_player_back() {
         let session = GeyserSession::shared_for_test().await;
         let uuid = Uuid::from_u128(81);
@@ -93,7 +93,7 @@ mod tests {
     }
 
     /// Plugins refresh skins like that
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_late_skin_does_not_unlist_a_player_who_came_back() {
         let session = GeyserSession::shared_for_test().await;
         let uuid = Uuid::from_u128(82);

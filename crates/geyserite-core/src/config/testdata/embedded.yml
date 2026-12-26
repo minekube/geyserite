@@ -1,0 +1,43 @@
+advanced:
+    java:
+        use-haproxy-protocol: true
+add-non-bedrock-items: false
+allow-custom-skulls: false
+bedrock:
+    address: udp.example
+    compression-level: 4
+    motd1: Example
+    motd2: Bedrock cross-play
+    port: 19132
+    server-name: Example
+    signaling:
+        advertise-addresses:
+            - 203.0.113.7:19133
+        mode: builtin
+        stun-discovery: false
+    transport: both
+    webrtc-port: 19133
+config-version: 4
+debug-mode: false
+disable-bedrock-scaffolding: false
+disable-compression: false
+enable-proxy-connections: false
+floodgate-key-file: key.bin
+forward-player-ping: false
+java:
+    address: 127.0.0.1
+    auth-type: floodgate
+    forward-hostname: true
+    port: 25567
+legacy-ping-passthrough: false
+log-player-ip-addresses: false
+max-players: 100
+mtu: 1400
+notify-on-new-bedrock-update: false
+passthrough-motd: false
+passthrough-player-counts: false
+scoreboard-packet-threshold: 20
+show-cooldown: title
+show-coordinates: true
+use-direct-connection: false
+xbox-achievements-enabled: false

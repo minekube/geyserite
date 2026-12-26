@@ -12,48 +12,113 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::network::Connection;
+use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use bytes::Bytes;
+use tokio::time::Instant;
 
 use super::game_outcome_reporter::PlayerOutcome;
 use super::outbox::{Outbox, Packet};
 use super::protocol::is_supported;
+use crate::session::waiting_budget::Share;
 
 /// How long a client has to leave after it was told to. Like in Cloudburst's `BedrockPeer`.
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A large packet is only written once the transport has no more than this to send
-const MAX_UNSENT_BEFORE_LARGE: usize = 256 * 1024;
+/// How much may wait for the game to start. Normally these are only the recipes that Geyser itself always sends, with
+/// far less than 1 MiB. Those of the server come after the start.
+const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 
-/// If more than this waits behind a large packet it is written at once. The others are written already, so
-/// they need more memory while they wait than the large one saves.
-const MAX_BEHIND_LARGE: usize = 64 * 1024;
+/// The transport only gets more once it has no more than this to send. With much more it would keep it in memory.
+const MAX_IN_TRANSPORT: usize = 128 * 1024;
 
-/// How long a large packet waits at most. The limits of the transport end a client that never gets on.
-const LARGE_TIMEOUT: Duration = Duration::from_secs(10);
+/// If too much waits for all clients, this is the least that one can always have in the transport, with what is on its
+/// way. A client who is 100 ms away still gets 300 KB a second, and usually twice of it.
+const LEAST_IN_TRANSPORT: usize = 32 * 1024;
 
-/// Waits while the client is behind with what it got before, as long as that saves memory
-async fn wait_for_client(connection: &Connection, closed: &AtomicBool, outbox: &Outbox, timeout: Duration) {
-    let is_behind = || {
-        connection.unsent_bytes() > MAX_UNSENT_BEFORE_LARGE
-            && outbox.bytes() <= MAX_BEHIND_LARGE
-            && !closed.load(Ordering::Acquire)
-    };
-    let waiting = async {
-        while is_behind() && !connection.is_closed_async().await {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+/// How much may be on its way to a client in addition, for the way there and back. RakNet itself has no limit that
+/// matters: once a client was fast, it sends megabytes at once, also if the client got slow meanwhile.
+fn may_be_on_its_way(round_trip: Duration) -> usize {
+    /// Bytes per second. The whole world of a new player has about 3 MB.
+    const FASTEST: f64 = 2_500_000.0;
+    const LEAST: usize = 64 * 1024;
+    const MOST: usize = 512 * 1024;
+    ((round_trip.as_secs_f64() * FASTEST) as usize).clamp(LEAST, MOST)
+}
+
+/// Whether a client has to take something before the transport gets more for it
+fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
+    let unsent = connection.unsent_bytes();
+    let with_sent = unsent + connection.unacknowledged_bytes();
+    unsent > MAX_IN_TRANSPORT || {
+        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(outbox.round_trip(connection.ping()));
+        with_sent > outbox.share().may_wait(usually, LEAST_IN_TRANSPORT)
+    }
+}
+
+/// With many players a share would get smaller than a chunk
+const LEAST_SHARE: usize = 64 * 1024;
+
+/// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
+const MAX_WAITING: usize = 16 * 1024 * 1024;
+
+const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Why the client can't get more
+enum NoRoom {
+    TooSlow,
+    Gone,
+}
+
+/// Waits until the transport can take more, and stores what comes meanwhile. Who has to leave gets what they can before
+/// `leaves_at`.
+async fn wait_for_room(
+    outbox: &Outbox,
+    connection: &Connection,
+    closed: &AtomicBool,
+    leaves_at: &mut Option<Instant>,
+) -> Result<(), NoRoom> {
+    while transport_is_full(outbox, connection) {
+        outbox.store_waiting().await;
+        if outbox.bytes() + connection.unsent_bytes() > MAX_WAITING {
+            return Err(NoRoom::TooSlow);
         }
-    };
-    let _ = tokio::time::timeout(timeout, waiting).await;
+        if closed.load(Ordering::Acquire) {
+            let leaves_at = leaves_at.get_or_insert_with(|| Instant::now() + LEAVE_TIMEOUT);
+            if Instant::now() >= *leaves_at {
+                return Err(NoRoom::Gone);
+            }
+        }
+        if connection.is_closed() {
+            return Err(NoRoom::Gone);
+        }
+        tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
+    }
+    outbox.client_has_room();
+    Ok(())
 }
 
 /// Sends the packets until the queue ends
-async fn send_packets(outbox: Arc<Outbox>, connection: Arc<Connection>, closed: Arc<AtomicBool>) {
+async fn send_packets(
+    outbox: Arc<Outbox>,
+    connection: Arc<Connection>,
+    closed: Arc<AtomicBool>,
+    is_too_slow: Arc<AtomicBool>,
+) {
     let mut in_a_row = false;
     let mut open = true;
+    let mut leaves_at = None;
     while open {
-        let ready_for_large = async || wait_for_client(&connection, &closed, &outbox, LARGE_TIMEOUT).await;
-        let mut batch = outbox.next_batch(&mut in_a_row, ready_for_large).await;
+        // Before a large packet is written, or everybody else with one would wait for this client
+        if let Err(reason) = wait_for_room(&outbox, &connection, &closed, &mut leaves_at).await {
+            is_too_slow.store(matches!(reason, NoRoom::TooSlow), Ordering::Release);
+            leaves_at = Some(Instant::now());
+            break;
+        }
+        let mut batch = outbox.next_batch(&mut in_a_row).await;
+        if batch.is_lost {
+            tracing::error!("What waited for a Bedrock client can't be read from the disk anymore");
+            break;
+        }
         open = !batch.is_last;
         // A large packet may have failed
         if !batch.parts.is_empty() {
@@ -65,6 +130,7 @@ async fn send_packets(outbox: Arc<Outbox>, connection: Arc<Connection>, closed: 
         outbox.sent(&batch);
     }
     closed.store(true, Ordering::Release);
+    outbox.clear();
 
     // The client closes the connection when it read why
     let left = async {
@@ -72,7 +138,8 @@ async fn send_packets(outbox: Arc<Outbox>, connection: Arc<Connection>, closed: 
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let _ = tokio::time::timeout(LEAVE_TIMEOUT, left).await;
+    let leaves_at = leaves_at.unwrap_or_else(|| Instant::now() + LEAVE_TIMEOUT);
+    let _ = tokio::time::timeout_at(leaves_at, left).await;
     connection.close().await;
 }
 
@@ -84,30 +151,38 @@ pub struct UpstreamSession {
     initialized: bool,
     /// Packets the client only understands once it knows the game. `None` as soon as it does.
     post_start_game_packets: Option<VecDeque<Bytes>>,
+    /// The bytes that were queued there
+    before_game: usize,
     protocol_version: i32,
     /// What packets are written with, if it isn't the version of the protocol
     codec_version: Option<i32>,
     closed: Arc<AtomicBool>,
+    /// Whether that is because too much waited for the client
+    is_too_slow: Arc<AtomicBool>,
     /// What to tell the external signaling service about this player, if it sent them
     outcome: Option<PlayerOutcome>,
 }
 
 impl UpstreamSession {
-    pub fn new(connection: Connection, protocol_version: i32) -> Self {
+    /// The share is the part of the player of what may wait for all players
+    pub(crate) fn new(connection: Connection, protocol_version: i32, share: Arc<Share>) -> Self {
         let address = connection.address();
         let connection = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
-        let outbox = Arc::new(Outbox::new(connection.max_batch_size()));
-        tokio::spawn(send_packets(outbox.clone(), connection.clone(), closed.clone()));
+        let outbox = Arc::new(Outbox::new(connection.max_batch_size(), share));
+        let is_too_slow = Arc::new(AtomicBool::new(false));
+        tokio::spawn(send_packets(outbox.clone(), connection.clone(), closed.clone(), is_too_slow.clone()));
         Self {
             connection,
             outbox,
             address,
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
+            before_game: 0,
             protocol_version,
             codec_version: None,
             closed,
+            is_too_slow,
             outcome: None,
         }
     }
@@ -135,23 +210,69 @@ impl UpstreamSession {
         self.outbox.packets()
     }
 
+    /// The number of the packet that was sent last. Large ones count when they are queued, too.
+    pub fn last_packet(&self) -> u64 {
+        self.outbox.gone() + self.outbox.packets() as u64
+    }
+
+    /// The number of the last packet that the transport has
+    pub fn last_packet_gone(&self) -> u64 {
+        self.outbox.gone()
+    }
+
     /// How many bytes wait to be sent, here and in the transport
     pub fn unsent_bytes(&self) -> usize {
         self.outbox.bytes() + self.connection.unsent_bytes()
     }
 
-    /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
-    /// has more of it than their share. Nobody waits for others who are slow.
-    pub fn wait_for_share(&self) -> impl Future<Output = ()> + Send + 'static {
-        /// A chunk is compressed in a few milliseconds
-        const CHECK_INTERVAL: Duration = Duration::from_millis(2);
+    /// Whether so much has to be compressed for all players that nobody may translate ahead
+    pub fn is_full(&self) -> bool {
+        self.outbox.share().is_full()
+    }
 
-        let (outbox, closed) = (self.outbox.clone(), self.closed.clone());
+    /// Waits until everything is compressed that was sent, but not for a slow client or for anything unusual
+    pub fn wait_until_compressed(&self) -> impl Future<Output = ()> + Send + 'static {
+        const CHECK_INTERVAL: Duration = Duration::from_millis(1);
+        const LONGEST: Duration = Duration::from_secs(1);
+
+        let (outbox, connection) = (self.outbox.clone(), self.connection());
+        let (closed, end) = (self.closed.clone(), Instant::now() + LONGEST);
         async move {
-            while outbox.has_too_much() && !closed.load(Ordering::Acquire) {
+            while outbox.has_uncompressed()
+                && !transport_is_full(&outbox, &connection)
+                && !closed.load(Ordering::Acquire)
+                && Instant::now() < end
+            {
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
         }
+    }
+
+    /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
+    /// has more of it than their share. Nobody waits for others who are slow, and nobody longer than this: what
+    /// waits at the server can be a packet that it wants an answer to.
+    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = ()> + Send + 'static {
+        /// A chunk is compressed in a few milliseconds
+        const CHECK_INTERVAL: Duration = Duration::from_millis(2);
+
+        let outbox = self.outbox.clone();
+        let (closed, end) = (self.closed.clone(), Instant::now() + longest);
+        async move {
+            while outbox.share().has_too_much(LEAST_SHARE) && !closed.load(Ordering::Acquire) && Instant::now() < end {
+                tokio::time::sleep(CHECK_INTERVAL).await;
+            }
+        }
+    }
+
+    /// Those of them that need memory
+    pub fn unsent_bytes_in_memory(&self) -> usize {
+        self.outbox.bytes_in_memory() + self.connection.unsent_bytes()
+    }
+
+    /// Why the connection ended, unless this side closed it
+    pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
+        let is_too_slow = self.is_too_slow.load(Ordering::Acquire);
+        is_too_slow.then_some(DisconnectReason::QueueTooLong).or_else(|| self.connection.disconnect_reason())
     }
 
     /// Queues a packet that the client gets in a batch of its own
@@ -159,16 +280,22 @@ impl UpstreamSession {
         self.queue(|outbox| outbox.push_alone(packet))
     }
 
-    /// Queues a packet that needs a lot of memory. It is written when it is its turn, and only if the client
-    /// keeps up or others already wait behind it.
+    /// Queues a packet that needs a lot of memory. It is written when it is its turn.
     pub fn send_large(&self, write: impl FnOnce() -> Option<Bytes> + Send + 'static) -> bool {
         self.queue(|outbox| outbox.push_large(Box::new(write)))
+    }
+
+    /// Whether more waits for the game to start than any server needs
+    pub fn has_too_much_before_game(&self) -> bool {
+        self.before_game > MAX_BEFORE_GAME
     }
 
     /// Queues a packet for when the client knows the game. Gives it back if it does already.
     pub fn queue_post_start_game_packet(&mut self, packet: Bytes) -> Option<Bytes> {
         match &mut self.post_start_game_packets {
             Some(queue) => {
+                // Tiny packets would cost nothing without the constant
+                self.before_game += packet.len() + 64;
                 queue.push_back(packet);
                 None
             }
@@ -199,6 +326,7 @@ impl UpstreamSession {
         let next = self.post_start_game_packets.as_mut()?.pop_front();
         if next.is_none() {
             self.post_start_game_packets = None;
+            self.before_game = 0;
         }
         next
     }
@@ -279,14 +407,18 @@ impl Drop for UpstreamSession {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use bedrock_protocol_rs::network::{Listener, PacketCodec};
 
+    use super::super::outbox::{noise as noise_of, share_for_test};
+    use crate::session::waiting_budget::{Budget, Place};
     use super::*;
+    use crate::test_allocator::is_alone;
 
-    /// Doesn't compress, and is more than may be on its way
+    /// More than the transport should have
     fn noise(number: u8) -> Bytes {
-        let noise = (0..300_000u32).map(|index| (index.wrapping_mul(0x9E37_79B9) >> 24) as u8);
-        [number].into_iter().chain(noise).collect()
+        noise_of(number.into(), 300_001)
     }
 
     /// Everything reaches the client in the order it was sent, also what failed in between
@@ -320,40 +452,96 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), sent).await.expect("it still waits");
     }
 
-    /// Nobody answers, and a large packet waits for that
+    /// Nobody answers, so the transport has more than it should
     async fn stuck_client() -> UpstreamSession {
-        let upstream = UpstreamSession::new(Connection::for_test().await, 0);
-        assert!(upstream.send_large(|| Some(noise(0))));
+        let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
+        assert!(upstream.send(noise(0)));
         sent(&upstream).await;
-        assert!(upstream.send_large(|| Some(noise(1))));
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(upstream.queued(), 1);
         upstream
     }
 
     #[tokio::test]
-    async fn chunks_do_not_wait_behind_a_large_packet() {
-        let upstream = stuck_client().await;
-        for _ in 0..10 {
-            assert!(upstream.send(Bytes::from(vec![5; 20_000])));
+    async fn the_transport_gets_no_more_than_it_can_send() {
+        if !is_alone("network::upstream::tests::the_transport_gets_no_more_than_it_can_send") {
+            return;
         }
+        let upstream = stuck_client().await;
+        let in_transport = upstream.connection.unsent_bytes();
+        let written = Arc::new(AtomicUsize::new(0));
+        for number in 0..10 {
+            let written = written.clone();
+            assert!(upstream.send(noise(number)));
+            assert!(upstream.send_large(move || {
+                written.fetch_add(1, Ordering::Relaxed);
+                None
+            }));
+        }
+        tokio::time::sleep(ROOM_CHECK_INTERVAL * 10).await;
+        assert_eq!(upstream.queued(), 20);
+        // Some of it may be on its way now
+        assert!(upstream.connection.unsent_bytes() <= in_transport);
+        // Nobody else has to wait with their large packets for this client
+        assert_eq!(written.load(Ordering::Relaxed), 0);
+        assert!(upstream.unsent_bytes() > 1_000_000);
+        // There is no file here, unlike in other tests
+        assert_eq!(upstream.unsent_bytes_in_memory(), upstream.unsent_bytes());
+        assert!(!upstream.is_closed());
+    }
+
+    #[tokio::test]
+    async fn only_so_much_waits_for_a_client() {
+        let upstream = stuck_client().await;
+        let packet = noise_of(1, 1_000_000);
+        for _ in 0..20 {
+            assert!(upstream.send(packet.clone()));
+        }
+        let given_up = async {
+            while !upstream.connection.is_closed() {
+                tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), given_up).await.expect("it takes everything");
+        assert!(upstream.is_closed());
+        assert_eq!((upstream.queued(), upstream.disconnect_reason()), (0, Some(DisconnectReason::QueueTooLong)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn who_has_to_leave_only_has_some_time_for_the_rest() {
+        let upstream = stuck_client().await;
+        assert!(upstream.send(noise(1)));
+        let start = Instant::now();
+        assert!(upstream.close());
+        while upstream.queued() > 0 {
+            tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
+        }
+        assert!((LEAVE_TIMEOUT..LEAVE_TIMEOUT * 2).contains(&start.elapsed()), "{:?}", start.elapsed());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn everything_that_waited_arrives_in_order() {
+        // This takes long on a busy machine, and nobody would answer the other side of the connection meanwhile
+        let packets: Vec<_> = (0..300).map(|index| noise_of(index, [20, 9000, 70_000][index as usize % 3])).collect();
+        let packet = |index: usize| packets[index].clone();
+        let (_listener, client, upstream) = connected(1400).await;
+        for index in 0..300 {
+            assert!(upstream.send(packet(index)));
+            if index == 6 {
+                // More than one batch, so that the rest has to wait
+                sent(&upstream).await;
+            }
+        }
+        let mut most = 0;
+        let mut received = 0;
+        while received < 300 {
+            for next in receive(&client).await {
+                assert!(next == packet(received), "{received}");
+                received += 1;
+            }
+            most = most.max(upstream.connection.unsent_bytes());
+        }
+        assert!(most < 500_000, "{most}");
         sent(&upstream).await;
         assert_eq!(upstream.outbox.bytes(), 0);
-    }
-
-    #[tokio::test]
-    async fn closing_does_not_wait_for_a_client_that_is_stuck() {
-        let upstream = stuck_client().await;
-        assert!(upstream.close());
-        sent(&upstream).await;
-    }
-
-    #[tokio::test]
-    async fn a_large_packet_only_waits_for_some_time() {
-        let upstream = stuck_client().await;
-        let waiting = wait_for_client(&upstream.connection, &upstream.closed, &upstream.outbox, Duration::from_millis(50));
-        tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("it waits forever");
-        assert!(upstream.connection.unsent_bytes() > MAX_UNSENT_BEFORE_LARGE, "it had a reason to wait");
     }
 
     /// A client over RakNet, and what sends to it. The connection ends with the listener.
@@ -361,26 +549,116 @@ mod tests {
         let mut listener = crate::session::listener_for_test().await;
         let client = rak_rs::Client { mtu_sizes: vec![mtu], ..Default::default() };
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
-        (listener, client.unwrap(), UpstreamSession::new(connection.unwrap(), 0))
+        (listener, client.unwrap(), UpstreamSession::new(connection.unwrap(), 0, share_for_test()))
+    }
+
+    #[test]
+    fn what_is_on_its_way_has_a_limit() {
+        let may_be = |milliseconds| may_be_on_its_way(Duration::from_millis(milliseconds)) / 1024;
+        assert_eq!([0, 20, 100, 200, 5000].map(may_be), [64, 64, 244, 488, 512]);
+    }
+
+    /// The ping of a client that is behind has the time in it that everything on its way needs
+    #[tokio::test]
+    async fn the_limit_does_not_raise_itself() {
+        // With bytes per second and milliseconds, how long a packet needs after two minutes
+        for (speed, away, most) in [(1_000_000, 20, 230), (250_000, 20, 850), (2_000_000, 100, 320)] {
+            let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
+            let mut ping = Duration::from_millis(away);
+            for _ in 0..60 {
+                let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
+                ping = Duration::from_millis(away) + Duration::from_secs_f64(waits as f64 / f64::from(speed));
+            }
+            assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
+            // Before anything is known, and when a client comes closer
+            assert_eq!(upstream.outbox.round_trip(Duration::ZERO), Duration::from_millis(away));
+            assert_eq!(upstream.outbox.round_trip(Duration::from_millis(1)), Duration::from_millis(1));
+        }
+    }
+
+    /// The path that everything takes to a server, and whether what the client sends gets lost
+    async fn path_to(server: SocketAddr) -> (SocketAddr, Arc<AtomicBool>) {
+        let near = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let far = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        far.connect(server).await.unwrap();
+        let (address, is_lost) = (near.local_addr().unwrap(), Arc::new(AtomicBool::new(false)));
+        let lost = is_lost.clone();
+        tokio::spawn(async move {
+            let (mut up, mut down) = ([0; 2048], [0; 2048]);
+            let mut client = None;
+            loop {
+                tokio::select! {
+                    Ok((size, from)) = near.recv_from(&mut up) => {
+                        client = Some(from);
+                        if !lost.load(Ordering::Relaxed) {
+                            let _ = far.send(&up[..size]).await;
+                        }
+                    }
+                    Ok(size) = far.recv(&mut down) => {
+                        let _ = near.send_to(&down[..size], client.unwrap()).await;
+                    }
+                }
+            }
+        });
+        (address, is_lost)
+    }
+
+    /// Too much waits for others, so this client only ever has little on its way to it
+    #[tokio::test]
+    async fn a_client_gets_on_with_a_full_budget() {
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        let others: Vec<_> = (0..400).map(|_| budget.share()).collect();
+        others.iter().for_each(|other| other.set(Place::Transport, 1 << 20));
+        let share = Arc::new(budget.share());
+        assert_eq!(share.may_wait(MAX_IN_TRANSPORT, LEAST_IN_TRANSPORT), LEAST_IN_TRANSPORT);
+
+        let mut listener = crate::session::listener_for_test().await;
+        let (address, is_lost) = path_to(listener.address()).await;
+        let client = rak_rs::Client { mtu_sizes: vec![1400], ..Default::default() };
+        let (client, connection) = tokio::join!(client.connect(address), listener.accept());
+        let (client, upstream) = (client.unwrap(), UpstreamSession::new(connection.unwrap(), 0, share));
+
+        // Each is larger than what may be on its way
+        for number in 0..10 {
+            assert!(upstream.send(noise_of(number, 3 * LEAST_IN_TRANSPORT)));
+        }
+        for number in 0..10 {
+            if number == 3 {
+                // It answers nothing for a while
+                is_lost.store(true, Ordering::Relaxed);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let connection = upstream.connection();
+                let on_its_way = connection.unsent_bytes() + connection.unacknowledged_bytes();
+                assert!(on_its_way < 6 * LEAST_IN_TRANSPORT, "{on_its_way}");
+                assert!(upstream.queued() > 0 && !upstream.is_closed());
+                is_lost.store(false, Ordering::Relaxed);
+            }
+            assert!(receive(&client).await == [noise_of(number, 3 * LEAST_IN_TRANSPORT)], "{number}");
+        }
     }
 
     /// The packets of the next batch, which is neither compressed nor encrypted
     async fn receive(client: &rak_rs::Connection) -> Vec<Bytes> {
-        let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+        let batch = tokio::time::timeout(Duration::from_secs(60), client.recv()).await.unwrap();
+        let batch = batch.unwrap_or_else(|| panic!("disconnected: {:?}", client.disconnect_reason()));
         assert_eq!(batch[0], 0xfe);
         PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap()
     }
 
     #[tokio::test]
-    async fn a_batch_never_gets_too_large_for_the_client() {
+    async fn a_burst_becomes_several_batches() {
         let (_listener, client, upstream) = connected(576).await;
         let packets: Vec<_> = (0..32).map(|index| Bytes::from(vec![index; 40_000])).collect();
         for packet in &packets {
             assert!(upstream.send(packet.clone()));
         }
-        // As many as fit into 2048 parts of a message, less a 64th
-        assert_eq!(receive(&client).await, packets[..26]);
-        assert_eq!(receive(&client).await, packets[26..]);
+        let mut received = Vec::new();
+        while received.len() < 32 {
+            let batch = receive(&client).await;
+            assert!(batch.len() <= 3, "{}", batch.len());
+            received.extend(batch);
+        }
+        assert!(received == packets);
         assert!(!upstream.is_closed());
     }
 
@@ -396,7 +674,7 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_is_sent_after_it_was_closed() {
-        let upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
         assert!(upstream.send(Bytes::from_static(b"\x05")));
         assert!(upstream.close());
         assert!(upstream.is_closed());
@@ -412,7 +690,7 @@ mod tests {
             let connection = Connection::for_test();
             let game_version = game_version.to_owned();
             async move {
-                let mut upstream = UpstreamSession::new(connection.await, protocol);
+                let mut upstream = UpstreamSession::new(connection.await, protocol, share_for_test());
                 upstream.update_codec(&game_version);
                 assert_eq!(upstream.protocol_version(), protocol);
                 let mut data = bytes::BytesMut::new();
@@ -429,7 +707,7 @@ mod tests {
 
     #[tokio::test]
     async fn packets_wait_for_the_game_only_once() {
-        let mut upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        let mut upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
         let (first, second) = (Bytes::from_static(b"\x05"), Bytes::from_static(b"\x06"));
         assert_eq!(upstream.queue_post_start_game_packet(first.clone()), None);
         assert_eq!(upstream.next_post_start_game_packet(), Some(first));

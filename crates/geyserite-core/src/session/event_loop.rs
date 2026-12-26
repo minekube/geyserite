@@ -8,22 +8,25 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
 
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
+use std::future::pending;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::ProtocolState;
 use parking_lot::Mutex;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{oneshot, watch, Semaphore, SemaphorePermit};
 use tokio::time::Instant as Time;
 
+use super::waiting_budget::{Place as Waits, Share};
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
 use crate::network::java_handler::JavaPacketHandler;
+use crate::network::java_packet::Start;
 use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
@@ -34,9 +37,8 @@ const MAX_WAITING: usize = 1024;
 /// the sender, as nobody takes it out of the socket. One more packet always fits, whatever its size.
 const MAX_WAITING_BYTES: usize = 1024 * 1024;
 
-/// How many bytes may wait for all players together. If there are more, whoever has more than their share has
-/// to wait until their own packets are translated. That never depends on the others, so everybody gets on.
-const MAX_WAITING_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
+/// Whoever has at most this waiting never has to wait because of the others
+const ALWAYS_ALLOWED: usize = 64 * 1024;
 
 /// How many bytes may wait while a task waits for an answer of the server. The answer comes after them, so
 /// the connection has to go on. A server that never answers can't fill the memory this way. The largest
@@ -45,6 +47,10 @@ const MAX_WAITING_BYTES_IN_LOOKUP: usize = 12 * 1024 * 1024;
 
 /// What a task needs besides its packet, or tiny packets would cost nothing
 const TASK_OVERHEAD: usize = 256;
+
+/// How long to wait for the place of a packet that needs much memory. Nobody should have it for that long, but then
+/// it is better to have two of them than to stop the game of everybody else.
+const PLACE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long a session may go on while others wait for the thread
 const MAX_TURN: Duration = Duration::from_millis(1);
@@ -55,16 +61,36 @@ const PACKETS_WITHOUT_LOOK: usize = 8;
 thread_local! {
     /// The session whose task runs in this thread
     static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
+    /// Whether that task may have a packet that needs much memory
+    static PLACE: RefCell<Place> = const { RefCell::new(Place::NotNeeded) };
 }
 
+/// Only one player at a time has a packet that needs much memory, see [`settle_place`]
 #[derive(Default)]
+enum Place {
+    /// The task goes on without it, as it can't be repeated. These are the packets before the game, and every packet
+    /// that was read already. No thread has more than one of them.
+    #[default]
+    NotNeeded,
+    /// Nobody knows yet how much the packet needs
+    Open(&'static Semaphore),
+    /// Somebody else has it, so the packet needs another turn
+    Refused,
+    /// The task has it until it ends or waits for the server. After [`PLACE_TIMEOUT`] it goes on without a permit.
+    Taken { _permit: Option<SemaphorePermit<'static>> },
+}
+
+/// Unwinds the stack if somebody else has the place. It is no panic, like [`ErosionCancellation`].
+struct PlaceRefused;
+
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
     tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
-    waiting_bytes: Arc<AtomicUsize>,
-    /// Missing for [`ALL`]
-    all: OnceLock<&'static AllWaiting>,
+    /// The part of the budget for what waits, which `network` uses as well
+    share: Arc<Share>,
+    /// Missing for [`PLACE_OF_ALL`]
+    place: OnceLock<&'static Semaphore>,
     /// Whether a task waits for an answer, and who reads that
     looks_up: watch::Sender<Option<AnswersFrom>>,
     /// What runs later, by its time and then in the order of the calls
@@ -107,69 +133,61 @@ impl Work {
     }
 }
 
-/// What waits in the event loops of all players
-struct AllWaiting {
-    bytes: AtomicUsize,
-    /// How many of them have something. For a moment it can be less than none, if somebody was faster.
-    sessions: AtomicIsize,
-}
-
-static ALL: AllWaiting = AllWaiting::new();
-
-impl AllWaiting {
-    const fn new() -> Self {
-        Self { bytes: AtomicUsize::new(0), sessions: AtomicIsize::new(0) }
-    }
-
-    /// How many bytes a session may have
-    fn share(&self) -> usize {
-        if self.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL {
-            return MAX_WAITING_BYTES;
-        }
-        let sessions = self.sessions.load(Ordering::Relaxed).max(1) as usize;
-        (MAX_WAITING_BYTES_OF_ALL / sessions).min(MAX_WAITING_BYTES)
-    }
-}
+/// For the only packet that may need much memory
+static PLACE_OF_ALL: Semaphore = Semaphore::const_new(1);
 
 /// Counts as waiting until it is dropped, which also happens if the task fails or never runs
-struct WaitingBytes {
-    session: Arc<AtomicUsize>,
-    all: &'static AllWaiting,
+pub(crate) struct WaitingBytes {
+    share: Arc<Share>,
     size: usize,
 }
 
 impl WaitingBytes {
-    fn new(event_loop: &EventLoop, size: usize) -> Self {
-        let (session, all) = (event_loop.waiting_bytes.clone(), event_loop.all());
-        all.bytes.fetch_add(size, Ordering::Relaxed);
-        if session.fetch_add(size, Ordering::Relaxed) == 0 {
-            all.sessions.fetch_add(1, Ordering::Relaxed);
-        }
-        Self { session, all, size }
+    pub(crate) fn new(event_loop: &EventLoop, size: usize) -> Self {
+        let share = event_loop.share().clone();
+        share.add(Waits::Reading, size);
+        Self { share, size }
     }
 }
 
 impl Drop for WaitingBytes {
     fn drop(&mut self) {
-        self.all.bytes.fetch_sub(self.size, Ordering::Relaxed);
-        if self.session.fetch_sub(self.size, Ordering::Relaxed) == self.size {
-            self.all.sessions.fetch_sub(1, Ordering::Relaxed);
-        }
+        self.share.remove(Waits::Reading, self.size);
     }
 }
 
 impl EventLoop {
-    /// The bytes of the packets that wait for their turn, and of the one whose turn it is
-    pub(crate) fn waiting_bytes(&self) -> usize {
-        self.waiting_bytes.load(Ordering::Relaxed)
+    pub(super) fn new(share: Arc<Share>) -> Self {
+        Self {
+            tasks: OnceLock::new(),
+            waiting: AtomicUsize::new(0),
+            share,
+            place: OnceLock::new(),
+            looks_up: watch::Sender::default(),
+            scheduled: Mutex::default(),
+        }
     }
 
-    fn all(&self) -> &'static AllWaiting {
-        self.all.get().copied().unwrap_or(&ALL)
+    /// The bytes of the packets that wait for their turn, and of the one whose turn it is
+    pub(crate) fn waiting_bytes(&self) -> usize {
+        self.share().bytes(Waits::Reading)
+    }
+
+    /// What this player has of the budget for everything that waits
+    pub(crate) fn share(&self) -> &Arc<Share> {
+        &self.share
+    }
+
+    fn place(&self) -> &'static Semaphore {
+        self.place.get().copied().unwrap_or(&PLACE_OF_ALL)
     }
 
     fn has_room(&self) -> bool {
-        self.waiting.load(Ordering::Relaxed) <= MAX_WAITING && self.waiting_bytes() <= self.all().share()
+        let bytes = self.waiting_bytes();
+        self.waiting.load(Ordering::Relaxed) <= MAX_WAITING
+            && bytes <= MAX_WAITING_BYTES
+            // Only what is here gets less while the connection waits for the event loop
+            && (bytes <= ALWAYS_ALLOWED || !self.share().has_too_much(ALWAYS_ALLOWED))
     }
 
     /// Lets the connection with the answer go on while a task waits for that
@@ -180,6 +198,8 @@ impl EventLoop {
                 self.0.send_replace(None);
             }
         }
+        // Only the server knows when it answers, and until then everybody else would wait as well
+        drop(PLACE.take());
         self.looks_up.send_replace(Some(from));
         let _done = Done(&self.looks_up);
         wait()
@@ -189,6 +209,34 @@ impl EventLoop {
 /// The session whose task runs in this thread right now, see [`GeyserSession::session_id`]
 pub(crate) fn current_session() -> Option<u64> {
     CURRENT.get()
+}
+
+/// Has to be called once it is known whether the packet of this turn needs much memory, before anything happens
+/// because of it. If it does and another player has the place, this unwinds, and the packet has another turn once
+/// the place is free. After this the packet is never repeated.
+///
+/// The task has the place until it ends, or until it waits for an answer of the server. So nobody who has it waits
+/// for a client or a server, which could stop everybody. The reader of the server can have the place of
+/// `downstream.rs` meanwhile, but no task waits for that one.
+pub(crate) fn settle_place(needs_much: bool) {
+    match PLACE.take() {
+        Place::Open(place) if needs_much => {
+            if let Ok(permit) = place.try_acquire() {
+                PLACE.set(Place::Taken { _permit: Some(permit) });
+            } else {
+                PLACE.set(Place::Refused);
+                resume_unwind(Box::new(PlaceRefused));
+            }
+        }
+        Place::Open(_) => {}
+        place => PLACE.set(place),
+    }
+}
+
+/// Whether the packet of this turn had one before, which ended in [`settle_place`]
+#[cfg(feature = "packet-capture")]
+pub(crate) fn is_second_turn() -> bool {
+    PLACE.with_borrow(|place| matches!(place, Place::Taken { .. }))
 }
 
 impl GeyserSession {
@@ -233,7 +281,7 @@ impl GeyserSession {
                 let size = packets.iter().map(|packet| packet.data.len()).sum();
                 self.queue(tasks, size, Work::Packets(handler.clone(), packets));
             }
-            None => packets.iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+            None => packets.into_iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
         }
     }
 
@@ -345,13 +393,21 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receive
         let Some(session) = session.upgrade() else { return };
         session.event_loop.waiting.fetch_sub(work.count(), Ordering::Relaxed);
         match work {
-            Work::Run(run) => take_turn(&session, run),
+            Work::Run(run) => _ = take_turn(&session, Place::NotNeeded, run),
             Work::Packets(handler, packets) => {
                 for (index, packet) in packets.into_iter().enumerate() {
                     if index % PACKETS_WITHOUT_LOOK == PACKETS_WITHOUT_LOOK - 1 {
                         let_others_run(&mut turn_started).await;
                     }
-                    take_turn(&session, |session| translate_java(session, &handler, &packet));
+                    let mut place = Place::Open(session.event_loop.place());
+                    let (id, start) = (packet.id, Start::of(&packet.data));
+                    let mut packet = packet;
+                    while take_turn(&session, place, |session| translate_java(session, &handler, packet)) {
+                        let Some(free) = wait_for_place(&session).await else { break };
+                        place = free;
+                        packet = RawPacket::new(id, start.bytes());
+                        turn_started = Instant::now();
+                    }
                 }
             }
         }
@@ -360,18 +416,43 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receive
     }
 }
 
-fn take_turn(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+/// Waits until no other player has a packet that needs much memory. Whoever came first is next. Nothing if the player
+/// leaves meanwhile, as nobody needs the packet then.
+async fn wait_for_place(session: &GeyserSession) -> Option<Place> {
+    let downstream = session.downstream().read().clone();
+    let has_left = async {
+        match &downstream {
+            Some(downstream) => downstream.closed().await,
+            None => pending().await,
+        }
+    };
+    tokio::select! {
+        biased;
+        () = has_left => None,
+        permit = tokio::time::timeout(PLACE_TIMEOUT, session.event_loop.place().acquire()) => {
+            Some(Place::Taken { _permit: permit.ok().and_then(Result::ok) })
+        }
+    }
+}
+
+/// Returns whether the task ended in [`settle_place`] and needs another turn
+fn take_turn(session: &GeyserSession, place: Place, task: impl FnOnce(&GeyserSession)) -> bool {
     CURRENT.set(Some(session.session_id()));
+    PLACE.set(place);
     run_task(session, task);
+    // Gives it back, too
+    let is_refused = matches!(PLACE.take(), Place::Refused);
     // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
     while session.network().has_packet_handlers() && session.network().has_outgoing() {
         run_task(session, GeyserSession::hand_over_packets);
     }
     CURRENT.set(None);
+    is_refused
 }
 
-fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: &RawPacket) {
-    let name = || java_packet_name(ProtocolState::Game, packet.id).unwrap_or("of an unknown type");
+fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: RawPacket) {
+    let id = packet.id;
+    let name = move || java_packet_name(ProtocolState::Game, id).unwrap_or("of an unknown type");
     translate_named(session, name, || handler.handle_packet(packet));
 }
 
@@ -415,11 +496,14 @@ fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str
         return;
     }
     let Err(panic) = catch_unwind(AssertUnwindSafe(translator)) else { return };
+    if panic.is::<PlaceRefused>() {
+        return;
+    }
     if panic.is::<ErosionCancellation>() {
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), runtime_detail(panic_message(&*panic)));
 }
 
 /// The text of a panic, for the log
@@ -432,16 +516,28 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 mod tests {
     use std::sync::mpsc::channel;
 
+    use bedrock_protocol_rs::packet::AvailableCommandsPacket;
+    use bytes::BytesMut;
+    use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+    use geyserite_protocol_java::packet::write_varint;
+    use geyserite_protocol_java::packets::clientbound::ClientboundCommandsPacket;
+    use tokio::net::TcpListener;
+
+    use super::super::waiting_budget::Budget;
     use super::*;
+    use crate::network::downstream::DownstreamSession;
 
     async fn session() -> Arc<GeyserSession> {
-        session_among(Box::leak(Box::new(AllWaiting::new()))).await
+        session_among(Box::leak(Box::new(Budget::new(None))), &PLACE_OF_ALL).await
     }
 
     /// Other tests don't count, as they run at the same time
-    async fn session_among(all: &'static AllWaiting) -> Arc<GeyserSession> {
-        let session = GeyserSession::shared_for_test().await;
-        session.event_loop.all.set(all).ok().unwrap();
+    async fn session_among(budget: &'static Budget, place: &'static Semaphore) -> Arc<GeyserSession> {
+        let mut session = GeyserSession::for_test().await;
+        session.event_loop.share = Arc::new(budget.share());
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
+        session.event_loop.place.set(place).ok().unwrap();
         session.start_event_loop();
         session
     }
@@ -636,10 +732,12 @@ mod tests {
     async fn all_players_share_what_may_wait() {
         const PLAYERS: usize = 10;
         const PACKET: usize = 100 * 1024;
-        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new()));
+        // The container of 64 MB
+        const BUDGET: usize = 8 * 1024 * 1024;
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 * 1024 * 1024))));
         let mut players = vec![];
         for _ in 0..PLAYERS {
-            let session = session_among(all).await;
+            let session = session_among(budget, &PLACE_OF_ALL).await;
             let (go_on, blocked) = channel::<()>();
             session.execute_in_event_loop(move |_| _ = blocked.recv());
             players.push((session, go_on));
@@ -651,12 +749,13 @@ mod tests {
                     session.execute_packet_in_event_loop(PACKET, |_| {});
                 }
             }
-            assert!(all.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL + PLAYERS * 2 * PACKET, "{round}");
+            assert!(budget.for_processor() <= BUDGET + PLAYERS * 2 * PACKET, "{round}");
         }
-        assert!(all.bytes.load(Ordering::Relaxed) > MAX_WAITING_BYTES_OF_ALL);
-        assert!(players.iter().all(|(session, _)| !session.event_loop.has_room()));
+        assert!(budget.for_processor() > BUDGET);
+        // Whoever has the most waits, which is enough so that it gets no more
+        assert!(players.iter().any(|(session, _)| !session.event_loop.has_room()));
         // Somebody new still gets everything, one packet after the other
-        let late = session_among(all).await;
+        let late = session_among(budget, &PLACE_OF_ALL).await;
         for _ in 0..20 {
             late.execute_packet_in_event_loop(8 * 1024 * 1024, |_| {});
             tokio::time::timeout(Duration::from_secs(5), late.wait_for_room()).await.expect("they starve");
@@ -668,7 +767,187 @@ mod tests {
             session.wait_for_event_loop().await;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert_eq!((all.bytes.load(Ordering::Relaxed), all.sessions.load(Ordering::Relaxed)), (0, 0));
+        assert_eq!(budget.for_processor(), 0);
+    }
+
+    struct Player {
+        session: Arc<GeyserSession>,
+        handler: Arc<JavaPacketHandler>,
+    }
+
+    impl Player {
+        fn receive(&self, packet: RawPacket) {
+            self.session.translate_in_event_loop(&self.handler, vec![packet]);
+        }
+
+        /// How many of the packets of [`commands`] were translated since the last call
+        fn translated(&self) -> usize {
+            self.session.take_sent::<AvailableCommandsPacket>().len()
+        }
+
+        async fn finish(&self) {
+            tokio::time::timeout(Duration::from_secs(60), self.session.wait_for_event_loop()).await.expect("it waits");
+        }
+    }
+
+    /// Players among whom nobody else is
+    async fn players<const COUNT: usize>() -> ([Player; COUNT], &'static Semaphore) {
+        let budget: &Budget = Box::leak(Box::new(Budget::new(None)));
+        let place: &Semaphore = Box::leak(Box::new(Semaphore::new(1)));
+        let players = futures::future::join_all([(); COUNT].map(|()| async move {
+            let session = session_among(budget, place).await;
+            Player { handler: Arc::new(JavaPacketHandler::new(session.clone())), session }
+        }));
+        (players.await.try_into().ok().unwrap(), place)
+    }
+
+    /// Commands that have two bytes each, and need far more once they are read
+    fn commands(count: usize) -> RawPacket {
+        let packets = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+        let mut data = BytesMut::new();
+        write_varint(&mut data, count as i32);
+        data.extend(vec![0; count * 2 + 1]);
+        RawPacket::new(packets.get_clientbound_id::<ClientboundCommandsPacket>().unwrap(), data.freeze())
+    }
+
+    const FEW: usize = 1000;
+    const MANY: usize = 40_000;
+
+    /// They all have the same thread, so this also shows that nobody keeps one while waiting
+    #[tokio::test]
+    async fn packets_that_need_much_memory_wait_for_the_one_of_another_player() {
+        let (players, place) = players::<8>().await;
+        let kept = place.acquire().await.unwrap();
+        for player in &players {
+            player.receive(commands(FEW));
+            player.receive(commands(MANY));
+            player.receive(commands(FEW));
+        }
+        // Normal packets don't wait for anybody, but the order stays
+        for player in &players {
+            while player.translated() == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(players.each_ref().map(Player::translated), [0; 8]);
+        drop(kept);
+        for player in &players {
+            player.finish().await;
+            assert_eq!(player.translated(), 2);
+            assert_eq!(player.session.increment_translator_failures(), 1);
+        }
+        assert_eq!(place.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_server_with_only_large_packets_does_not_keep_the_place() {
+        let ([greedy, other], place) = players().await;
+        let kept = place.acquire().await.unwrap();
+        for _ in 0..20 {
+            greedy.receive(commands(MANY));
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        other.receive(commands(MANY));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        drop(kept);
+        other.finish().await;
+        assert_eq!(other.translated(), 1);
+        assert!(greedy.translated() < 10);
+        greedy.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn packets_that_arrived_together_give_the_place_back_on_every_thread() {
+        let (players, place) = players::<4>().await;
+        for player in &players {
+            player.session.translate_in_event_loop(&player.handler, vec![commands(MANY); 25]);
+        }
+        for player in &players {
+            player.finish().await;
+            assert_eq!(player.translated(), 25);
+        }
+        assert_eq!(place.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_place_is_free_during_a_lookup_and_after_a_failure() {
+        let ([player], place) = players().await;
+        let session = &player.session;
+        let mut free = vec![];
+        let is_refused = take_turn(session, Place::Open(place), |session| {
+            settle_place(true);
+            free.push(place.available_permits());
+            session.event_loop().while_looking_up(AnswersFrom::Server, || free.push(place.available_permits()));
+        });
+        assert!(!is_refused);
+        assert_eq!(free, [0, 1]);
+
+        assert!(!take_turn(session, Place::Open(place), |_| {
+            settle_place(true);
+            panic!("this is meant to happen");
+        }));
+        assert_eq!(place.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_what_did_nothing_yet_has_another_turn() {
+        let ([player], place) = players().await;
+        let _kept = place.acquire().await.unwrap();
+        let ends = |place, reads: &[bool]| {
+            let mut ends = false;
+            let is_refused = take_turn(&player.session, place, |session| {
+                translate(session, "Large", || {
+                    reads.iter().for_each(|needs_much| settle_place(*needs_much));
+                    ends = true;
+                });
+            });
+            assert_ne!(ends, is_refused);
+            ends
+        };
+        assert!(!ends(Place::Open(place), &[true]));
+        // An extension reads a second one
+        assert!(ends(Place::Open(place), &[false, true]));
+        assert!(ends(Place::Taken { _permit: None }, &[true, true]));
+        assert!(ends(Place::NotNeeded, &[true]));
+        assert_eq!(player.session.increment_translator_failures(), 1);
+    }
+
+    #[tokio::test]
+    async fn who_leaves_does_not_wait_for_the_place() {
+        let ([player, last], place) = players().await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        *player.session.downstream().write() = Some(downstream);
+
+        let kept = place.acquire().await.unwrap();
+        player.receive(commands(MANY));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        last.receive(commands(MANY));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        player.session.disconnect("Bye");
+        tokio::time::timeout(PLACE_TIMEOUT / 2, player.session.wait_for_event_loop()).await.expect("it still waits");
+        assert_eq!(player.translated(), 0);
+        // That is no error
+        assert_eq!(player.session.increment_translator_failures(), 1);
+
+        // The next one in the queue is somebody who is still there
+        drop(kept);
+        last.finish().await;
+        assert_eq!(last.translated(), 1);
+        assert_eq!(place.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn nobody_can_keep_the_place_for_ever() {
+        let ([player], place) = players().await;
+        let _kept = place.acquire().await.unwrap();
+        tokio::time::pause();
+        let start = tokio::time::Instant::now();
+        player.receive(commands(MANY));
+        player.finish().await;
+        assert_eq!(player.translated(), 1);
+        assert!(start.elapsed() >= PLACE_TIMEOUT);
     }
 
     #[tokio::test]

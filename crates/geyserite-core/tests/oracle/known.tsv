@@ -1,8 +1,10 @@
-# Differences that somebody looked at: the topic, the group in the report, the Java class, what may differ (see `Known` in oracle.rs), how many of the stored answers do with the checksum of ours, and why
-effects	events event 2001	JavaLevelEventTranslator	LevelEventPacket	9 7d4c72c5	bug of Java: 2001 is the old number of the particles of a broken block and it only knows the new one, 2014, so there are none
-packets	ClientboundKeepAlivePacket		server	25 d8ee2a80	Java answers in MCProtocolLib, which has no connection here
-packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	MobArmorEquipmentPacket.chestplate	2 5b26a3b0	an earlier packet has an item with the number -2, and Java leaves out the rest of it
-packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	SetEntityDataPacket	1 16b3760d	the packet has a slot twice: Java sends the same values of an armor stand for each, ours only looks at the last item
-entities	TEXT_DISPLAY value 15	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
-entities	TEXT_DISPLAY value 27	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
-entities	ITEM value 8	ItemEntity	AddItemEntityPacket.metadata	1 f16e14f2	Java forgets the name and size of a dropped item that changes, ours sends them again
+# Differences that somebody looked at: the topic, the group in the report, the Java class, what may differ (see `Known` in oracle.rs), how many of the stored answers do with the checksum of ours, and why: it is deliberate, a fault of Geyser, or only in the comparison
+effects	events event 2001	JavaLevelEventTranslator	LevelEventPacket	9 7d4c72c5	a fault of Geyser: 2001 is the old number of the particles of a broken block and it only knows the new one, 2014, so there are none
+packets	ClientboundChunkBatchFinishedPacket	JavaChunkBatchFinishedTranslator	server	25 00000000	deliberate: Java answers at once. Ours waits until the client has the chunks, and nobody takes them here
+packets	ClientboundKeepAlivePacket		server	25 d8ee2a80	only in the comparison: Java answers in MCProtocolLib, which has no connection here
+packets	ClientboundRotateHeadPacket	JavaRotateHeadTranslator	MoveEntityDeltaPacket	1 00000000	deliberate: the head is turned to where it is already. Java sends a movement with nothing in it, ours sends none
+packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	MobArmorEquipmentPacket.chestplate	2 5b26a3b0	a fault of Geyser: an earlier packet has an item with the number -2, which doesn't exist. Java throws an exception and leaves out the rest of that packet
+packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	SetEntityDataPacket	1 16b3760d	deliberate: the packet has a slot twice. Java sends the same values of an armor stand for each, ours only looks at the last item, so that one packet can't ask Mojang for thousands of heads
+entities	TEXT_DISPLAY value 15	TextDisplayEntity	DebugDrawerPacket	1 00000000	deliberate: the text is still the same. Java sends it again, ours doesn't
+entities	TEXT_DISPLAY value 27	TextDisplayEntity	DebugDrawerPacket	1 00000000	deliberate: the text is still the same. Java sends it again, ours doesn't
+entities	ITEM value 8	ItemEntity	AddItemEntityPacket.metadata	1 f16e14f2	a fault of Geyser: a dropped item that changes loses its name and size. Ours sends them again

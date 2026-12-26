@@ -14,7 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::{
-    ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig, RakNetConfig, Throttle,
+    limit_unfinished_bytes, unfinished_bytes, ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig,
+    RakNetConfig, Throttle,
 };
 use tracing::{debug, warn};
 
@@ -28,6 +29,11 @@ const MAX_CONNECTIONS_PER_ADDRESS: u32 = 10;
 const MAX_CONNECTS: u32 = 3;
 const CONNECT_WINDOW: Duration = Duration::from_secs(4);
 
+/// How much of messages that are not complete yet all clients together may have. The largest message has 8 MiB.
+fn max_unfinished_bytes(memory_limit: u64) -> usize {
+    usize::try_from(memory_limit / 8).unwrap_or(usize::MAX).max(8 * 1024 * 1024)
+}
+
 /// Starts listening. Counts every client that asks to connect in `attempts`.
 pub(super) async fn bind(
     geyser: &'static Geyser,
@@ -36,6 +42,13 @@ pub(super) async fn bind(
     attempts: Arc<AtomicU32>,
 ) -> Result<Listener, ConnectionError> {
     let bedrock = &config.advanced.bedrock;
+    if let Some(limit) = crate::memory::limit() {
+        // However little is free, they always get this much
+        limit_unfinished_bytes(max_unfinished_bytes(limit), || {
+            let most = crate::memory::limit().map_or(usize::MAX, |limit| max_unfinished_bytes(limit).saturating_mul(3));
+            crate::memory::room(unfinished_bytes(), most)
+        });
+    }
     let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
     let transport = ListenerConfig {
         proxy_protocol: senders.proxied(),
@@ -104,28 +117,39 @@ fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> L
     let bedrock = &config.advanced.bedrock;
     let defaults = ListenerConfig::default();
     let positive = |name: &str, default: u32| positive_or_default(name, property(name), default);
-    // Java reads everything but "true" as false
-    let enabled = |name: &str, default: bool| {
-        property(name).map_or(default, |value| value.eq_ignore_ascii_case("true"))
-    };
 
     let packet_limit = positive("GEYSER_RAK_PACKET_LIMIT", defaults.packet_limit);
-    let max_connections = positive("GEYSER_MAX_CONNECTIONS_PER_ADDRESS", MAX_CONNECTIONS_PER_ADDRESS);
-    // Behind WaterdogPE all players share its address
-    let unlimited = enabled("GEYSER_RAK_RATE_LIMITING_DISABLED", bedrock.use_waterdogpe_forwarding);
+    let throttle = throttle(config, &property);
     ListenerConfig {
         // No client fits in a negative one
         max_mtu: bedrock.mtu.clamp(0, u16::MAX.into()) as u16,
-        packet_limit: if unlimited { 0 } else { packet_limit },
+        packet_limit: if throttle.is_none() { 0 } else { packet_limit },
         global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
-        cookie_mode: if enabled("GEYSER_RAK_SEND_COOKIE", true) { CookieMode::Active } else { CookieMode::Invalid },
-        throttle: (!unlimited).then_some(Throttle {
-            max_connections,
-            max_connects: MAX_CONNECTS,
-            window: CONNECT_WINDOW,
-        }),
+        cookie_mode: if is_true(property("GEYSER_RAK_SEND_COOKIE"), true) { CookieMode::Active } else { CookieMode::Invalid },
+        throttle,
         ..defaults
     }
+}
+
+/// How many connections one address may have, over RakNet and as many again over NetherNet. `None` if there is no
+/// limit. `property` looks up an environment variable.
+pub(super) fn throttle(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> Option<Throttle> {
+    // Behind WaterdogPE all players share its address
+    let shared = config.advanced.bedrock.use_waterdogpe_forwarding;
+    if is_true(property("GEYSER_RAK_RATE_LIMITING_DISABLED"), shared) {
+        return None;
+    }
+    let name = "GEYSER_MAX_CONNECTIONS_PER_ADDRESS";
+    Some(Throttle {
+        max_connections: positive_or_default(name, property(name), MAX_CONNECTIONS_PER_ADDRESS),
+        max_connects: MAX_CONNECTS,
+        window: CONNECT_WINDOW,
+    })
+}
+
+/// Java reads everything but "true" as false.
+fn is_true(value: Option<String>, default: bool) -> bool {
+    value.map_or(default, |value| value.eq_ignore_ascii_case("true"))
 }
 
 fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {
@@ -145,6 +169,12 @@ fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_largest_message_always_fits() {
+        const MIB: u64 = 1024 * 1024;
+        assert_eq!([16, 64, 1024].map(|limit| max_unfinished_bytes(limit * MIB) >> 20), [8, 8, 128]);
+    }
+
     use super::*;
 
     const PROXY: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));

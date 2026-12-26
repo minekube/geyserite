@@ -136,7 +136,7 @@ impl Player {
 
     fn receive(&self, packet: &RawPacket) {
         let (java, packet) = (self.java.clone(), packet.clone());
-        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
+        self.session.execute_in_event_loop(move |_| java.handle_packet(packet));
     }
 }
 
@@ -154,8 +154,7 @@ fn main() {
 }
 
 async fn run(player_count: usize) {
-    let mut config = GeyserConfig::default();
-    config.enable_metrics = false;
+    let config = GeyserConfig { enable_metrics: false, ..Default::default() };
     Geyser::init(config, None);
     geyserite_core::registry::ItemRegistries::load();
     let raknet = RakNetConfig {
@@ -265,7 +264,7 @@ async fn run(player_count: usize) {
     };
     let teams: Vec<_> = (0..100).map(team).collect();
     let measurement = Measurement::start();
-    teams.iter().for_each(|team| everyone(team));
+    teams.iter().for_each(&everyone);
     measurement.print(&format!("100 teams of one player for {player_count} players")).await;
 
     // 15 lines, all of them change with every tick
@@ -309,7 +308,7 @@ async fn run(player_count: usize) {
     players[0].session.execute_in_event_loop(move |_| {
         for round in 0..2 {
             let (made, start) = (MADE.load(Ordering::Relaxed), Instant::now());
-            changes.iter().for_each(|change| java.handle_packet(change));
+            changes.iter().for_each(|change| java.handle_packet(change.clone()));
             let (count, made) = (changes.len(), MADE.load(Ordering::Relaxed) - made);
             let time = start.elapsed().as_secs_f64() * 1e6 / count as f64;
             println!("a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)", made / count);

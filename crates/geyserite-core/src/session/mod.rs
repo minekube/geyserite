@@ -20,6 +20,7 @@ mod movement;
 mod session;
 pub mod session_disconnect_listener;
 mod slow_client;
+pub(crate) mod waiting_budget;
 mod toast;
 mod world;
 

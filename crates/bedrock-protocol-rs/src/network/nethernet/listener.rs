@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rak_rs::Throttle;
 use str0m::config::Fingerprint;
 use str0m::{Candidate, IceCreds};
 use tokio::net::TcpListener;
@@ -24,6 +25,7 @@ use super::sdp::{self, Answer, Offer};
 use super::signaling::{self, ResponseHeaders, Signaling};
 use super::status::ServerStatus;
 use super::stun::{self, Discovered, StunServers};
+use super::throttle::Place;
 use super::tls::Https;
 use super::transport::{answering, Parties};
 use crate::network::{Connection, ConnectionError, IpRangeSet};
@@ -37,8 +39,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct NetherNetConfig {
     /// Where signaling listens over TCP. Port 0 takes a free one.
     pub signaling_address: SocketAddr,
-    /// The UDP port every connection shares, on the same address. Port 0 takes a free one.
-    pub webrtc_port: u16,
+    /// Where every connection arrives over UDP, on a port they share. Port 0 takes a free one.
+    pub webrtc_address: SocketAddr,
     /// Addresses to announce besides what this host holds, as IP literals or host names, either
     /// with a port. When empty, the address the client typed in is announced as well.
     pub advertised_addresses: Vec<String>,
@@ -58,6 +60,10 @@ pub struct NetherNetConfig {
     pub media_relays: IpRangeSet,
     /// Report the address a signaling proxy declared rather than where the traffic comes from.
     pub prefer_proxied_address: bool,
+    /// Limits the connections of one address, if set. The proxies above are no such address.
+    pub throttle: Option<Throttle>,
+    /// Told about each client that it refused.
+    pub on_join_throttled: Box<dyn Fn(SocketAddr) + Send + Sync>,
     pub identity: OperatorIdentity,
     /// Whose tokens may join.
     pub trust: Arc<dyn TokenTrust>,
@@ -161,7 +167,7 @@ impl NetherNetListener {
                  answers to name the relays."
             );
         }
-        let bound = config.signaling_address.ip();
+        let bound = config.webrtc_address.ip();
         if advertised.is_empty() && config.stun_servers.is_empty() && !relayed && !bound.is_unspecified() {
             advertised.push(SocketAddr::new(bound, 0));
         }
@@ -170,8 +176,7 @@ impl NetherNetListener {
             .map_err(|error| cannot_bind("TCP", config.signaling_address, error))?;
         let http = TcpListener::from_std(http.into())?;
         let signaling_address = http.local_addr()?;
-        let media = SocketAddr::new(bound, config.webrtc_port);
-        let port = WebRtcPort::bind(media, config.media_relays)?;
+        let port = WebRtcPort::bind(config.webrtc_address, config.media_relays)?;
         let mux = port.mux.clone();
         let webrtc_port = mux.port();
         if let Some(own) = advertised.iter().find(|endpoint| relayed && mux.is_at(**endpoint)) {
@@ -210,6 +215,8 @@ impl NetherNetListener {
                 response_headers: config.response_headers.0,
                 forwarded_for_proxies: config.forwarded_for_proxies,
                 proxy_protocol_proxies: config.proxy_protocol_proxies,
+                throttle: config.throttle,
+                on_join_throttled: config.on_join_throttled,
                 log_addresses: config.log_addresses,
             },
         ));
@@ -298,13 +305,15 @@ pub(super) struct Answerer {
 impl Answerer {
     /// The answer to an offer. The connection waits for the client from then on.
     ///
-    /// `typed` is the endpoint the client reached signaling at, if it is worth announcing.
+    /// `typed` is the endpoint the client reached signaling at, if it is worth announcing. The client
+    /// keeps `place` until its connection is over.
     pub fn answer(
         &self,
         offer_sdp: &str,
         player: PlayerIdentity,
         client: SourcedAddress,
         typed: Option<SocketAddr>,
+        place: Option<Place>,
     ) -> Result<String, String> {
         let offer = Offer::parse(offer_sdp)?;
         let hosts = self.mux.hosts();
@@ -369,6 +378,7 @@ impl Answerer {
         let port = self.mux.port();
         let on_join_failed = self.on_join_failed.clone();
         tokio::spawn(async move {
+            let _place = place;
             if let Some(failure) = peer.run(port).await {
                 on_join_failed(failure);
             }

@@ -8,6 +8,8 @@
 //!
 //! The client data JWT contains device info, skin data, and player preferences.
 
+use std::borrow::Cow;
+
 use serde::Deserialize;
 use base64::alphabet;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
@@ -262,10 +264,15 @@ pub struct PieceTintColor {
     pub colors: Vec<String>,
 }
 
+/// A text that is as large as a picture, so it stays where it was read from if it can
+#[derive(Debug, Deserialize)]
+#[serde(transparent)]
+struct LargeText<'a>(#[serde(borrow)] Cow<'a, str>);
+
 /// Raw JWT payload structure for client data
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct ClientDataPayload {
+struct ClientDataPayload<'a> {
     #[serde(default, rename = "DeviceOS")]
     device_os: i32,
     #[serde(default)]
@@ -301,28 +308,28 @@ struct ClientDataPayload {
     play_fab_id: Option<String>,
     #[serde(default)]
     skin_resource_patch: Option<String>,
-    #[serde(default)]
-    skin_data: Option<String>,
+    #[serde(default, borrow)]
+    skin_data: Option<LargeText<'a>>,
     #[serde(default)]
     skin_image_width: u32,
     #[serde(default)]
     skin_image_height: u32,
-    #[serde(default)]
-    cape_data: Option<String>,
+    #[serde(default, borrow)]
+    cape_data: Option<LargeText<'a>>,
     #[serde(default)]
     cape_image_width: u32,
     #[serde(default)]
     cape_image_height: u32,
     #[serde(default, rename = "CapeId")]
     cape_id: Option<String>,
-    #[serde(default)]
-    skin_geometry_data: Option<String>,
+    #[serde(default, borrow)]
+    skin_geometry_data: Option<LargeText<'a>>,
     #[serde(default)]
     skin_geometry_data_engine_version: Option<String>,
     #[serde(default)]
     skin_animation_data: Option<String>,
-    #[serde(default)]
-    animation_image_data: Option<Vec<AnimationPayload>>,
+    #[serde(default, borrow)]
+    animation_image_data: Option<Vec<AnimationPayload<'a>>>,
     #[serde(default)]
     premium_skin: bool,
     #[serde(default)]
@@ -345,9 +352,9 @@ struct ClientDataPayload {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct AnimationPayload {
-    #[serde(default)]
-    image: Option<String>,
+struct AnimationPayload<'a> {
+    #[serde(default, borrow)]
+    image: Option<LargeText<'a>>,
     #[serde(default)]
     image_width: u32,
     #[serde(default)]
@@ -405,22 +412,22 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
     let skin = SkinData {
         skin_id: payload.skin_id.unwrap_or_default(),
         play_fab_id: payload.play_fab_id.unwrap_or_default(),
-        skin_resource_patch: decode_text(payload.skin_resource_patch.as_deref()),
-        skin_data: decode_skin_data(payload.skin_data.as_deref()),
+        skin_resource_patch: decode_text(payload.skin_resource_patch.map(|patch| LargeText(patch.into()))),
+        skin_data: decode_skin_data(payload.skin_data),
         skin_image_width: payload.skin_image_width,
         skin_image_height: payload.skin_image_height,
-        cape_data: decode_skin_data(payload.cape_data.as_deref()),
+        cape_data: decode_skin_data(payload.cape_data),
         cape_image_width: payload.cape_image_width,
         cape_image_height: payload.cape_image_height,
         cape_id: payload.cape_id.unwrap_or_default(),
-        geometry_data: decode_text(payload.skin_geometry_data.as_deref()),
+        geometry_data: decode_text(payload.skin_geometry_data),
         geometry_data_engine_version: payload.skin_geometry_data_engine_version.unwrap_or_default(),
         animation_data: payload.skin_animation_data.unwrap_or_default(),
         animations: payload.animation_image_data
             .unwrap_or_default()
             .into_iter()
             .map(|a| SkinAnimation {
-                image_data: decode_skin_data(a.image.as_deref()),
+                image_data: decode_skin_data(a.image),
                 image_width: a.image_width,
                 image_height: a.image_height,
                 animation_type: a.animation_type,
@@ -485,14 +492,14 @@ fn is_language_code(code: &str) -> bool {
 }
 
 /// Decode base64 skin data
-fn decode_skin_data(data: Option<&str>) -> Vec<u8> {
-    data.and_then(|s| IMAGE_BASE64.decode(s).ok())
+fn decode_skin_data(data: Option<LargeText>) -> Vec<u8> {
+    data.and_then(|text| IMAGE_BASE64.decode(&*text.0).ok())
         .unwrap_or_default()
 }
 
 /// The geometry is base64 as well, but text
-fn decode_text(data: Option<&str>) -> String {
-    String::from_utf8_lossy(&decode_skin_data(data)).into_owned()
+fn decode_text(data: Option<LargeText>) -> String {
+    String::from_utf8(decode_skin_data(data)).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
 /// Client data parsing errors
@@ -508,6 +515,14 @@ mod tests {
 
     fn jwt(payload: &str) -> String {
         format!("e30.{}.c2ln", URL_SAFE_NO_PAD.encode(payload))
+    }
+
+    #[test]
+    fn a_picture_is_only_copied_if_it_has_to_be() {
+        let read = |json| serde_json::from_str::<ClientDataPayload>(json).unwrap().skin_data.unwrap().0;
+        assert!(matches!(read(r#"{"SkinData":"AB+/"}"#), Cow::Borrowed("AB+/")));
+        assert!(matches!(read(r#"{"SkinData":"AB+\/"}"#), Cow::Owned(text) if text == "AB+/"));
+        assert_eq!(parse_client_data(&jwt(r#"{"SkinData":"AB+\/","CapeData":null}"#)).unwrap().skin.skin_data, [0, 31, 191]);
     }
 
     #[test]

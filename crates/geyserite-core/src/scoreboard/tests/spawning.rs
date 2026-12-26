@@ -55,8 +55,8 @@ async fn a_player_that_comes_back_has_the_current_name_and_score() {
     t.leave("red", &["player1"]);
     t.expect_none();
 
+    // The packet that spawns them has the username
     t.spawn_listed_player(2);
-    // Its name is only in the packet itself, as nobody changed it since
     assert_eq!(t.expect_spawn(2), (None, score));
 
     // Hidden, so the text below the name goes with it

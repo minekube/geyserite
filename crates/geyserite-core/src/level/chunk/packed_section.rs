@@ -4,6 +4,8 @@
 //! the same?", with the arithmetic coder of LZMA: every question has a probability of its own that
 //! follows the answers, and a likely answer takes much less than a bit. This is half of what zlib
 //! needs for the chunks of a real world, and faster.
+//!
+//! No Java counterpart: Java keeps the blocks as the server has sent them.
 
 use super::BLOCK_STORAGE_SIZE as BLOCKS;
 

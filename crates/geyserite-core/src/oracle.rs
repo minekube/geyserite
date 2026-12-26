@@ -475,7 +475,7 @@ async fn scenes(topic: &'static str) {
         let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
         let result = answer(|| {
             if way == ">" {
-                JavaPacketHandler::new(session.clone()).handle_packet(&packet);
+                JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
             }
             match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {
@@ -713,14 +713,16 @@ fn everything_but_the_known_part_has_to_be_equal() {
     assert_eq!(1, other.differences.len());
 }
 
-/// The stored answers are those of the Java build that `tools/java-oracle` names.
+/// The stored answers are those of the Java build that `tools/java-oracle` names, and that is what we port.
 #[test]
-fn the_answers_are_from_the_same_geyser() {
+fn the_answers_are_from_the_geyser_that_we_port() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let geyser = std::fs::read_to_string(root.join("../../tools/java-oracle/geyser.json")).unwrap();
-    let geyser: serde_json::Value = serde_json::from_str(&geyser).unwrap();
+    let json = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(root.join("../../tools").join(file)).unwrap()).unwrap()
+    };
     let commit = std::fs::read_to_string(root.join("tests/oracle/geyser-commit")).unwrap();
-    assert_eq!(geyser["commit"], commit.trim());
+    assert_eq!(json("java-oracle/geyser.json")["commit"], commit.trim());
+    assert_eq!(json("port-analyzer/data/target.json")["geyser"], commit.trim());
 }
 
 #[test]

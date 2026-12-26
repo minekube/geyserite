@@ -26,6 +26,7 @@ pub mod interactive_tag;
 pub mod inventory_utils;
 pub mod item_utils;
 pub mod json_utils;
+pub(crate) mod lenient_json;
 pub mod login_encryption;
 pub mod math;
 pub mod metrics;

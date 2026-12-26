@@ -6,12 +6,12 @@ mod server;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
 use bytes::{Bytes, BytesMut};
 use futures::future::join_all;
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, LostClient, Options, Player, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite};
 
 use rand::Rng;
@@ -33,9 +33,14 @@ impl Drop for Hostile {
 
 impl Hostile {
     async fn start(name: &str) -> Result<Self> {
+        Self::start_with(name, "none").await
+    }
+
+    async fn start_with(name: &str, memory_limit: &str) -> Result<Self> {
         let server = Server::start().await?;
         let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hostile-{name}"));
-        let proxy = Geyserite::start(&proxy_binary()?, &directory, server.address.port()).await?;
+        let variables = [("GEYSER_MEMORY_LIMIT", memory_limit), ("GEYSER_OOM_SCORE_ADJ", "1000")];
+        let proxy = Geyserite::start_with(&proxy_binary()?, &directory, server.address.port(), &variables).await?;
         Ok(Self { server, proxy, log: directory.join("proxy.log") })
     }
 
@@ -44,10 +49,26 @@ impl Hostile {
             server: self.proxy.address,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: true,
+            keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         }
+    }
+
+    /// The files that are open once the downloads after the start don't add connections anymore
+    async fn settled_files(&self) -> Result<usize> {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (mut files, mut since) = (self.proxy.open_files()?, Instant::now());
+        while since.elapsed() < Duration::from_secs(5) {
+            ensure!(Instant::now() < deadline, "the number of open files keeps changing, now {files}");
+            sleep(Duration::from_millis(500)).await;
+            let now = self.proxy.open_files()?;
+            if now != files {
+                (files, since) = (now, Instant::now());
+            }
+        }
+        Ok(files)
     }
 
     /// Nothing of those who left may stay, and whoever is still here must not have noticed them.
@@ -66,9 +87,18 @@ impl Hostile {
         Ok(())
     }
 
+    /// Whether the files and connections of everybody who left are closed again
+    fn check_files(&self, before: usize) -> Result<()> {
+        let left = self.proxy.open_files()?;
+        ensure!(left <= before, "{left} files are open and before it were {before}");
+        Ok(())
+    }
+
     /// A connection of somebody who is not logged in yet
     async fn connect(&self) -> Result<Connection> {
-        let connection = Connection::connect_raknet(self.proxy.address).await?;
+        let started = Instant::now();
+        let connection = Connection::connect_raknet(self.proxy.address).await;
+        let connection = connection.with_context(|| format!("no connection after {:?}", started.elapsed()))?;
         connection.set_protocol_version(NEWEST.protocol);
         Ok(connection)
     }
@@ -82,7 +112,7 @@ impl Hostile {
 async fn servers_that_misbehave() -> Result<()> {
     let mut hostile = Hostile::start("servers").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     let names: Vec<String> = ["Hang", "Close", "Kick", "Garbage", "Nonsense"]
         .iter()
         .flat_map(|what| ["Login", "Config", "Game"].map(|state| format!("{what}{state}")))
@@ -115,8 +145,7 @@ async fn servers_that_misbehave() -> Result<()> {
     println!("after {:?}, {} lines in the log", started.elapsed(), hostile.proxy.log_length());
     // A server that hangs doesn't notice that they left, but the proxy has closed the connections
     sleep(Duration::from_secs(10)).await;
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     hostile.check(1, &other).await
 }
 
@@ -136,6 +165,7 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
         connection.enable_encryption(player.encryption_key(&handshake.jwt)?).await?;
     }
     if phase >= 3 {
+        connection.send(&ClientToServerHandshakePacket {}).await?;
         for response in [ResourcePackResponse::HaveAllPacks, ResourcePackResponse::Completed].into_iter().take(phase - 2) {
             connection.send(&ResourcePackClientResponsePacket { response, pack_ids: Vec::new() }).await?;
         }
@@ -147,7 +177,7 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
 async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     let mut hostile = Hostile::start("vanish").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     for round in 0..4 {
         // Their sockets are gone at once with the runtime, so nobody says goodbye
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
@@ -168,8 +198,7 @@ async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     lost.vanish();
     sleep(Duration::from_secs(15)).await;
     hostile.check(1, &other).await?;
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     Ok(())
 }
 
@@ -198,7 +227,9 @@ async fn packets_in_the_wrong_phase() -> Result<()> {
             let hostile = &hostile;
             async move {
                 let connection = hostile.connect().await?;
-                until(&connection, &Player::new(&format!("Wrong{phase}x{id}")), phase).await?;
+                let name = format!("Wrong{phase}x{id}");
+                let reached = until(&connection, &Player::new(&name), phase).await;
+                reached.with_context(|| format!("{name} was gone too early: {:?}", connection.disconnect_reason()))?;
                 for packet in [id, id + 1, id + 2, 1, 193] {
                     let _ = connection.send_raw(nonsense(packet, 40)).await;
                 }
@@ -255,6 +286,26 @@ async fn clients_that_flood() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
+    let mut hostile = Hostile::start_with("enough-memory", "4g").await?;
+    let other = hostile.join("Alex").await?;
+    hostile.check(1, &other).await?;
+    ensure!(hostile.proxy.log_since(0).iter().any(|line| line.contains("The memory limit is 4096 MiB")));
+
+    // Less than it needs without any player
+    let mut full = Hostile::start_with("little-memory", "8m").await?;
+    let other = full.join("Alex").await?;
+    // Nobody has to leave either
+    sleep(Duration::from_secs(12)).await;
+    full.check(1, &other).await?;
+    full.join("Steve").await?.leave().await;
+    full.check(1, &other).await?;
+    let log = full.proxy.log_since(0).join("\n");
+    ensure!(log.matches("What is free is given back").count() == 1, "{log}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn thousands_of_connections() -> Result<()> {
     let mut hostile = Hostile::start("many").await?;
     let other = hostile.join("Alex").await?;
@@ -272,8 +323,9 @@ async fn thousands_of_connections() -> Result<()> {
         memory.push(hostile.proxy.memory().await?);
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
-    // The first ones may leave something behind that the next ones use again
-    ensure!(memory[8] < memory[4] * 1.1, "the memory grows: {memory:.0?}");
+    // Without them it depends on when the allocator gives something back. What the first ones left
+    // behind is used by the next ones again.
+    ensure!(memory[7] < memory[3] * 1.1, "the memory grows: {memory:.0?}");
     hostile.check(1, &other).await
 }
 
@@ -293,7 +345,7 @@ async fn players_come_and_go() -> Result<()> {
         async move {
             let mut rounds = 0;
             while Instant::now() < end {
-                let transport = if index % 2 == 0 { Transport::RakNet } else { Transport::NetherNet };
+                let transport = if index.is_multiple_of(2) { Transport::RakNet } else { Transport::NetherNet };
                 let options = Options { transport, ..hostile.options() };
                 // Always somebody else, as whoever is kept forever shows then
                 let player = Player::new(&format!("Bot{index}x{rounds}"));
@@ -331,7 +383,7 @@ async fn offers_without_a_connection() -> Result<()> {
     let mut hostile = Hostile::start("offers").await?;
     let other = hostile.join("Alex").await?;
     let mut memory = vec![hostile.proxy.memory().await?];
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     for _ in 0..3 {
         let answered = join_all((0..8).map(|client| {
             let hostile = &hostile;
@@ -359,9 +411,34 @@ async fn offers_without_a_connection() -> Result<()> {
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
     ensure!(memory[6] < memory[2] * 1.1, "the memory grows: {memory:.0?}");
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     hostile.check(1, &other).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn connections_without_a_login() -> Result<()> {
+    let mut hostile = Hostile::start("silent").await?;
+    let other = hostile.join("Alex").await?;
+    let nethernet = Options { transport: Transport::NetherNet, ..hostile.options() };
+    let another = Client::join(Player::new("Efe"), &nethernet).await?;
+
+    let started = Instant::now();
+    let mut silent = Vec::new();
+    for index in 0..4 {
+        silent.push(hostile.connect().await?);
+        let player = Player::new(&format!("Silent{index}"));
+        silent.push(Connection::connect_nethernet(hostile.proxy.address, &player.key, &player.claims()?).await?);
+    }
+    let ended = join_all(silent.iter().map(|connection| async {
+        while connection.recv_batch().await.is_ok() {}
+        started.elapsed().as_secs()
+    }));
+    let ended = timeout(Duration::from_secs(60), ended).await?;
+    println!("they had to leave after {ended:?} seconds");
+    // 30 seconds for the login, and 10 more to read why they have to leave
+    ensure!(ended.iter().all(|seconds| (39..45).contains(seconds)), "{ended:?}");
+    ensure!(!another.has_ended(), "a player had to leave, too");
+    hostile.check(2, &other).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -378,7 +455,9 @@ async fn one_player_and_the_health_check() -> Result<()> {
     client.leave().await;
     sleep(Duration::from_secs(2)).await;
     ensure!(hostile.server.online() == 0, "still {}", hostile.server.online());
-    println!("{:.0} MiB at most, {:.0} MiB at the end", hostile.proxy.peak_memory()?, hostile.proxy.memory().await?);
+    // Only Linux tells the most
+    let most = hostile.proxy.peak_memory().ok();
+    println!("{most:.0?} MiB at most, {:.0} MiB at the end", hostile.proxy.memory().await?);
     hostile.proxy.stop().await?;
     ensure!(!hostile.proxy.is_healthy().await?, "healthy without a proxy");
     Ok(())

@@ -75,6 +75,9 @@ export const PANIC_BODY = /^(?:panic|unimplemented|todo)!\s*\([\s\S]*\)$/;
 /** A function that somebody still has to write, whatever its comments say */
 export const UNFINISHED_BODY = /^(?:unimplemented|todo)!/;
 
+/** Released libraries of others that lie here with small changes. What is open in them is for their authors. */
+export const LIBRARIES_OF_OTHERS = ["crates/sctp-proto", "crates/str0m-rust-crypto"];
+
 /** Comments that say what Java does there, or why there is nothing of Java. "The Java inventory" says neither. */
 export const EXPLAINED_BY_JAVA =
   /\bJava\b(?!\s+(?:block|chunk|client|edition|entity|id|inventory|item|packet|player|protocol|server|slot|version|window)s?\b)/;
@@ -161,7 +164,10 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
 ];
 
 /** Java files that headers may name although no submodule has them */
-export const LIBRARIES_WITHOUT_SUBMODULE = [/^org\/geysermc\/api\//]; // base-api, once a part of Geyser
+export const LIBRARIES_WITHOUT_SUBMODULE = [
+  /^org\/geysermc\/api\//, // base-api, once a part of Geyser
+  /^org\/cloudburstmc\/nbt\/(?:NbtMap|NbtMapBuilder)\.java$/,
+];
 
 // =============================================================================
 // External Upstream Mappings

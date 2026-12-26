@@ -95,24 +95,26 @@ pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
     if cx.session.should_simulate_vehicle(base.geyser_id()) {
         let position = previous_vehicle.position();
         base.set_position(position);
-        cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
+        cx.session.sync_client_vehicle_position(cx.entity, position.to_f64());
     }
 }
 
 pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
     // The client moves the vehicle it controls by itself
-    if cx.session.should_simulate_vehicle(cx.entity.geyser_id()) {
+    if cx.is_simulated() {
         return;
     }
     let base = cx.base();
-    let (position, previous) = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
+    let landed_or_left = base.is_on_ground() != on_ground;
+    cx.session.move_client_vehicle(cx.entity, delta.to_f64());
+    let moved = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
-    cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
     if !base.is_valid() {
         return;
     }
 
-    let position = cx.entity.bedrock_position();
+    let position = cx.entity.bedrock_position_from(moved.position, moved.offset);
+    let previous = moved.previous_rotation;
     let mut packet = MoveEntityDeltaPacket {
         runtime_entity_id: base.geyser_id(),
         x: position.x,
@@ -129,6 +131,10 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
     packet.set_flag(MoveEntityDeltaFlag::HasPitch, rotation.pitch != previous.x);
     packet.set_flag(MoveEntityDeltaFlag::HasYaw, rotation.yaw != previous.y);
     packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, rotation.head_yaw != previous.z);
+    // Nothing to tell the client. Geyser sends it anyway
+    if packet.flags == 0 && !landed_or_left {
+        return;
+    }
     packet.set_flag(MoveEntityDeltaFlag::OnGround, on_ground);
     cx.session.send_packet(&packet);
 }
@@ -249,4 +255,31 @@ pub fn has_leashes_to_drop(cx: Cx) -> bool {
                 leashed.bounding_box_height().into(),
             ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use geyserite_protocol_java::data::EntityType;
+
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+
+    #[tokio::test]
+    async fn a_movement_by_nothing_is_only_sent_when_the_entity_lands_or_leaves_the_ground() {
+        let session = standing_player().await;
+        let stand = spawn(&session, 7, EntityType::ArmorStand, (4.5, 64.0, 4.5));
+        let cx = Cx::new(&session, &*stand);
+        let flags = |delta, on_ground| {
+            session.sent_packets.lock().clear();
+            move_relative_raw(cx, delta, cx.rotation(), on_ground);
+            session.take_sent::<MoveEntityDeltaPacket>().iter().map(|packet| packet.flags).collect::<Vec<_>>()
+        };
+        let (still, on_ground) = (Vec3f::zero(), MoveEntityDeltaFlag::OnGround.bit());
+        cx.base().set_on_ground(false);
+        assert!(flags(still, false).is_empty());
+        assert_eq!(flags(still, true), [on_ground]);
+        assert!(flags(still, true).is_empty());
+        assert_eq!(flags(Vec3f::new(0.0, 1.0, 0.0), true), [on_ground | MoveEntityDeltaFlag::HasY.bit()]);
+        assert_eq!(flags(still, false), [0]);
+    }
 }

@@ -230,7 +230,7 @@ impl BedrockEntityDefinitionRegistry {
         Err(DefinitionRegistrationError::UnknownDefinition(entity_identifier.clone()))
     }
 
-    /// Tells a client the properties that entities can have, first of those of the game
+    /// Tells a client the properties that entities can have, each entity once
     ///
     /// Ported from: `GeyserSession.syncEntityProperties`
     pub fn property_packets(&self, codec: i32) -> Arc<[Bytes]> {

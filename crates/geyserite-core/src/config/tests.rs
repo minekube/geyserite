@@ -73,7 +73,8 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
     variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
 }
 
-/// A new file is what Java writes, byte for byte, and is left alone afterwards.
+/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes, with comments
+/// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
     let files = Files::new();
@@ -157,6 +158,48 @@ fn migrates_every_option_of_version_4() {
     assert!(!config.enable_metrics);
     assert_eq!(config.metrics_uuid, Uuid::nil());
     assert_eq!(config.config_version, CONFIG_VERSION);
+}
+
+/// A program that starts Geyser can write one like this: options of version 4 with ones of today in between.
+#[test]
+fn reads_a_config_with_options_of_two_versions() {
+    let files = Files::new();
+    let config = load(files.copy("embedded.yml"));
+
+    let bedrock = &config.bedrock;
+    assert_eq!((&*bedrock.address, bedrock.port, bedrock.webrtc_port), ("udp.example", 19132, 19133));
+    assert_eq!((bedrock.transport, bedrock.signaling.mode), (Transport::Both, SignalingMode::Builtin));
+    assert_eq!(bedrock.signaling.advertise_addresses, ["203.0.113.7:19133"]);
+    assert!(!bedrock.signaling.stun_discovery);
+
+    let java = &config.remote;
+    assert_eq!((&*java.address, java.port, java.auth_type), ("127.0.0.1", 25567, AuthType::Floodgate));
+    assert!(java.forward_hostname);
+
+    let motd = &config.motd;
+    assert_eq!((&*motd.primary_motd, &*motd.secondary_motd, motd.max_players), ("Example", "Bedrock cross-play", 100));
+    assert!(!motd.passthrough_motd && !motd.passthrough_player_counts);
+
+    let gameplay = &config.gameplay;
+    assert_eq!((&*gameplay.server_name, gameplay.cooldown_type), ("Example", CooldownType::Crosshair));
+    assert!(gameplay.show_coordinates);
+    // As in Geyser, "allow-custom-skulls" only counts next to this one
+    assert_eq!(gameplay.max_visible_custom_skulls, 128);
+    let off = [
+        gameplay.forward_player_ping,
+        gameplay.enable_custom_content,
+        gameplay.disable_bedrock_scaffolding,
+        gameplay.xbox_achievements_enabled,
+        config.log_player_ip_addresses,
+        config.notify_on_new_bedrock_update,
+        config.debug_mode,
+    ];
+    assert_eq!(off, [false; 7]);
+
+    let advanced = &config.advanced;
+    assert_eq!((&*advanced.floodgate_key_file, advanced.scoreboard_packet_threshold), ("key.bin", 20));
+    assert_eq!((advanced.bedrock.compression_level, advanced.bedrock.mtu), (4, 1400));
+    assert!(advanced.java.use_haproxy_protocol && !advanced.bedrock.use_haproxy_protocol());
 }
 
 #[test]
@@ -383,6 +426,20 @@ fn names_variables_that_are_no_option() {
         ]
     );
     assert_eq!(root, before);
+}
+
+#[test]
+fn finds_the_variable_of_a_system_property() {
+    for (property, variable) in [
+        ("geyserSignalingAddress", Some("GEYSER_SIGNALING_ADDRESS")),
+        ("geyserNetherNetLogLevel", Some("GEYSER_NETHERNET_LOG_LEVEL")),
+        ("Geyser.NoPlayerListPS", Some("GEYSER_NO_PLAYER_LIST_PS")),
+        ("Geyser.RakRateLimitingDisabled", Some("GEYSER_RAK_RATE_LIMITING_DISABLED")),
+        ("geyserTransport", None),
+        ("io.netty.eventLoopThreads", None),
+    ] {
+        assert_eq!(super::variable_of_property(property), variable, "{property}");
+    }
 }
 
 #[test]

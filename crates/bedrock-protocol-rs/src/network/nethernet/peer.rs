@@ -19,7 +19,7 @@ use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
 
 use super::address::{AddressSource, SourcedAddress};
-use super::framing::{next_segment, segment_count, MessageAssembler};
+use super::framing::{next_segment, segment_count, BrokenFraming, MessageAssembler};
 #[cfg(feature = "test-utils")]
 use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
@@ -53,6 +53,9 @@ const FIRST_HANDED_OVER: usize = 128 * 1024;
 const FASTEST: f64 = 2_500_000.0;
 
 const TIMED_OUT: &str = "timed out";
+
+/// How often to look at the limit for messages of all clients that are not complete, if this one has any.
+const UNFINISHED_INTERVAL: Duration = Duration::from_millis(100);
 
 /// How far a join got before it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,8 +163,9 @@ enum Command {
 struct Shared {
     closed: AtomicBool,
     reason: OnceLock<DisconnectReason>,
-    /// Bytes handed over to the task, and bytes the transport still holds.
+    /// Bytes handed over to the task, bytes that wait there, and bytes on their way to the client.
     handed_over: AtomicUsize,
+    waiting: AtomicUsize,
     in_transport: AtomicUsize,
     /// Bytes received that nobody has read yet.
     unread: AtomicUsize,
@@ -171,6 +175,12 @@ struct Shared {
 }
 
 impl Shared {
+    /// Bytes the client has not confirmed.
+    fn held(&self) -> usize {
+        // In the order they move, so that none are missed
+        [&self.handed_over, &self.waiting, &self.in_transport].iter().map(|bytes| bytes.load(Ordering::Acquire)).sum()
+    }
+
     fn end(&self, reason: DisconnectReason) {
         let _ = self.reason.set(reason);
         self.closed.store(true, Ordering::Release);
@@ -234,16 +244,27 @@ impl NetherNetChannel {
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
-            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
+            queued_to_send: shared.held(),
             unread: shared.unread.load(Ordering::Acquire),
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
     }
 
-    /// How many bytes wait to be sent.
+    /// How many bytes arrived and were not read yet.
+    pub fn unread_bytes(&self) -> usize {
+        self.shared.unread.load(Ordering::Acquire)
+    }
+
+    /// How many bytes wait to be sent for the first time, without those on their way to the client.
     pub fn unsent_bytes(&self) -> usize {
-        self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
+        // In the order they move, so that none are missed
+        self.shared.handed_over.load(Ordering::Acquire) + self.shared.waiting.load(Ordering::Acquire)
+    }
+
+    /// How many bytes are on their way to the client.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.shared.in_transport.load(Ordering::Acquire)
     }
 
     /// The largest message that can be sent, in bytes.
@@ -288,7 +309,7 @@ impl NetherNetChannel {
             )));
         }
         let shared = &self.shared;
-        let queued = shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire);
+        let queued = shared.held();
         if queued + message.len() > MAX_QUEUED_BYTES {
             shared.end(DisconnectReason::QueueTooLong);
             let _ = self.commands.send(Command::Close);
@@ -419,6 +440,8 @@ pub(in crate::network) struct Peer {
     progress: JoinProgress,
     /// Since when nothing is taken, because too much is unread
     refuses_since: Option<Instant>,
+    /// What this client has of the limit for messages that are not complete
+    unfinished: rak_rs::UnfinishedShare,
     done: watch::Sender<bool>,
 }
 
@@ -470,6 +493,7 @@ impl Peer {
             media: None,
             progress: JoinProgress::None,
             refuses_since: None,
+            unfinished: rak_rs::UnfinishedShare::default(),
             done,
         })
     }
@@ -509,8 +533,12 @@ impl Peer {
             if self.hand_over()? {
                 continue;
             }
+            if self.has_unfinished()? {
+                wake = wake.min(Instant::now() + UNFINISHED_INTERVAL);
+            }
             let held = self.held();
-            self.shared.in_transport.store(held, Ordering::Release);
+            self.shared.in_transport.store(held - self.waiting.bytes, Ordering::Release);
+            self.shared.waiting.store(self.waiting.bytes, Ordering::Release);
             if let Some(deadline) = closing {
                 if held == 0 || Instant::now() >= deadline {
                     return Ok(());
@@ -541,6 +569,10 @@ impl Peer {
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
                     Some(Command::Send(message)) => {
+                        // The transport only knows the time of its last input. After a quiet moment what it sends now
+                        // would be late already, count as lost, and make everything after it slow.
+                        self.input(Input::Timeout(Instant::now()))?;
+                        self.shared.waiting.fetch_add(message.len(), Ordering::AcqRel);
                         self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
                         self.waiting.push(message);
                     }
@@ -589,6 +621,23 @@ impl Peer {
             return Err(Ended(Some(DisconnectReason::QueueTooLong)));
         }
         Ok(false)
+    }
+
+    /// Whether a message is not complete yet. Ends the connection if that takes too long, or if all clients together
+    /// have too much of it and this one is to blame.
+    fn has_unfinished(&mut self) -> Result<bool, Ended> {
+        let mut bytes = 0;
+        for channel in [&mut self.reliable, &mut self.unreliable].into_iter().flatten() {
+            if channel.assembler.unfinished_bytes() > 0 {
+                channel.assembler.expire(Instant::now()).map_err(broken)?;
+                bytes += channel.assembler.unfinished_bytes();
+            }
+        }
+        if self.unfinished.update(bytes) {
+            debug!("Closing a NetherNet connection, as there is too much that is not complete");
+            return Err(Ended(Some(DisconnectReason::SplitQueueTooLong)));
+        }
+        Ok(bytes > 0)
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
@@ -709,10 +758,7 @@ impl Peer {
         let Some(channel) = channels.into_iter().flatten().find(|channel| channel.id == id) else {
             return Ok(());
         };
-        let message = channel.assembler.decode(segment).map_err(|broken| {
-            debug!("Closing a NetherNet connection: {}", broken.what);
-            Ended(Some(broken.reason))
-        })?;
+        let message = channel.assembler.decode(segment).map_err(broken)?;
         let Some(message) = message else {
             return Ok(());
         };
@@ -783,6 +829,11 @@ impl Peer {
             }
         }
     }
+}
+
+fn broken(framing: BrokenFraming) -> Ended {
+    debug!("Closing a NetherNet connection: {}", framing.what);
+    Ended(Some(framing.reason))
 }
 
 fn failed(error: &str0m::RtcError) -> Ended {

@@ -278,7 +278,7 @@ mod tests {
             let mut file = zip.by_index(index).unwrap();
             let mut content = String::new();
             file.read_to_string(&mut content).unwrap();
-            let path = file.name().strip_prefix(PACK_ROOT).unwrap().to_owned();
+            let path = file.name().unwrap().strip_prefix(PACK_ROOT).unwrap().to_owned();
             files.insert(path, serde_json::from_str(&content).unwrap());
         }
         files

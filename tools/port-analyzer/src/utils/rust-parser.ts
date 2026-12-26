@@ -23,6 +23,8 @@ export interface RustFunction {
   /** The comments right above the function and in its body */
   comments: string;
   owner: FunctionOwner;
+  /** Has `#[cfg(...)]`, so it can be one of several with this name */
+  isForSome: boolean;
   isTest: boolean;
 }
 
@@ -162,6 +164,7 @@ export function readFunctions(source: string): RustFunction[] {
         .map((it) => it.content)
         .join("\n"),
       owner: ownerOf(block.parent),
+      isForSome: /#\[cfg\(/.test(block.header),
       isTest: testRanges.some(([from, to]) => from <= at && at <= to),
     });
   }

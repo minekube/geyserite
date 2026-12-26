@@ -1,13 +1,15 @@
 //! What is known about all stored bytes
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::sync::Arc;
 
 use hashbrown::HashTable;
 
 use super::space::Space;
-use super::{ContentHash, SourceHash};
+use super::{ContentHash, Sizes, SourceHash};
 
 /// Tables of up to this size aren't made smaller
 const SMALL: usize = 1024;
@@ -195,6 +197,17 @@ impl Table {
         Some(loaded.bytes)
     }
 
+    /// How large the bytes with these numbers are, and all the others
+    pub fn sizes(&self, numbers: &HashSet<u32>) -> [Sizes; 2] {
+        let mut sizes = [Sizes::default(); 2];
+        for (number, entry) in (0..).zip(&self.entries).filter(|(_, entry)| entry.owners > 0 && !entry.is_lost()) {
+            let sizes = &mut sizes[usize::from(!numbers.contains(&number))];
+            let place = if entry.loaded == NOWHERE { &mut sizes.in_file } else { &mut sizes.in_memory };
+            *place += entry.length as usize;
+        }
+        sizes
+    }
+
     pub fn is_loaded(&self, number: u32) -> bool {
         self.entry(number).loaded != NOWHERE
     }
@@ -266,9 +279,16 @@ impl Table {
         self.wake_at = wake_at;
     }
 
-    pub fn take_place(&mut self, length: usize) -> Option<Place> {
-        let length = u32::try_from(length).ok()?;
-        Some(Place { position: self.space.take(length)?, length })
+    /// Places for the first ones of these lengths, see [`Space::take`]. None if the file is full.
+    pub fn take_places(&mut self, lengths: impl Iterator<Item = usize> + Clone) -> Vec<Place> {
+        let lengths = lengths.map(|length| u32::try_from(length).unwrap_or(u32::MAX));
+        let Some((mut position, count)) = self.space.take(lengths.clone()) else { return Vec::new() };
+        let places = lengths.take(count).map(|length| {
+            let place = Place { position, length };
+            position += length;
+            place
+        });
+        places.collect()
     }
 
     /// If nothing is there after all
@@ -291,6 +311,10 @@ impl Table {
 
     pub fn file_length(&self) -> u32 {
         self.space.file_length()
+    }
+
+    pub fn allow_file(&mut self, length: u64) {
+        self.space.allow(length);
     }
 
     pub fn has_too_much_loaded(&self) -> bool {

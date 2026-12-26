@@ -424,7 +424,11 @@ impl EntityCache {
     ///
     /// Ported from: `EntityCache.removeAllPlayerEntities()`
     pub fn clear_players(&self) {
-        *self.players.write() = KnownPlayers::default();
+        let players = std::mem::take(&mut *self.players.write());
+        for player in players.iter().map(KnownPlayer::listing) {
+            // Java forgets this. A skin that is sent a moment later would list the player again, for good
+            player.set_listed(false);
+        }
     }
 
     /// Sends the metadata of the entity with the next tick.
