@@ -3,18 +3,20 @@ import { Data, Effect } from "effect"
 
 export class DockerError extends Data.TaggedError("DockerError")<{ command: string; output: string }> {
   override get message() {
-    return `docker ${this.command}: ${this.output}`
+    return `${this.command}: ${this.output}`
   }
 }
 
 /** Runs docker and returns what it says on both outputs, so the log of a container is complete. */
-export const docker = (...args: ReadonlyArray<string>) =>
+export const docker = (...args: ReadonlyArray<string>) => execute(["docker", ...args])
+
+export const execute = (command: ReadonlyArray<string>) =>
   Effect.callback<string, DockerError>((resume) => {
-    const process = Bun.spawn(["docker", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
+    const process = Bun.spawn([...command], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
     Promise.all([new Response(process.stdout).text(), new Response(process.stderr).text(), process.exited]).then(
       ([out, error, code]) =>
-        resume(code === 0 ? Effect.succeed(out + error) : Effect.fail(new DockerError({ command: args.join(" "), output: (error || out).trim() }))),
-      (cause) => resume(Effect.fail(new DockerError({ command: args.join(" "), output: String(cause) })))
+        resume(code === 0 ? Effect.succeed(out + error) : Effect.fail(new DockerError({ command: command.join(" "), output: (error || out).trim() }))),
+      (cause) => resume(Effect.fail(new DockerError({ command: command.join(" "), output: String(cause) })))
     )
     return Effect.sync(() => process.kill())
   })

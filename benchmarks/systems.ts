@@ -4,7 +4,7 @@ import { mkdtemp, rm, cp, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { container, docker, DockerError, network, NO_SKINS, PROXY, CLIENTS } from "./docker.ts"
+import { container, docker, DockerError, execute, network, NO_SKINS, PROXY, CLIENTS } from "./docker.ts"
 import { rounded, type System } from "./results.ts"
 
 export const images = fileURLToPath(new URL("images/", import.meta.url))
@@ -110,8 +110,12 @@ export const prepareJava = Effect.fn("prepareJava")(function*(tuned: Variant | u
   )
 })
 
-const shell = (command: string) =>
-  Effect.promise(async () => (await Bun.$`bash -o pipefail -c ${command}`.quiet().text()).trim())
+/** The number of bytes that come out of a pipe */
+const bytes = (command: string) =>
+  execute(["bash", "-o", "pipefail", "-c", `${command} | wc -c`]).pipe(
+    Effect.map(Number),
+    Effect.filterOrFail((count) => count > 0, () => new DockerError({ command, output: "it gives nothing" }))
+  )
 
 /** The sizes are those of the unpacked files, and of the same files with gzip, about what is downloaded. */
 export const describe = Effect.fn("describe")(function*(variant: Variant, commit: string | undefined, known: ReadonlyArray<System>) {
@@ -121,13 +125,13 @@ export const describe = Effect.fn("describe")(function*(variant: Variant, commit
   const sizes = yield* Effect.scoped(Effect.gen(function*() {
     const files = yield* container(`files-${variant.id}`, [], variant.image, [])
     return yield* Effect.all({
-      unpacked: shell(`docker export ${files} | wc -c`),
-      packed: shell(`docker export ${files} | gzip -6 | wc -c`),
-      program: shell(`docker cp ${files}:${variant.program} - | tar -xO | wc -c`)
+      unpacked: bytes(`docker export ${files}`),
+      packed: bytes(`docker export ${files} | gzip -6`),
+      program: bytes(`docker cp ${files}:${variant.program} - | tar -xO`)
     }, { concurrency: "unbounded" })
   }))
   const isJava = variant.id !== "geyserite"
-  const megabytes = (bytes: string) => rounded(Number(bytes) / 1e6)
+  const megabytes = (count: number) => rounded(count / 1e6)
   const runtime = (image.Config.Env as Array<string>).find((it) => it.startsWith("JAVA_VERSION="))?.slice(13)
   const system: System = {
     id: variant.id,

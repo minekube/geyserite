@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { ready, refaults, samples, steps, stepsOf } from "./measure.ts"
+import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
 import { smallestLimit, summarize, type LimitRun } from "./results.ts"
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString().replace("Z", "000000Z")
@@ -15,6 +15,15 @@ test("the lines of the harness are its steps", () => {
     { time: Date.UTC(2026, 0, 1, 0, 0, 10), players: 0 },
     { time: Date.UTC(2026, 0, 1, 0, 0, 30), players: 10, join: { median: 243.5, max: 1954.4 }, trip: { median: 0.5, p99: 5.3, max: 17.5 } },
     { time: Date.UTC(2026, 0, 1, 0, 0, 50), players: 0 }
+  ])
+})
+
+test("the first of two equal steps is the warm-up", () => {
+  const twice = `${harness.split("\n").slice(0, 4).join("\n")}
+${at(40)} 00:00:40      10                                         -      -  none | 0.4 ms, 2.0 ms, 3.0 ms`
+  expect(warm(steps(twice))).toEqual([
+    { time: Date.UTC(2026, 0, 1, 0, 0, 10), players: 0 },
+    { time: Date.UTC(2026, 0, 1, 0, 0, 40), players: 10, join: { median: 243.5, max: 1954.4 }, trip: { median: 0.4, p99: 2, max: 3 } }
   ])
 })
 

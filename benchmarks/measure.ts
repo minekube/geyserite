@@ -52,12 +52,23 @@ export const steps = (log: string): Array<Line> =>
     const found = line.match(/^(\S+Z) \d\d:\d\d:\d\d +(\d+) +-/)
     if (!found) return []
     const times = [...line.matchAll(/([\d.]+) ms/g)].map((time) => Number(time[1]))
-    const [join, slowest, trip, p99, max] = times
+    // Nobody joins in a step with as many players as the one before
+    const [trip, p99, max] = times.slice(-3)
+    const [join, slowest] = times.length === 5 ? times : []
     return [{
       time: Date.parse(found[1]!),
       players: Number(found[2]),
-      ...(times.length === 5 ? { join: { median: join!, max: slowest! }, trip: { median: trip!, p99: p99!, max: max! } } : {})
+      ...(join === undefined ? {} : { join: { median: join, max: slowest! } }),
+      ...(times.length < 3 ? {} : { trip: { median: trip!, p99: p99!, max: max! } })
     }]
+  })
+
+/** Of two steps with as many players the first one was the warm-up, only how long the players took to join is kept from it. */
+export const warm = (lines: ReadonlyArray<Line>): Array<Line> =>
+  lines.flatMap((line, index) => {
+    const [before, after] = [lines[index - 1], lines[index + 1]]
+    if (line.players > 0 && after?.players === line.players) return []
+    return [before?.players === line.players && before.join ? { ...line, join: before.join } : line]
   })
 
 /** When the proxy answered for the first time */

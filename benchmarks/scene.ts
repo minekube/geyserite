@@ -5,7 +5,7 @@ import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CLIENTS, container, docker, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
-import { ready, refaults, samples, steps, stepsOf } from "./measure.ts"
+import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
 import { images, type Variant } from "./systems.ts"
 
@@ -20,6 +20,8 @@ export interface Play {
   readonly volume: string
   readonly scene: Scene
   readonly walks: boolean
+  /** The first step happens twice and counts once, as Java compiles a lot when the first players come */
+  readonly warmsUp: boolean
   /** The folder with the region files of the world */
   readonly chunks: string
 }
@@ -47,7 +49,7 @@ const play = (options: Play) =>
       ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", "4",
       "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
     ], "geybench-harness", [
-      "/play.sh", PROXY, "--players", scene.players.join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`,
+      "/play.sh", PROXY, "--players", [...(options.warmsUp ? scene.players.slice(0, 1) : []), ...scene.players].join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`,
       "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no", "--chunks", "/chunks"
     ])
     const load = loadavg()[0]!
@@ -79,7 +81,7 @@ const play = (options: Play) =>
       load,
       started: Date.parse(state.StartedAt),
       ready: ready(log),
-      lines: steps(log),
+      lines: warm(steps(log)),
       samples: samples(yield* docker("logs", watch)),
       survived,
       problem: survived ? undefined

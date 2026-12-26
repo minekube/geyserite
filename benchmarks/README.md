@@ -40,6 +40,8 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
 - **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. Before the first
   run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
   from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
+- **The warm-up:** the first step, with 10 players, happens twice and counts once, as a JVM compiles most of its code when the first players
+  come. Only `join_median` has these joins in it.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
 
 ## What the numbers mean

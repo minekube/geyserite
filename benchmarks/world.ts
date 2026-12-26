@@ -26,8 +26,9 @@ export const prepareWorld = Effect.gen(function*() {
     ], "itzg/minecraft-server:java25", [])
     yield* docker("start", server)
     yield* said(server, "RCON running")
-    const run = (...command: ReadonlyArray<string>) => docker("exec", server, "rcon-cli", ...command)
-    for (const [x, z] of SQUARES) yield* run("forceload", "add", `${x}`, `${z}`, `${x + 255}`, `${z + 255}`)
+    // As one argument, or it takes a negative number for an option of its own
+    const run = (command: string) => docker("exec", server, "rcon-cli", command)
+    for (const [x, z] of SQUARES) yield* run(`forceload add ${x} ${z} ${x + 255} ${z + 255}`)
     // Finished once the last chunk of each row is there, in all squares
     const missing = Effect.fn("missing")(function*() {
       const checks = SQUARES.flatMap(([x, z]) => Array.from({ length: 16 }, (_, row) => `execute if loaded ${x + 255} 0 ${z + row * 16}`))
@@ -35,7 +36,7 @@ export const prepareWorld = Effect.gen(function*() {
       return answers.filter((answer) => !answer.includes("passed")).length
     })
     yield* missing().pipe(Effect.repeat({ until: (count) => count === 0, schedule: Schedule.spaced("5 seconds") }))
-    yield* run("save-all", "flush")
+    yield* run("save-all flush")
     yield* docker("stop", "-t", "120", server)
     yield* Effect.promise(() => mkdir(folder, { recursive: true }))
     const copy = join(folder, "copy")

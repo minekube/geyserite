@@ -153,7 +153,7 @@ const main = Effect.scoped(Effect.gen(function*() {
       }
     })
   const options_ = (variant: Variant, scene: Scene, flags: ReadonlyArray<string> = []): Play => ({
-    variant, scene, flags, volume: folders.get(variant.id)!, walks: true, chunks
+    variant, scene, flags, volume: folders.get(variant.id)!, walks: true, warmsUp: true, chunks
   })
   const onePlayer = (transport: Transport) => scene(transport, { players: [1], worlds: 1, seconds: 1, rest_seconds: 0 })
 
@@ -161,7 +161,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   for (const variant of variants) {
     folders.set(variant.id, yield* volume(variant.id))
     yield* untilQuiet
-    const { problem } = yield* playStart(options_(variant, { ...onePlayer("raknet"), seconds: 40 }), "first", 0)
+    const { problem } = yield* playStart({ ...options_(variant, { ...onePlayer("raknet"), seconds: 40 }), warmsUp: false }, "first", 0)
     if (problem) return yield* Effect.fail(new Error(`${variant.name} doesn't work: ${problem}`))
   }
 
@@ -169,7 +169,7 @@ const main = Effect.scoped(Effect.gen(function*() {
     yield* inRounds("start", (variant, transport, round) =>
       Effect.scoped(Effect.gen(function*() {
         for (const start of ["first", "later"] as const) {
-          const play = options_(variant, onePlayer(transport))
+          const play = { ...options_(variant, onePlayer(transport)), warmsUp: false }
           const { run, problem } = yield* playStart(
             start === "first" ? { ...play, volume: yield* volume("empty") } : play, start, round
           )
