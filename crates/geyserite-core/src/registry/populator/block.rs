@@ -18,6 +18,7 @@ use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
+use crate::registry::bedrock_blocks::CustomBlockDefinition;
 use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BlockMappings, CustomBlockStates};
 use crate::translator::collision::BlockCollision;
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
@@ -155,13 +156,11 @@ impl BlockRegistryPopulator {
         let states = custom_states(&blocks)?;
         let overrides = Self::overrides(states)?;
 
+        let mut definitions: Arc<[CustomBlockDefinition]> = Arc::default();
         for (palette, protocol_version) in PALETTES {
-            let definitions = blocks.iter().zip(START_OFFSET..).map(|(block, id)| {
-                let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
-                (block.identifier().to_string(), to_network_nbt(&data))
-            });
+            definitions = custom_definitions(&blocks, protocol_version, definitions);
             let mappings =
-                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.collect())
+                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.clone())
                     .map_err(|error| format!("Blocks of Bedrock {palette}: {error}"))?;
             BlockRegistries::blocks().register(protocol_version, Arc::new(mappings));
         }
@@ -228,6 +227,20 @@ impl BlockRegistryPopulator {
     }
 }
 
+/// How a version defines these blocks. Most define them like the `previous` one, and share them.
+fn custom_definitions(
+    blocks: &[Arc<dyn CustomBlockData>],
+    protocol_version: i32,
+    previous: Arc<[CustomBlockDefinition]>,
+) -> Arc<[CustomBlockDefinition]> {
+    let definitions = blocks.iter().zip(START_OFFSET..).map(|(block, id)| {
+        let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
+        (block.identifier().into(), to_network_nbt(&data).into())
+    });
+    let definitions: Vec<CustomBlockDefinition> = definitions.collect();
+    if *definitions == *previous { previous } else { definitions.into() }
+}
+
 /// The states of these blocks for all palettes
 fn custom_states(blocks: &[Arc<dyn CustomBlockData>]) -> Result<&'static CustomBlockStates, String> {
     let states = blocks
@@ -242,7 +255,7 @@ fn custom_states(blocks: &[Arc<dyn CustomBlockData>]) -> Result<&'static CustomB
 #[cfg(test)]
 pub(crate) fn mappings_with_blocks(blocks: &[Arc<dyn CustomBlockData>]) -> BlockMappings {
     let (newest, _) = PALETTES[PALETTES.len() - 1];
-    BlockMappings::new(newest, custom_states(blocks).unwrap(), [], Vec::new()).unwrap()
+    BlockMappings::new(newest, custom_states(blocks).unwrap(), [], Arc::default()).unwrap()
 }
 
 /// An entry of a block palette
@@ -300,6 +313,30 @@ mod tests {
         for state in floor.chain(walls) {
             assert!(states.contains(&state), "{state} is not in {states:?}");
         }
+    }
+
+    #[test]
+    fn versions_share_the_definitions_of_custom_blocks_until_they_differ() {
+        use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData};
+        use geyserite_api::block::custom::component::BoxComponent;
+
+        let components = GeyserCustomBlockComponents::builder()
+            .collision_boxes(vec![BoxComponent::new(-8.0, 0.0, -8.0, 4.0, 8.0, 16.0)])
+            .unwrap()
+            .build();
+        let block = GeyserCustomBlockData::builder().name("box".to_string()).components(components);
+        let blocks: [Arc<dyn CustomBlockData>; 1] = [block.build().unwrap()];
+
+        let mut all: Vec<Arc<[CustomBlockDefinition]>> = vec![Arc::default()];
+        for (_, version) in PALETTES {
+            let definitions = custom_definitions(&blocks, version, all[all.len() - 1].clone());
+            let data = CustomBlockRegistryPopulator::block_property_data(blocks[0].as_ref(), START_OFFSET, version);
+            assert_eq!(*definitions, [(blocks[0].identifier().into(), to_network_nbt(&data).into())]);
+            all.push(definitions);
+        }
+        all.dedup_by(|left, right| Arc::ptr_eq(left, right));
+        // Nothing, before and since 26.60
+        assert_eq!(all.len(), 3);
     }
 
     #[test]
