@@ -201,10 +201,12 @@ impl GeyserSession {
         let has_to_wait = |waits, behind| {
             let (unsent, stored) = {
                 let upstream = self.upstream().read();
-                (upstream.unsent_bytes(), upstream.stored_bytes_in_memory())
+                (upstream.unsent_bytes(), upstream.stored_bytes())
             };
-            let most = if frees_memory() { MAX_UNSENT_IN_FILE } else { MAX_UNSENT_TO_READ };
-            if reading_waits(waits, unsent, most, behind) {
+            // Whether there is a file is only asked if it matters, as that locks something of all players
+            if reading_waits(waits, unsent, MAX_UNSENT_TO_READ, behind)
+                && (!frees_memory() || reading_waits(waits, unsent, MAX_UNSENT_IN_FILE, behind))
+            {
                 return true;
             }
             // With so little nobody waits because of the others, and this is asked for every packet
@@ -215,7 +217,7 @@ impl GeyserSession {
             // stays as much as it may be all the time, so the server would always have to wait for that.
             self.count_what_waits();
             let most = self.event_loop().share().may_wait(MAX_UNSENT_TO_READ, ALWAYS_ALLOWED);
-            reading_waits(waits, stored, most, behind)
+            reading_waits(waits, stored, most, behind) && !frees_memory()
         };
         while !self.is_closed() && has_to_wait(waits, caught_up.elapsed()) {
             waits = true;
@@ -606,7 +608,7 @@ mod tests {
         for number in 0..10 {
             assert!(session.upstream().read().send(noise(number, 120_000)));
         }
-        while session.upstream().read().stored_bytes_in_memory() <= 2 * ALWAYS_ALLOWED {
+        while session.upstream().read().stored_bytes() <= 2 * ALWAYS_ALLOWED {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         assert!(waits(&session, Instant::now()).await);
