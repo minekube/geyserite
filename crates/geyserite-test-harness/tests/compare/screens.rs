@@ -228,3 +228,92 @@ pub async fn sky(stage: &Stage<'_>) -> Result<()> {
     }
     stage.leave(steve).await
 }
+
+/// The menus of Geyser itself, down to the last page and back
+pub async fn menus(stage: &Stage<'_>) -> Result<()> {
+    let steve = stage.arrive("Steve", 0, 0).await?;
+    // Something to count, for every page of the statistics
+    let deeds = [
+        "advancement grant Steve only minecraft:story/root",
+        "advancement grant Steve only minecraft:story/mine_stone",
+        "advancement grant Steve only minecraft:husbandry/root",
+        "advancement grant Steve only minecraft:husbandry/balanced_diet apple",
+        "item replace entity Steve hotbar.0 with minecraft:bread 2",
+    ];
+    stage.step(&steve, "does something", &deeds).await?;
+
+    let since = steve.now();
+    steve.run("/geyser statistics").await?;
+    shown(&steve, since).await?;
+    stage.end_step(&steve, "the statistics").await?;
+    for page in ["0", "1", "2", "3", "4", "5", "6", "7", "8"] {
+        press(&steve, Some(page)).await?;
+        stage.end_step(&steve, &format!("the statistics, page {page}")).await?;
+        press(&steve, Some("0")).await?;
+        stage.end_step(&steve, &format!("the statistics after page {page}")).await?;
+    }
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no statistics").await?;
+
+    let since = steve.now();
+    steve.run("/geyser advancements").await?;
+    shown(&steve, since).await?;
+    stage.end_step(&steve, "the advancements").await?;
+    for step in ["a tab", "an advancement", "back to the tab"] {
+        press(&steve, Some("0")).await?;
+        stage.end_step(&steve, step).await?;
+    }
+    stage.step(&steve, "loses everything meanwhile", &["advancement revoke Steve everything"]).await?;
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no advancements").await?;
+
+    let since = steve.now();
+    steve.run("/geyser settings").await?;
+    shown(&steve, since).await?;
+    stage.end_step(&steve, "the settings").await?;
+    answer(&steve, Some("[null,false,1,false]")).await?;
+    stage.end_step(&steve, "other settings").await?;
+    let since = steve.now();
+    steve.run("/geyser settings").await?;
+    shown(&steve, since).await?;
+    stage.end_step(&steve, "the settings again").await?;
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no settings").await?;
+
+    let since = steve.now();
+    steve.run("/geyser gamerules").await?;
+    shown(&steve, since).await?;
+    stage.end_step(&steve, "the game rules").await?;
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no game rules").await?;
+
+    // One form is still open when the next one comes
+    let notice = json!({ "type": "notice", "title": "Over it" });
+    steve.run("/geyser settings").await?;
+    stage.settle(&steve).await?;
+    stage.step(&steve, "a dialog over the settings", &[format!("dialog show Steve {notice}")]).await?;
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no dialog over the settings").await?;
+    stage.command(&format!("setblock 0 {GROUND} 2 minecraft:chest")).await?;
+    stage.settle(&steve).await?;
+    steve.click_block(0, GROUND, 2).await?;
+    steve.until("the chest is open", |state| state.open_container.is_some()).await?;
+    stage.step(&steve, "a dialog over a chest", &[format!("dialog show Steve {notice}")]).await?;
+    answer(&steve, None).await?;
+    stage.end_step(&steve, "no dialog over a chest").await?;
+    stage.step(&steve, "no chest", &[format!("setblock 0 {GROUND} 2 minecraft:air")]).await?;
+    stage.leave(steve).await
+}
+
+/// Waits for a form that comes after a moment.
+async fn shown(client: &Client, since: Moment) -> Result<()> {
+    client.packet::<ModalFormRequestPacket>(since, "a form is shown", |_| true).await?;
+    Ok(())
+}
+
+/// Presses a button that leads to another form.
+async fn press(client: &Client, data: Answer) -> Result<()> {
+    let since = client.now();
+    answer(client, data).await?;
+    shown(client, since).await
+}

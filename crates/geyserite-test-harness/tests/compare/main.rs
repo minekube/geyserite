@@ -13,6 +13,7 @@ mod people;
 mod screens;
 mod stage;
 mod travel;
+mod vehicles;
 mod world;
 
 use std::collections::BTreeMap;
@@ -95,8 +96,13 @@ async fn main() -> Result<ExitCode> {
         blocks::brewing,
         blocks::touched,
         screens::dialogs,
+        screens::menus,
         screens::on_top,
         screens::sky,
+        vehicles::every_vehicle,
+        vehicles::changes,
+        vehicles::passengers,
+        vehicles::striders,
         travel::portals after build_portals,
         travel::teleports after build_portals,
         travel::riders after build_portals,
@@ -127,6 +133,12 @@ async fn main() -> Result<ExitCode> {
     let binary = proxy_binary()?;
     let keeps_servers = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let result = async {
+        for proxy in ["java-geyser", "proxy"] {
+            std::fs::create_dir_all(directory.join(proxy))?;
+            // Only operators may see the game rules, and nobody is one without a plugin
+            let permissions = "default-permissions:\n  - geyser.command.gamerules\n";
+            std::fs::write(directory.join(proxy).join("permissions.yml"), permissions)?;
+        }
         let paper = Paper::start(PaperServer::COMPARE, keeps_servers).await?;
         let java = JavaGeyser::start(&directory.join("java-geyser"), paper.port).await?;
         let rust = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;

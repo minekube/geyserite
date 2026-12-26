@@ -109,6 +109,9 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
         "effect give Steve minecraft:night_vision infinite 0 true",
         "effect give Steve minecraft:speed infinite 1",
         "attribute Steve minecraft:max_health base set 30",
+        "attribute Steve minecraft:scale base set 1.5",
+        "attribute Steve minecraft:gravity base set 0.04",
+        "attribute Steve minecraft:bounciness base set 0.5",
         "bossbar add compare:way \"Way\"",
         "bossbar set compare:way players Steve",
         "scoreboard objectives add way dummy \"Way\"",
@@ -153,6 +156,9 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
 
     let ends = [
         "attribute Steve minecraft:max_health base reset",
+        "attribute Steve minecraft:scale base reset",
+        "attribute Steve minecraft:gravity base reset",
+        "attribute Steve minecraft:bounciness base reset",
         "bossbar remove compare:way",
         "scoreboard objectives remove way",
         "effect clear Steve",
