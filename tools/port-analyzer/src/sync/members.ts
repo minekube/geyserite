@@ -1,10 +1,11 @@
 /**
- * What changed in a Java file, member by member. Comments, imports and spaces don't count.
+ * What changed in a Java file, member by member. Comments, imports, spaces, and words that only the compiler
+ * of Java reads don't count.
  */
 
 import { type JavaMember, readJavaMembers } from "../parity/java-members.js";
 import { readFacts } from "../parity/java-facts.js";
-import { readTokens } from "../parity/tokens.js";
+import { readTokens, type Token } from "../parity/tokens.js";
 
 export interface MemberChange {
   change: "added" | "removed" | "changed";
@@ -17,12 +18,40 @@ export interface MemberChange {
 }
 
 export interface JavaChange {
-  /** `none` if only comments or imports differ, `declaration` if it is what the class extends or implements */
+  /** `none` if only comments, imports or words for the compiler differ, `declaration` if it is what the class extends or implements */
   kind: "none" | "declaration" | "members";
   members: MemberChange[];
 }
 
-const textOf = (member: JavaMember) => member.tokens.map((it) => `${it.kind[0]}${it.text}`).join(" ");
+/** Annotations without a meaning at runtime */
+const FOR_COMPILER = new Set([
+  "NotNull", "NonNull", "Nonnull", "Nullable", "UnknownNullability", "NullMarked", "NullUnmarked", "Contract", "Range", "Unmodifiable", "UnmodifiableView",
+  "ApiStatus", "Deprecated", "Override", "SuppressWarnings", "SafeVarargs", "FunctionalInterface", "VisibleForTesting", "Language",
+]);
+
+/** Without `final` and the annotations for the compiler */
+export function dropCompilerWords(tokens: Token[]): Token[] {
+  const kept: Token[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const { kind, text } = tokens[i]!;
+    if (kind === "name" && text === "final") continue;
+    if (kind !== "sign" || text !== "@" || !FOR_COMPILER.has(tokens[i + 1]?.text ?? "")) {
+      kept.push(tokens[i]!);
+      continue;
+    }
+    i++;
+    while (tokens[i + 1]?.text === "." && tokens[i + 2]?.kind === "name") i += 2;
+    // The brackets of its values touch the name, those of a type don't have to follow
+    if (tokens[i + 1]?.kind === "sign" && tokens[i + 1]!.text === "(") {
+      let depth = 0;
+      do if (tokens[++i]!.kind === "sign") depth += { "(": 1, ")": -1 }[tokens[i]!.text] ?? 0;
+      while (depth > 0 && i + 1 < tokens.length);
+    }
+  }
+  return kept;
+}
+
+const textOf = (member: JavaMember) => dropCompilerWords(member.tokens).map((it) => `${it.kind[0]}${it.text}`).join(" ");
 const nameOf = ({ type, name, parameters, kind }: JavaMember) => `${type}.${name}${kind === "method" ? `(${parameters})` : ""}`;
 
 function byKey(members: JavaMember[]): Map<string, JavaMember> {
@@ -36,7 +65,7 @@ function byKey(members: JavaMember[]): Map<string, JavaMember> {
 }
 
 function codeOf(source: string): string {
-  return readTokens(source, "java").map((it) => it.text).join(" ").replace(/\b(?:import|package) [^;]*; ?/g, "");
+  return dropCompilerWords(readTokens(source, "java")).map((it) => it.text).join(" ").replace(/\b(?:import|package) [^;]*; ?/g, "");
 }
 
 const factKeys = (members: JavaMember[]) => new Set(members.flatMap(readFacts).map((it) => `${it.kind}:${it.value}`));

@@ -64,7 +64,8 @@ Run validation in this order:
    world, or session changes. It needs Docker.
 5. The comparison with Java Geyser for the scenarios that touch the change, see `$geyser-equivalence-testing`.
 6. From `tools/port-analyzer`: `bun run extract --check` and `bun run parity`.
-7. `bun run sync:done <batch>` for what is ported, committed with the port.
+7. `bun run sync:done <batch>` for what is ported, committed with the port. It refuses files that no
+   Rust file names: add the header, or give the reason for one file with `--because`.
 
 Treat analyzer failures as evidence. Fix missing behavior or analyzer recognition;
 never rename truthful findings to hide them.

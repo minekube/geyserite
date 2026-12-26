@@ -6,13 +6,16 @@
 import { basename } from "path";
 import { Effect } from "effect";
 import { NOT_PORTED } from "../config.js";
-import { type ChangedFile, listChanges, listFiles, readBlobs } from "../git.js";
-import { compareClass, indexRust, mapMembers, type ParityFinding, type RustIndex } from "../parity/compare.js";
+import { type ChangedFile, git, listChanges, listFiles, readBlobs } from "../git.js";
+import { compareClass, indexRust, mapMembers, memberName, type ParityFinding, type RustIndex } from "../parity/compare.js";
 import type { Coverage } from "../parity/coverage.js";
 import type { Explanations } from "../parity/explained.js";
 import { compareSources, type JavaChange } from "./members.js";
-import { GONE, type Ledger } from "./ledger.js";
+import { readGeyserSources } from "../parity/run.js";
+import { contentOf, GONE, type Ledger, reasonOf } from "./ledger.js";
 import { findUses, orderBatches } from "./order.js";
+import { findReached, readLibraries } from "./reached.js";
+import { findPlaces, readTypes } from "./places.js";
 import { DEPENDENCIES, findRevisions, GEYSER, outOfScope, type Revision, type Upstream } from "./upstreams.js";
 
 /**
@@ -38,7 +41,12 @@ export interface PlannedFile {
   removed: number;
   state: State;
   reason?: string;
+  /** The files whose header names the Java file */
   rust: string[];
+  /** If there are none, the files with a type of the same name. Somebody has to look whether they are the port. */
+  likely: string[];
+  /** Why a file that is done has no Rust file */
+  because?: string;
   members: PlannedMember[];
   /** What the new version mentions, the old one didn't, and the Rust code doesn't either */
   missing: Pick<ParityFinding, "member" | "line" | "kind" | "value" | "owner" | "distance">[];
@@ -63,6 +71,8 @@ export interface PlannedRevision {
   /** What the old and the new Geyser build with */
   before: Revision;
   after: Revision;
+  /** Commits that our submodule has, but the wanted one doesn't. Then the pin has to go back, or to another branch. */
+  onlyInPin: number;
 }
 
 export interface Plan {
@@ -101,12 +111,21 @@ const readSources = Effect.fn("readSources")(function* (root: string, upstream: 
   return { upstream, changes, before: texts(old), after: texts(blobs), blobs, paths } satisfies Sources;
 });
 
-function planFile(sources: Sources, change: ChangedFile, rust: RustIndex, { ledger, explained, coverage }: Pick<PlanInput, "ledger" | "explained" | "coverage">): PlannedFile {
+interface Places {
+  rust: RustIndex;
+  /** Files of libraries that Geyser uses, as `<library>/<path>` */
+  reached: Set<string>;
+  /** Name of a Rust type -> files */
+  types: Map<string, string[]>;
+}
+
+function planFile(sources: Sources, change: ChangedFile, { rust, reached, types }: Places, { ledger, explained, coverage }: Pick<PlanInput, "ledger" | "explained" | "coverage">): PlannedFile {
   const { upstream, before, after, blobs } = sources;
   const { path } = change;
   const ported = rust.ports.get(pathFromPackage(path)) ?? [];
+  const likely = ported.length > 0 ? [] : findPlaces(basename(path, ".java"), types, upstream.crate);
   const blob = blobs.get(path) ?? GONE;
-  const file: PlannedFile = { upstream: upstream.name, ...change, state: "open", rust: ported, members: [], missing: [], blob, proof: upstream === GEYSER ? coverage.proofOf(path) : null };
+  const file: PlannedFile = { upstream: upstream.name, ...change, state: "open", rust: ported, likely, members: [], missing: [], blob, proof: upstream === GEYSER ? coverage.proofOf(path) : null };
   const settle = (reason: string): PlannedFile => ({ ...file, state: "nothing", reason });
 
   const reason = outOfScope(upstream, path);
@@ -116,25 +135,25 @@ function planFile(sources: Sources, change: ChangedFile, rust: RustIndex, { ledg
   if (notPorted) return settle(notPorted);
 
   if (change.status === "deleted") {
-    if (ported.length === 0) return settle("are gone, and no Rust file names them");
-  } else if (change.status === "changed" && upstream !== GEYSER && ported.length === 0) {
-    return settle("changed, but no Rust file claims to port them, so nothing gets outdated");
+    if (ported.length + likely.length === 0) return settle("are gone, and no Rust file has them");
+  } else if (upstream !== GEYSER && ported.length === 0 && !reached.has(`${upstream.name}/${path}`)) {
+    return settle("aren't used by Geyser, nor by anything it uses");
   } else {
     const source = after.get(path)!;
     const difference: JavaChange = before.has(path) ? compareSources(before.get(path)!, source) : compareSources("", source);
-    if (difference.kind === "none") return settle("differ only in comments or imports");
+    if (difference.kind === "none") return settle("differ only in comments, imports or annotations for the compiler");
     const rustOf = new Map(mapMembers(path, source, rust).map((it) => [`${it.member}:${it.line}`, it.rust]));
-    const isNested = (type: string) => type.includes(".");
     file.members = difference.members.map(({ name, change: kind, line, member }) => {
-      const short = `${isNested(member.type) ? `${member.type.split(".").slice(1).join(".")}.` : ""}${member.name}`;
-      return { name: name.split(".").slice(1).join("."), change: kind, line, rust: rustOf.get(`${short}:${line}`) ?? [] };
+      return { name: name.split(".").slice(1).join("."), change: kind, line, rust: rustOf.get(`${memberName(member)}:${line}`) ?? [] };
     });
-    const fresh = new Map(difference.members.map((it) => [it.line, it.newFacts]));
+    // Several enum values can be on one line
+    const fresh = new Map(difference.members.map((it) => [`${memberName(it.member)}:${it.line}`, it.newFacts]));
     file.missing = compareClass(path, source, rust)
-      .filter((it) => fresh.get(it.line)?.has(`${it.kind}:${it.value}`) && (explained.find(it)?.gap ?? !explained.find(it)))
+      .filter((it) => fresh.get(`${it.member}:${it.line}`)?.has(`${it.kind}:${it.value}`) && (explained.find(it)?.gap ?? !explained.find(it)))
       .map(({ member, line, kind, value, owner, distance }) => ({ member, line, kind, value, owner, distance }));
   }
-  return ledger[upstream.name]?.[path] === blob ? { ...file, state: "done" } : file;
+  const entry = ledger[upstream.name]?.[path];
+  return contentOf(entry) === blob ? { ...file, state: "done", because: reasonOf(entry) } : file;
 }
 
 export interface PlanInput {
@@ -152,24 +171,29 @@ export interface PlanInput {
 export const makePlan = Effect.fn("makePlan")(function* (input: PlanInput) {
   const { root, from, to, rust, pins } = input;
   const [before, after] = yield* Effect.all([findRevisions(root, from), findRevisions(root, to)], { concurrency: 2 });
-  const revisions = DEPENDENCIES.map((it, i): PlannedRevision => ({
-    name: it.name, path: it.path, pinned: pins.get(it.name) ?? null, before: before[i]!, after: after[i]!,
-  }));
+  const revisions = yield* Effect.forEach(DEPENDENCIES, Effect.fnUntraced(function* (it, i) {
+    const [pinned, wanted] = [pins.get(it.name) ?? null, after[i]!.commit];
+    const onlyInPin = pinned && wanted ? Number(yield* git(`${root}/${it.path}`, "rev-list", "--count", `${wanted}..${pinned}`)) : 0;
+    return { name: it.name, path: it.path, pinned, before: before[i]!, after: after[i]!, onlyInPin } satisfies PlannedRevision;
+  }), { concurrency: 4 });
 
   // Our pin decides what is ported, not what the old Geyser would have needed
   const moved = DEPENDENCIES.flatMap((upstream, i) => {
     const [start, end] = [pins.get(upstream.name) ?? before[i]!.commit, after[i]!.commit];
     return upstream.sources && start && end && start !== end ? [{ upstream, start, end }] : [];
   });
+  const [java, libraries] = yield* Effect.all([
+    readGeyserSources(to), readLibraries(root, new Map(after.flatMap(({ name, commit }) => (commit ? [[name, commit] as const] : [])))),
+  ], { concurrency: 2 });
   const all = yield* Effect.all([
     ...moved.map(({ upstream, start, end }) => readSources(root, upstream, start, end)), readSources(root, GEYSER, from, to),
   ], { concurrency: 4 });
 
-  const index = indexRust(rust, all.flatMap((it) => it.paths));
+  const places: Places = { rust: indexRust(rust, all.flatMap((it) => it.paths)), reached: findReached(java, libraries), types: readTypes(rust) };
   const leftOut: Plan["leftOut"] = {};
   const batches: PlannedBatch[] = [];
   for (const sources of all) {
-    const files = sources.changes.map((it) => planFile(sources, it, index, input));
+    const files = sources.changes.map((it) => planFile(sources, it, places, input));
     const byPath = new Map(files.filter((it) => it.state !== "nothing").map((it) => [it.path, it]));
     for (const { reason, path } of files) if (reason) ((leftOut[sources.upstream.name] ??= {})[reason] ??= []).push(path);
     const java = new Map([...byPath.keys()].map((path) => [path, sources.after.get(path) ?? sources.before.get(path)!]));
@@ -199,8 +223,8 @@ export function formatPlan(plan: Plan): string {
     `${open} files are open and ${done} are done, in ${plan.batches.length} batches. Take the batches from top to bottom.`,
     "Generated by `bun run sync:plan`, the JSON file next to it has every member and every finding.", "",
     "| Upstream | Our pin | Old Geyser | New Geyser | Version | Found by |", "|---|---|---|---|---|---|",
-    ...plan.revisions.map(({ name, pinned, before, after }) => {
-      const note = after.how === "not found" ? "**not found, look it up**" : after.how;
+    ...plan.revisions.map(({ name, pinned, before, after, onlyInPin }) => {
+      const note = `${after.how === "not found" ? "**not found, look it up**" : after.how}${onlyInPin > 0 ? `, **our pin has ${onlyInPin} commits that it doesn't have**` : ""}`;
       const mark = pinned && before.commit && pinned !== before.commit ? `**${short(pinned)}**` : short(pinned);
       return `| ${name} | ${mark} | ${short(before.commit)} | ${short(after.commit)} | ${after.version ?? "-"} | ${note} |`;
     }), "",
@@ -221,7 +245,7 @@ export function formatPlan(plan: Plan): string {
       const members = it.members.map(({ name: member, change, line, rust }) => `${{ added: "+", removed: "-", changed: "" }[change]}${member}:${line}${rust[0] ? ` (${rust[0].split("/").at(-1)})` : ""}`);
       const missing = it.missing.map(({ value, owner, line }) => `${owner ? `${owner}.` : ""}${value.slice(0, 60)}:${line}`);
       const rust = it.rust.map((file) => file.replace(/^crates\//, ""));
-      lines.push(`| ${mark}${it.path.replace(/^.*src\/main\/java(?:-templates)?\/org\//, "")} | +${it.added} -${it.removed} | ${limited(rust, 3) || "**none**"} | ${it.proof ?? ""} | ${cell(limited(members, 8))} | ${cell(limited(missing, 6))} |`);
+      lines.push(`| ${mark}${it.path.replace(/^.*src\/main\/java(?:-templates)?\/org\//, "")} | +${it.added} -${it.removed} | ${limited(rust, 3) || (it.likely.length > 0 ? `**none**, maybe ${limited(it.likely.map((file) => file.replace(/^crates\//, "")), 3)}` : "**none**")} | ${it.proof ?? ""} | ${cell(limited(members, 8))} | ${cell(limited(missing, 6))} |`);
     }
     lines.push("");
   });

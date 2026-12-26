@@ -68,7 +68,8 @@ export function compareMembers(java: Map<string, string>, rust: Map<string, stri
       else open.push(finding);
     }
   }
-  const members = [...java].filter(([path]) => index.ports.has(path.replace(/^.*?src\/main\/java(?:-templates)?\//, ""))).flatMap(([path, source]) => mapMembers(path, source, index));
+  const ported = new Set([...java.keys()].filter((path) => index.ports.has(path.replace(/^.*?src\/main\/java(?:-templates)?\//, ""))));
+  const members = [...java].filter(([path]) => ported.has(path)).flatMap(([path, source]) => mapMembers(path, source, index));
   const explained = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
-  return { open, gaps, explained, members };
+  return { open, gaps, explained, members, ported };
 }

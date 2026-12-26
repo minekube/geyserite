@@ -8,8 +8,17 @@
 import { join } from "path";
 import { Effect } from "effect";
 
-/** Upstream -> path -> id of the ported content, `gone` for a file that upstream has deleted */
-export type Ledger = Record<string, Record<string, string>>;
+/**
+ * The id of the ported content, `gone` for a file that upstream has deleted.
+ * If no Rust file names the Java file, `because` says why that is right.
+ */
+export type Entry = string | { content: string; because: string };
+
+/** Upstream -> path */
+export type Ledger = Record<string, Record<string, Entry>>;
+
+export const contentOf = (entry: Entry | undefined) => (typeof entry === "object" ? entry.content : entry);
+export const reasonOf = (entry: Entry | undefined) => (typeof entry === "object" ? entry.because : undefined);
 
 export const LEDGER = join(import.meta.dir, "../../data/ported.json");
 export const GONE = "gone";

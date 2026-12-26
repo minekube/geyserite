@@ -64,7 +64,7 @@ export function classify(upstream: Upstream, commit: Commit, planned: Map<string
 
 const dateOf = (repository: string, commit: string) => git(repository, "log", "-1", "--format=%cs", commit);
 
-const readUpstream = Effect.fn("readUpstream")(function* (root: string, upstream: Upstream, pin: string | null, wanted: string | null, plan: Plan) {
+const readUpstream = Effect.fn("readUpstream")(function* (root: string, upstream: Upstream, pin: string | null, wanted: string | null, onlyInPin: number, plan: Plan) {
   const repository = `${root}/${upstream.path}`;
   const planned = new Map(plan.batches.flatMap((batch, i) => (batch.upstream === upstream.name ? batch.files.map((file) => [file.path, { file, batch: i + 1 }] as const) : [])));
   const leftOut = new Set(Object.values(plan.leftOut[upstream.name] ?? {}).flat());
@@ -75,7 +75,6 @@ const readUpstream = Effect.fn("readUpstream")(function* (root: string, upstream
     return commit ? { commit, date: yield* dateOf(repository, commit) } : null;
   });
   const commits = pin && wanted ? yield* listCommits(repository, pin, wanted) : [];
-  const onlyInPin = pin && wanted ? Number(yield* git(repository, "rev-list", "--count", `${wanted}..${pin}`)) : 0;
   const unused = wanted && upstream !== GEYSER ? Number(yield* git(repository, "rev-list", "--count", "--first-parent", `${wanted}..origin/HEAD`)) : 0;
 
   // Only files of the plan are read, whatever else a commit touches
@@ -105,8 +104,8 @@ export const readStatus = Effect.fn("readStatus")(function* (root: string, plan:
   const { from, to } = plan.geyser;
   const repository = `${root}/${GEYSER.path}`;
   const upstreams = yield* Effect.all([
-    readUpstream(root, GEYSER, from, to, plan),
-    ...plan.revisions.map(({ name, pinned, before, after }) => readUpstream(root, DEPENDENCIES.find((it) => it.name === name)!, pinned ?? before.commit, after.commit, plan)),
+    readUpstream(root, GEYSER, from, to, 0, plan),
+    ...plan.revisions.map(({ name, pinned, before, after, onlyInPin }) => readUpstream(root, DEPENDENCIES.find((it) => it.name === name)!, pinned ?? before.commit, after.commit, onlyInPin, plan)),
   ], { concurrency: 4 });
   const newerThanCode = Number(yield* git(repository, "rev-list", "--count", "--first-parent", `${code}..${to}`));
   return { geyser: { pin: from, code, newest: to, date: yield* dateOf(repository, to) }, newerThanCode, upstreams } satisfies Status;

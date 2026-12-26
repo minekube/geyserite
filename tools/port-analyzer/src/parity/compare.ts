@@ -200,7 +200,7 @@ function declaredNames(members: JavaMember[]): Set<string> {
   return new Set(members.filter((it) => it.kind === "field").map((it) => it.name));
 }
 
-const memberName = ({ type, name }: JavaMember) => `${type.split(".").slice(1).join(".")}${type.includes(".") ? "." : ""}${name}`;
+export const memberName = ({ type, name }: JavaMember) => `${type.split(".").slice(1).join(".")}${type.includes(".") ? "." : ""}${name}`;
 
 export function compareClass(path: string, source: string, rust: RustIndex, only?: (member: JavaMember) => boolean): ParityFinding[] {
   const javaPath = pathFromPackage(path);

@@ -2,6 +2,7 @@
  * The upstream repositories, which part of them counts, and which commit of them a Geyser commit needs
  */
 
+import { join } from "path";
 import { Effect } from "effect";
 import { OUT_OF_SCOPE } from "../config.js";
 import { git, GitError, listFiles } from "../git.js";
@@ -16,6 +17,8 @@ export interface Upstream {
   submodule?: string;
   /** The Java sources that count */
   sources?: RegExp;
+  /** The crate that has our port of it, where a type of the same name most likely is the same thing */
+  crate?: string;
 }
 
 export const GEYSER: Upstream = { name: "Geyser", path: "upstream/GeyserMC/Geyser", sources: /^(?:core|api|common|ap|bootstrap)\/.*\.java$/ };
@@ -28,8 +31,8 @@ export const DEPENDENCIES: Upstream[] = [
     sources: /^(?:api|key|nbt|text-serializer-(?:gson|json|legacy|plain|commons))\/src\/main\/java\/.*\.java$/,
   },
   { name: "MinecraftAuth", path: "upstream/RaphiMC/MinecraftAuth", version: "minecraftauth", sources: /^src\/main\/java\/.*\.java$/ },
-  { name: "MCProtocolLib", path: "upstream/GeyserMC/MCProtocolLib", version: "mcprotocollib", sources: /^protocol\/src\/main\/java\/.*\.java$/ },
-  { name: "Protocol", path: "upstream/CloudburstMC/Protocol", version: "protocol-codec", sources: /\/src\/main\/java\/.*\.java$/ },
+  { name: "MCProtocolLib", path: "upstream/GeyserMC/MCProtocolLib", version: "mcprotocollib", sources: /^protocol\/src\/main\/java\/.*\.java$/, crate: "crates/geyserite-protocol-java/" },
+  { name: "Protocol", path: "upstream/CloudburstMC/Protocol", version: "protocol-codec", sources: /\/src\/main\/java\/.*\.java$/, crate: "crates/bedrock-protocol-rs/" },
   { name: "Network", path: "upstream/CloudburstMC/Network", version: "network", sources: /^(?!codec-query|codec-rcon).*\/src\/main\/java\/.*\.java$/ },
   { name: "mappings", path: "upstream/GeyserMC/mappings", submodule: "core/src/main/resources/mappings" },
   { name: "languages", path: "upstream/GeyserMC/Geyser/core/src/main/resources/languages", submodule: "core/src/main/resources/languages" },
@@ -38,7 +41,7 @@ export const DEPENDENCIES: Upstream[] = [
 /** Entries that were called differently in older versions of Geyser */
 const OLD_VERSION_NAMES: Record<string, string[]> = { network: ["raknet"] };
 
-export type HowFound = "submodule" | "tag" | "build time" | "not found";
+export type HowFound = "submodule" | "tag" | "build time" | "data/versions.json" | "not found";
 
 export interface Revision {
   name: string;
@@ -60,7 +63,24 @@ export function buildTime(version: string): string | null {
   return match ? `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z` : null;
 }
 
-const findCommit = Effect.fn("findCommit")(function* (repository: string, version: string) {
+/**
+ * `<name> <version>` -> commit, for versions that a tag doesn't name. `sync:resources --write` adds what it found
+ * by build time, as later branches could change that. For the others somebody has to say how they know it.
+ */
+export type KnownVersions = Record<string, { commit: string; because: string }>;
+
+const VERSIONS = join(import.meta.dir, "../../data/versions.json");
+export const readKnownVersions = Effect.promise(async () => (await Bun.file(VERSIONS).json()) as KnownVersions);
+
+export const writeKnownVersions = Effect.fn("writeKnownVersions")(function* (revisions: Revision[]) {
+  const known = yield* readKnownVersions;
+  for (const { name, version, commit, how } of revisions) if (how === "build time") known[`${name} ${version}`] = { commit: commit!, because: "the newest commit when it was built" };
+  const sorted = Object.fromEntries(Object.entries(known).sort(([a], [b]) => (a < b ? -1 : 1)));
+  yield* Effect.promise(() => Bun.write(VERSIONS, `${JSON.stringify(sorted, null, 1)}\n`));
+});
+
+const findCommit = Effect.fn("findCommit")(function* (repository: string, version: string, known: string | undefined) {
+  if (known) return { commit: known, how: "data/versions.json" } as const;
   const time = buildTime(version);
   if (time) {
     // The build server builds what was pushed right before
@@ -78,6 +98,7 @@ const findCommit = Effect.fn("findCommit")(function* (repository: string, versio
 export const findRevisions = Effect.fn("findRevisions")(function* (root: string, geyserCommit: string) {
   const geyser = `${root}/${GEYSER.path}`;
   const versions = readVersions(yield* git(geyser, "show", `${geyserCommit}:gradle/libs.versions.toml`));
+  const known = yield* readKnownVersions;
   return yield* Effect.forEach(DEPENDENCIES, Effect.fnUntraced(function* (it): Effect.fn.Return<Revision, GitError> {
     if (it.submodule) {
       const commit = (yield* listFiles(geyser, geyserCommit, [it.submodule])).get(it.submodule) ?? null;
@@ -86,7 +107,7 @@ export const findRevisions = Effect.fn("findRevisions")(function* (root: string,
     const names = [it.version!, ...(OLD_VERSION_NAMES[it.version!] ?? [])];
     const version = names.map((name) => versions.get(name)).find(Boolean) ?? null;
     if (!version) return { name: it.name, version, commit: null, how: "not found" };
-    return { name: it.name, version, ...(yield* findCommit(`${root}/${it.path}`, version)) };
+    return { name: it.name, version, ...(yield* findCommit(`${root}/${it.path}`, version, known[`${it.name} ${version}`]?.commit)) };
   }), { concurrency: 4 });
 });
 

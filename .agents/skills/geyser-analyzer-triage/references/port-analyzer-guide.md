@@ -85,7 +85,8 @@ and handles in each state and version with ours.
 | `unread.json` | findings from before the check existed, which nobody has read. It only gets shorter |
 | `coverage.json` | what has shown that a class works |
 | `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
-| `ported.json` | files that are ported while the pin is still older, see `sync:done` |
+| `ported.json` | files that are ported while the pin is still older, see `sync:done`, with the reason if no Rust file names them |
+| `versions.json` | the commits of dependency versions that no tag names, and how somebody knows them |
 
 ## What `extract --check` fails on
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Effect } from "effect";
-import { findOpenWork } from "../src/sync/check.js";
+import { findOpenWork, refuseDone } from "../src/sync/check.js";
 import { findMoves, findObstacles, type Move, movePins } from "../src/sync/pin.js";
 import type { Plan, PlannedFile, PlannedRevision } from "../src/sync/plan.js";
 
@@ -68,11 +68,11 @@ describe("a repository with a submodule", () => {
 });
 
 const revision = (name: string, path: string, pinned: string | null, commit: string | null, version = "1"): PlannedRevision => ({
-  name, path, pinned, before: { name, version: "1", commit: pinned, how: "tag" }, after: { name, version, commit, how: commit ? "tag" : "not found" },
+  name, path, pinned, before: { name, version: "1", commit: pinned, how: "tag" }, after: { name, version, commit, how: commit ? "tag" : "not found" }, onlyInPin: 0,
 });
 const plan = (files: Partial<PlannedFile>[], revisions: PlannedRevision[] = []): Plan => ({
   geyser: { from: "a", to: "b" }, revisions, leftOut: {},
-  batches: [{ name: "Geyser/x", upstream: "Geyser", usesLater: [], files: files.map((it) => ({ upstream: "Geyser", path: "A.java", state: "done", rust: [], missing: [], blob: "1", ...it }) as PlannedFile) }],
+  batches: [{ name: "Geyser/x", upstream: "Geyser", usesLater: [], files: files.map((it) => ({ upstream: "Geyser", path: "A.java", state: "done", rust: ["a.rs"], likely: [], missing: [], blob: "1", ...it }) as PlannedFile) }],
 });
 
 test("only submodules of our own that change are moved, dependencies first", () => {
@@ -88,7 +88,25 @@ test.each<[string, Plan, number]>([
   ["an open file", plan([{ state: "open" }]), 1],
   ["a value that a ported file doesn't mention", plan([{ missing: [{ member: "a", line: 1, kind: "number", value: "42", distance: "nowhere" }] }]), 1],
   ["a deleted file with a port", plan([{ blob: "gone", rust: ["a.rs"] }]), 1],
-  ["a new version without a commit", plan([], [revision("math", "upstream/math", "1", null, "2")]), 1],
+  ["a version without a commit, though it is the old one", plan([], [revision("math", "upstream/math", "1", null)]), 1],
+  ["a new file without a port", plan([{ rust: [] }]), 1],
+  ["a new file without a port, if somebody says why", plan([{ rust: [], because: "Rust has it in b.rs" }]), 0],
+  ["a deleted file that never had a port", plan([{ rust: [], blob: "gone" }]), 0],
 ])("%s keeps the pin where it is", (_, it, problems) => {
   expect(findOpenWork(it)).toHaveLength(problems);
+});
+
+describe("sync:done", () => {
+  const files = (...rust: string[][]) => plan(rust.map((it) => ({ rust: it }))).batches[0]!.files;
+
+  test("takes files with a port, others only with a reason", () => {
+    expect(refuseDone(files(["a.rs"]), undefined)).toBeNull();
+    expect(refuseDone(files(["a.rs"], []), undefined)).toContain("No Rust file names 1 of these files:\n  A.java");
+    expect(refuseDone(files([]), "Rust has it in b.rs")).toBeNull();
+    expect(refuseDone(files([]), " ")).not.toBeNull();
+  });
+
+  test("a reason can't stand in for the comparison with a port", () => {
+    expect(refuseDone(files(["a.rs"]), "looks fine")).toContain("one names A.java");
+  });
 });

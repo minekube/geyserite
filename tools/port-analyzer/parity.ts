@@ -10,7 +10,7 @@ import { NOTHING, readCoverage } from "./src/parity/coverage.js";
 import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { describe, readUnread, writeUnread } from "./src/parity/unread.js";
 import { findRevisions } from "./src/sync/upstreams.js";
-import { findGeyserCommit, OUTPUT, readExplanations, readRustSources, ROOT, runCommand } from "./src/workspace.js";
+import { findGeyserCommit, OUTPUT, readExplanations, readRustSources, ROOT, runCommand, UsageError } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run parity [Java class...] [options]
 
@@ -35,19 +35,23 @@ const compare = Effect.gen(function* () {
   const [java, rust, explanations, revisions, unread, coverage] = yield* Effect.all([
     readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread, readCoverage,
   ], { concurrency: 6 });
-  const report = compareMembers(java, rust, explanations);
+  const { ported, ...report } = compareMembers(java, rust, explanations);
   const registrations = yield* compareRegistrations(java, rust, revisions);
 
   if (classes.length > 0) {
     const isWanted = (path: string) => classes.includes(basename(path, ".java"));
+    const unknown = classes.filter((name) => ![...java.keys()].some((path) => basename(path, ".java") === name));
+    if (unknown.length > 0) return yield* new UsageError({ message: `Geyser ${commit} has no class ${unknown.join(", ")}` });
+    const unported = [...java.keys()].filter((path) => isWanted(path) && !ported.has(path));
     for (const path of [...java.keys()].filter(isWanted)) yield* Console.log(`${path}: ${coverage.proofOf(path) ?? "nobody has looked how it is proven"}`);
     const findings = [...report.open, ...report.gaps].filter((it) => isWanted(it.javaPath));
     for (const it of findings) yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}: ${it.kind} ${it.owner ? `${it.owner}.` : ""}${it.value} is ${it.distance === "nowhere" ? "nowhere in Rust" : "only in Rust files of other classes"}`);
     if (options.map) for (const it of report.members.filter((member) => isWanted(member.javaPath))) {
       yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}(${it.parameters}) -> ${it.rust.join(", ") || "no function with this name"}`);
     }
+    for (const path of unported) yield* Console.log(`No Rust file names ${path}, so there is nothing to compare`);
     yield* Console.log(`${findings.length} findings`);
-    return findings.length === 0;
+    return findings.length + unported.length === 0;
   }
 
   if (options.accept) {

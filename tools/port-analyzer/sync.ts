@@ -8,13 +8,13 @@ import { parseArgs } from "util";
 import { Console, Effect } from "effect";
 import { readCoverage } from "./src/parity/coverage.js";
 import { readUnread } from "./src/parity/unread.js";
-import { findProblems, type Problem } from "./src/sync/check.js";
+import { findProblems, type Problem, refuseDone } from "./src/sync/check.js";
 import { readLedger, writeLedger } from "./src/sync/ledger.js";
 import { checkExtract, findMoves, findObstacles, movePins } from "./src/sync/pin.js";
 import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
 import { compareResources, writeResources } from "./src/sync/resources.js";
 import { formatStatus, readStatus, summarize } from "./src/sync/status.js";
-import { findRevisions } from "./src/sync/upstreams.js";
+import { findRevisions, writeKnownVersions } from "./src/sync/upstreams.js";
 import { fetchUpstreams, findGeyserCommit, OUTPUT, readExplanations, readPins, readRustSources, ROOT, runCommand, UsageError, writeTarget } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run sync:<command> [options]
@@ -23,7 +23,8 @@ const USAGE = `Usage: bun run sync:<command> [options]
                             in output/sync-status.{md,json}. Writes the plan as well
   sync:plan                 What changed from the pin to the newest Geyser, as a list of work in output/sync-plan.{md,json}
   sync:done <what>...       Remembers in data/ported.json that files are ported as they are in the target:
-                            files, batches like Geyser/session, upstreams like Protocol, or --all
+                            files, batches like Geyser/session, upstreams like Protocol, or --all.
+                            For a file that no Rust file names, --because <reason> says why that is right
   sync:check                Fails if anything of the range is open, not mentioned in Rust, not generated again, or if parity fails
   sync:pin                  Says whether all pins can move to the target, and why not. --write moves and stages them
   sync:resources            Lists copied and generated files that differ from the target, --write updates them
@@ -39,6 +40,7 @@ const { values: options, positionals } = parseArgs({
   options: {
     from: { type: "string" }, to: { type: "string" }, rust: { type: "string" },
     "no-fetch": { type: "boolean", default: false }, write: { type: "boolean", default: false }, all: { type: "boolean", default: false },
+    because: { type: "string" },
     help: { type: "boolean", short: "h", default: false },
   },
 });
@@ -89,7 +91,12 @@ const markDone = Effect.gen(function* () {
     if (fits(target).length === 0) return yield* new UsageError({ message: `No open file or batch ${target}` });
   }
   const chosen = options.all ? open : targets.flatMap(fits);
-  for (const { file } of chosen) (ledger[file.upstream] ??= {})[file.path] = file.blob;
+  if (options.because !== undefined && (options.all || chosen.some(({ batch, file }) => targets.includes(batch) || targets.includes(file.upstream)))) {
+    return yield* new UsageError({ message: "--because is about files, not about a whole batch" });
+  }
+  const refusal = refuseDone(chosen.map((it) => it.file), options.because);
+  if (refusal) return yield* new UsageError({ message: refusal });
+  for (const { file } of chosen) (ledger[file.upstream] ??= {})[file.path] = options.because ? { content: file.blob, because: options.because } : file.blob;
   yield* writeLedger(ledger);
   yield* Console.log(`${chosen.length} files are done, ${open.length - new Set(chosen.map((it) => it.file)).size} are open`);
   return true;
@@ -97,10 +104,11 @@ const markDone = Effect.gen(function* () {
 
 const resources = Effect.gen(function* () {
   const { to } = yield* range;
-  const differences = yield* compareResources(ROOT, to, yield* findRevisions(ROOT, to));
+  const revisions = yield* findRevisions(ROOT, to);
+  const differences = yield* compareResources(ROOT, to, revisions);
   for (const { path, problem, source } of differences) yield* Console.log(`${problem}: ${path}${source ? ` (${source})` : ""}`);
   if (differences.length === 0) yield* Console.log("All copied and generated files fit");
-  if (options.write) yield* writeTarget(to);
+  if (options.write) yield* Effect.all([writeTarget(to), writeKnownVersions(revisions)]);
   if (!options.write || differences.length === 0) return differences.length === 0;
   yield* writeResources(ROOT, differences);
   yield* Console.log(`Updated ${differences.length} files. If resources/mappings changed, write the tables as well:

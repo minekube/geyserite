@@ -6,6 +6,8 @@ import { Effect } from "effect";
 import { type Commit, listCommits } from "../src/git.js";
 import { compareSources } from "../src/sync/members.js";
 import { areaOf, findUses, orderBatches } from "../src/sync/order.js";
+import { findPlaces, readTypes } from "../src/sync/places.js";
+import { findReached } from "../src/sync/reached.js";
 import { blobId, compareResources } from "../src/sync/resources.js";
 import type { PlannedFile } from "../src/sync/plan.js";
 import { classify, type CommitState } from "../src/sync/status.js";
@@ -40,6 +42,12 @@ describe("compareSources", () => {
     expect(compareSources(source("int a = 1;"), source("// why\nint a  =  1;", "import b.C;")).kind).toBe("none");
   });
 
+  test("annotations for the compiler are no change, others are", () => {
+    const plain = source("Text text(Text a, Text[] b) { return a; }");
+    expect(compareSources(plain, source('@Override @Contract(value = "_ -> (new)") @ApiStatus.Internal @NotNull Text text(final @Nullable Text a, @NonNull Text @NotNull [] b) { return a; }')).kind).toBe("none");
+    expect(compareSources(plain, source("@Subscribe Text text(Text a, Text[] b) { return a; }")).kind).toBe("members");
+  });
+
   test("names the methods that changed and what is new in them", () => {
     const { members } = compareSources(
       source('void a() { call(5); }\nvoid b() {}\nvoid c() { say("x1"); }'),
@@ -48,6 +56,33 @@ describe("compareSources", () => {
     expect(members.map((it) => [it.change, it.name, [...it.newFacts]])).toEqual([
       ["changed", "A.a(0)", ["number:6"]], ["added", "A.d(1)", ["name:d"]], ["removed", "A.b(0)", []],
     ]);
+  });
+});
+
+describe("files of libraries that no Rust file names", () => {
+  const library = (path: string) => `Protocol/codec/src/main/java/org/a/${path}.java`;
+  const libraries = new Map([
+    [library("Packet"), "package org.a; class Packet { Data data; }"],
+    [library("Data"), "package org.a; import org.a.sub.*; class Data { Used used; }"],
+    [library("sub/Used"), "package org.a.sub; class Used { org.a.other.Full.Inner it; }"],
+    [library("sub/Unused"), "package org.a.sub; import org.a.Packet; class Unused {}"],
+    [library("other/Full"), "package org.a.other; class Full { /* Unknown */ }"],
+    [library("other/Unknown"), "package org.a.other; class Unknown {}"],
+  ]);
+
+  test("count as far as Geyser reaches them", () => {
+    const reached = findReached(new Map([["core/src/main/java/org/g/A.java", "package org.g; import org.a.Packet; class A {}"]]), libraries);
+    expect([...reached].sort()).toEqual([library("Data"), library("Packet"), library("other/Full"), library("sub/Used")]);
+  });
+
+  test("their port is most likely the type of the same name", () => {
+    const types = readTypes(new Map([
+      ["crates/bedrock/book.rs", "pub struct BookEditPacket { a: u8 }\nmacro! {\n    pub enum Kind { A }\n}"], ["crates/java/book.rs", "struct Kind;\n// a struct Comment is none"],
+    ]));
+    expect(findPlaces("BookEditSerializer_v924", types)).toEqual(["crates/bedrock/book.rs"]);
+    expect(findPlaces("Kind", types)).toEqual(["crates/bedrock/book.rs", "crates/java/book.rs"]);
+    expect(findPlaces("Kind", types, "crates/java/")).toEqual(["crates/java/book.rs"]);
+    expect(findPlaces("Comment", types)).toEqual([]);
   });
 });
 
