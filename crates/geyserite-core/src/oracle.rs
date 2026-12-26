@@ -397,8 +397,10 @@ fn sorted(bytes: &[u8]) -> Vec<u8> {
 
 /// A packet as text, without the order that a hash map has in Java
 fn show(version: i32, id: i32, bytes: &Bytes) -> String {
-    match bedrock_protocol_rs::codec::codec(version).unwrap().try_decode(&mut bytes.clone(), id as u32) {
-        Ok(packet) => canonical::canonical(&format!("{packet:?}")),
+    let mut rest = bytes.clone();
+    match bedrock_protocol_rs::codec::codec(version).unwrap().try_decode(&mut rest, id as u32) {
+        Ok(packet) if rest.is_empty() => canonical::canonical(&format!("{packet:?}")),
+        Ok(packet) => format!("{} and {rest:02x?} after it", canonical::canonical(&format!("{packet:?}"))),
         Err(error) => format!("{} {bytes:02x?} {error}", packet_name(id as u32).unwrap_or("?")),
     }
 }
@@ -441,7 +443,8 @@ fn same(version: i32, id: i32, name: &str, java: &str, rust: &Bytes) -> bool {
 /// Gives a session the packets of the Java server and of the client, and compares what it sends because of each.
 ///
 /// `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java
-/// server. The order between the last two isn't compared, as they have nothing to do with each other.
+/// server. The order between the last two isn't compared, as they have nothing to do with each other. The time stands
+/// still, as two clicks are one if they are close together.
 async fn scenes(topic: &'static str) {
     let mut report = Report::new(topic);
     let answers = read(topic);
@@ -570,27 +573,27 @@ fn describe(way: &str, packet: &RawPacket) -> String {
     String::new()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn entities() {
     scenes("entities").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn packets() {
     scenes("packets").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn client() {
     scenes("client").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn world() {
     scenes("world").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn effects() {
     scenes("effects").await;
 }

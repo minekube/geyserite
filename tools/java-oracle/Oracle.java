@@ -409,6 +409,8 @@ public class Oracle {
                 throw new IllegalStateException(error);
             }
             randomNumbers(++received);
+            // Two clicks are one if they are close together, no matter how long this computer needs in between
+            if (session.getLastInteractionTime() != 0) session.setLastInteractionTime(System.currentTimeMillis());
             if (step.way.equals("^")) {
                 var definition = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(step.id);
                 BedrockPacket read = definition.getFactory().get();
