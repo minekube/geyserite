@@ -95,6 +95,8 @@ const TICK: Duration = Duration::from_millis(50);
 const CHUNKS_BETWEEN_WORLDS: i32 = 100;
 /// How far everybody walks before they turn around, in chunks
 const WALKS: i32 = 40;
+/// How long it takes to walk through a chunk
+const CHUNK_WALK: Duration = Duration::from_secs(4);
 /// The players that the player list has besides those of the benchmark
 const CROWD: u128 = 90;
 /// Nothing that was needed to join counts as what a player needs
@@ -114,6 +116,8 @@ struct Settings {
     /// Before the first player and after the last one
     rest: Duration,
     walks: bool,
+    /// All start in the same moment, and so all always need new chunks in the same moment
+    in_step: bool,
     /// A folder with the region files of a real world
     chunks: Option<PathBuf>,
     /// Where a proxy is that was not started by this
@@ -157,9 +161,10 @@ impl Settings {
             rest: Duration::from_secs(number("--rest", 5)?.into()),
             walks: match value("--walk").as_deref() {
                 None | Some("no") => false,
-                Some("yes") => true,
-                Some(_) => bail!("--walk takes yes or no"),
+                Some("yes" | "together") => true,
+                Some(_) => bail!("--walk takes yes, no or together"),
             },
+            in_step: value("--walk").as_deref() == Some("together"),
             chunks: value("--chunks").map(PathBuf::from),
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
@@ -289,6 +294,9 @@ async fn measure(
             for client in clients.iter().skip(walking) {
                 let at = { let at = client.state().position; (at.x, at.z) };
                 client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
+                if !settings.in_step {
+                    sleep(CHUNK_WALK / (count - walking) as u32).await;
+                }
             }
             walking = clients.len();
         }

@@ -8,17 +8,16 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use anyhow::{ensure, Context, Result};
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use geyserite_core::level::block::java_block::JavaBlock;
 use geyserite_core::level::block::BlockState;
-use geyserite_protocol_java::data::chunk::BitStorage;
+use geyserite_protocol_java::data::chunk::{BitStorage, ChunkSection};
 use geyserite_protocol_java::packet::write_varint;
 use valence_nbt::{Compound, List, Value};
 
 const SECTIONS: i32 = 24;
 const LOWEST: i32 = -4;
 const BLOCKS: usize = 4096;
-const BIOMES: usize = 64;
 /// How many ways there are to turn and mirror a chunk
 const TURNS: usize = 8;
 
@@ -78,7 +77,16 @@ pub fn load(folder: &Path) -> Result<usize> {
         "no finished chunks in {}",
         folder.display()
     );
-    Ok(CHUNKS.get_or_init(|| chunks).len())
+    let count = CHUNKS.get_or_init(|| chunks).len();
+    for place in 0..count as i32 {
+        // Far away from each other, so all kinds of chunks are turned in some way
+        let mut data = Bytes::from(data(place % 40, place).context("no chunk")?);
+        for _ in 0..SECTIONS {
+            ChunkSection::read(&mut data, JavaBlock::total_states(), 256)?;
+        }
+        ensure!(data.is_empty(), "{} bytes too many in a chunk", data.len());
+    }
+    Ok(count)
 }
 
 /// The data of the chunk at this place, or nothing without a world.
@@ -177,18 +185,21 @@ impl Section {
             anyhow::bail!("no biomes")
         };
         let mut data = BytesMut::new();
-        // Which ones doesn't matter, only how many there are and where. A server sends the ids of all of them with more than 8.
-        let count = names.len().min(8);
+        // Which ones doesn't matter, only how many there are and where
+        let count = names.len();
+        ensure!(
+            count <= 256,
+            "{count} biomes in a section need their real ids"
+        );
         data.put_u8(bits(count) as u8);
         if count > 1 {
             write_varint(&mut data, count as i32);
         }
         (0..count as i32).for_each(|biome| write_varint(&mut data, biome));
         if count > 1 {
-            let storage = BitStorage::with_data(bits(names.len()) as u8, BIOMES, longs(biomes));
-            let mut sent = BitStorage::new(bits(count) as u8, BIOMES);
-            (0..BIOMES).for_each(|index| sent.set(index, storage.get(index) % count as i32));
-            sent.data().iter().for_each(|word| data.put_i64(*word));
+            // One for each block, packed as in the packet
+            let storage = BitStorage::with_data(bits(count) as u8, BLOCKS, longs(biomes));
+            storage.data().iter().for_each(|word| data.put_i64(*word));
         }
         Ok(Self {
             palette,
