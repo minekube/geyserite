@@ -196,7 +196,8 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
-        assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
+        // What moves from our queue to that of the transport is in both for a moment
+        assert!(most_unsent < 2 * (200 * CHUNK + MAX_UNSENT), "{most_unsent}");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
