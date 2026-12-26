@@ -45,7 +45,7 @@ const STILL_CACHED = 2
 
 const forget = Effect.fn("forget")(function*({ variant, volume }: Play) {
   const cold = yield* container("cold", [
-    "--network", "none", "--mount", `type=image,source=${variant.image},target=/image`, "-v", `${volume}:/folder:ro,volume-nocopy`,
+    "--network", "none", "--mount", `type=image,source=${variant.image},target=/image`, "-v", `${volume}:/folder:ro,nocopy`,
     "-v", `${images}cold.sh:/cold.sh:ro`, "--entrypoint", "bash"
   ], "geybench-harness", ["/cold.sh"])
   const said = yield* docker("start", "--attach", cold)
