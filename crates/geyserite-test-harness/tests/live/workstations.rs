@@ -460,6 +460,7 @@ pub async fn enchanting(live: &Live) -> Result<()> {
     const X: i32 = 4800;
     const ITEM: Slot = (Type::EnchantingInput, 14);
     const LAPIS: Slot = (Type::EnchantingMaterial, 15);
+    const BEDROCK_ENCHANTMENTS: u32 = 42;
     let steve = live.join_at("Steve", X, 0).await?;
     live.command("experience set Steve 30 levels").await?;
     live.give(&steve, 0, "minecraft:diamond_sword").await?;
@@ -489,7 +490,9 @@ pub async fn enchanting(live: &Live) -> Result<()> {
     steve.move_stack(ITEM, own(0)).await?;
     let offered = &option.enchants1[0];
     let nbt = format!("{:?}", nbt_of(&steve.state().item_in(own(0))));
-    ensure!(nbt.contains(&format!("Short({})", offered.enchant_type)), "the client was offered {offered:?} and got {nbt}");
+    // Sweeping Edge only exists on Java, so the client is offered an enchantment that it does not know
+    let shown = if offered.enchant_type < BEDROCK_ENCHANTMENTS { format!("Short({})", offered.enchant_type) } else { "Lore".to_owned() };
+    ensure!(nbt.contains(&shown), "the client was offered {offered:?} and got {nbt}");
     live.has_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:enchantments\"").await?;
     steve.close_container().await?;
     live.has_data("entity Steve Inventory[{id:\"minecraft:lapis_lazuli\",count:4}]").await?;

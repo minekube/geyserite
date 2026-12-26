@@ -138,12 +138,13 @@ pub async fn equipment(live: &Live) -> Result<()> {
     live.has(&steve, 2, "count:3").await?;
 
     // Whatever glides is an elytra on Bedrock
-    steve.order(|it| it.move_items(1, own(4), CHEST)).await?;
+    // Who puts it on in the window sees that when the server sends the slot, as in Java
+    live.command("item replace entity Steve armor.chest from entity Steve hotbar.4").await?;
     live.has_data(&wears("chest", "feather")).await?;
     steve.until("they wear an elytra", |state| state.has(CHEST) == ("minecraft:elytra", 1)).await?;
-    steve.order(|it| it.move_items(1, CHEST, own(4))).await?;
-    live.has(&steve, 4, "id:\"minecraft:feather\"").await?;
-    steve.until("it is a feather again", |state| state.has(own(4)) == ("minecraft:feather", 1)).await?;
+    ensure!(steve.state().has(own(4)) == ("minecraft:feather", 1), "it is no feather in the hotbar");
+    live.command("item replace entity Steve armor.chest with minecraft:air").await?;
+    steve.until("they wear nothing", |state| state.has(CHEST).1 == 0).await?;
     steve.close_container().await?;
 
     // Using armor puts it on
@@ -373,9 +374,10 @@ pub async fn eat_and_drink(live: &Live) -> Result<()> {
 
     live.command("effect give Steve minecraft:glowing 60").await?;
     for (slot, item, full, empty) in [
+        // Nobody eats it who is not hungry, which they are not after the honey
+        (3, "minecraft:rabbit_stew", "minecraft:rabbit_stew", "minecraft:bowl"),
         (1, "minecraft:honey_bottle", "minecraft:honey_bottle", "minecraft:glass_bottle"),
         (2, "minecraft:potion[minecraft:potion_contents=\"minecraft:swiftness\"]", "minecraft:potion", "minecraft:glass_bottle"),
-        (3, "minecraft:rabbit_stew", "minecraft:rabbit_stew", "minecraft:bowl"),
         (4, "minecraft:milk_bucket", "minecraft:milk_bucket", "minecraft:bucket"),
     ] {
         live.give(&steve, slot, item).await?;

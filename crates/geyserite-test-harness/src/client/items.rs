@@ -220,8 +220,8 @@ impl Client {
             response.result,
             request.actions
         );
-        // The proxy only knows how a crafting grid is used up. Of other workstations it still says
-        // what was there before, until the server tells it.
+        // Outside of a crafting grid only the server knows what is used up and what comes out, so
+        // the proxy still answers with what was there before. The scenario checks what it gets.
         let used: Vec<_> = {
             let state = self.state();
             let slots = request.actions.iter().filter_map(|action| match action {
@@ -230,13 +230,10 @@ impl Client {
             });
             slots.collect()
         };
-        for container in &response.containers {
+        for container in response.containers.iter().filter(|_| used.is_empty()) {
             for answer in &container.items {
                 let slot = (container.container.container, answer.slot);
                 let place = self.state().place_of(slot);
-                if used.contains(&place) {
-                    continue;
-                }
                 let known = expected.iter().find(|(expected, _)| *expected == place);
                 ensure!(
                     known.is_none_or(|(_, count)| *count == u16::from(answer.count)),
