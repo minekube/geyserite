@@ -10,9 +10,12 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::network::{Connection, DisconnectReason};
+use bedrock_protocol_rs::network::{Connection, ConnectionError, DisconnectReason};
+use bytes::Bytes;
 use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
+use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::time::timeout;
 
 use super::api::define_network_channels;
 use super::DownstreamSession;
@@ -92,39 +95,85 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &A
     tokio::spawn(async move { handle_client(&session, &privacy_policy).await });
 }
 
+/// What the next packets are read from
+enum Received {
+    Batch(Bytes),
+    /// From an extension
+    Packet((u32, Bytes)),
+}
+
+/// A batch with more bytes needs a place in [`LARGE_IN_WORK`]
+const LARGE_BATCH: usize = 4 * 1024;
+
+/// How many large batches of clients, which are logins nearly always, are read at the same time. A login has a
+/// skin in it, and needs several times as much as it had on its way.
+static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
+const PLACES: usize = 4;
+
+/// Whoever isn't done after this time gives the place to the next one. They wait for something else then, like for
+/// the keys of Mojang.
+const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
+
+/// Whoever waited for so long goes on without a place
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
+
+/// Does the work, and gives the place back once that is done or takes too long
+async fn in_place<T>(place: Option<SemaphorePermit<'_>>, work: impl Future<Output = T>) -> T {
+    let mut work = pin!(work);
+    if place.is_some() {
+        if let Ok(done) = timeout(LONGEST_IN_WORK, work.as_mut()).await {
+            return done;
+        }
+        drop(place);
+    }
+    work.await
+}
+
 /// Handles the packets of a client until its connection is closed. That ends the session, too.
 async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>) {
     let connection = session.upstream().read().connection();
     let mut handler = Handler::Login(LoginPacketHandler::new(session.clone()));
     // Packets could get lost if this stopped to receive because an extension has one
-    let mut receiving = pin!(connection.recv());
+    let mut receiving = pin!(connection.recv_batch());
     loop {
         let received = tokio::select! {
             received = receiving.as_mut() => {
-                receiving.set(connection.recv());
+                receiving.set(connection.recv_batch());
                 if session.is_closed() {
                     // The client has to leave, but may still send something until it does
                     connection.discard().await;
                     break;
                 }
-                received
+                received.map(Received::Batch)
             }
-            packet = session.network().next_from_client() => Ok(vec![packet]),
+            packet = session.network().next_from_client() => Ok(Received::Packet(packet)),
             () = handler.next_chunk_is_due() => {
                 handle(session, handler.send_next_chunk(), privacy_policy).await;
                 continue;
             }
             () = closed(&connection) => break,
         };
-        match received {
-            Ok(packets) => {
-                for (id, data) in packets {
-                    if !session.is_closed() {
-                        handle_packet(session, &mut handler, id, data, privacy_policy).await;
-                        wait_for_server(session, &connection).await;
-                    }
+        let place = match &received {
+            Ok(Received::Batch(batch)) if batch.len() > LARGE_BATCH => {
+                timeout(LONGEST_WAIT, LARGE_IN_WORK.acquire()).await.ok().and_then(Result::ok)
+            }
+            _ => None,
+        };
+        let handled = in_place(place, async {
+            let packets = match received? {
+                Received::Batch(batch) => connection.decode(batch)?,
+                Received::Packet(packet) => vec![packet],
+            };
+            for (id, data) in packets {
+                if !session.is_closed() {
+                    handle_packet(session, &mut handler, id, data, privacy_policy).await;
+                    wait_for_server(session, &connection).await;
                 }
             }
+            Ok::<_, ConnectionError>(())
+        });
+        match handled.await {
+            Ok(()) => {}
             Err(_) if connection.is_closed_async().await => break,
             // One report per connection is enough
             Err(_) if session.is_closed() => {}
@@ -282,6 +331,21 @@ mod tests {
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
         assert!(!session.is_closed());
         assert!(handled.load(Ordering::Acquire));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_large_batch_keeps_its_place_only_for_a_while() {
+        let places = Semaphore::new(1);
+        let (started, place) = (tokio::time::Instant::now(), || places.try_acquire().ok());
+        assert_eq!(in_place(place(), async { places.available_permits() }).await, 0);
+        assert_eq!(places.available_permits(), 1);
+
+        let slow = async {
+            let _next = places.acquire().await.unwrap();
+            started.elapsed()
+        };
+        assert_eq!(in_place(place(), slow).await, LONGEST_IN_WORK);
+        assert_eq!(places.available_permits(), 1);
     }
 
     #[tokio::test]

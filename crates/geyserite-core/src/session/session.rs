@@ -56,6 +56,7 @@ use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
 use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use crate::util::byte_store::StoredBytes;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
 /// The camera of the rider of a happy ghast
@@ -167,6 +168,8 @@ pub struct GeyserSession {
     client_data: RwLock<Option<crate::auth::ClientData>>,
     /// The skin from the login, until the player is logged in on the Java server
     login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
+    /// The client data as the player signed it, which only the upload of the skin needs. It has the skin in it.
+    client_data_jwt: Mutex<Option<StoredBytes>>,
     /// Keeps the texts of Minecraft in the language of the player
     language: RwLock<Option<Arc<LanguageOfPlayer>>>,
     pub(super) language_loading: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -602,6 +605,7 @@ impl GeyserSession {
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
             login_skin: Mutex::default(),
+            client_data_jwt: Mutex::default(),
             language: RwLock::new(None),
             language_loading: Default::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
@@ -883,7 +887,10 @@ impl GeyserSession {
     }
 
     /// Set auth chain data from login
-    pub fn set_auth_chain_data(&self, data: crate::auth::AuthChainData) {
+    pub fn set_auth_chain_data(&self, mut data: crate::auth::AuthChainData) {
+        let jwt = std::mem::take(&mut data.client_data_jwt);
+        *self.client_data_jwt.lock() = (!jwt.is_empty()).then(|| StoredBytes::new(jwt.as_bytes()));
+        drop(jwt);
         // Also update the shorthand fields
         if !data.identity.xuid.is_empty() {
             *self.xuid.write() = Some(data.identity.xuid.clone());
@@ -914,7 +921,13 @@ impl GeyserSession {
     /// Set client data from login
     pub fn set_client_data(&self, mut data: crate::auth::ClientData) {
         // Hundreds of kilobytes, and the rest of the data is read often
-        *self.login_skin.lock() = Some(Box::new(std::mem::take(&mut data.skin)));
+        let mut skin = std::mem::take(&mut data.skin);
+        skin.animations = Vec::new();
+        if skin.persona_skin {
+            // Others can't be shown a character that was made in the game, only its cape
+            skin.skin_data = Vec::new();
+        }
+        *self.login_skin.lock() = Some(Box::new(skin));
         self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
@@ -970,6 +983,12 @@ impl GeyserSession {
             .unwrap_or_default()
     }
 
+    /// The client data as the player signed it, until it is forgotten
+    pub(crate) fn client_data_jwt(&self) -> Option<String> {
+        let data = self.client_data_jwt.lock().as_ref()?.read()?;
+        String::from_utf8(data.to_vec()).ok()
+    }
+
     /// Drops what the client has proven its identity and its skin with. It's large, and nobody
     /// needs it once the player is logged in.
     ///
@@ -978,8 +997,8 @@ impl GeyserSession {
         if let Some(login) = self.auth_chain_data.write().as_mut() {
             login.token = None;
             login.chain = Vec::new();
-            login.client_data_jwt = String::new();
         }
+        *self.client_data_jwt.lock() = None;
     }
 
     /// Sends the converted skin of this player to Floodgate, or once they have spawned if they
