@@ -3,17 +3,25 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod blocks;
+mod builder;
+mod catalog;
 mod digging;
 mod entities;
 mod fighting;
+mod items;
 mod join;
 mod live;
 mod load;
+mod mappings;
 mod movement;
+mod nbt;
 mod players;
 mod talk;
+mod texts;
 mod vehicles;
 mod versions;
+mod workstations;
 mod world;
 
 use std::path::Path;
@@ -59,6 +67,21 @@ async fn main() -> Result<ExitCode> {
         world::death,
         world::dimensions,
         world::long_teleports,
+        world::view_distance,
+        blocks::every_block,
+        blocks::every_block_alone,
+        blocks::block_entities,
+        catalog::every_item,
+        catalog::components,
+        catalog::creative_menu,
+        catalog::creative_actions,
+        catalog::pick_block,
+        texts::book,
+        texts::long_pages,
+        texts::sign,
+        texts::lectern,
+        builder::command_block,
+        builder::structure_block,
         entities::mob,
         entities::dropped_item,
         entities::item_frame,
@@ -94,6 +117,23 @@ async fn main() -> Result<ExitCode> {
         vehicles::happy_ghast,
         vehicles::nautilus,
         vehicles::camel,
+        workstations::anvil,
+        workstations::anvil_with_a_book,
+        workstations::smithing,
+        workstations::brewing,
+        workstations::beacon,
+        workstations::stonecutter,
+        workstations::cartography,
+        workstations::loom,
+        workstations::enchanting,
+        workstations::grindstone,
+        workstations::trade,
+        items::move_and_split,
+        items::equipment,
+        items::reload_recipes,
+        items::crossbow,
+        items::aim,
+        items::lodestone_compass,
         talk::chat,
         talk::commands,
         talk::dialogs,

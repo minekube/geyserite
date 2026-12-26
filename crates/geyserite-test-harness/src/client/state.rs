@@ -28,7 +28,10 @@ const WAIT_FOR_THE_TICK: [&str; 2] = ["MoveEntityDelta", "SetEntityMotion"];
 const LATE: Duration = Duration::from_millis(500);
 
 pub const INVENTORY: u32 = 0;
+pub const OFFHAND: u32 = 119;
 pub const ARMOR: u32 = 120;
+/// The cursor and the slots of most workstations
+pub const UI: u32 = 124;
 
 pub struct SeenEntity {
     pub unique_id: i64,
@@ -79,6 +82,10 @@ pub struct ClientState {
     pub open_container: Option<ContainerOpenPacket>,
     pub hotbar_slot: u8,
     pub(super) last_request: i32,
+    pub recipes: Vec<RecipeData>,
+    pub potion_mixes: Vec<PotionMixData>,
+    /// The numbers of the open window, such as how far it has brewed
+    pub window_data: HashMap<i32, i32>,
     pub entities: HashMap<u64, SeenEntity>,
     /// What the entities were that are gone, to explain packets that still are about them
     gone: HashMap<u64, (String, Instant)>,
@@ -231,18 +238,22 @@ impl ClientState {
                 self.chunks.retain(|(chunk_x, chunk_z), _| (chunk_x - x).abs().max((chunk_z - z).abs()) <= radius);
             };
             LevelChunkPacket => |p| self.on_chunk(p);
-            UpdateBlockPacket => |p| if p.data_layer == 0 {
-                self.set_block((p.block_position_x, p.block_position_y, p.block_position_z), p.definition_runtime_id);
+            UpdateBlockPacket => |p| {
+                let at = (p.block_position_x, p.block_position_y, p.block_position_z);
+                self.set_block(at, p.data_layer as usize, p.definition_runtime_id);
             };
-            UpdateSubChunkBlocksPacket => |p| for block in &p.standard_blocks {
-                self.set_block((block.position_x, block.position_y, block.position_z), block.runtime_id);
+            UpdateSubChunkBlocksPacket => |p| for (layer, blocks) in [&p.standard_blocks, &p.extra_blocks].into_iter().enumerate() {
+                for block in blocks {
+                    self.set_block((block.position_x, block.position_y, block.position_z), layer, block.runtime_id);
+                }
             };
             BlockEntityDataPacket => |p| {
                 let at = p.block_position;
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        if said != (Some(at.x), Some(at.y), Some(at.z)) {
+                        // Vaults do not say what they are
+                        if nbt.get("id").is_some() && said != (Some(at.x), Some(at.y), Some(at.z)) {
                             self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
@@ -292,7 +303,20 @@ impl ClientState {
                 }
                 slots[slot] = p.item.clone();
             };
-            ContainerOpenPacket => |p| self.open_container = Some(p.clone());
+            ItemStackResponsePacket => |p| p.entries.iter().for_each(|entry| self.on_item_response(entry));
+            CraftingDataPacket => |p| {
+                if p.clean_recipes {
+                    self.recipes.clear();
+                    self.potion_mixes.clear();
+                }
+                self.recipes.extend(p.crafting_data.iter().cloned());
+                self.potion_mixes.extend(p.potion_mix_data.iter().cloned());
+            };
+            ContainerOpenPacket => |p| {
+                self.window_data.clear();
+                self.open_container = Some(p.clone());
+            };
+            ContainerSetDataPacket => |p| { self.window_data.insert(p.property, p.value); };
             // Opens the screen of a merchant
             UpdateTradePacket => |p| self.open_container =
                 Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
@@ -411,21 +435,30 @@ impl ClientState {
         };
         match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
             Ok(mut chunk) => {
+                let at = (packet.chunk_x, packet.chunk_z);
+                // It has the block entities as they are now
+                self.block_entities.retain(|(x, _, z), _| (x >> 4, z >> 4) != at);
                 if !self.keeps_blocks {
                     chunk.forget_blocks();
                 }
-                self.chunks.insert((packet.chunk_x, packet.chunk_z), chunk);
+                self.chunks.insert(at, chunk);
             }
             Err(error) => self.problem(format!("{place} is broken: {error:#}")),
         }
     }
 
-    fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32) {
-        if !self.keeps_blocks {
-            return;
-        }
-        if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
-            chunk.set_block((x, y, z), block, palette);
+    fn set_block(&mut self, (x, y, z): (i32, i32, i32), layer: usize, block: u32) {
+        if layer > 1 {
+            self.problem(format!("the block at {x} {y} {z} is in the layer {layer}"));
+        } else if !self.keeps_blocks {
+            // Nobody asks for it
+        } else if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
+            let name = |id| palette.name(id);
+            if layer == 0 && chunk.block(x, y, z).is_none_or(|[old, _]| name(old) != name(block)) {
+                // The client forgets what belonged to the old block
+                self.block_entities.remove(&(x, y, z));
+            }
+            chunk.set_block((x, y, z), layer, block, palette);
         }
     }
 
@@ -486,6 +519,11 @@ impl ClientState {
     }
 
     pub fn block_id(&self, x: i32, y: i32, z: i32) -> Option<u32> {
+        self.layers(x, y, z).map(|[block, _]| block)
+    }
+
+    /// The runtime ids of a block and of the water in it
+    pub fn layers(&self, x: i32, y: i32, z: i32) -> Option<[u32; 2]> {
         self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z)
     }
 

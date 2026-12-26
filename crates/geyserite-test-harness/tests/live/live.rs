@@ -2,8 +2,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, ensure, Result};
-use bedrock_protocol_rs::packet::MovePlayerPacket;
-use geyserite_test_harness::client::{Client, Keeps, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use bedrock_protocol_rs::packet::{ContainerType, MovePlayerPacket};
+use geyserite_test_harness::client::{
+    own, Client, ClientState, Keeps, LostClient, Options, Player, Transport, Watch, INVENTORY, NEWEST, PATIENCE,
+};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -44,6 +46,8 @@ impl Live {
             Ok(Err(error)) => problems.push(format!("{error:#}")),
             Err(_) => problems.push(format!("not done after {longest:?}")),
         }
+        // Scenarios may stop the time
+        let _ = self.paper.run("tick unfreeze").await;
         // A scenario that fails leaves its clients behind
         let failed = !problems.is_empty();
         let joined = std::mem::take(self.joined.get_mut().unwrap());
@@ -105,6 +109,9 @@ impl Live {
             client.hold(0).await?;
         }
         self.teleport(&client, x, GROUND, z).await?;
+        // What they had before may leave a moment later, and would take new items with it
+        let has_nothing = |state: &ClientState| (0..36).all(|slot| state.slot(INVENTORY, slot).1 == 0);
+        client.until("they have nothing from before", has_nothing).await?;
         Ok(client)
     }
 
@@ -133,6 +140,59 @@ impl Live {
     /// Where somebody is for the server
     pub async fn position(&self, selector: &str) -> Result<[f64; 3]> {
         position_in(&self.command(&format!("data get entity {selector} Pos")).await?)
+    }
+
+    /// Gives somebody an item into an empty slot. The hotbar comes first.
+    pub async fn give(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        let name = if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
+        self.command(&format!("item replace entity {} {name} with {item}", client.name())).await?;
+        client.until(&format!("they have {item}"), |state| state.has(own(slot)).1 > 0).await
+    }
+
+    /// Waits until somebody has an item on the server, which is named by its data.
+    pub async fn has(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        self.has_data(&format!("entity {} Inventory[{{Slot:{slot}b,{item}}}]", client.name())).await
+    }
+
+    pub async fn has_nothing(&self, client: &Client, slot: u8) -> Result<()> {
+        self.has_no_data(&format!("entity {} Inventory[{{Slot:{slot}b}}]", client.name())).await
+    }
+
+    pub async fn has_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute if data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    pub async fn has_no_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute unless data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    /// Adds what the server has instead to an error.
+    async fn explain(&self, result: Result<()>, data: &str) -> Result<()> {
+        let Err(error) = result else { return Ok(()) };
+        let whole = data.split_once('[').map_or(data, |(whole, _)| whole);
+        let actual = self.paper.run(&format!("data get {whole}")).await?;
+        Err(error.context(actual))
+    }
+
+    /// Places a block in front of somebody who stands at `x`, and opens it.
+    pub async fn open(&self, client: &Client, x: i32, block: &str, window: ContainerType) -> Result<()> {
+        self.command(&format!("setblock {x} {GROUND} 2 minecraft:{block}")).await?;
+        client.until(&format!("there is {block}"), |state| {
+            state.block(x, GROUND, 2).is_some_and(|it| it != "minecraft:air")
+        })
+        .await?;
+        self.open_again(client, x, window).await
+    }
+
+    pub async fn open_again(&self, client: &Client, x: i32, window: ContainerType) -> Result<()> {
+        client.click_block(x, GROUND, 2).await?;
+        client
+            .until(&format!("the {window:?} is open"), |state| {
+                state.open_container.as_ref().is_some_and(|open| open.container_type == window)
+            })
+            .await
     }
 
     pub async fn join_to_vanish(&self, name: &str) -> Result<LostClient> {

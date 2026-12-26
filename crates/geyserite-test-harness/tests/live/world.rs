@@ -1,7 +1,13 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{BlockPickRequestPacket, ContainerType};
-use bedrock_protocol_rs::types::{ContainerSlotType, Vector3i};
-use geyserite_test_harness::client::{Client, INVENTORY};
+use bedrock_protocol_rs::packet::{BlockPickRequestPacket, ContainerType, LevelChunkPacket, RequestChunkRadiusPacket};
+use bedrock_protocol_rs::types::Vector3i;
+use geyserite_test_harness::client::{
+    chest as slot_of_chest, own, Client, Keeps, Moment, Options, INVENTORY,
+};
+use tokio::time::{sleep, Instant};
 
 use crate::live::{Live, GROUND};
 
@@ -157,16 +163,9 @@ pub async fn chest(live: &Live) -> Result<()> {
     let chest = open_chest(&steve, X, 2).await?;
     steve.until("they see the apples", |state| state.slot(chest, 4) == ("minecraft:apple", 7)).await?;
     ensure!(steve.state().slot(chest, 0).0 == "minecraft:air", "an empty slot of the chest has something");
-    let item = |container, slot| steve.state().item(container, slot).cloned().context("the slot is gone");
 
-    let apples = item(chest, 4)?;
-    steve
-        .move_stack((ContainerSlotType::LevelEntity, 4), (ContainerSlotType::HotbarAndInventory, 12), &apples)
-        .await?;
-    let bread = item(INVENTORY, 3)?;
-    steve
-        .move_stack((ContainerSlotType::HotbarAndInventory, 3), (ContainerSlotType::LevelEntity, 26), &bread)
-        .await?;
+    steve.move_stack(slot_of_chest(4), own(12)).await?;
+    steve.move_stack(own(3), slot_of_chest(26)).await?;
     for data in [
         "entity Steve Inventory[{Slot:12b,id:\"minecraft:apple\",count:7}]".to_owned(),
         format!("block {X} {GROUND} 2 Items[{{Slot:26b,id:\"minecraft:bread\",count:2}}]"),
@@ -281,4 +280,39 @@ async fn is_block(client: &Client, (x, y, z): (i32, i32, i32), block: &str) -> R
     client
         .until(&format!("there is {block} at {x} {y} {z}"), |state| state.block(x, y, z) == Some(block))
         .await
+}
+
+/// Somebody changes how far they want to see while they play. The server lets them see 4 chunks.
+pub async fn view_distance(live: &Live) -> Result<()> {
+    const X: i32 = 4400;
+    const FAR: i32 = 9200;
+    let options = Options { keeps: Keeps::Everything, ..live.options() };
+    let steve = live.join_at_with("Steve", &options, X, 0).await?;
+    let near = |x: i32, distance: i32| {
+        let around = move || -distance..=distance;
+        around().flat_map(move |dx| around().map(move |dz| ((x >> 4) + dx, dz)))
+    };
+    steve.until("all chunks are there", |state| near(X, 4).all(|it| state.chunks.contains_key(&it))).await?;
+    let gets = |since: Moment| {
+        let chunks: HashSet<_> = steve.packets::<LevelChunkPacket>(since).iter().map(|it| (it.chunk_x, it.chunk_z)).collect();
+        chunks
+    };
+    steve.send(&RequestChunkRadiusPacket { radius: 2, max_radius: 16 }).await?;
+    // The server forgets what is too far away
+    sleep(Duration::from_secs(1)).await;
+    let since = steve.now();
+    steve.send(&RequestChunkRadiusPacket { radius: 12, max_radius: 16 }).await?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !near(X, 4).filter(|it| !near(X, 3).any(|near| near == *it)).all(|it| gets(since).contains(&it)) {
+        ensure!(Instant::now() < deadline, "the client only gets {:?}", gets(since));
+        sleep(Duration::from_millis(100)).await;
+    }
+
+    // It is still right after a long way, also when both happen at once
+    steve.send(&RequestChunkRadiusPacket { radius: 2, max_radius: 16 }).await?;
+    steve.send(&RequestChunkRadiusPacket { radius: 8, max_radius: 16 }).await?;
+    live.teleport(&steve, FAR, GROUND, 0).await?;
+    steve.until("all chunks there are known", |state| near(FAR, 4).all(|it| state.chunks.contains_key(&it))).await?;
+    steve.leave().await;
+    Ok(())
 }

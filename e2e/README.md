@@ -23,12 +23,18 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `join::` | Joining over both transports, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
 | `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
-| `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
+| `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports, another view distance while playing |
+| `blocks::` | Every block state of the Java version is the block of the mappings, in chunks and as a single change, with water in the second layer. Block entities have the data upstream sends |
+| `catalog::` | Every item is the item of the mappings and is unchanged on the server after it was moved, also with components. Creative menu, pick block, dropping and deleting |
+| `texts::` | Writing and signing a book, long pages, signs on both sides, turning pages at a lectern |
+| `builder::` | What an operator sets in command blocks and structure blocks |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
 | `movement::` | Players with a body that fall, walk, climb, swim, glide and sneak: explosions, quick teleports, a client that never confirms one, beds, blocks with another shape on Java, emotes, pistons, riptide, and a server that turns them. The server never puts them back |
 | `fighting::` | A shield stops hits until an axe disables it. Snowballs, eggs, ender pearls, potions and experience bottles are thrown |
 | `digging::` | Blocks break as fast as on Java with effects and below water, others see the cracks, and a client that is too fast gets the block back |
 | `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast, nautilus and camel, dashes, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
+| `workstations::` | Anvil, smithing table, brewing stand, beacon, stonecutter, cartography table, loom, enchanting table, grindstone, trades: what the client may take, what the server has afterwards |
+| `items::` | Moving, splitting and dropping stacks, armor and offhand, crafting while the recipes are loaded again, crossbows, buckets and boats that go where the player clicks, where a lodestone compass points to |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 

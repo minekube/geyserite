@@ -4,6 +4,7 @@
 mod actions;
 mod body;
 mod chunk;
+mod items;
 mod login;
 mod screen;
 mod state;
@@ -27,10 +28,11 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
 pub use body::{Body, Keys, Shape};
-pub use chunk::{read_nbt, Contents, Palette};
+pub use chunk::{describe_states, read_list, read_nbt, Contents, Palette};
+pub use items::{chest, own, result, Order, Slot, CURSOR, RESULT};
 pub use login::{Player, Skin, SKIN_SIZE};
 pub use screen::Screen;
-pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY};
+pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY, OFFHAND, UI};
 
 /// A version of the game
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
