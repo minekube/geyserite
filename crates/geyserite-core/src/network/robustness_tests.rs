@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Once};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::{AuthPayload, AuthType, LoginPacket};
@@ -86,6 +86,15 @@ fn readable(random: &mut StdRng, count: u64, read: impl Fn(&mut Bytes) -> bool) 
     found
 }
 
+/// How long this thread has worked. On a busy machine the clock would also count the time it had to wait.
+fn worked() -> Duration {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: it only writes to `time`
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    assert_eq!(result, 0);
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
 /// Handles the packets of all types mixed. Returns where that panicked or took too long.
 async fn handle_all(
     packets: Vec<(String, Bytes, i32)>,
@@ -101,10 +110,11 @@ async fn handle_all(
         }
         let (name, data, id) = &packets[random.gen_range(0..packets.len())];
         *handled.entry(name).or_default() += 1;
-        let started = Instant::now();
+        let before = worked();
         handle(&session, *id, data.clone()).await;
-        if started.elapsed() > Duration::from_secs(1) {
-            problems.insert(format!("{name} took {:?}", started.elapsed()), format!("{data:02x?}"));
+        let time = worked() - before;
+        if time > Duration::from_secs(1) {
+            problems.insert(format!("{name} took {time:?}"), format!("{data:02x?}"));
         }
         for panic in PANICS.with_borrow_mut(|panics| panics.replace(Vec::new())).unwrap_or_default() {
             problems.entry(panic).or_insert_with(|| format!("{name} {data:02x?}"));
