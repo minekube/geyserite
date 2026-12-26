@@ -791,7 +791,7 @@ mod tests {
         let answers = async {
             for status in ["200 OK", "404 Not Found"] {
                 let (mut stream, _) = listener.accept().await.unwrap();
-                stream.read(&mut [0; 4096]).await.unwrap();
+                assert_ne!(stream.read(&mut [0; 4096]).await.unwrap(), 0);
                 let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", content.len());
                 stream.write_all(head.as_bytes()).await.unwrap();
                 // Who gets an error doesn't read the rest

@@ -14,7 +14,7 @@ pub struct Objective {
     display_name: String,
     score_type: Option<ScoreType>,
     number_format: Option<NumberFormat>,
-    scores: BTreeMap<String, Arc<ScoreReference>>,
+    scores: BTreeMap<Arc<str>, Arc<ScoreReference>>,
     active_slots: Vec<SlotHandle>,
 }
 
@@ -59,8 +59,9 @@ impl Objective {
             stored.update_properties(score, display_name, number_format, locale, ids);
             return None;
         }
-        let reference = Arc::new(ScoreReference::new(name, score, display_name, number_format, locale));
-        self.scores.insert(name.to_string(), reference.clone());
+        let name = Arc::<str>::from(name);
+        let reference = Arc::new(ScoreReference::new(name.clone(), score, display_name, number_format, locale));
+        self.scores.insert(name, reference.clone());
         Some(reference)
     }
 

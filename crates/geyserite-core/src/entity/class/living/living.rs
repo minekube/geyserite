@@ -2,8 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/type/LivingEntity.java
 
-use std::collections::HashMap;
-
 use bedrock_protocol_rs::packet::{
     AttributeData, MobArmorEquipmentPacket, MobEquipmentPacket, MoveEntityDeltaFlag,
     MoveEntityDeltaPacket, UpdateAttributesPacket,
@@ -31,7 +29,8 @@ const OFFHAND: i8 = 119;
 
 pub struct LivingEntity {
     parent: Root,
-    equipment: Field<HashMap<EquipmentSlot, GeyserItemStack>>,
+    /// Without the empty slots. Most entities have nothing.
+    equipment: Field<Vec<(EquipmentSlot, GeyserItemStack)>>,
     health: Field<f32>,
     max_health: Field<f32>,
     is_frozen: Field<bool>,
@@ -74,11 +73,20 @@ impl EntityClass for LivingEntity {
     }
 
     fn equipment(&self, _cx: Cx, slot: EquipmentSlot) -> GeyserItemStack {
-        self.equipment.with(|equipment| equipment.get(&slot).cloned()).unwrap_or(GeyserItemStack::EMPTY)
+        self.equipment.with(|equipment| {
+            let item = equipment.iter().find(|(other, _)| *other == slot);
+            item.map_or(GeyserItemStack::EMPTY, |(_, item)| item.clone())
+        })
     }
 
     fn set_equipment(&self, cx: Cx, slot: EquipmentSlot, item: GeyserItemStack) {
-        self.equipment.with(|equipment| equipment.insert(slot, item.clone()));
+        self.equipment.with(|equipment| {
+            equipment.retain(|(other, _)| *other != slot);
+            if !item.is_empty() {
+                equipment.reserve_exact(1);
+                equipment.push((slot, item.clone()));
+            }
+        });
         if slot == EquipmentSlot::Saddle {
             let saddled = cx.equippable(&item).is_some_and(|equippable| slot == equippable.slot.into());
             cx.class().update_saddled(cx, saddled);
@@ -192,7 +200,7 @@ impl EntityClass for LivingEntity {
         let previous = cx.rotation();
         let lerp = self.lerp.get();
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta));
+        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
@@ -405,16 +413,20 @@ impl LivingEntity {
 
     /// Forgets what the entity wears, for players who go away and come back.
     pub fn reset(&self) {
-        self.equipment.with(|equipment| equipment.clear());
+        self.equipment.set(Vec::new());
         self.lerp.set(Lerp::default());
     }
 
     pub fn switch_hands(&self) {
         use EquipmentSlot::{MainHand, OffHand};
         self.equipment.with(|equipment| {
-            let [main_hand, off_hand] = [MainHand, OffHand].map(|slot| equipment.remove(&slot));
-            equipment.extend(main_hand.map(|item| (OffHand, item)));
-            equipment.extend(off_hand.map(|item| (MainHand, item)));
+            for (slot, _) in equipment {
+                *slot = match slot {
+                    MainHand => OffHand,
+                    OffHand => MainHand,
+                    _ => *slot,
+                };
+            }
         });
     }
 

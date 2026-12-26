@@ -5,7 +5,7 @@
 //! Ported from: org/geysermc/geyser/registry/java/reader/KeyDependentJavaRegistryReader.java
 //! Ported from: org/geysermc/geyser/entity/type/living/animal/VariantHolder.java (`reader`)
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use bedrock_protocol_rs::types::EntityDamageCause;
 use geyserite_protocol_java::data::component::{TrimMaterial, TrimPattern};
@@ -24,7 +24,8 @@ use crate::level::block::JavaBlock;
 use crate::level::game_rule::GameRule;
 use crate::level::jukebox_song::JukeboxSong;
 use crate::level::{JavaBiome, JavaDimension, PaintingType};
-use crate::session::cache::registry::registry_defaults;
+use crate::session::cache::component_cache::ResolvedComponents;
+use crate::session::cache::registry::RegistryDefaults;
 use crate::session::dialog::Dialog;
 use crate::text::chat_decoration::ChatDecoration;
 use crate::translator::level::block::entity::read_decorated_pot_pattern;
@@ -75,6 +76,8 @@ macro_rules! networked_registries {
         #[derive(Debug, Default)]
         pub struct NetworkedRegistries {
             $($field: JavaRegistry<$type>,)*
+            /// They only depend on the registries, so whoever has the same ones shares them
+            pub(super) resolved_components: OnceLock<ResolvedComponents>,
         }
 
         impl NetworkedRegistries {
@@ -94,9 +97,14 @@ macro_rules! networked_registries {
             }
 
             /// Reads the entries of a registry. An entry that can't be read stays without a value.
-            pub fn bind(registries: &JavaRegistryProvider, registry: &str, entries: &[RegistryEntry]) {
+            pub fn bind(
+                registries: &JavaRegistryProvider,
+                registry: &str,
+                entries: &[RegistryEntry],
+                defaults: &LazyLock<RegistryDefaults>,
+            ) {
                 match registry {
-                    $($key => bind(registries, JavaRegistries::$name, entries, |key, context| {
+                    $($key => bind(registries, JavaRegistries::$name, entries, defaults, |key, context| {
                         // Not every reader needs all of them
                         let _ = (key, context);
                         networked_registries!(@read $kind $reader, key, context)
@@ -160,12 +168,13 @@ fn bind<T>(
     registries: &JavaRegistryProvider,
     registry: JavaRegistryKey<T>,
     entries: &[RegistryEntry],
+    defaults: &LazyLock<RegistryDefaults>,
     read: impl Fn(&str, &Context) -> Result<T, String>,
 ) {
     let bound = registries.registry(registry);
     for ((id, key), entry) in bound.keys().enumerate().zip(entries) {
         // The server leaves out what Java has built in
-        let data = entry.data.as_ref().or_else(|| registry_defaults::get(registry.name, key));
+        let data = entry.data.as_ref().or_else(|| defaults.get(registry.name, key));
         match read(key, &Context { registries, key: Some(key), data }) {
             Ok(value) => bound.bind(id, value),
             Err(error) => tracing::error!("Failed to read {key} of {}: {error}", registry.name),
