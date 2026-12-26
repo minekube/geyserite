@@ -116,19 +116,9 @@ fn translate_nbt(
             }
         }
         "minecraft:firework_rocket" => {
-            let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return };
-            if fireworks.is_empty() {
-                return;
+            if let Some(fireworks) = fireworks(tag) {
+                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
             }
-            components.put(
-                DataComponentType::Fireworks,
-                DataComponentValue::Fireworks(Box::new(Fireworks {
-                    flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
-                    explosions: compounds(fireworks.get("Explosions"))
-                        .filter_map(explosion)
-                        .collect(),
-                })),
-            );
         }
         "minecraft:firework_star" => {
             let Some(Value::Compound(item)) = tag.get("FireworksItem") else { return };
@@ -176,6 +166,15 @@ fn translate_nbt(
         }
         _ => {}
     }
+}
+
+/// Ported from: `FireworkRocketItem.translateNbtToJava`
+pub(crate) fn fireworks(tag: &Compound) -> Option<Fireworks> {
+    let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return None };
+    (!fireworks.is_empty()).then(|| Fireworks {
+        flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
+        explosions: compounds(fireworks.get("Explosions")).filter_map(explosion).collect(),
+    })
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToJava`

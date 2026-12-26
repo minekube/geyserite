@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::{
-    FireworkExplosion, GlobalPos, Holder, LodestoneTracker,
+    FireworkExplosion, Fireworks, GlobalPos, Holder, LodestoneTracker,
 };
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
@@ -196,17 +196,10 @@ pub fn apply(
             if let Some(DataComponentValue::Fireworks(fireworks)) =
                 components.get(DataComponentType::Fireworks)
             {
-                // Java players can't get an item with more of them
-                const MAX_EXPLOSIONS: usize = 256;
-                let shown = &fireworks.explosions[..fireworks.explosions.len().min(MAX_EXPLOSIONS)];
-                let explosions = shown.iter().map(explosion_to_bedrock);
-                let nbt = Compound::from([
-                    ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
-                    ("Explosions".into(), Value::List(explosions.collect())),
-                ]);
-                tag.insert("Fireworks".into(), Value::Compound(nbt));
+                let (nbt, text) = rocket(fireworks);
+                tag.insert("Fireworks".into(), nbt);
                 if tooltip.show_in_tooltip(DataComponentType::Fireworks) {
-                    lore.extend(firework_lore(fireworks.flight_duration, shown));
+                    lore.extend(text);
                 }
             }
         }
@@ -395,6 +388,21 @@ fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponent
         ])))
     });
     tag.insert("Patterns".into(), Value::List(patterns.collect()));
+}
+
+/// What a rocket has as `Fireworks`, and the lore that shows it
+///
+/// Ported from: `FireworkRocketItem.translateComponentsToBedrock`
+pub(crate) fn rocket(fireworks: &Fireworks) -> (Value, Vec<String>) {
+    // Java players can't get an item with more of them
+    const MAX_EXPLOSIONS: usize = 256;
+    let shown = &fireworks.explosions[..fireworks.explosions.len().min(MAX_EXPLOSIONS)];
+    let explosions = shown.iter().map(explosion_to_bedrock);
+    let nbt = Compound::from([
+        ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
+        ("Explosions".into(), Value::List(explosions.collect())),
+    ]);
+    (Value::Compound(nbt), firework_lore(fireworks.flight_duration, shown))
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToBedrock`
