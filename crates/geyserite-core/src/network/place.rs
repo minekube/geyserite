@@ -1,4 +1,6 @@
 //! Places for work that needs a lot of memory, of which there are only a few for all players
+//!
+//! No Java counterpart: Geyser works for all players at the same time, and its heap grows with that.
 
 use std::future::Future;
 use std::pin::pin;
