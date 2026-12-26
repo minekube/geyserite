@@ -229,7 +229,8 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
-        assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
+        // An answer brings no more than all chunks that may be unanswered. Each has some bytes around it.
+        assert!(most_unsent < 200 * (CHUNK + 64) + MAX_UNSENT, "{most_unsent}");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
