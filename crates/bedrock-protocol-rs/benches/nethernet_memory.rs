@@ -2,9 +2,9 @@
 //!
 //! `cargo bench -p bedrock-protocol-rs --features test-utils --bench nethernet_memory -- [--players 10] [--megabytes 3] [--seconds 20] [--owners]`
 //!
-//! Every client joins, gets as much as a world is, and stands around then. The clients run in a second
-//! process, so that what they need isn't counted. `--owners` shows the call stacks of what stays, which
-//! takes time and memory itself.
+//! Every client joins, gets as much as a world is, and stands around then. At the end all leave and join again
+//! three times. The clients run in a second process, so that what they need isn't counted. `--owners` shows the
+//! call stacks of what stays, which takes time and memory itself, and ends before anyone leaves.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -264,11 +264,7 @@ async fn server() {
     };
     SLOWEST.store(0, Ordering::Relaxed);
     WORLDS.store(0, Ordering::Relaxed);
-    let mut connections = Vec::new();
-    for _ in 0..players {
-        clients.connect();
-        connections.push(Arc::new(listener.accept().await.expect("the client connects")));
-    }
+    let mut connections = join(&clients, &mut listener, players).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     report("connected");
     connections.iter().for_each(|connection| _ = tokio::spawn(play(connection.clone(), megabytes)));
@@ -282,7 +278,28 @@ async fn server() {
     println!("{} worlds sent, the slowest in {} ms", WORLDS.load(Ordering::Relaxed), SLOWEST.load(Ordering::Relaxed));
     if WATCHED.load(Ordering::Relaxed) {
         print_owners(players);
+        return;
     }
+    for round in 1..=3 {
+        for connection in connections.drain(..) {
+            connection.close().await;
+        }
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        report(&format!("round {round}, all left"));
+        connections = join(&clients, &mut listener, players).await;
+        connections.iter().for_each(|connection| _ = tokio::spawn(play(connection.clone(), megabytes)));
+        tokio::time::sleep(Duration::from_secs(step as u64)).await;
+        report(&format!("round {round}, all are back"));
+    }
+}
+
+async fn join(clients: &Clients, listener: &mut NetherNetListener, players: usize) -> Vec<Arc<Connection>> {
+    let mut connections = Vec::new();
+    for _ in 0..players {
+        clients.connect();
+        connections.push(Arc::new(listener.accept().await.expect("the client connects")));
+    }
+    connections
 }
 
 fn config() -> NetherNetConfig {
