@@ -70,12 +70,13 @@ pub fn custom_name(
         // Java doesn't show a tooltip then, so there is no name either
         return Some(String::new());
     }
+    let name = hover_name(patch, components, mapping)?;
     let mut style = vec![("color", rarity(patch, components).color().into())];
     if patch.is_some_and(|patch| patch.contains(DataComponentType::CustomName)) {
         // The title of a book isn't italic
         style.push(("italic", true.into()));
     }
-    let name = with_fallback_style(hover_name(patch, components, mapping)?, &style);
+    let name = with_fallback_style(name, &style);
     Some(to_bedrock_after(&Node::from(&name.into()), locale, BEDROCK_NAME_STYLE, None))
 }
 

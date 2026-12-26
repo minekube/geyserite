@@ -105,7 +105,8 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
   the config. Nobody else can open it, it has no name, and it is gone when Geyserite ends.
 - It gets at most 4 times as large as the memory limit. About 3 KB are written for each different chunk that a player gets.
-- If the disk is full or doesn't work, there is one warning and the chunks stay in memory. A slow disk doesn't hold up other players.
+- If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
+  waits when a player needs a chunk from a slow disk.
 
 If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
 there is no file. `geyser profile stats` shows how large it is.
