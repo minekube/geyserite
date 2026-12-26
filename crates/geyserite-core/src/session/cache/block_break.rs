@@ -918,7 +918,12 @@ impl BlockBreakHandler {
             return false;
         }
 
-        current.has_same_components(&stack)
+        let is_same = current.has_same_components(&stack);
+        if is_same {
+            // The components of one of them may have been stored since, which takes longer to compare
+            self.current.lock().current_item_stack = Some(stack);
+        }
+        is_same
     }
 
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
