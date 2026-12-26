@@ -44,7 +44,7 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
         let message = sanitize(&message);
 
         logger.warning(&format!(
-            "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message.",
+            "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message (up to 1 KiB).",
             packet.violation_type,
             packet.severity,
             packet.packet_id,
