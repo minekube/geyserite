@@ -7,7 +7,7 @@
 //! contains an EntityBase and implements the Entity trait.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
 use geyserite_api::GeyserEntityDefinition;
@@ -18,6 +18,7 @@ use uuid::Uuid;
 use super::class::living::{ArmorStandEntity, LivingEntity};
 use super::class::{AvatarEntity, EntityClass, TextDisplayEntity};
 use super::EntityDefinition;
+use crate::util::interner::{Interned, Interner};
 
 pub use bedrock_protocol_rs::types::EntityFlag;
 
@@ -264,12 +265,15 @@ struct State {
     /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
     freezing_effect_strength: f32,
 
+    /// `None` without any name
+    names: Option<Interned<Names>>,
+
     rare: Option<Box<Rare>>,
 }
 
-/// What most entities don't have
-#[derive(Default)]
-struct Rare {
+/// Everybody who sees an entity knows it by the same names.
+#[derive(Default, Clone, PartialEq, Eq, Hash)]
+struct Names {
     /// Entity nametag (display name)
     ///
     /// The final, already-team-styled string sent to the Bedrock client as
@@ -284,7 +288,13 @@ struct Rare {
     /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
     /// entity's standard type name is used as a fallback wherever custom names would go).
     custom_name: Option<Box<str>>,
+}
 
+static NAMES: LazyLock<Interner<Names>> = LazyLock::new(Interner::default);
+
+/// What most entities don't have
+#[derive(Default)]
+struct Rare {
     /// The offset an extension wants instead
     offset_override: Option<f32>,
 
@@ -307,6 +317,12 @@ struct Rare {
 }
 
 impl State {
+    fn change_names(&mut self, change: impl FnOnce(&mut Names)) {
+        let mut names = self.names.as_deref().cloned().unwrap_or_default();
+        change(&mut names);
+        self.names = (names != Names::default()).then(|| NAMES.intern(names));
+    }
+
     /// Changes something that most entities don't have. Nothing is allocated to store a default value.
     fn change_rare(&mut self, is_default: bool, change: impl FnOnce(&mut Rare)) {
         if !is_default || self.rare.is_some() {
@@ -375,6 +391,7 @@ impl EntityBase {
                 air_supply: DEFAULT_AIR_SUPPLY,
                 air_supply_max: DEFAULT_AIR_SUPPLY,
                 freezing_effect_strength: 0.0,
+                names: None,
                 rare: None,
             }),
             on_ground: AtomicBool::new(false),
@@ -456,7 +473,7 @@ impl EntityBase {
     }
 
     pub fn nametag(&self) -> String {
-        self.state.read().rare.as_ref().map(|rare| rare.nametag.to_string()).unwrap_or_default()
+        self.state.read().names.as_ref().map(|names| names.nametag.to_string()).unwrap_or_default()
     }
 
     /// Get the entity's custom name, if any.
@@ -464,7 +481,7 @@ impl EntityBase {
     /// Ported from: Java's `Entity.customName` field (there is no direct getter in Java -
     /// callers go through `getDisplayName()`/the `Entity` trait's `display_name()`).
     pub fn custom_name(&self) -> Option<String> {
-        self.state.read().rare.as_ref()?.custom_name.as_deref().map(str::to_string)
+        self.state.read().names.as_ref()?.custom_name.as_deref().map(str::to_string)
     }
 
     /// Whether the custom name (or standard type name fallback) should always be shown.
@@ -553,7 +570,7 @@ impl EntityBase {
     }
 
     pub fn set_nametag(&self, nametag: String) {
-        self.state.write().change_rare(nametag.is_empty(), |rare| rare.nametag = nametag.into());
+        self.state.write().change_names(|names| names.nametag = nametag.into());
     }
 
     /// Set the raw custom name value.
@@ -562,8 +579,7 @@ impl EntityBase {
     /// `Entity` trait's `set_custom_name()`, which ports Java's `Entity.setCustomName()` and
     /// calls this internally.
     pub fn set_custom_name_raw(&self, custom_name: Option<String>) {
-        let custom_name = custom_name.map(String::into_boxed_str);
-        self.state.write().change_rare(custom_name.is_none(), |rare| rare.custom_name = custom_name);
+        self.state.write().change_names(|names| names.custom_name = custom_name.map(String::into_boxed_str));
     }
 
     /// Set the raw custom-name-visible flag.
