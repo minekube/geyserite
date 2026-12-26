@@ -89,8 +89,7 @@ impl Hostile {
     /// Whether the files and connections of everybody who left are closed again
     fn check_files(&self, before: usize) -> Result<()> {
         let left = self.proxy.open_files()?;
-        // The proxy also downloads some files after it started. Those who left had far more connections than that.
-        ensure!(left <= before + 5, "{left} files are open and before it were {before}");
+        ensure!(left <= before, "{left} files are open and before it were {before}");
         Ok(())
     }
 
