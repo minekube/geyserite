@@ -30,4 +30,4 @@ pub use listener::{Listener, RakNetConfig};
 pub use error::ConnectionError;
 pub use packet_codec::{size_in_batch, CompressionAlgorithm, PacketCodec};
 pub use rak_rs::{limit_unfinished_bytes, unfinished_bytes, CookieMode, DisconnectReason, ListenerConfig, Throttle};
-pub use shared_blocks::{forget_old as forget_old_blocks, keep_blocks_in, BlockStore, StoredBlocks};
+pub use shared_blocks::{forget_old as forget_old_blocks, set_room_for_crowds};

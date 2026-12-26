@@ -9,7 +9,6 @@ pub mod block_entity_utils;
 pub mod block_utils;
 pub(crate) mod background;
 pub mod build_data;
-pub mod block_store;
 pub mod byte_store;
 pub mod chunk;
 pub mod code_of_conduct;
