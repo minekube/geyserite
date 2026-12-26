@@ -13,13 +13,17 @@
 //! converts between the two. Both have the same fields; only what a component of adventure can
 //! hold is kept.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use nbtx::Value as Nbt;
+use serde::Deserialize;
 use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
+use super::component::nbt_type_name;
 use crate::error::{JavaProtocolError, Result};
+use crate::memory;
 
 type Compound = HashMap<String, Nbt>;
 type Object = Map<String, Json>;
@@ -37,7 +41,11 @@ pub struct NbtComponentSerializer;
 impl NbtComponentSerializer {
     /// Convert the NBT of a text component to its JSON text
     pub fn tag_component_to_json(tag: &Nbt) -> Result<String> {
-        Ok(deserialize(tag)?.to_string())
+        let mut json = Vec::new();
+        if write_simple(tag, &mut json) {
+            return String::from_utf8(json).map_err(|error| self::error(error.to_string()));
+        }
+        memory::temporary(|| Ok(deserialize(tag)?.to_string()))
     }
 
     /// Convert the NBT of a style, which has the fields of a component but no content
@@ -45,6 +53,7 @@ impl NbtComponentSerializer {
         let Nbt::Compound(map) = tag else { return Err(invalid("style", tag)) };
         let mut style = Object::new();
         deserialize_style(map, &mut style)?;
+        deserialize_hover_event(map, &mut style)?;
         Ok(style)
     }
 
@@ -61,11 +70,48 @@ impl NbtComponentSerializer {
 
     /// Convert the JSON text of a component to NBT. Text that is no JSON is a plain string.
     pub fn json_component_to_tag(json: &str) -> Nbt {
-        match serde_json::from_str(json) {
-            Ok(json) => serialize(&json),
-            Err(_) => Nbt::String(json.to_string()),
+        match component_from_json::<Json>(json) {
+            Some(json) => serialize(&json),
+            None => Nbt::String(json.to_string()),
         }
     }
+}
+
+/// Parses a component in JSON.
+///
+/// serde stops at 128 levels, and every `extra` takes two. In Java components are NBT, which can
+/// have 513 levels.
+pub fn component_from_json<'a, T: Deserialize<'a>>(json: &'a str) -> Option<T> {
+    const MAX_LEVELS: usize = 513;
+    let (mut levels, mut in_text, mut escaped) = (0usize, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => in_text = !in_text,
+            b'{' | b'[' if !in_text => levels += 1,
+            b'}' | b']' if !in_text => levels = levels.saturating_sub(1),
+            _ => {}
+        }
+        if levels > MAX_LEVELS {
+            return None;
+        }
+    }
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let component = T::deserialize(&mut deserializer).ok()?;
+    deserializer.end().ok()?;
+    Some(component)
+}
+
+/// Counts JSON values, for which a growing list can have twice the room
+fn count_values(count: usize) -> Result<()> {
+    Ok(memory::spend(count.saturating_mul(2 * size_of::<Json>()))?)
+}
+
+/// Counts an object, which has room for 11 fields as soon as it has one
+fn count_object(fields: usize) -> Result<()> {
+    Ok(memory::spend(fields.div_ceil(11) * 11 * size_of::<(String, Json)>())?)
 }
 
 fn error(message: String) -> JavaProtocolError {
@@ -73,31 +119,144 @@ fn error(message: String) -> JavaProtocolError {
 }
 
 fn invalid(kind: &str, tag: &Nbt) -> JavaProtocolError {
-    error(format!("Don't know how to parse {kind}: {tag:?}"))
+    error(format!("Don't know how to parse {kind}: {}", nbt_type_name(tag)))
 }
 
+/// Writes what [`deserialize`] would give for a component that is only a text with a color, decorations and
+/// more of these, without building it. Nearly all texts are, and some change many times a second. Returns
+/// whether it is one, otherwise nothing can be done with what was written.
+fn write_simple(tag: &Nbt, json: &mut Vec<u8>) -> bool {
+    let write_text = |text: &str, json: &mut Vec<u8>| serde_json::to_writer(json, text).is_ok();
+    let map = match tag {
+        Nbt::String(text) => return write_text(text, json),
+        Nbt::Compound(map) => map,
+        _ => return false,
+    };
+    let Some(text) = get_string(map, "text") else { return false };
+    if map.keys().any(|key| !matches!(key.as_str(), "text" | "extra" | "color") && !DECORATIONS.contains(&key.as_str())) {
+        return false;
+    }
+    let color = match get_string(map, "color").map(deserialize_color) {
+        Some(Err(_)) => return false,
+        color => color.and_then(Result::ok),
+    };
+    let mut is_first = true;
+    let mut next_field = |key: &str, json: &mut Vec<u8>| {
+        json.push(if std::mem::take(&mut is_first) { b'{' } else { b',' });
+        json.push(b'"');
+        json.extend_from_slice(key.as_bytes());
+        json.extend_from_slice(b"\":");
+    };
+    // In the order in which a map writes them
+    for key in ["bold", "color", "extra", "italic", "obfuscated", "strikethrough", "text", "underlined"] {
+        match key {
+            "text" => {
+                next_field(key, json);
+                if !write_text(text, json) {
+                    return false;
+                }
+            }
+            "color" => {
+                let Some(color) = &color else { continue };
+                next_field(key, json);
+                if !write_text(color, json) {
+                    return false;
+                }
+            }
+            "extra" => {
+                let mut extra = get_list(map, key).peekable();
+                if extra.peek().is_none() {
+                    continue;
+                }
+                next_field(key, json);
+                for (index, child) in extra.enumerate() {
+                    json.push(if index == 0 { b'[' } else { b',' });
+                    if !write_simple(child, json) {
+                        return false;
+                    }
+                }
+                json.push(b']');
+            }
+            decoration => {
+                let Some(value) = get_bool(map, decoration) else { continue };
+                next_field(key, json);
+                json.extend_from_slice(if value { b"true" } else { b"false" });
+            }
+        }
+    }
+    json.push(b'}');
+    true
+}
+
+/// A component inside of another one, and the field it is in
+type Inner<'a> = Option<(&'static str, &'a Nbt)>;
+
+/// NBT has up to 513 levels, and each level of a component needs the stack of this and of
+/// [`deserialize_component`] once more. So everything that isn't nested is read elsewhere.
 fn deserialize(tag: &Nbt) -> Result<Json> {
+    count_values(1)?;
+    match tag {
+        Nbt::List(list) => deserialize_list(list),
+        Nbt::Compound(map) => deserialize_component(map),
+        tag => deserialize_text(tag),
+    }
+}
+
+fn deserialize_text(tag: &Nbt) -> Result<Json> {
     match tag {
         Nbt::String(text) => Ok(Json::String(text.clone())),
-        // Vanilla takes the first element in the list and appends the rest of them to that. Vanilla
-        // also refuses to accept empty lists.
-        Nbt::List(list) => {
-            let mut components = list.iter().map(|tag| deserialize(NbtComponentSerializer::unwrap_list_element(tag)));
-            let first = components.next().ok_or_else(|| invalid("component", tag))??;
-            let rest = components.collect::<Result<Vec<_>>>()?;
-            Ok(append(first, rest))
-        }
-        Nbt::Compound(map) => {
-            let mut component = deserialize_content(map)?;
-            let extra = get_list(map, "extra").map(deserialize).collect::<Result<Vec<_>>>()?;
-            if !extra.is_empty() {
-                component.insert("extra".to_string(), extra.into());
-            }
-            deserialize_style(map, &mut component)?;
-            Ok(Json::Object(component))
-        }
         _ => Err(invalid("component", tag)),
     }
+}
+
+/// Vanilla takes the first element in the list and appends the rest of them to that. Vanilla also
+/// refuses to accept empty lists.
+fn deserialize_list(list: &[Nbt]) -> Result<Json> {
+    let mut components = Vec::new();
+    for tag in list {
+        components.push(deserialize(NbtComponentSerializer::unwrap_list_element(tag))?);
+    }
+    append_to_first(components)
+}
+
+fn deserialize_component(map: &Compound) -> Result<Json> {
+    let (mut component, inner) = deserialize_content(map)?;
+    if let Some((field, tag)) = inner {
+        put(&mut component, field, deserialize(tag)?);
+    }
+    if component.contains_key("translate") {
+        let mut arguments = Vec::new();
+        for tag in get_list(map, "with") {
+            arguments.push(deserialize_argument(tag)?);
+        }
+        put_list(&mut component, "with", arguments);
+    }
+    let mut extra = Vec::new();
+    for tag in get_list(map, "extra") {
+        extra.push(deserialize(tag)?);
+    }
+    put_list(&mut component, "extra", extra);
+    deserialize_style(map, &mut component)?;
+    deserialize_hover_event(map, &mut component)?;
+    Ok(Json::Object(component))
+}
+
+fn put(object: &mut Object, field: &str, value: Json) {
+    object.insert(field.to_string(), value);
+}
+
+fn put_list(object: &mut Object, field: &str, values: Vec<Json>) {
+    if !values.is_empty() {
+        put(object, field, values.into());
+    }
+}
+
+fn append_to_first(mut components: Vec<Json>) -> Result<Json> {
+    if components.is_empty() {
+        return Err(error("Don't know how to parse component: an empty list".into()));
+    }
+    let first = components.remove(0);
+    Ok(append(first, components))
 }
 
 /// Appends children to a component
@@ -118,10 +277,12 @@ fn append(component: Json, children: Vec<Json>) -> Json {
     Json::Object(component)
 }
 
-/// What the component shows. If there are several contents, the order in which Vanilla looks for
-/// them decides.
-fn deserialize_content(map: &Compound) -> Result<Object> {
+/// What the component shows, without the component inside of it. If there are several contents, the
+/// order in which Vanilla looks for them decides.
+fn deserialize_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
+    count_object(1)?;
     let mut content = Object::new();
+    let mut inner = None;
     let mut put = |key: &str, value: Json| content.insert(key.to_string(), value);
     if let Some(text) = get_string(map, "text") {
         put("text", text.into());
@@ -130,13 +291,10 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
         if let Some(fallback) = get_string(map, "fallback") {
             put("fallback", fallback.into());
         }
-        let arguments = get_list(map, "with").map(deserialize_argument).collect::<Result<Vec<_>>>()?;
-        if !arguments.is_empty() {
-            put("with", arguments.into());
-        }
     } else if let Some(keybind) = get_string(map, "keybind") {
         put("keybind", keybind.into());
     } else if let Some(Nbt::Compound(score)) = map.get("score") {
+        count_object(1)?;
         let mut parts = Object::new();
         for part in ["name", "objective"] {
             let value = get_string(score, part).ok_or_else(|| error(format!("Score without {part}")))?;
@@ -145,9 +303,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
         put("score", parts.into());
     } else if let Some(selector) = get_string(map, "selector") {
         put("selector", selector.into());
-        if let Some(separator) = map.get("separator") {
-            put("separator", deserialize(separator)?);
-        }
+        inner = map.get("separator").map(|separator| ("separator", separator));
     } else if let Some(path) = get_string(map, "nbt") {
         put("nbt", path.into());
         for flag in ["interpret", "plain"] {
@@ -155,9 +311,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
                 put(flag, true.into());
             }
         }
-        if let Some(separator) = map.get("separator") {
-            put("separator", deserialize(separator)?);
-        }
+        inner = map.get("separator").map(|separator| ("separator", separator));
         if let Some(entity) = get_string(map, "entity") {
             put("entity", entity.into());
         } else if let Some(block) = get_string(map, "block") {
@@ -165,43 +319,49 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
         } else if let Some(storage) = get_string(map, "storage") {
             put("storage", key(storage)?.into());
         } else {
-            return Err(error(format!("Don't know how to parse NBT component: {map:?}")));
+            return Err(error("Don't know how to parse an NBT component without a source".into()));
         }
     } else if let Some(sprite) = get_string(map, "sprite") {
         put("sprite", key(sprite)?.into());
         if let Some(atlas) = get_string(map, "atlas") {
             put("atlas", key(atlas)?.into());
         }
-        if let Some(fallback) = map.get("fallback") {
-            put("fallback", deserialize(fallback)?);
-        }
+        inner = map.get("fallback").map(|fallback| ("fallback", fallback));
     } else if let Some(player) = map.get("player") {
         put("player", deserialize_profile(player)?);
         if get_bool(map, "hat") == Some(false) {
             put("hat", false.into());
         }
-        if let Some(fallback) = map.get("fallback") {
-            put("fallback", deserialize(fallback)?);
-        }
+        inner = map.get("fallback").map(|fallback| ("fallback", fallback));
     } else {
-        return Err(error(format!("Don't know how to parse component: {map:?}")));
+        return Err(error(format!("Don't know how to parse a component of {} other fields", map.len())));
     }
-    Ok(content)
+    Ok((content, inner))
 }
 
+/// The arguments of a translation can also be numbers
 fn deserialize_argument(tag: &Nbt) -> Result<Json> {
-    Ok(match tag {
+    count_values(1)?;
+    match deserialize_number(tag) {
+        Some(number) => Ok(number),
+        None => deserialize(tag),
+    }
+}
+
+fn deserialize_number(tag: &Nbt) -> Option<Json> {
+    Some(match tag {
         Nbt::Byte(value) => Json::from(*value),
         Nbt::Short(value) => Json::from(*value),
         Nbt::Int(value) => Json::from(*value),
         Nbt::Long(value) => Json::from(*value),
         Nbt::Float(value) => Json::from(*value),
         Nbt::Double(value) => Json::from(*value),
-        component => deserialize(component)?,
+        _ => return None,
     })
 }
 
 fn deserialize_profile(tag: &Nbt) -> Result<Json> {
+    count_object(1)?;
     let map = match tag {
         Nbt::String(name) => return Ok(serde_json::json!({ "name": name })),
         Nbt::Compound(map) => map,
@@ -218,6 +378,8 @@ fn deserialize_profile(tag: &Nbt) -> Result<Json> {
         profile.insert("texture".to_string(), key(texture)?.into());
     }
     if let Some(Nbt::List(properties)) = map.get("properties") {
+        count_values(properties.len())?;
+        count_object(properties.len().saturating_mul(11))?;
         let properties = properties.iter().filter_map(|property| {
             let Nbt::Compound(property) = property else { return None };
             let mut json = Object::new();
@@ -234,15 +396,19 @@ fn deserialize_profile(tag: &Nbt) -> Result<Json> {
     Ok(profile.into())
 }
 
+fn deserialize_color(color: &str) -> Result<Cow<'_, str>> {
+    let hex = color.strip_prefix('#').and_then(|hex| i32::from_str_radix(hex, 16).ok());
+    match hex {
+        Some(rgb) => Ok(format!("#{:06X}", rgb & 0xFF_FFFF).into()),
+        None if NAMED_COLORS.contains(&color) => Ok(color.into()),
+        None => Err(error(format!("Unknown color {color}"))),
+    }
+}
+
 fn deserialize_style(map: &Compound, style: &mut Object) -> Result<()> {
     let mut put = |key: &str, value: Json| style.insert(key.to_string(), value);
     if let Some(color) = get_string(map, "color") {
-        let hex = color.strip_prefix('#').and_then(|hex| i32::from_str_radix(hex, 16).ok());
-        put("color", match hex {
-            Some(rgb) => format!("#{:06X}", rgb & 0xFF_FFFF).into(),
-            None if NAMED_COLORS.contains(&color) => color.into(),
-            None => return Err(error(format!("Unknown color {color}"))),
-        });
+        put("color", deserialize_color(color)?.into());
     }
     if let Some(color) = map.get("shadow_color") {
         put("shadow_color", deserialize_argb(color)?.into());
@@ -254,9 +420,6 @@ fn deserialize_style(map: &Compound, style: &mut Object) -> Result<()> {
     }
     if let Some(Nbt::Compound(event)) = map.get("click_event") {
         put("click_event", deserialize_click_event(event)?);
-    }
-    if let Some(Nbt::Compound(event)) = map.get("hover_event") {
-        put("hover_event", deserialize_hover_event(event)?);
     }
     if let Some(insertion) = get_string(map, "insertion") {
         put("insertion", insertion.into());
@@ -282,6 +445,7 @@ fn click_event_field(action: &str) -> Option<&'static str> {
 }
 
 fn deserialize_click_event(map: &Compound) -> Result<Json> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let field = click_event_field(action)
         .ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
@@ -289,9 +453,10 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
         ("change_page", Some(Nbt::Int(page))) => Json::from(*page),
         ("change_page", _) => Json::from(0),
         ("show_dialog", Some(Nbt::String(reference))) => key(reference)?.into(),
-        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline),
+        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline)?,
         ("show_dialog", dialog) => {
-            return Err(error(format!("Expected a string reference or compound tag, got {dialog:?}")))
+            let found = dialog.map_or("nothing", nbt_type_name);
+            return Err(error(format!("Expected a string reference or compound tag, got {found}")))
         }
         // Java does not decode the payload either
         ("custom", _) => key(get_string(map, field).unwrap_or_default())?.into(),
@@ -300,14 +465,28 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
     Ok(serde_json::json!({ "action": action, field: value }))
 }
 
-fn deserialize_hover_event(map: &Compound) -> Result<Json> {
+/// Belongs to the style, but has another component inside of it
+fn deserialize_hover_event(map: &Compound, style: &mut Object) -> Result<()> {
+    let Some(Nbt::Compound(event)) = map.get("hover_event") else { return Ok(()) };
+    let (mut event, inner) = deserialize_hover_content(event)?;
+    if let Some((field, tag)) = inner {
+        put(&mut event, field, deserialize(tag)?);
+    }
+    put(style, "hover_event", event.into());
+    Ok(())
+}
+
+/// What the event shows, without the component inside of it
+fn deserialize_hover_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let mut event = Object::from_iter([("action".to_string(), action.into())]);
+    let mut inner = None;
     let mut put = |key: &str, value: Json| event.insert(key.to_string(), value);
     match action {
         "show_text" => {
             let value = map.get("value").ok_or_else(|| error("Hover event without text".into()))?;
-            put("value", deserialize(value)?);
+            inner = Some(("value", value));
         }
         "show_item" => {
             put("id", key(get_string(map, "id").unwrap_or_default())?.into());
@@ -315,12 +494,13 @@ fn deserialize_hover_event(map: &Compound) -> Result<Json> {
                 put("count", (*count).into());
             }
             if let Some(Nbt::Compound(components)) = map.get("components") {
+                count_object(components.len())?;
                 let components = components.iter().map(|(name, value)| {
                     let removed = name.strip_prefix('!');
                     let name = key(removed.unwrap_or(name))?;
                     Ok(match removed {
                         Some(_) => (format!("!{name}"), Json::Object(Object::new())),
-                        None => (name, to_json(value)),
+                        None => (name, to_json(value)?),
                     })
                 });
                 put("components", Json::Object(components.collect::<Result<_>>()?));
@@ -333,16 +513,17 @@ fn deserialize_hover_event(map: &Compound) -> Result<Json> {
                 Some(Nbt::String(id)) => {
                     Uuid::parse_str(id).map_err(|e| error(format!("Invalid UUID {id}: {e}")))?
                 }
-                id => return Err(error(format!("Don't know how to leniently parse UUID: {id:?}"))),
+                id => {
+                    let found = id.map_or("nothing", nbt_type_name);
+                    return Err(error(format!("Don't know how to leniently parse UUID: {found}")))
+                }
             };
             put("uuid", uuid.to_string().into());
-            if let Some(name) = map.get("name") {
-                put("name", deserialize(name)?);
-            }
+            inner = map.get("name").map(|name| ("name", name));
         }
         _ => return Err(error(format!("Don't know how to parse hover event action: {action:?}"))),
     }
-    Ok(event.into())
+    Ok((event, inner))
 }
 
 fn deserialize_argb(tag: &Nbt) -> Result<i32> {
@@ -356,7 +537,7 @@ fn deserialize_argb(tag: &Nbt) -> Result<i32> {
             let Some([red, green, blue, alpha]) =
                 floats.collect::<Option<Vec<_>>>().and_then(|floats| <[i32; 4]>::try_from(floats).ok())
             else {
-                return Err(error(format!("ARGB vector must contain exactly 4 floats, got: {list:?}")));
+                return Err(error(format!("ARGB vector must contain exactly 4 floats, got {}", list.len())));
             };
             Ok(alpha << 24 | red << 16 | green << 8 | blue)
         }
@@ -424,7 +605,7 @@ pub(crate) fn key(key: &str) -> Result<String> {
 
 fn deserialize_uuid(array: &[i32]) -> Result<Uuid> {
     let [a, b, c, d] = array else {
-        return Err(error(format!("UUID int array must have exactly 4 ints, got: {array:?}")));
+        return Err(error(format!("UUID int array must have exactly 4 ints, got {}", array.len())));
     };
     let join = |high: &i32, low: &i32| u64::from(*high as u32) << 32 | u64::from(*low as u32);
     Ok(Uuid::from_u64_pair(join(a, b), join(c, d)))
@@ -436,12 +617,18 @@ fn serialize_uuid(uuid: Uuid) -> Nbt {
 }
 
 /// Dialogs and data components are only passed on
-fn to_json(tag: &Nbt) -> Json {
-    match tag {
+fn to_json(tag: &Nbt) -> Result<Json> {
+    Ok(match tag {
         Nbt::Compound(map) => {
-            Json::Object(map.iter().map(|(key, value)| (key.clone(), to_json(value))).collect())
+            count_object(map.len())?;
+            let fields = map.iter().map(|(key, value)| Ok((key.clone(), to_json(value)?)));
+            Json::Object(fields.collect::<Result<_>>()?)
         }
-        Nbt::List(list) => list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag))).collect(),
+        Nbt::List(list) => {
+            count_values(list.len())?;
+            let values = list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag)));
+            Json::Array(values.collect::<Result<_>>()?)
+        }
         Nbt::String(value) => value.clone().into(),
         Nbt::Byte(value) => (*value).into(),
         Nbt::Short(value) => (*value).into(),
@@ -449,10 +636,15 @@ fn to_json(tag: &Nbt) -> Json {
         Nbt::Long(value) => (*value).into(),
         Nbt::Float(value) => (*value).into(),
         Nbt::Double(value) => (*value).into(),
-        Nbt::ByteArray(array) => array.clone().into(),
-        Nbt::IntArray(array) => array.clone().into(),
-        Nbt::LongArray(array) => array.clone().into(),
-    }
+        Nbt::ByteArray(array) => numbers(array)?,
+        Nbt::IntArray(array) => numbers(array)?,
+        Nbt::LongArray(array) => numbers(array)?,
+    })
+}
+
+fn numbers<T: Copy + Into<Json>>(array: &[T]) -> Result<Json> {
+    count_values(array.len())?;
+    Ok(array.iter().copied().map(Into::into).collect())
 }
 
 fn to_nbt(json: &Json) -> Nbt {
@@ -546,6 +738,81 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Both ways give the same for any component, and only simple ones take the short one
+    #[test]
+    fn the_short_way_of_simple_texts_changes_nothing() {
+        // Always the same, but not regular
+        struct Random(u32);
+        impl Random {
+            fn below(&mut self, limit: u32) -> u32 {
+                self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (self.0 >> 12) % limit
+            }
+
+            fn component(&mut self, depth: u32) -> Nbt {
+                let texts = ["", "Coins: ", "§aKills §f12", "\"quoted\" \\ \n\t\u{1}", "ä 日本 \u{1F600}", "a"];
+                let text = Nbt::String(texts[self.below(texts.len() as u32) as usize].into());
+                if self.below(5) == 0 {
+                    return text;
+                }
+                let mut map = Compound::from([("text".to_string(), text)]);
+                let colors = ["red", "gold", "#ffaa00", "#FFF", "#-1", "minecraft:red", "nothing", "white", "gray", "aqua"];
+                if self.below(2) == 0 {
+                    map.insert("color".into(), Nbt::String(colors[self.below(colors.len() as u32) as usize].into()));
+                }
+                for decoration in DECORATIONS {
+                    if self.below(6) == 0 {
+                        map.insert(decoration.into(), Nbt::Byte(self.below(3) as i8));
+                    }
+                }
+                if depth > 0 && self.below(2) == 0 {
+                    let children = (0..self.below(4)).map(|_| match self.below(4) {
+                        0 => Nbt::Compound(Compound::from([(String::new(), self.component(depth - 1))])),
+                        _ => self.component(depth - 1),
+                    });
+                    map.insert("extra".into(), Nbt::List(children.collect()));
+                }
+                // What the short way leaves to the other one, or what isn't valid
+                match self.below(40) {
+                    0 => _ = map.insert("insertion".into(), Nbt::String("a".into())),
+                    1 => _ = map.insert("unknown".into(), Nbt::Int(1)),
+                    2 => _ = map.insert("bold".into(), Nbt::String("no".into())),
+                    3 => _ = map.insert("text".into(), Nbt::Int(5)),
+                    4 => _ = map.insert("extra".into(), Nbt::Int(5)),
+                    5 => _ = map.insert("color".into(), Nbt::Int(5)),
+                    6 => _ = map.insert("translate".into(), Nbt::String("a.b".into())),
+                    7 => {
+                        let show = [("action", Nbt::String("show_text".into())), ("value", Nbt::String("b".into()))];
+                        let show = show.map(|(key, value)| (key.to_string(), value));
+                        map.insert("hover_event".into(), Nbt::Compound(show.into()));
+                    }
+                    _ => {}
+                }
+                Nbt::Compound(map)
+            }
+        }
+        let mut random = Random(1);
+        let (mut simple, mut others, mut errors) = (0, 0, 0);
+        for _ in 0..20_000 {
+            let component = random.component(3);
+            let mut json = Vec::new();
+            let is_simple = write_simple(&component, &mut json);
+            match deserialize(&component) {
+                Ok(expected) if is_simple => {
+                    let json: Json = serde_json::from_slice(&json).unwrap();
+                    assert_eq!(json, expected, "{component:?}");
+                    simple += 1;
+                }
+                Ok(_) => others += 1,
+                Err(_) => {
+                    assert!(!is_simple, "{component:?}");
+                    errors += 1;
+                }
+            }
+        }
+        assert!(simple > 5000 && others > 500 && errors > 500, "{simple} {others} {errors}");
+    }
+
     fn compound<const N: usize>(entries: [(&str, Nbt); N]) -> Nbt {
         Nbt::Compound(entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
     }
@@ -566,6 +833,31 @@ mod tests {
     fn check(tag: Nbt, json: Json) {
         assert_eq!(read(&tag), Some(json.clone()), "{tag:?}");
         assert_eq!(serialize(&json), tag, "{json}");
+    }
+
+    /// The threads that handle packets have 2 MiB. Half of it leaves enough for everything else.
+    #[test]
+    fn the_deepest_text_needs_little_of_the_stack() {
+        const LEVELS: usize = 513;
+        // How many levels of NBT each kind takes, and a component around another one
+        type Around = fn(Nbt) -> Nbt;
+        let kinds: [(usize, Around); 6] = [
+            (1, |inner| compound([("selector", string("@a")), ("separator", inner)])),
+            (1, |inner| compound([("sprite", string("a:b")), ("fallback", inner)])),
+            (2, |inner| compound([("translate", string("a")), ("with", Nbt::List(vec![inner]))])),
+            (2, |inner| compound([("text", string("a")), ("extra", Nbt::List(vec![inner]))])),
+            (1, |inner| Nbt::List(vec![inner])),
+            (2, |inner| {
+                let event = compound([("action", string("show_text")), ("value", inner)]);
+                compound([("text", string("a")), ("hover_event", event)])
+            }),
+        ];
+        for (levels, around) in kinds {
+            let tag = (0..(LEVELS - 1) / levels).fold(string("a"), |inner, _| around(inner));
+            let reader = std::thread::Builder::new().stack_size(1024 * 1024);
+            let reader = reader.spawn(move || deserialize(&tag).map(|json| (json, tag)));
+            assert!(reader.unwrap().join().unwrap().is_ok());
+        }
     }
 
     /// Cases of `NbtComponentSerializerTest`
@@ -829,6 +1121,29 @@ mod tests {
         assert!(deserialize_argb(&floats(&[0.2, 0.4])).is_err());
         assert!(deserialize_argb(&Nbt::List(vec![Nbt::Double(0.2); 4])).is_err());
         assert!(deserialize_argb(&string("0")).is_err());
+    }
+
+    #[test]
+    fn components_nest_as_deep_as_in_nbt() {
+        let nest = |count: usize| {
+            format!(r#"{}"a"{}"#, r#"{"extra":["#.repeat(count), r#"],"text":""}"#.repeat(count))
+        };
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                for count in [1, 64, 256] {
+                    let tag = NbtComponentSerializer::json_component_to_tag(&nest(count));
+                    assert!(matches!(tag, Nbt::Compound(_)), "{count}");
+                    let json = NbtComponentSerializer::tag_component_to_json(&tag).unwrap();
+                    assert_eq!(
+                        component_from_json::<Json>(&json).unwrap(),
+                        component_from_json::<Json>(&nest(count)).unwrap()
+                    );
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Cases of `HeterogeneousNbtListTest`

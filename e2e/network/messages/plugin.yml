@@ -1,0 +1,10 @@
+name: Messages
+main: Messages
+version: "1"
+api-version: "26.4"
+description: Lets the tests send plugin messages to players and see what comes back
+commands:
+  send-message:
+    usage: /send-message <player> <channel> <hex>
+  received-messages:
+    usage: /received-messages <player>

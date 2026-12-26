@@ -236,6 +236,15 @@ mod tests {
         assert_eq!(session.last_lower_door_position(), None);
     }
 
+    #[tokio::test]
+    async fn only_the_block_itself_has_flags() {
+        let session = GeyserSession::for_test().await;
+        update_block_client_side(&session, state("stone", &[]).java_id(), (1, 64, 1));
+        let sent = session.take_sent::<UpdateBlockPacket>();
+        let flags: Vec<_> = sent.iter().map(|it| (it.data_layer, it.flags.len())).collect();
+        assert_eq!(flags, [(0, 2), (1, 0)]);
+    }
+
     #[test]
     fn plain_blocks_can_be_sent_together() {
         assert!(!is_special(state("stone", &[])));

@@ -25,7 +25,10 @@ use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
-use super::{MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
+use super::{
+    MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, MAX_UNREAD_BYTES, RELIABLE_CHANNEL_LABEL, UNREAD_PATIENCE,
+    UNRELIABLE_CHANNEL_LABEL,
+};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -157,8 +160,9 @@ enum Command {
 struct Shared {
     closed: AtomicBool,
     reason: OnceLock<DisconnectReason>,
-    /// Bytes handed over to the task, and bytes the transport still holds.
+    /// Bytes handed over to the task, bytes that wait there, and bytes on their way to the client.
     handed_over: AtomicUsize,
+    waiting: AtomicUsize,
     in_transport: AtomicUsize,
     /// Bytes received that nobody has read yet.
     unread: AtomicUsize,
@@ -168,6 +172,12 @@ struct Shared {
 }
 
 impl Shared {
+    /// Bytes the client has not confirmed.
+    fn held(&self) -> usize {
+        // In the order they move, so that none are missed
+        [&self.handed_over, &self.waiting, &self.in_transport].iter().map(|bytes| bytes.load(Ordering::Acquire)).sum()
+    }
+
     fn end(&self, reason: DisconnectReason) {
         let _ = self.reason.set(reason);
         self.closed.store(true, Ordering::Release);
@@ -178,8 +188,8 @@ impl Shared {
 pub(in crate::network) struct NetherNetChannel {
     signaled: SourcedAddress,
     reported: SourcedAddress,
-    commands: mpsc::UnboundedSender<Command>,
-    messages: Mutex<mpsc::UnboundedReceiver<Bytes>>,
+    commands: small_queue::Sender<Command>,
+    messages: Mutex<small_queue::Receiver<Bytes>>,
     shared: Arc<Shared>,
     /// Becomes true once the task is done.
     done: watch::Receiver<bool>,
@@ -191,13 +201,13 @@ impl NetherNetChannel {
     /// A channel of the player with this key. What is sent goes nowhere.
     #[cfg(feature = "test-utils")]
     pub fn for_test(player: Option<IdentityPublicKey>) -> Self {
-        let (commands, mut sent) = mpsc::unbounded_channel();
+        let (commands, mut sent) = small_queue::unbounded();
         tokio::spawn(async move { while sent.recv().await.is_some() {} });
         Self {
             signaled: SourcedAddress::unknown(),
             reported: SourcedAddress::unknown(),
             commands,
-            messages: Mutex::new(mpsc::unbounded_channel().1),
+            messages: Mutex::new(small_queue::unbounded().1),
             shared: Arc::default(),
             done: watch::channel(true).1,
             binding: Arc::new(TransportIdentityBinding::new(move |key| Some(*key) == player)),
@@ -231,16 +241,17 @@ impl NetherNetChannel {
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
-            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
+            queued_to_send: shared.held(),
             unread: shared.unread.load(Ordering::Acquire),
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
     }
 
-    /// How many bytes wait to be sent.
+    /// How many bytes wait to be sent for the first time, without those on their way to the client.
     pub fn unsent_bytes(&self) -> usize {
-        self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
+        // In the order they move, so that none are missed
+        self.shared.handed_over.load(Ordering::Acquire) + self.shared.waiting.load(Ordering::Acquire)
     }
 
     /// The largest message that can be sent, in bytes.
@@ -285,7 +296,7 @@ impl NetherNetChannel {
             )));
         }
         let shared = &self.shared;
-        let queued = shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire);
+        let queued = shared.held();
         if queued + message.len() > MAX_QUEUED_BYTES {
             shared.end(DisconnectReason::QueueTooLong);
             let _ = self.commands.send(Command::Close);
@@ -390,11 +401,11 @@ fn handed_over_at_most(round_trip: Option<Duration>) -> usize {
 /// The task that runs one client's connection.
 pub(in crate::network) struct Peer {
     wire: Wire,
-    commands: mpsc::UnboundedReceiver<Command>,
+    commands: small_queue::Receiver<Command>,
     waiting: Waiting,
     /// How much of it the transport takes at once.
     handed_over_at_most: usize,
-    messages: mpsc::UnboundedSender<Bytes>,
+    messages: small_queue::Sender<Bytes>,
     shared: Arc<Shared>,
     /// Handed out once the client is connected.
     channel: Option<NetherNetChannel>,
@@ -414,6 +425,8 @@ pub(in crate::network) struct Peer {
     /// Where the client's traffic came from when it connected, or since it moved off its TURN relay.
     media: Option<SourcedAddress>,
     progress: JoinProgress,
+    /// Since when nothing is taken, because too much is unread
+    refuses_since: Option<Instant>,
     done: watch::Sender<bool>,
 }
 
@@ -421,13 +434,13 @@ impl Peer {
     pub fn new(
         link: Link,
         route: Route,
-        datagrams: mpsc::Receiver<Datagram>,
+        datagrams: small_queue::Receiver<Datagram>,
         local: Vec<SocketAddr>,
         joining: Joining,
         accepted: mpsc::Sender<Connection>,
     ) -> Box<Self> {
-        let (command_sender, commands) = mpsc::unbounded_channel();
-        let (messages, message_receiver) = mpsc::unbounded_channel();
+        let (command_sender, commands) = small_queue::unbounded();
+        let (messages, message_receiver) = small_queue::unbounded();
         let (done, done_receiver) = watch::channel(false);
         let shared = Arc::<Shared>::default();
         let binding = Arc::new(joining.binding);
@@ -464,6 +477,7 @@ impl Peer {
             ticket: joining.ticket,
             media: None,
             progress: JoinProgress::None,
+            refuses_since: None,
             done,
         })
     }
@@ -504,7 +518,8 @@ impl Peer {
                 continue;
             }
             let held = self.held();
-            self.shared.in_transport.store(held, Ordering::Release);
+            self.shared.in_transport.store(held - self.waiting.bytes, Ordering::Release);
+            self.shared.waiting.store(self.waiting.bytes, Ordering::Release);
             if let Some(deadline) = closing {
                 if held == 0 || Instant::now() >= deadline {
                     return Ok(());
@@ -529,11 +544,13 @@ impl Peer {
 
             tokio::select! {
                 datagram = self.wire.datagrams.recv() => match datagram {
-                    Some(datagram) => self.receive(datagram)?,
+                    Some(datagram) if self.has_room()? => self.receive(datagram)?,
+                    Some(_) => {}
                     None => return Ok(()),
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
                     Some(Command::Send(message)) => {
+                        self.shared.waiting.fetch_add(message.len(), Ordering::AcqRel);
                         self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
                         self.waiting.push(message);
                     }
@@ -570,6 +587,18 @@ impl Peer {
 
     fn input(&mut self, input: Input) -> Result<(), Ended> {
         self.wire.rtc.handle_input(input).map_err(|error| failed(&error))
+    }
+
+    /// Whether what the client sends now can be taken. It is encrypted, so acknowledgements are lost as well then.
+    fn has_room(&mut self) -> Result<bool, Ended> {
+        if self.shared.unread.load(Ordering::Acquire) <= MAX_UNREAD_BYTES {
+            self.refuses_since = None;
+            return Ok(true);
+        }
+        if self.refuses_since.get_or_insert_with(Instant::now).elapsed() >= UNREAD_PATIENCE {
+            return Err(Ended(Some(DisconnectReason::QueueTooLong)));
+        }
+        Ok(false)
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {

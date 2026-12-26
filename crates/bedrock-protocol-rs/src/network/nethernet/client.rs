@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::address::{AddressSource, SourcedAddress};
+use super::dtls;
 use super::identity::{Claims, OperatorIdentity, TransportIdentityBinding};
 use super::mux::{local_side, UdpMux};
 use super::peer::{Joining, Peer};
@@ -40,13 +41,13 @@ pub(in crate::network) async fn connect(
     let hosts = if same_machine { vec![SocketAddr::new(server.ip(), mux.port())] } else { mux.hosts() };
     let local = local_side(&hosts, mux.port());
     let credentials = IceCreds::new();
-    let mut rtc = Rtc::builder()
+    let config = Rtc::builder()
         .clear_codecs()
         .set_dtls_version(DtlsVersion::Dtls12)
         .set_local_ice_credentials(credentials.clone())
         .set_sctp_max_message_size(MAX_ADVERTISED_MESSAGE_SIZE as u32)
-        .set_sctp_max_buffered_amount(MAX_QUEUED_BYTES * 2)
-        .build(Instant::now());
+        .set_sctp_max_buffered_amount(MAX_QUEUED_BYTES * 2);
+    let (mut rtc, unsent) = dtls::build(config, Instant::now());
     for side in &local {
         rtc.add_local_candidate(Candidate::host(*side, "udp").map_err(refused)?);
     }
@@ -55,7 +56,8 @@ pub(in crate::network) async fn connect(
         session_id: rand::random(),
         fingerprint: &fingerprint,
         mid: "0",
-        dtls_active: false,
+        // Whoever opens the association numbers their channels like the active side, so this has to be it
+        dtls_active: true,
         ice_ufrag: &credentials.ufrag,
         ice_pwd: &credentials.pass,
         hosts: &hosts,
@@ -104,7 +106,7 @@ pub(in crate::network) async fn connect(
         handshake_timeout: CONNECT_TIMEOUT,
         ticket: None,
     };
-    let peer = Peer::new(Link { rtc, names: None }, route, datagrams, local, joining, accepted);
+    let peer = Peer::new(Link { rtc, names: None, unsent }, route, datagrams, local, joining, accepted);
     let port = mux.port();
     let dispatch = tokio::spawn(Arc::clone(&mux).dispatch());
     tokio::spawn(async move {
@@ -143,6 +145,7 @@ fn refused(reason: impl std::fmt::Display) -> ConnectionError {
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
+    use p384::elliptic_curve::Generate;
 
     use super::super::identity::tests::claims_of;
     use super::super::tests::{config, SOON};
@@ -152,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn both_ends_talk_and_the_login_key_is_bound() {
         let mut server = NetherNetListener::bind(config()).await.unwrap();
-        let key = SigningKey::random(&mut rand::rngs::OsRng);
+        let key = SigningKey::generate();
         let claims = claims_of(&key).as_object().unwrap().clone();
         let public_key = claims["cpk"].as_str().unwrap();
         let client = connect(server.signaling_address(), &key, &claims).await.unwrap();

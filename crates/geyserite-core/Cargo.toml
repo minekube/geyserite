@@ -12,6 +12,7 @@ packet-capture = ["geyserite-debug"]
 # Debug/capture infrastructure (optional)
 geyserite-debug = { path = "../geyserite-debug", optional = true }
 geyserite-api.workspace = true
+geyserite-health.workspace = true
 
 # Async
 tokio.workspace = true
@@ -33,6 +34,7 @@ anyhow.workspace = true
 
 # Concurrency
 parking_lot.workspace = true
+small-queue = { path = "../small-queue" }
 dashmap.workspace = true
 
 # Collections
@@ -54,7 +56,6 @@ ring = "0.17"
 aes-gcm.workspace = true
 aes.workspace = true
 p384.workspace = true
-ecdsa.workspace = true
 jsonwebtoken.workspace = true
 regex = "1.10"
 
@@ -66,7 +67,7 @@ nbtx.workspace = true
 
 # Archive support
 # What Java can read as well. The others need C libraries that a small container does not have
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 
 # Java protocol
 geyserite-protocol-java.workspace = true
@@ -81,10 +82,14 @@ reqwest = { version = "0.12", default-features = false, features = ["charset", "
 chrono = "0.4.42"
 iana-time-zone = "0.1"
 url = "2"
+idna = "1.1"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
 # What the system knows about the process
 libc = "0.2"
+
+# For the file with what nobody reads right now
+tempfile = "3.24"
 
 # HTTP utilities
 httpdate.workspace = true
@@ -101,11 +106,14 @@ pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
 rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"
 serial_test = "3.0"
-tempfile = "3.24"
 tikv-jemallocator = "0.8"
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
 
 [[bench]]
 name = "session_load"
+harness = false
+
+[[bench]]
+name = "player_memory"
 harness = false

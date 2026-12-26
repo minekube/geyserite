@@ -5,19 +5,28 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/AssetUtils.java
 
 use std::collections::HashMap;
-use std::io::Read;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
+use std::time::Duration;
 
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
+use parking_lot::Mutex;
 use serde::Deserialize;
-use sha1::{Digest, Sha1};
+use sha1::Sha1;
+use tokio::sync::OnceCell;
 
 use crate::text::MinecraftLocale;
-use crate::util::web_utils::WebUtils;
+use crate::util::background::in_background;
+use crate::util::file_utils::hash_of_file;
+use crate::util::{remote_zip, WebUtils};
 
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
 const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";
+
+/// For a language, which has about 500 KB
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Hash of every language file Mojang offers for this Java version
 static LOCALE_HASHES: OnceLock<HashMap<String, String>> = OnceLock::new();
@@ -57,7 +66,7 @@ struct Asset {
 }
 
 async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
-    Ok(reqwest::get(url).await?.error_for_status()?.bytes().await?)
+    Ok(WebUtils::download_bytes(url).await?.into())
 }
 
 /// Learns which languages there are and makes sure that English, which every other language falls
@@ -94,64 +103,99 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         let path = MinecraftLocale::get_locale_path(config_folder, name);
         (format!("assets/minecraft/lang/{name}.json"), path)
     });
-    let deprecated = locales[1].1.clone();
     let files: Vec<_> =
         locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
-    let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
-    if !current || files.iter().any(|(_, path)| !path.exists()) {
+    let (sha1, paths) = (client.sha1.clone(), files.iter().map(|(_, path)| path.clone()).collect::<Vec<_>>());
+    let read_hash = hash_file.clone();
+    let current = in_background(move || {
+        std::fs::read_to_string(read_hash).is_ok_and(|hash| hash.trim() == sha1) && paths.iter().all(|path| path.exists())
+    });
+    if !current.await? {
         tracing::info!("Downloading the English translations and default skins of Minecraft {MINECRAFT_VERSION}");
-        let jar_file = config_folder.join("tmp_locale.jar");
-        WebUtils::download_file(&client.url, &jar_file).await?;
-        let mut jar = zip::ZipArchive::new(std::fs::File::open(&jar_file)?)?;
-        for (name, path) in &files {
-            let mut content = Vec::new();
-            jar.by_name(name)?.read_to_end(&mut content)?;
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(path, content)?;
-        }
-        std::fs::create_dir_all(config_folder.join("cache"))?;
-        std::fs::write(hash_file, &client.sha1)?;
-        drop(jar);
-        std::fs::remove_file(jar_file)?;
+        let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
+        let contents = remote_zip::read_files(&client.url, &names).await?;
+        let sha1 = client.sha1.clone();
+        // The hash comes last, as it tells that the others are there
+        let files = files.into_iter().map(|(_, path)| path).zip(contents).chain([(hash_file, sha1.into_bytes())]);
+        in_background(move || files.into_iter().try_for_each(|(path, content)| write(&path, &content))).await??;
     }
-    crate::skin::provided::load(config_folder);
-    MinecraftLocale::load_deprecations_from_path(&deprecated)?;
-    MinecraftLocale::ensure_en_us(config_folder)?;
+    let config_folder = config_folder.to_owned();
+    in_background(move || {
+        crate::skin::provided::load(&config_folder);
+        MinecraftLocale::ensure_en_us(&config_folder)
+    })
+    .await??;
     Ok(())
 }
 
-/// Loads a language of a player, and downloads it first if it is missing or outdated.
+fn write(path: &Path, content: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(path.parent().expect("it is in a folder"))?;
+    std::fs::write(path, content)
+}
+
+/// Work that is done once for everybody who needs its result at the same time. Whoever comes after it
+/// ended starts it again.
+#[derive(Default)]
+struct Shared(Mutex<HashMap<String, Weak<OnceCell<()>>>>);
+
+impl Shared {
+    async fn run(&self, name: &str, work: impl Future<Output = ()>) {
+        let cell = {
+            let mut running = self.0.lock();
+            running.retain(|_, cell| cell.strong_count() > 0);
+            let cell = running.get(name).and_then(Weak::upgrade).unwrap_or_default();
+            running.insert(name.to_string(), Arc::downgrade(&cell));
+            cell
+        };
+        cell.get_or_init(|| work).await;
+    }
+}
+
+/// Loads a language of a player, and downloads it first if it is missing or outdated. Players who join at
+/// the same time with the same language wait for one of them to load it.
 ///
 /// Ported from: `MinecraftLocale.downloadAndLoadLocale`
-pub async fn download_and_load_locale(config_folder: &Path, locale: &str) -> anyhow::Result<()> {
-    if MinecraftLocale::is_locale_loaded(locale) {
-        return Ok(());
-    }
+pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
+    static LOADING: LazyLock<Shared> = LazyLock::new(Shared::default);
     // The Java edition calls Norwegian differently than Bedrock
-    let locale = match locale.to_lowercase().as_str() {
+    let java_locale = match locale.to_lowercase().as_str() {
         "nb_no" => "no_no".to_string(),
         other => other.to_string(),
     };
-    // Without a hash there was no internet at the start, but an earlier download may still be there
-    if let Some(hash) = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&locale)) {
-        let path = MinecraftLocale::get_locale_path(config_folder, &locale);
-        if let Err(error) = download_locale(&path, hash).await {
-            tracing::error!(%error, "Unable to download the translations for {locale}");
+    let load = async {
+        if MinecraftLocale::is_locale_loaded(locale) {
+            return;
         }
-    }
-    if !MinecraftLocale::load_locale_from_folder(config_folder, &locale)? {
-        tracing::warn!("Minecraft has no translations for {locale}");
-    }
-    Ok(())
+        // Without a hash there was no internet at the start, but an earlier download may still be there
+        if let Some(hash) = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&java_locale)) {
+            let path = MinecraftLocale::get_locale_path(config_folder, &java_locale);
+            if let Err(error) = download_locale(path, hash).await {
+                tracing::error!(%error, "Unable to download the translations for {java_locale}");
+            }
+        }
+        let (folder, name) = (config_folder.to_owned(), java_locale.clone());
+        let loaded = in_background(move || MinecraftLocale::load_locale_from_folder(&folder, &name)).await;
+        match loaded.unwrap_or_else(|error| Err(error.into())) {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!("Minecraft has no translations for {java_locale}"),
+            Err(error) => tracing::warn!(%error, "Unable to load the translations for {java_locale}"),
+        }
+    };
+    LOADING.run(&java_locale, load).await;
 }
 
-async fn download_locale(path: &Path, hash: &str) -> anyhow::Result<()> {
-    let current = std::fs::read(path).is_ok_and(|file| hex(&Sha1::digest(file)) == hash);
+fn hash_of(path: &Path) -> io::Result<String> {
+    Ok(hex(&hash_of_file::<Sha1>(path)?))
+}
+
+async fn download_locale(path: PathBuf, hash: &str) -> anyhow::Result<()> {
+    let existing = path.clone();
+    let current = in_background(move || hash_of(&existing)).await?.is_ok_and(|existing| existing == hash);
     if !current {
         let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
-        std::fs::write(path, get(&url).await?)?;
+        // The player waits for it
+        let content = tokio::time::timeout(DOWNLOAD_TIMEOUT, get(&url)).await??;
+        in_background(move || std::fs::write(path, content)).await??;
     }
     Ok(())
 }
@@ -162,6 +206,8 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use serial_test::serial;
 
     use super::*;
@@ -175,11 +221,44 @@ mod tests {
         let path = MinecraftLocale::get_locale_path(directory.path(), "no_no");
         std::fs::write(path, r#"{"a": "Stein"}"#).unwrap();
 
-        download_and_load_locale(directory.path(), "nb_NO").await.unwrap();
+        download_and_load_locale(directory.path(), "nb_NO").await;
         assert_eq!(MinecraftLocale::get_locale_string("a", "nb_NO"), "Stein");
 
         // Unknown languages stay in English
-        download_and_load_locale(directory.path(), "xx_XX").await.unwrap();
+        download_and_load_locale(directory.path(), "xx_XX").await;
         assert!(!MinecraftLocale::is_locale_loaded("xx_XX"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_says_nothing_is_not_waited_for_forever() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", silent.local_addr().unwrap());
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(600), get(&url)).await;
+        assert!(answer.expect("it still waits").is_err());
+    }
+
+    #[tokio::test]
+    async fn only_players_with_the_same_language_wait_for_each_other() {
+        let (loading, go_on, loaded) = (Shared::default(), tokio::sync::Notify::new(), AtomicUsize::new(0));
+        let load = |name: &'static str| {
+            let (go_on, loaded) = (&go_on, &loaded);
+            loading.run(name, async move {
+                if name == "slow" {
+                    go_on.notified().await;
+                }
+                loaded.fetch_add(1, Ordering::Relaxed);
+            })
+        };
+        let others = async {
+            load("fast").await;
+            assert_eq!(loaded.load(Ordering::Relaxed), 1);
+            go_on.notify_one();
+        };
+        tokio::join!(load("slow"), load("slow"), load("slow"), others);
+        assert_eq!(loaded.load(Ordering::Relaxed), 2);
+        // Nothing is kept, so if it failed the next player tries again
+        go_on.notify_one();
+        load("slow").await;
+        assert_eq!(loaded.load(Ordering::Relaxed), 3);
     }
 }

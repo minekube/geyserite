@@ -16,8 +16,10 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-use super::packet::GeyserboundPacket;
+use super::packet::{GeyserboundPacket, MAX_SIZE};
 use super::ActiveHandler;
+use crate::network::unhandled_packets::log_failure;
+use crate::session::event_loop::AnswersFrom;
 use crate::session::GeyserSession;
 
 pub fn create_client(session: &Arc<GeyserSession>, path: &str) -> io::Result<Arc<ActiveHandler>> {
@@ -59,20 +61,31 @@ async fn write(mut packets: UnboundedReceiver<Bytes>, mut socket: OwnedWriteHalf
 
 async fn read(
     session: &Weak<GeyserSession>,
-    handler: &ActiveHandler,
+    handler: &Arc<ActiveHandler>,
     mut socket: OwnedReadHalf,
 ) -> io::Result<()> {
     let mut buf = BytesMut::new();
     while socket.read_buf(&mut buf).await? > 0 {
         while let Some(frame) = next_frame(&mut buf)? {
             let Some(session) = session.upgrade() else { return Ok(()) };
-            match GeyserboundPacket::decode(frame) {
-                Ok(packet) => handler.handle(&session, packet),
-                Err(error) => tracing::error!("Could not read an Erosion packet: {error}"),
+            // Another one can have taken its place already, but this socket still belongs to it
+            if GeyserboundPacket::is_answer(&frame) {
+                read_packet(&session, handler, frame);
+            } else {
+                let (handler, frame) = (handler.clone(), Bytes::copy_from_slice(&frame));
+                session.execute_packet_in_event_loop(frame.len(), move |session| read_packet(session, &handler, frame));
             }
+            session.wait_for_room_from(AnswersFrom::Socket).await;
         }
     }
     Ok(())
+}
+
+fn read_packet(session: &GeyserSession, handler: &ActiveHandler, data: Bytes) {
+    match GeyserboundPacket::decode(data) {
+        Ok(packet) => handler.handle(session, packet),
+        Err(error) => log_failure(session, "of Erosion", error),
+    }
 }
 
 /// Takes the next packet out of the buffer if it is complete
@@ -87,6 +100,9 @@ fn next_frame(buf: &mut BytesMut) -> io::Result<Option<Bytes>> {
     let length = buf[..=last].iter().rev().fold(0, |length, byte| {
         length << 7 | usize::from(byte & 0x7F)
     });
+    if length > MAX_SIZE {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("A packet of {length} bytes is too long.")));
+    }
     let start = last + 1;
     if buf.len() - start < length {
         return Ok(None);
@@ -117,5 +133,8 @@ mod tests {
     fn the_length_has_at_most_five_bytes() {
         let mut buf = BytesMut::from(&[0xFF; 5][..]);
         assert_eq!(next_frame(&mut buf).unwrap_err().to_string(), "Length is too long.");
+        // Nobody has to wait for all of this before it is refused
+        let mut buf = BytesMut::from(&[0xFF, 0xFF, 0xFF, 0x7F][..]);
+        assert_eq!(next_frame(&mut buf).unwrap_err().to_string(), "A packet of 268435455 bytes is too long.");
     }
 }

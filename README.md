@@ -42,9 +42,11 @@ cargo build --release
 ./target/release/geyserite --config config.yml
 ```
 
-The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone, and
-keeps everything else in the same folder: the cache, locales, logs, packs, custom mappings and skulls. A config
-of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
+The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone. Everything
+else is in the folder that Geyserite is started in, wherever the config is, as with Geyser: the cache, locales, logs,
+packs, custom mappings and skulls, and the key that players trust. Only the Microsoft logins of `saved-user-logins` are
+next to the config. The first line of the log names both. Until December 2026 Geyserite kept everything next to the config.
+If there is still something, the log lists what to move. A config of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
 container, `GEYSER_BEDROCK_PORT=19133`; `--help` lists the arguments. Commands such as `geyser help` and
 `geyser stop` work in the console, and Ctrl+C or SIGTERM stop Geyserite as well.
 
@@ -66,8 +68,8 @@ bedrock:
 ```
 
 Older clients speak RakNet. `transport: both` accepts them as well, and then NetherNet needs a UDP port of
-its own, such as `webrtc-port: 19133`. The key players come to trust is kept in `nethernet/identity.pem` next
-to the config. Keep that file when you move the server.
+its own, such as `webrtc-port: 19133`. The key players come to trust is kept in `nethernet/identity.pem` in the
+folder that Geyserite is started in. Keep that file when you move the server.
 
 A host that routes RakNet or signaling to this machine on another port sets `GEYSER_RAKNET_PORT` or
 `GEYSER_SIGNALING_PORT`. Players still use `port`.
@@ -86,11 +88,66 @@ docker run -d --name geyserite -p 19132:19132/tcp -p 19132:19132/udp -v geyserit
 ```
 
 It runs as the user 65532, needs no capabilities and only writes to `/data`, which has to belong to that user (`fsGroup: 65532`
-in Kubernetes). Keep that volume: it has the config and the key that players trust. A config from a read-only file works as well.
+in Kubernetes). Keep that volume: it has the config and the key that players trust. The config can also be a read-only file in
+another folder, such as `--config /etc/geyserite/config.yml`. The rest stays in `/data`.
 
-`geyserite --health` succeeds if the Geyserite that runs with the same config takes players. Docker asks it every 30 seconds.
-Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
-server stops, and ends the process after about a second.
+`geyserite --health` succeeds if the Geyserite that runs in the same folder takes players, whatever its config and arguments say.
+The image asks with `geyserite-health`, a tiny program that does the same. Starting `geyserite` again takes megabytes from the
+memory limit each time. Kubernetes can do without both, as signaling answers `GET /v1/join` with 200 on the Bedrock port:
+
+```yaml
+enableServiceLinks: false # Or a Service named "geyser-bedrock" sets GEYSER_BEDROCK_PORT, which Geyserite ignores
+containers:
+  - name: geyserite
+    readinessProbe:
+      httpGet: { path: /v1/join, port: 19132 } # With a certificate for signaling also scheme: HTTPS
+```
+
+With `mode: nxs` nothing answers there. Use `exec: { command: [geyserite-health] }` then. SIGTERM tells the players that the
+server stops, and ends the process after about a second, or after less than ten if an external signaling service does not answer.
+
+On ARM Linux, the program is for kernels with pages of 4 KiB, which nearly all have; `getconf PAGESIZE` tells it. On one with larger
+pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported system page size`. Build it with
+`--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
+that as an environment variable.
+
+### Memory
+
+Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
+together are about 39 MiB over NetherNet and 63 MiB over RakNet. With a memory limit, a quarter of it is the budget for what waits
+for the clients and servers of all players. Above that, the servers of the players with the most have to wait earlier, so that this
+gets less. They only wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send
+can still get above the budget. Messages of RakNet clients that are not complete have an eighth of the limit, at least 8 MiB:
+if all of them together have more, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB. Whoever has been waiting for the longest
+has to leave then.
+
+Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
+system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
+ends, and `geyser profile stats` shows it.
+Files that the system can read again do not count. Without a limit nothing of this happens.
+
+`GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something
+else runs in the same container, as the limit of the container is for both of them. Then only the memory of Geyserite counts.
+
+A program that runs Geyserite as its child and wants the kernel to end Geyserite before itself sets `GEYSER_OOM_SCORE_ADJ`, for
+example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` when it starts, from -1000 (never) to 1000 (first).
+It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
+`CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
+
+### Little memory
+
+If there is a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
+
+- The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
+  the config. Nobody else can open it, it has no name, and it is gone when Geyserite ends.
+- It gets at most 4 times as large as the memory limit. About 3 KB are written for each different chunk that a player gets.
+- If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
+  waits when a player needs a chunk from a slow disk.
+
+If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
+there is no file. `geyser profile stats` shows how large it is.
 
 ### Profiling
 
@@ -102,9 +159,9 @@ The running binary can tell where its processor time and its memory go, without 
 | `geyser profile heap` | What is allocated right now, as a flamegraph |
 | `geyser profile cpu 30` | What ran in the next 30 seconds, as a flamegraph and for the `pprof` tool |
 
-The files are written to the folder `profiles` next to the config. Players can not run the command.
+The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
 
-With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 
@@ -141,6 +198,12 @@ record order across tasks. The artifact intentionally contains no timestamps, er
 IDs or names, addresses, identities, names, UUIDs, XUIDs, locales, or payloads.
 An event ending in `_seen` means the corresponding lifecycle packet was decoded successfully.
 
+## Known problems
+
+- With custom biomes from a mapping, clients of Bedrock 26.45 leave by themselves about 10 seconds after they joined, with the
+  word "Block" as the error code. The Java Geyser has the same problem (checked with the real client at its commit `c1372cf`),
+  so Geyserite does the same on purpose and has no workaround.
+
 ## Architecture
 
 ```
@@ -149,6 +212,7 @@ geyserite/
 │   ├── geyserite-core/          # Core translation logic
 │   ├── geyserite-api/           # Public API traits
 │   ├── geyserite-standalone/    # CLI entry point
+│   ├── geyserite-health/        # Health check for containers
 │   ├── geyserite-protocol-java/ # Java Edition protocol
 │   ├── bedrock-protocol-rs/     # Bedrock protocol, RakNet and NetherNet sessions
 │   ├── rak-rs/                  # RakNet

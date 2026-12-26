@@ -12,7 +12,7 @@
 //! - org/geysermc/mcprotocollib/network/crypt/SessionKeys.java
 
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rand::{rngs::OsRng, RngCore};
 use sha2::Sha256;
 use x25519_dalek::{x25519, X25519_BASEPOINT_BYTES};

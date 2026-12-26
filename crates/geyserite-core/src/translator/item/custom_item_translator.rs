@@ -40,8 +40,8 @@ impl CustomItemTranslator {
         let mut items = custom_items.of_model(&model(components)?);
         if items.is_empty() && custom_items.contains_old_items {
             // Items of the first mappings format are for the vanilla model
-            let defaults = default_components_for_item(&mapping.java_identifier)?;
-            items = custom_items.of_model(&model(defaults)?);
+            let defaults = default_components_for_item(mapping.java_identifier)?;
+            items = custom_items.of_model(&model(&defaults)?);
         }
         if items.is_empty() {
             return None;
@@ -65,7 +65,7 @@ struct GeyserItemPredicateContext<'a> {
     session: &'a GeyserSession,
     components: &'a DataComponents,
     /// Those that the server took away from the item
-    patch: Option<&'a DataComponents>,
+    patch: Option<DataComponents>,
     count: i32,
     dimension: Identifier,
     component_identifiers: OnceLock<Vec<Identifier>>,
@@ -178,7 +178,7 @@ impl ItemPredicateContext for GeyserItemPredicateContext<'_> {
     /// Like in Java, this also has the components that the server took away
     fn components(&self) -> &[Identifier] {
         self.component_identifiers.get_or_init(|| {
-            let removed = self.patch.into_iter().flat_map(DataComponents::removed_types);
+            let removed = self.patch.iter().flat_map(DataComponents::removed_types);
             let types = self.components.component_types().chain(removed);
             types.filter_map(|component| Identifier::parse(component.key()).ok()).collect()
         })
@@ -239,7 +239,7 @@ mod tests {
         let mut components = DataComponents::new();
         let data = CustomModelData { floats, ..Default::default() };
         components
-            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(data));
+            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(Box::new(data)));
         components
     }
 
@@ -447,7 +447,7 @@ mod tests {
             Some(ItemStackTemplate {
                 item_id: stack.java_id(),
                 count: 3,
-                data_components: stack.component_patch().cloned().unwrap_or_default(),
+                data_components: stack.component_patch().unwrap_or_default(),
             })
         };
         let contents = vec![content(model("my_pack:wand")), None, content(DataComponents::new())];

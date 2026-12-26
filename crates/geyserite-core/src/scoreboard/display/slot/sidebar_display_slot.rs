@@ -29,7 +29,7 @@ impl SidebarDisplaySlot {
         added: &mut Vec<ScoreInfo>,
         removed: &mut Vec<ScoreInfo>,
     ) {
-        self.select_scores(context, removed);
+        self.select_scores(objective_id, context, removed);
         self.order_same_scores();
 
         let objective_nothing = update_type == UpdateType::Nothing;
@@ -40,28 +40,28 @@ impl SidebarDisplaySlot {
                 score.set_team(None);
             }
 
-            let existed = score.sent().is_some();
+            let existed = score.is_sent();
             let updated = score.should_update();
             if updated {
-                score.update(context.objective, objective_id, &locale);
+                score.update(context.objective, &locale);
             }
             if updated || !objective_nothing {
-                added.extend(score.sent().cloned());
+                added.extend(score.addition(objective_id));
             }
             // The client doesn't update the names of existing scores: MCPE-143063
             if updated && existed && objective_nothing && !score.only_score_value_changed() {
-                removed.extend(score.sent().map(removal));
+                removed.extend(score.removal(objective_id));
             }
         }
     }
 
     /// Finds the scores that are displayed now. Scores that already were are kept.
-    fn select_scores(&mut self, context: &mut SlotContext, removed: &mut Vec<ScoreInfo>) {
+    fn select_scores(&mut self, objective_id: &str, context: &mut SlotContext, removed: &mut Vec<ScoreInfo>) {
         let mut references: Vec<_> = context.objective.scores().filter(|score| !score.hidden()).collect();
         references.sort_by_cached_key(|score| (Reverse(score.score()), case_insensitive(score)));
         references.truncate(SCORE_DISPLAY_LIMIT);
 
-        let mut previous = std::mem::take(&mut self.scores);
+        let mut previous = std::mem::replace(&mut self.scores, Vec::with_capacity(references.len()));
         for reference in references {
             let index = previous.iter().position(|score| score.name() == reference.name());
             let score = match index {
@@ -73,7 +73,7 @@ impl SidebarDisplaySlot {
             };
             self.scores.push(score);
         }
-        removed.extend(previous.iter().filter_map(SidebarDisplayScore::sent).map(removal));
+        removed.extend(previous.iter().filter_map(|score| score.removal(objective_id)));
     }
 
     /// Bedrock sorts lines with the same score by name, so those get a prefix that isn't visible.
@@ -95,9 +95,6 @@ impl SidebarDisplaySlot {
     }
 }
 
-fn removal(sent: &ScoreInfo) -> ScoreInfo {
-    ScoreInfo::for_removal(sent.scoreboard_id, sent.objective_id.clone(), 0)
-}
 
 /// The key that sorts names like `String.CASE_INSENSITIVE_ORDER`, which only knows the cases that
 /// are a single character long.

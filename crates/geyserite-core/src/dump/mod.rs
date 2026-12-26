@@ -15,18 +15,18 @@ use std::net::{SocketAddr, UdpSocket};
 use chrono::{Local, SecondsFormat};
 use geyserite_api::PlatformType;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 
 use crate::config::{GeyserConfig, SECRETS};
 use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
 use crate::network::Published;
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
 use crate::registry::Registries;
 use crate::text::asterisk::{censor_endpoint, censor_ip};
 use crate::text::GeyserLocale;
+use crate::util::file_utils::hash_of_file;
 use crate::util::{build_data, system, try_get_processor_name, WebUtils};
 
 const HIDDEN: &str = "***";
@@ -96,6 +96,8 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "systemEncoding": "UTF-8",
         "systemTime": Local::now().to_rfc3339_opts(SecondsFormat::Secs, true),
         "systemTimeZone": iana_time_zone::get_timezone().unwrap_or_else(|_| Local::now().offset().to_string()),
+        // Without Java's `git.remote.origin.url` (DumpInfo.java:119 and 392). This differs on purpose: dumps
+        // are uploaded to a public website, and the address of our repository is private.
         "gitInfo": {
             "buildNumber": build_data::build_number().to_string(),
             "git.commit.id.abbrev": commit.get(..7).unwrap_or(commit),
@@ -112,7 +114,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "extensionInfo": extensions,
         "packInfo": packs,
         "mappingInfo": {
-            "customBlocks": CustomBlockRegistryPopulator::registered_blocks().len(),
+            "customBlocks": BlockRegistries::get_default_mappings().map_or(0, |blocks| blocks.custom_block_count()),
             "customSkulls": BlockRegistries::custom_skulls().len(),
             "customItems": geyser.custom_item_registry().count(),
             "customEntities": geyser.entity_definitions().custom_definitions().len(),
@@ -217,9 +219,8 @@ async fn upload_log(geyser: &Geyser) -> Option<String> {
 
 /// SHA-256 of the running program.
 fn own_hash() -> io::Result<String> {
-    let mut hash = Sha256::new();
-    io::copy(&mut fs::File::open(std::env::current_exe()?)?, &mut hash)?;
-    Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    let hash = hash_of_file::<Sha256>(std::env::current_exe()?)?;
+    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// The address this machine has on the way to the internet. Nothing is sent for it.
@@ -348,6 +349,9 @@ mod tests {
         assert_eq!(dump["bootstrapInfo"]["platform"]["platformName"], "Standalone");
         assert_eq!(dump["versionInfo"]["network"]["internalIP"], "***");
         assert!(dump["mappingInfo"]["customBlocks"].is_u64());
+        let mut git: Vec<_> = dump["gitInfo"].as_object().unwrap().keys().collect();
+        git.sort();
+        assert_eq!(git, ["buildNumber", "git.branch", "git.commit.id", "git.commit.id.abbrev"], "nothing about where it is from");
         assert_eq!(dump["netherNetInfo"], json!({}), "nothing listens in tests");
         assert!(chrono::DateTime::parse_from_rfc3339(dump["systemTime"].as_str().unwrap()).is_ok());
         assert!(!dump["systemTimeZone"].as_str().unwrap().is_empty());

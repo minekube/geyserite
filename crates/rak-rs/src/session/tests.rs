@@ -1,4 +1,6 @@
 use super::*;
+use crate::ticks::{Ticks, TICK};
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use crate::protocol::{MAXIMUM_MTU, MAXIMUM_RECEIVED_SPLIT_COUNT};
 
 const REMOTE: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
@@ -335,6 +337,29 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
 }
 
 #[test]
+fn whoever_has_parts_looks_at_the_common_limit_often() {
+    let mut session = session();
+    session.tick(0);
+    assert!(session.due() > 1000, "{}", session.due());
+    let part = |index| Part { count: 2, id: 1, index };
+    session.receive(5, datagram(0, vec![Frame { part: Some(part(0)), ..frame(0, vec![0x42; 10]) }])).unwrap();
+    session.tick(10);
+    assert_eq!(session.due(), 10 + UNFINISHED_INTERVAL);
+    session.tick(110);
+    assert_eq!(session.due(), 110 + UNFINISHED_INTERVAL);
+    // Not once it is complete
+    session.receive(115, datagram(1, vec![Frame { part: Some(part(1)), ..frame(1, vec![0x42; 10]) }])).unwrap();
+    session.tick(120);
+    assert!(session.due() > 1000, "{}", session.due());
+
+    // The same for a message that waits for the one before it
+    let ordered = Frame { reliability: Reliability::ReliableOrdered, ordering_index: 1, ..frame(2, vec![0x42; 10]) };
+    session.receive(125, datagram(2, vec![ordered])).unwrap();
+    session.tick(130);
+    assert_eq!(session.due(), 130 + UNFINISHED_INTERVAL);
+}
+
+#[test]
 fn a_part_of_another_message_does_not_end_the_one_in_progress() {
     let mut session = session();
     let part = |count, id, index| Part { count, id, index };
@@ -522,22 +547,48 @@ struct RoughNetwork {
     /// Of a hundred datagrams.
     lost: u64,
     repeated: u64,
+    /// When the sessions tick, or every 10 ms without it.
+    ticks: Option<[Ticks; 2]>,
+    ticked: usize,
+    /// A hash of each datagram that was sent, and when.
+    transcript: Vec<(i64, usize, u64)>,
 }
 
 impl RoughNetwork {
     fn new(seed: u64, jitter: u64, lost: u64, repeated: u64) -> Self {
         let sessions = [session(), session()];
         let (under_way, received) = (BTreeMap::new(), [Vec::new(), Vec::new()]);
-        Self { now: 0, random: Seeded(seed), sessions, under_way, sent: 0, received, jitter, lost, repeated }
+        Self {
+            now: 0,
+            random: Seeded(seed),
+            sessions,
+            under_way,
+            sent: 0,
+            received,
+            jitter,
+            lost,
+            repeated,
+            ticks: None,
+            ticked: 0,
+            transcript: Vec::new(),
+        }
     }
 
     fn step(&mut self) {
         self.now += 1;
-        if self.now % 10 == 0 {
-            self.sessions.iter_mut().for_each(|session| session.tick(self.now));
+        for (which, session) in self.sessions.iter_mut().enumerate() {
+            if self.ticks.as_ref().map_or(self.now % TICK == 0, |ticks| self.now >= ticks[which].next()) {
+                session.tick(self.now);
+                self.ticked += 1;
+                if let Some(ticks) = &mut self.ticks {
+                    ticks[which].ticked(self.now, session.due());
+                }
+            }
         }
         for from in 0..2 {
             while let Some(datagram) = self.sessions[from].poll_transmit() {
+                let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(&datagram);
+                self.transcript.push((self.now, from, hash));
                 let copies = 1 + u64::from(self.random.below(100) < self.repeated);
                 for _ in 0..copies {
                     if self.random.below(100) >= self.lost {
@@ -551,6 +602,9 @@ impl RoughNetwork {
         while let Some(entry) = self.under_way.first_entry().filter(|entry| entry.key().0 <= self.now) {
             let (to, datagram) = entry.remove();
             self.sessions[to].receive(self.now, datagram).unwrap();
+            if let Some(ticks) = &mut self.ticks {
+                ticks[to].wake(self.now);
+            }
         }
         for (session, received) in self.sessions.iter_mut().zip(&mut self.received) {
             received.extend(std::iter::from_fn(|| session.poll_message()));
@@ -569,6 +623,9 @@ impl RoughNetwork {
             for session in &mut self.sessions {
                 session.send(self.now, message.clone(), Reliability::ReliableOrdered, Priority::Normal).unwrap();
             }
+        }
+        for ticks in self.ticks.iter_mut().flatten() {
+            ticks.wake(self.now);
         }
         let mut first = None;
         while self.received.iter().any(|received| received.len() < messages.len()) {
@@ -598,6 +655,52 @@ fn everything_arrives_once_and_in_order_over_a_rough_network() {
             let result = network.burst(&sizes, 120_000);
             assert!(result.is_ok(), "seed {seed}, burst {burst}: {}", result.unwrap_err());
         }
+    }
+}
+
+/// Whether a session ticks every 10 ms or only when it has something to do, the same is sent at the same time.
+#[test]
+fn ticks_that_are_left_out_change_nothing() {
+    for (seed, jitter, lost, repeated) in [(1, 0, 0, 0), (2, 30, 2, 3), (3, 60, 10, 10), (4, 15, 30, 0)] {
+        let run = |ticks: Option<[Ticks; 2]>| {
+            let mut network = RoughNetwork::new(seed, jitter, lost, repeated);
+            network.ticks = ticks;
+            for size in [5, 200, 5000, 40_000] {
+                for count in [1, 3, 40] {
+                    // In between nothing is sent for up to seven seconds
+                    for _ in 0..network.random.below(7000) {
+                        network.step();
+                    }
+                    network.burst(&vec![size; count], 120_000).unwrap();
+                }
+            }
+            // Those that aren't sent again only take up the bandwidth of one tick, and others can wait behind them
+            for reliability in [Reliability::Unreliable, Reliability::ReliableOrdered] {
+                for session in &mut network.sessions {
+                    for _ in 0..60 {
+                        session.send(network.now, vec![0xfe; 1000].into(), reliability, Priority::Normal).unwrap();
+                    }
+                }
+            }
+            for ticks in network.ticks.iter_mut().flatten() {
+                ticks.wake(network.now);
+            }
+            for _ in 0..5000 {
+                network.step();
+            }
+            // Then nothing gets through anymore, until both give up
+            network.lost = 100;
+            while network.sessions.iter().any(|session| session.closed().is_none()) {
+                network.step();
+            }
+            (network.transcript, network.now, network.ticked)
+        };
+        let (every_tick, end, all) = run(None);
+        let (needed, same_end, some) = run(Some([Ticks::new(TICK), Ticks::new(TICK)]));
+        assert!(every_tick == needed, "seed {seed}: something else was sent, or at another time");
+        assert_eq!(end, same_end);
+        println!("seed {seed}: {some} ticks instead of {all}, {} datagrams", needed.len());
+        assert!(some < all / 2);
     }
 }
 
@@ -646,4 +749,17 @@ fn a_part_that_comes_late_costs_no_other_message() {
         });
     }
     assert_eq!(pair.received.len(), 1500);
+}
+
+#[test]
+fn a_join_leaves_no_room_behind() {
+    let mut pair = Pair::new();
+    let parts = 40;
+    for _ in 0..300 {
+        pair.send(vec![0xfe; 1300 * parts]);
+    }
+    pair.run(20_000, |_, _| true);
+    assert_eq!(pair.received.len(), 300);
+    assert!(pair.server.transmits.capacity() <= IDLE_TRANSMITS * 2, "{}", pair.server.transmits.capacity());
+    assert!(pair.client.splits.is_empty() && pair.client.splits.capacity() <= IDLE_SPLITS * 2);
 }

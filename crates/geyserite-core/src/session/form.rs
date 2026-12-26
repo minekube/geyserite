@@ -29,6 +29,9 @@ impl GeyserSession {
     pub fn send_dialog_form(&self, form: Form) {
         self.close_form();
         self.form_cache().add_form(form);
+        if self.is_closed() {
+            return self.forget_handlers();
+        }
 
         // The form would not show up behind an inventory
         if let Some(holder) = self.current_inventory() {

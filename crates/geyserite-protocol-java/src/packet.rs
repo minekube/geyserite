@@ -1,42 +1,15 @@
-//! Packet types and traits for the Java protocol
+//! Written packets, and how to read and write what they are made of
 //!
-//! Ported from: org/geysermc/mcprotocollib/network/packet/Packet.java
-//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/packet/Packet.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
+//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes};
 use uuid::Uuid;
 
 use crate::crypt::ConnectionSettings;
+use crate::data::ResourceKey;
 use crate::error::{JavaProtocolError, Result};
-use crate::state::ProtocolState;
-
-/// Trait for Java protocol packets
-///
-/// Based on MCProtocolLib's Packet interface.
-pub trait Packet: Send + Sync {
-    /// Get the packet ID for this packet type
-    fn packet_id(&self) -> i32;
-
-    /// Get the protocol state this packet belongs to
-    fn state(&self) -> ProtocolState;
-
-    /// Encode the packet to bytes
-    fn encode(&self, buf: &mut BytesMut) -> Result<()>;
-
-    /// Decode the packet from bytes
-    fn decode(buf: &mut Bytes) -> Result<Self>
-    where
-        Self: Sized;
-}
-
-/// Direction of packet flow
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PacketDirection {
-    /// Packet sent from client to server (serverbound)
-    Serverbound,
-    /// Packet sent from server to client (clientbound)
-    Clientbound,
-}
+use crate::memory;
 
 /// A fixed, local-only diagnostic tag carried through the outbound sender queue.
 ///
@@ -57,8 +30,9 @@ pub struct RawPacket {
     /// Raw packet data (after ID)
     pub data: Bytes,
     diagnostic_kind: OutboundDiagnosticKind,
-    /// What the connection uses once this packet was sent
-    settings_after: Option<ConnectionSettings>,
+    /// What the connection uses once this packet was sent. Boxed, as only packets of the login have it, but
+    /// thousands of others wait at the same time after the processor was busy.
+    settings_after: Option<Box<ConnectionSettings>>,
 }
 
 impl RawPacket {
@@ -74,12 +48,12 @@ impl RawPacket {
 
     /// Everything after this packet is sent with the settings
     pub fn with_settings_after(mut self, settings: ConnectionSettings) -> Self {
-        self.settings_after = Some(settings);
+        self.settings_after = Some(Box::new(settings));
         self
     }
 
     pub fn settings_after(&self) -> Option<&ConnectionSettings> {
-        self.settings_after.as_ref()
+        self.settings_after.as_deref()
     }
 
     /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only
@@ -104,6 +78,11 @@ impl RawPacket {
 mod tests {
     use super::{OutboundDiagnosticKind, RawPacket};
     use bytes::Bytes;
+
+    #[test]
+    fn a_waiting_packet_takes_little_more_than_its_data() {
+        assert!(size_of::<RawPacket>() <= size_of::<Bytes>() + 16);
+    }
 
     #[test]
     fn diagnostic_tag_is_explicit_and_defaults_to_none() {
@@ -183,6 +162,13 @@ fn decoding(message: impl Into<String>) -> JavaProtocolError {
 /// Read a string from a buffer (VarInt length prefix + UTF-8 bytes)
 pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     read_string_max(buf, MAX_STRING_LENGTH)
+}
+
+/// Reads a name like `minecraft:stone`, see [`ResourceKey::read`]
+///
+/// Ported from: `MinecraftTypes.readResourceLocation`
+pub fn read_key(buf: &mut impl Buf) -> Result<String> {
+    Ok(ResourceKey::read(buf)?.to_string())
 }
 
 /// Read a string with at most `max` UTF-16 units, which is how Java counts
@@ -292,12 +278,11 @@ pub(crate) fn read_list_max<B: Buf, T>(
     max: usize,
     mut read: impl FnMut(&mut B) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let length = read_length(buf)?;
+    let length = read_count(buf)?;
     if length > max {
         return Err(decoding(format!("List of {length}, but the limit is {max}")));
     }
-    // A wrong length can't reserve much memory
-    let mut list = Vec::with_capacity(length.min(buf.remaining()).min(1024));
+    let mut list = memory::list(length)?;
     for _ in 0..length {
         list.push(read(buf)?);
     }

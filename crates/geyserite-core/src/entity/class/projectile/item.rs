@@ -9,11 +9,11 @@ use super::super::{Cx, EntityClass, Field, Rotation};
 use super::ProjectileEntity;
 use crate::entity::{base, EntityFlag, Vec3f};
 use crate::level::block::{get_slipperiness, get_water_level};
-use crate::translator::item::BedrockItemData;
 
 pub struct ItemEntity {
     parent: ProjectileEntity,
-    item: Field<Option<BedrockItemData>>,
+    /// It is only translated when it is sent
+    item: Field<Option<ItemStackJava>>,
     /// -1 is no water
     water_level: Field<Option<i32>>,
 }
@@ -39,7 +39,7 @@ impl EntityClass for ItemEntity {
         cx.session.send_packet(&AddItemEntityPacket {
             unique_entity_id: base.geyser_id() as i64,
             runtime_entity_id: base.geyser_id(),
-            item_in_hand: item.to_item_data(),
+            item_in_hand: cx.translate_item(&item).to_item_data(),
             position: (position.x, position.y, position.z),
             motion: (motion.x, motion.y, motion.z),
             metadata: base.take_entity_data(),
@@ -94,20 +94,22 @@ impl EntityClass for ItemEntity {
 
 impl ItemEntity {
     pub fn set_item(&self, cx: Cx, item: ItemStackJava) {
-        let item = cx.translate_item(&item);
-        let previous = self.item.replace(Some(item.clone()));
-        match previous {
-            None => cx.class().spawn(cx),
-            Some(previous) if previous.is_same_item(&item) => {
-                if previous.count != item.count {
-                    cx.play_entity_event(EntityEventType::UpdateItemStackSize, item.count.into());
-                }
+        let Some(previous) = self.item.replace(Some(item.clone())) else {
+            cx.class().spawn(cx);
+            return;
+        };
+        if previous == item {
+            return;
+        }
+        let (previous, item) = (cx.translate_item(&previous), cx.translate_item(&item));
+        if previous.is_same_item(&item) {
+            if previous.count != item.count {
+                cx.play_entity_event(EntityEventType::UpdateItemStackSize, item.count.into());
             }
-            Some(_) => {
-                cx.class().despawn(cx);
-                cx.class().spawn(cx);
-                cx.session.camera_view().on_entity_respawned(cx.entity);
-            }
+        } else {
+            cx.class().despawn(cx);
+            cx.class().spawn(cx);
+            cx.session.camera_view().on_entity_respawned(cx.entity);
         }
     }
 }

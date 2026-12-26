@@ -41,6 +41,11 @@ impl<'a> BiomeTranslator<'a> {
         }
     }
 
+    /// Everything that this gives, for the ids of the registry and an unknown one
+    pub fn bedrock_ids(&self) -> Vec<i32> {
+        (-1..self.java_biomes.len() as i32).map(|java_id| self.bedrock_id(java_id)).collect()
+    }
+
     /// Bedrock has the biomes of a section in the same format as its blocks
     ///
     /// Ported from: `BiomeTranslator.toNewBedrockBiome`
@@ -104,10 +109,10 @@ mod tests {
     const UNKNOWN: i32 = BiomeIdentifiers::UNKNOWN_BIOME;
 
     fn registry(bedrock_ids: &[i32]) -> JavaRegistry<JavaBiome> {
-        let keys: Vec<_> = (0..bedrock_ids.len()).map(|id| format!("test:{id}")).collect();
+        let keys = (0..).map(|id| &*format!("test:{id}").leak());
         let biome =
             |bedrock_id: &i32| JavaBiome { bedrock_id: *bedrock_id, temperature: 0.0, downfall: 0.0, has_precipitation: false };
-        keys.iter().map(String::as_str).zip(bedrock_ids.iter().map(biome)).collect()
+        keys.zip(bedrock_ids.iter().map(biome)).collect()
     }
 
     fn section(palette: Palette, bits: u8, biomes: &[((usize, usize, usize), i32)]) -> DataPalette {

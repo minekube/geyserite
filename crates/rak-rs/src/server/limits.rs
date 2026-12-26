@@ -113,7 +113,7 @@ pub struct Throttle {
 
 /// The connections a [`Throttle`] counts.
 #[derive(Debug)]
-pub(super) struct Throttled {
+pub struct Throttled {
     throttle: Option<Throttle>,
     connections: HashMap<IpAddr, u32>,
     /// When the window began, and connects since
@@ -125,7 +125,7 @@ impl Throttled {
         Self { throttle, connections: HashMap::new(), connects: HashMap::new() }
     }
 
-    /// Whether the address may open another connection, which counts from then on.
+    /// Whether the address may open another connection, which counts from then on. `now` is in milliseconds.
     pub fn accept(&mut self, ip: IpAddr, now: i64) -> bool {
         let Some(throttle) = self.throttle else {
             return true;
@@ -144,6 +144,7 @@ impl Throttled {
         true
     }
 
+    /// A connection that was accepted is over.
     pub fn closed(&mut self, ip: IpAddr) {
         if let Some(open) = self.connections.get_mut(&ip) {
             *open -= 1;

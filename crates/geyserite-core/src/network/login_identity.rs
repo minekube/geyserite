@@ -106,6 +106,9 @@ fn identify(session: &GeyserSession, mut chain: AuthChainData, forwarded: bool) 
         // show that it can read what is encrypted for the player.
         connection.verify_transport_identity(&public_key).map_err(invalid)?;
     }
+    // Stricter than Java on purpose: `LoginEncryptionUtils` has no such check, so with
+    // `validate-bedrock-login: false` it lets a player in whose login has no XUID. Whether Geyserite
+    // should do the same is still a question for the owner.
     if chain.identity.xuid.is_empty() || chain.identity.display_name.is_empty() {
         return Err(invalid("the player has no name or xuid"));
     }
@@ -132,8 +135,8 @@ pub(super) mod tests {
     use bedrock_protocol_rs::Connection;
     use p384::ecdsa::signature::Signer;
     use p384::ecdsa::{Signature, SigningKey};
+    use p384::elliptic_curve::Generate;
     use p384::pkcs8::EncodePublicKey;
-    use rand::rngs::OsRng;
     use serde_json::{json, Value};
 
     use super::*;
@@ -168,7 +171,7 @@ pub(super) mod tests {
 
     /// A login that was accepted
     pub(in crate::network) fn login() -> LoginIdentity {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let chain = signed_login(&key, &key, r#"{"GameVersion":"1.26.70"}"#);
         let client_data = parse_client_data(&chain.client_data_jwt).unwrap();
         LoginIdentity { chain, client_data, public_key: public_key(&key) }
@@ -186,7 +189,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn the_login_has_to_be_of_the_player_who_opened_the_transport() {
-        let (player, other) = (SigningKey::random(&mut OsRng), SigningKey::random(&mut OsRng));
+        let (player, other) = (SigningKey::generate(), SigningKey::generate());
         let (refused, _, pending) = log_in(&player, signed_login(&player, &player, "{}"), false);
         assert_eq!((refused, pending), (None, false));
         let (refused, _, pending) = log_in(&player, signed_login(&other, &other, "{}"), false);
@@ -196,7 +199,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_proxy_vouches_for_its_players_only_with_their_account() {
-        let (player, proxy) = (SigningKey::random(&mut OsRng), SigningKey::random(&mut OsRng));
+        let (player, proxy) = (SigningKey::generate(), SigningKey::generate());
         let (refused, session, pending) = log_in(&player, signed_login(&proxy, &proxy, FORWARDED), true);
         assert_eq!((refused, pending), (None, false));
         assert_eq!(session.address().ip().to_string(), "192.0.2.7");
@@ -213,7 +216,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_wrong_signature_leaves_the_transport_to_its_player() {
-        let (player, other) = (SigningKey::random(&mut OsRng), SigningKey::random(&mut OsRng));
+        let (player, other) = (SigningKey::generate(), SigningKey::generate());
         let (refused, _, pending) = log_in(&player, signed_login(&player, &other, "{}"), false);
         assert!(matches!(refused, Some(LoginError::Broken(_))), "{refused:?}");
         assert!(pending);
@@ -221,7 +224,7 @@ pub(super) mod tests {
 
     /// A login that only the client signed, or a proxy such as WaterdogPE
     fn unsigned_login(auth_type: AuthType) -> LoginPacket {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let public_key = public_key(&key);
         let sign = |claims: Value| {
             let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());

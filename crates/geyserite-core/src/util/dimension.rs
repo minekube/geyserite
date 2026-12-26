@@ -19,6 +19,7 @@ use crate::level::bedrock_dimension::{
     bedrock_nether_id, is_custom_bedrock_nether_id, DEFAULT_NETHER_ID, END_ID, NETHER_IDENTIFIER,
     OVERWORLD_ID,
 };
+use crate::level::effect_type::EffectType;
 use crate::level::JavaDimension;
 use crate::session::GeyserSession;
 use crate::util::chunk::send_empty_chunks;
@@ -47,7 +48,7 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     let player_id = session.player_entity().geyser_id();
     let effects = session.effect_cache().read().entity_effects().clone();
     for effect in effects {
-        session.send_packet(&MobEffectPacket::remove(player_id, effect.to_bedrock_id()));
+        session.send_packet(&MobEffectPacket::remove(player_id, EffectType::from_java_effect(effect).bedrock_id()));
     }
     session.effect_cache().write().reset_effects();
 

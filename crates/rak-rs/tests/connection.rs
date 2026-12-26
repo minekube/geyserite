@@ -47,6 +47,39 @@ fn message(length: usize) -> Bytes {
 }
 
 #[tokio::test]
+async fn a_peer_that_sends_more_than_is_read_has_to_wait() {
+    const LIMIT: usize = 2 * 1024 * 1024;
+    // Less than what may wait for a message that got lost, which has a limit of its own
+    const MESSAGES: usize = 50;
+    // Or it stops the client before
+    let mut listener = listen(ListenerConfig { packet_limit: 0, ..Default::default() }).await;
+    let client = Client::default().connect(listener.address()).await.unwrap();
+    let server = timeout(SOON, listener.accept()).await.unwrap().unwrap();
+    let send = || (0..MESSAGES).for_each(|_| client.send(message(100_000), Reliability::ReliableOrdered).unwrap());
+    let is_full = async {
+        while server.unread_bytes() <= LIMIT {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    send();
+    let a_while = Duration::from_secs(30);
+    timeout(a_while, is_full).await.unwrap();
+    // The other direction still works, as acknowledgements arrive
+    server.send(message(100_000), Reliability::ReliableOrdered).unwrap();
+    assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(100_000));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    // What waited behind a lost part comes at once, so it can be more than the limit, but not everything
+    assert!(server.unread_bytes() < LIMIT + 2_000_000, "{}", server.unread_bytes());
+    // Nothing is lost once somebody reads
+    for _ in 0..MESSAGES {
+        assert_eq!(timeout(a_while, server.recv()).await.unwrap().unwrap(), message(100_000));
+    }
+    send();
+    let reason = timeout(a_while, server.wait_closed()).await.unwrap();
+    assert_eq!(reason, DisconnectReason::QueueTooLong);
+}
+
+#[tokio::test]
 async fn connects_with_and_without_cookies_over_both_ip_versions() {
     for ip in [Ipv4Addr::LOCALHOST.into(), Ipv6Addr::LOCALHOST.into()] {
         for cookie_mode in [CookieMode::Active, CookieMode::Invalid] {

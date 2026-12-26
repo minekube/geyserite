@@ -24,8 +24,8 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tracing::{debug, trace};
 
 use self::cookie::{CookieMode, Cookies};
-pub use self::limits::Throttle;
-use self::limits::{RateLimiter, Throttled};
+use self::limits::RateLimiter;
+pub use self::limits::{Throttle, Throttled};
 use crate::connection::{self, now, Accepted, Connection, DATAGRAM_QUEUE};
 use crate::protocol::{
     id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT,
@@ -160,7 +160,7 @@ struct Child {
     /// Tells it apart from an earlier one of the same address
     number: u64,
     client: SocketAddr,
-    datagrams: mpsc::Sender<Bytes>,
+    datagrams: small_queue::Sender<Bytes>,
     task: AbortHandle,
 }
 
@@ -419,7 +419,7 @@ impl Server {
     fn start_session(&mut self, sender: SocketAddr, client: SocketAddr, mtu: u16, guid: u64) {
         let number = self.next_child;
         self.next_child += 1;
-        let (datagrams, receiver) = mpsc::channel(DATAGRAM_QUEUE);
+        let (datagrams, receiver) = small_queue::bounded(DATAGRAM_QUEUE);
         let ended = self.ended_sender.clone();
         let runner = connection::server(Accepted {
             socket: self.socket.clone(),

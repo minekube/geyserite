@@ -869,7 +869,8 @@ async fn entities_that_respawn_themselves_are_bound_again() {
         JavaEntityType::Painting,
         JavaEntityType::Item,
     ];
-    for (id, java_type) in (5..).zip(types) {
+    // Far from the ids that the session gives itself
+    for (id, java_type) in (50..).zip(types) {
         let entity = spawn_as(&session, java_type, id);
         let cx = Cx::new(&session, entity.as_ref());
         if let Some(hook) = cx.class().find::<FishingHookEntity>() {
@@ -930,9 +931,10 @@ async fn a_fade_counts_as_showing_through_a_clear() {
     assert!(session.is_fading());
     session.clear_camera_instructions();
     session.send_camera_fade(&fade(1.0));
-    tokio::time::sleep(Duration::from_secs(9)).await;
+    // Not a sleep, as the ticks of the connection follow the real time and keep the paused clock from going on
+    tokio::time::advance(Duration::from_secs(9)).await;
     assert!(session.is_fading(), "a shorter fade doesn't end the longer one");
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::advance(Duration::from_millis(1200)).await;
     assert!(!session.is_fading());
 }
 

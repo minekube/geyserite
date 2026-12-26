@@ -5,9 +5,10 @@ use bedrock_protocol_rs::packet::{
     BlockEntityDataPacket, ContainerType, RemoveObjectivePacket, SetDisplayObjectivePacket, SetScorePacket, StartGamePacket, TextPacket,
     TextType,
 };
-use bedrock_protocol_rs::types::ContainerSlotType;
 use geyserite_core::network::protocol::all_supported_versions;
-use geyserite_test_harness::client::{Client, Moment, Options, Player, Version, FUTURE, INVENTORY, OUTDATED, VERSIONS};
+use geyserite_test_harness::client::{
+    chest as chest_slot, own, Client, Moment, Options, Player, Version, FUTURE, INVENTORY, OUTDATED, VERSIONS,
+};
 
 use crate::live::{Live, GROUND};
 
@@ -59,8 +60,7 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     block(at.0, at.1, at.2, "minecraft:chest").await?;
     let chest = open_chest(&alex, at).await?;
     alex.until("they see the apples", |state| state.slot(chest, 4) == ("minecraft:apple", 7)).await?;
-    let stack = alex.state().item(INVENTORY, 3).cloned().context("the slot is gone")?;
-    alex.move_stack((ContainerSlotType::HotbarAndInventory, 3), (ContainerSlotType::LevelEntity, 26), &stack).await?;
+    alex.move_stack(own(3), chest_slot(26)).await?;
     let moved = format!("block {} {} {} Items[{{Slot:26b,id:\"minecraft:red_wool_stairs\",count:2}}]", at.0, at.1, at.2);
     live.server_says(&format!("execute if data {moved}"), "Test passed").await?;
     alex.close_container().await?;
@@ -69,9 +69,11 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     alex.close_container().await?;
 
     // Blocks they break and place themselves
+    // The proxy closes the chest for them before the server knows, which would still send the planks to the chest
+    alex.hold(1).await?;
+    live.server_says("execute if data entity Alex {SelectedItemSlot:1}", "Test passed").await?;
     live.command("item replace entity Alex hotbar.1 with minecraft:oak_planks 3").await?;
     alex.until("they have planks", |state| state.slot(INVENTORY, 1).0 == "minecraft:oak_planks").await?;
-    alex.hold(1).await?;
     alex.click_block(X + 4, GROUND - 1, 2).await?;
     steve.until("Alex placed the planks", |state| state.block(X + 4, GROUND, 2) == Some("minecraft:oak_planks")).await?;
     alex.break_block(X + 4, GROUND, 2, 80);

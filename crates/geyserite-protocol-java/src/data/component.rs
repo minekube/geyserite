@@ -8,9 +8,10 @@
 //! item-specific data. How they are read and written is in [`super::component_codec`].
 
 use bytes::{Buf, BufMut, Bytes, BytesMut, TryGetError};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use crate::data::{Effect, Sound};
+use crate::interner::Interned;
 use crate::packet;
 
 macro_rules! component_types {
@@ -180,18 +181,39 @@ impl DataComponentType {
 }
 
 /// A collection of data components attached to an item
-#[derive(Debug, Clone, Default, PartialEq)]
+///
+/// Copies share the list until one of them is changed.
+#[derive(Clone, Default)]
 pub struct DataComponents {
-    components: HashMap<DataComponentType, DataComponentValue>,
-    /// Component types explicitly removed by a `DataComponentsPatch`.
+    /// Sorted by the type, and `None` if there is nothing in it.
     ///
-    /// Java represents these as `null` values in the patch map. Keeping them separate from
-    /// absent entries is essential: absent means "inherit the item's defaults", while removed
-    /// means "do not inherit this default".
-    removed: HashSet<DataComponentType>,
+    /// The value is `None` for a type that was explicitly removed by a `DataComponentsPatch`, as
+    /// Java has it as a `null` in the patch map. That is something else than not being in here:
+    /// absent means "inherit the item's defaults", while removed means "do not inherit this
+    /// default".
+    pub(super) entries: Option<Interned<Vec<Entry>>>,
+}
+
+pub(super) type Entry = (DataComponentType, Option<DataComponentValue>);
+
+impl PartialEq for DataComponents {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.entries, &other.entries) {
+            (Some(own), Some(others)) if Interned::ptr_eq(own, others) => true,
+            _ => self.entries() == other.entries(),
+        }
+    }
+}
+
+impl std::fmt::Debug for DataComponents {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_map().entries(self.entries().iter().map(|(component_type, value)| (component_type, value))).finish()
+    }
 }
 
 /// Value that can be stored in a data component
+///
+/// There are a lot of these, so what is larger than a list is boxed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DataComponentValue {
     /// Marker component with no data
@@ -209,7 +231,7 @@ pub enum DataComponentValue {
     PotDecorations(Box<PotDecorations>),
     /// Data that Java keeps as NBT
     Nbt(RawNbt),
-    Sound(Sound),
+    Sound(Box<Sound>),
     HolderSet(HolderSet),
     ItemStack(Box<ItemStackTemplate>),
     /// Java's item-stack-template lists, used by `charged_projectiles` and
@@ -220,52 +242,52 @@ pub enum DataComponentValue {
     Container(Vec<Option<ItemStackTemplate>>),
     /// Java's `minecraft:custom_model_data` lists used by resource-pack and
     /// custom-item predicates.
-    CustomModelData(CustomModelData),
+    CustomModelData(Box<CustomModelData>),
     /// Controls whether the whole item tooltip, or individual component-derived sections, are
     /// visible to the player.
-    TooltipDisplay(TooltipDisplay),
-    UseCooldown(UseCooldown),
+    TooltipDisplay(Box<TooltipDisplay>),
+    UseCooldown(Box<UseCooldown>),
     UseEffects(UseEffects),
     Food(FoodProperties),
-    Consumable(Consumable),
+    Consumable(Box<Consumable>),
     /// The effects of `death_protection`
     ConsumeEffects(Vec<ConsumeEffect>),
-    Tool(ToolData),
+    Tool(Box<ToolData>),
     Weapon(Weapon),
     AdventureModePredicate(AdventureModePredicate),
     AttackRange(AttackRange),
-    PiercingWeapon(PiercingWeapon),
-    KineticWeapon(KineticWeapon),
+    PiercingWeapon(Box<PiercingWeapon>),
+    KineticWeapon(Box<KineticWeapon>),
     SwingAnimation(SwingAnimation),
-    BlocksAttacks(BlocksAttacks),
+    BlocksAttacks(Box<BlocksAttacks>),
     Enchantments(ItemEnchantments),
     /// Per-stack Java attribute modifiers. These remain distinct from gathered base components:
     /// Geyser only creates modifier lore for this patch value.
     AttributeModifiers(ItemAttributeModifiers),
     WritableBookContent(WritableBookContent),
-    WrittenBookContent(WrittenBookContent),
-    Profile(ResolvableProfile),
-    Equippable(Equippable),
-    Trim(ArmorTrim),
-    PotionContents(PotionContents),
+    WrittenBookContent(Box<WrittenBookContent>),
+    Profile(Box<ResolvableProfile>),
+    Equippable(Box<Equippable>),
+    Trim(Box<ArmorTrim>),
+    PotionContents(Box<PotionContents>),
     SuspiciousStewEffects(Vec<SuspiciousStewEffect>),
-    Instrument(InstrumentHolder),
+    Instrument(Box<InstrumentHolder>),
     /// Declares which trim material an item, e.g. an ingot, provides
-    ProvidesTrimMaterial(TrimMaterialHolder),
-    JukeboxPlayable(JukeboxSongHolder),
-    TypedEntityData(TypedEntityData),
-    LodestoneTracker(LodestoneTracker),
-    FireworkExplosion(FireworkExplosion),
-    Fireworks(Fireworks),
+    ProvidesTrimMaterial(Box<TrimMaterialHolder>),
+    JukeboxPlayable(Box<JukeboxSongHolder>),
+    TypedEntityData(Box<TypedEntityData>),
+    LodestoneTracker(Box<LodestoneTracker>),
+    FireworkExplosion(Box<FireworkExplosion>),
+    Fireworks(Box<Fireworks>),
     BannerPatterns(Vec<BannerPatternLayer>),
     /// The properties of the block an item places
     BlockState(BTreeMap<String, String>),
     Bees(Vec<BeehiveOccupant>),
-    PaintingVariant(PaintingVariantHolder),
+    PaintingVariant(Box<PaintingVariantHolder>),
     Compostable(Resolvable<i32>),
-    CookingFuel(CookingFuel),
-    BrewingFuel(BrewingFuel),
-    MobVisibility(MobVisibility),
+    CookingFuel(Box<CookingFuel>),
+    BrewingFuel(Box<BrewingFuel>),
+    MobVisibility(Box<MobVisibility>),
     SignText(Box<SignText>),
 }
 
@@ -972,35 +994,75 @@ pub struct BannerPattern {
 
 impl DataComponents {
     /// Create an empty components collection
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        Self { entries: None }
+    }
+
+    fn entries(&self) -> &[Entry] {
+        self.entries.as_ref().map_or(&[], |entries| entries)
+    }
+
+    /// Where the type is, or where it would have to be added
+    fn position(&self, component_type: DataComponentType) -> Result<usize, usize> {
+        self.entries().binary_search_by_key(&component_type, |(component_type, _)| *component_type)
+    }
+
+    /// Sets the value of a type, or `None` if it is explicitly removed.
+    fn set(&mut self, component_type: DataComponentType, value: Option<DataComponentValue>) {
+        let position = self.position(component_type);
+        // Many have a single one. The space for four that a list starts with would be wasted.
+        let entries = self.entries.get_or_insert_with(|| Interned::own(Vec::with_capacity(1)));
+        let entries = Interned::make_mut(entries);
+        match position {
+            Ok(index) => entries[index].1 = value,
+            Err(index) => entries.insert(index, (component_type, value)),
+        }
+    }
+
+    /// Gives back the memory that was only there for more components.
+    pub(super) fn shrink_to_fit(&mut self) {
+        if let Some(entries) = &mut self.entries {
+            Interned::make_mut(entries).shrink_to_fit();
+        }
     }
 
     /// Get a component value
     pub fn get(&self, component_type: DataComponentType) -> Option<&DataComponentValue> {
-        self.components.get(&component_type)
+        self.entries()[self.position(component_type).ok()?].1.as_ref()
     }
 
     /// Set a component value
     pub fn put(&mut self, component_type: DataComponentType, value: DataComponentValue) {
-        self.removed.remove(&component_type);
-        self.components.insert(component_type, value);
+        self.set(component_type, Some(value));
     }
 
-    /// Remove a component
+    /// How many bytes the list needs, without what its values have on their own
+    pub(super) fn list_size(&self) -> usize {
+        // The two numbers are those of the `Arc`
+        let list = 2 * size_of::<usize>() + size_of::<Vec<Entry>>();
+        self.entries.as_ref().map_or(0, |entries| list + entries.capacity() * size_of::<Entry>())
+    }
+
+    /// Remove a component. One that is explicitly removed stays so.
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
-        self.components.remove(&component_type)
+        let index = self.position(component_type).ok()?;
+        self.entries()[index].1.as_ref()?;
+        let entries = Interned::make_mut(self.entries.as_mut()?);
+        let (_, value) = entries.remove(index);
+        if entries.is_empty() {
+            self.entries = None;
+        }
+        value
     }
 
     /// Explicitly remove a component inherited from the item's base components.
     pub fn mark_removed(&mut self, component_type: DataComponentType) {
-        self.remove(component_type);
-        self.removed.insert(component_type);
+        self.set(component_type, None);
     }
 
     /// Whether this patch explicitly removes `component_type`.
     pub fn is_removed(&self, component_type: DataComponentType) -> bool {
-        self.removed.contains(&component_type)
+        self.position(component_type).is_ok_and(|index| self.entries()[index].1.is_none())
     }
 
     /// Applies this Java `DataComponentsPatch` over `base`.
@@ -1008,40 +1070,35 @@ impl DataComponents {
     /// This is Java `DataComponents.putAll`: additions and replacements win first, then each
     /// explicit null entry removes the corresponding inherited component.
     pub fn apply_patch_to(&self, base: &mut DataComponents) {
-        for (&component_type, value) in &self.components {
-            base.put(component_type, value.clone());
-        }
-        for &component_type in &self.removed {
-            base.remove(component_type);
+        for (component_type, value) in self.entries() {
+            match value {
+                Some(value) => base.put(*component_type, value.clone()),
+                None => {
+                    base.remove(*component_type);
+                }
+            }
         }
     }
 
     /// Check if a component exists
     pub fn contains(&self, component_type: DataComponentType) -> bool {
-        self.components.contains_key(&component_type)
+        self.get(component_type).is_some()
     }
 
     /// The components and their values, ordered by the type
-    pub(super) fn sorted(&self) -> Vec<(DataComponentType, &DataComponentValue)> {
-        let mut components: Vec<_> = self.iter().collect();
-        components.sort_unstable_by_key(|(component_type, _)| *component_type);
-        components
-    }
-
-    /// The components and their values, in no particular order
     pub fn iter(&self) -> impl Iterator<Item = (DataComponentType, &DataComponentValue)> {
-        self.components.iter().map(|(component_type, value)| (*component_type, value))
+        self.entries().iter().filter_map(|(component_type, value)| Some((*component_type, value.as_ref()?)))
     }
 
-    /// The default components that the item does not have
+    /// The default components that the item does not have, ordered by the type
     pub fn removed_types(&self) -> impl Iterator<Item = DataComponentType> + '_ {
-        self.removed.iter().copied()
+        self.entries().iter().filter(|(_, value)| value.is_none()).map(|(component_type, _)| *component_type)
     }
 
     /// Component kinds present in this patch. Used by custom-item predicate contexts without
     /// exposing the backing map for mutation.
     pub fn component_types(&self) -> impl Iterator<Item = DataComponentType> + '_ {
-        self.components.keys().copied()
+        self.iter().map(|(component_type, _)| component_type)
     }
 
     /// Get as integer if the component is an Int type
@@ -1143,7 +1200,7 @@ impl DataComponents {
     pub fn set_equippable(&mut self, equippable: Equippable) {
         self.put(
             DataComponentType::Equippable,
-            DataComponentValue::Equippable(equippable),
+            DataComponentValue::Equippable(Box::new(equippable)),
         );
     }
 
@@ -1165,7 +1222,7 @@ impl DataComponents {
 
     /// Set armor trim component
     pub fn set_trim(&mut self, trim: ArmorTrim) {
-        self.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
+        self.put(DataComponentType::Trim, DataComponentValue::Trim(Box::new(trim)));
     }
 
     /// Get the `Holder<Instrument>` component (goat horns)
@@ -1180,7 +1237,7 @@ impl DataComponents {
     pub fn set_instrument(&mut self, instrument: InstrumentHolder) {
         self.put(
             DataComponentType::Instrument,
-            DataComponentValue::Instrument(instrument),
+            DataComponentValue::Instrument(Box::new(instrument)),
         );
     }
 
@@ -1196,7 +1253,7 @@ impl DataComponents {
     pub fn set_provides_trim_material(&mut self, material: TrimMaterialHolder) {
         self.put(
             DataComponentType::ProvidesTrimMaterial,
-            DataComponentValue::ProvidesTrimMaterial(material),
+            DataComponentValue::ProvidesTrimMaterial(Box::new(material)),
         );
     }
 
@@ -1212,7 +1269,7 @@ impl DataComponents {
     pub fn set_jukebox_playable(&mut self, song: JukeboxSongHolder) {
         self.put(
             DataComponentType::JukeboxPlayable,
-            DataComponentValue::JukeboxPlayable(song),
+            DataComponentValue::JukeboxPlayable(Box::new(song)),
         );
     }
 
@@ -1220,7 +1277,7 @@ impl DataComponents {
     pub fn set_potion_contents(&mut self, potion_contents: PotionContents) {
         self.put(
             DataComponentType::PotionContents,
-            DataComponentValue::PotionContents(potion_contents),
+            DataComponentValue::PotionContents(Box::new(potion_contents)),
         );
     }
 
@@ -1257,7 +1314,7 @@ impl DataComponents {
     pub fn set_written_book(&mut self, content: WrittenBookContent) {
         self.put(
             DataComponentType::WrittenBookContent,
-            DataComponentValue::WrittenBookContent(content),
+            DataComponentValue::WrittenBookContent(Box::new(content)),
         );
     }
 
@@ -1265,18 +1322,18 @@ impl DataComponents {
     pub fn set_profile(&mut self, profile: ResolvableProfile) {
         self.put(
             DataComponentType::Profile,
-            DataComponentValue::Profile(profile),
+            DataComponentValue::Profile(Box::new(profile)),
         );
     }
 
     /// Get number of components
     pub fn len(&self) -> usize {
-        self.components.len()
+        self.iter().count()
     }
 
     /// Check if empty
     pub fn is_empty(&self) -> bool {
-        self.components.is_empty() && self.removed.is_empty()
+        self.entries.is_none()
     }
 }
 
@@ -1315,6 +1372,12 @@ impl From<TryGetError> for ComponentReadError {
 
 impl From<crate::nesting::TooDeep> for ComponentReadError {
     fn from(error: crate::nesting::TooDeep) -> Self {
+        Self::InvalidData(error.to_string())
+    }
+}
+
+impl From<crate::memory::TooLarge> for ComponentReadError {
+    fn from(error: crate::memory::TooLarge) -> Self {
         Self::InvalidData(error.to_string())
     }
 }
@@ -1367,18 +1430,18 @@ pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError>
     packet::read_string(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
 }
 
+pub(super) fn read_key(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    packet::read_key(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
+}
+
 /// The values that may be around another one in NBT, and the bytes of all of it, as in Java
 const MAX_NBT_DEPTH: usize = 512;
 const MAX_NBT_LENGTH: usize = 2_097_152;
 
-/// How much memory the values of one tag may take. This limit is ours: Java only counts bytes, but
-/// the smallest values take one byte there and [`nbtx::Value`] 56 here.
-const MAX_NBT_MEMORY: usize = 16 * 1024 * 1024;
-
 /// NBT that is kept as its bytes, which takes far less memory than its values. The entries of
 /// compounds are sorted, so that the same data has the same bytes.
 #[derive(Clone, PartialEq)]
-pub struct RawNbt(Bytes);
+pub struct RawNbt(Box<[u8]>);
 
 impl RawNbt {
     pub(super) fn read_from(buf: &mut Bytes) -> Result<Self, ComponentReadError> {
@@ -1388,7 +1451,7 @@ impl RawNbt {
         let mut sorted = vec![tag_type];
         sort_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH, &mut sorted)?;
         buf.advance(length - limited.len());
-        Ok(Self(sorted.into_boxed_slice().into()))
+        Ok(Self(sorted.into()))
     }
 
     pub(super) fn write_to(&self, buf: &mut BytesMut) {
@@ -1397,7 +1460,7 @@ impl RawNbt {
 
     /// The values. An error means that they take too much memory.
     pub fn values(&self) -> Result<nbtx::Value, ComponentReadError> {
-        read_nbt(&mut self.0.clone())
+        read_nbt(&mut Bytes::copy_from_slice(&self.0))
     }
 }
 
@@ -1405,7 +1468,7 @@ impl From<&nbtx::Value> for RawNbt {
     fn from(value: &nbtx::Value) -> Self {
         let mut bytes = BytesMut::new();
         write_nbt(&mut bytes, value);
-        Self(bytes.freeze())
+        Self(bytes[..].into())
     }
 }
 
@@ -1418,14 +1481,15 @@ impl std::fmt::Debug for RawNbt {
     }
 }
 
-/// Read network NBT, which has no name, from the buffer.
+/// Read network NBT, which has no name, from the buffer. Its values count for the memory of the packet: Java only
+/// limits their bytes, but the smallest ones take one byte there and [`nbtx::Value`] 56 here.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
     let tag_type = buf.try_get_u8()?;
     let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
     let length = limited.len();
-    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH, &mut Memory(MAX_NBT_MEMORY))?;
+    let value = crate::memory::of_a_packet(|| read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH))?;
     buf.advance(length - limited.len());
     Ok(value)
 }
@@ -1436,6 +1500,15 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
 pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
     buf.put_u8(nbt_type(value));
     write_nbt_payload(buf, value);
+}
+
+/// What a tag is called, for errors. The tag itself could be many megabytes long.
+pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
+    const NAMES: [&str; 13] = [
+        "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
+        "a compound", "an int array", "a long array",
+    ];
+    NAMES[usize::from(nbt_type(value))]
 }
 
 fn nbt_type(value: &nbtx::Value) -> u8 {
@@ -1563,54 +1636,45 @@ fn read_nbt_array<T>(
 /// Every level of the NBT needs the stack of this once more, so what isn't nested is read elsewhere.
 ///
 /// Ported from: `NBTInputStream.deserialize`
-fn read_nbt_payload(
-    buf: &mut Bytes,
-    tag_type: u8,
-    depth: usize,
-    memory: &mut Memory,
-) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     match tag_type {
-        9 => read_nbt_list(buf, depth, memory),
-        10 => read_nbt_compound(buf, depth, memory),
+        9 => read_nbt_list(buf, depth),
+        10 => read_nbt_compound(buf, depth),
         _ => read_flat_nbt(buf, tag_type),
     }
+}
+
+/// Arrays of longs
+const LAST_NBT_TYPE: u8 = 12;
+
+fn unknown_nbt_type(tag_type: u8) -> ComponentReadError {
+    ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))
 }
 
 fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
     depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
 }
 
-/// What is left of [`MAX_NBT_MEMORY`]
-struct Memory(usize);
-
-impl Memory {
-    /// Counts the room for more values. What a value has itself besides others isn't bigger than its
-    /// bytes in the NBT, which are limited already.
-    fn grow<T>(&mut self, old_capacity: usize, new_capacity: usize) -> Result<(), ComponentReadError> {
-        let size = (new_capacity - old_capacity) * size_of::<T>();
-        self.0 = self.0.checked_sub(size).ok_or_else(|| {
-            ComponentReadError::InvalidData(format!("NBT needs more than {MAX_NBT_MEMORY} bytes of memory"))
-        })?;
-        Ok(())
-    }
-}
-
-fn read_nbt_list(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let element_type = buf.try_get_u8()?;
-    let length = buf.try_get_i32()?;
-    let mut list = Vec::new();
+    let length = usize::try_from(buf.try_get_i32()?).unwrap_or(0);
+    if element_type > LAST_NBT_TYPE {
+        return Err(unknown_nbt_type(element_type));
+    }
     // Without a type there is nothing in it, whatever the length says
-    if element_type != 0 {
-        for _ in 0..length {
-            let capacity = list.capacity();
-            list.push(read_nbt_payload(buf, element_type, deeper(depth)?, memory)?);
-            memory.grow::<nbtx::Value>(capacity, list.capacity())?;
-        }
+    let length = if element_type == 0 { 0 } else { length };
+    // Every value has at least one byte
+    if length > buf.len() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let mut list = crate::memory::list(length)?;
+    for _ in 0..length {
+        list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
     }
     Ok(nbtx::Value::List(list))
 }
 
-fn read_nbt_compound(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let mut map = HashMap::new();
     loop {
         let tag_type = buf.try_get_u8()?;
@@ -1618,10 +1682,12 @@ fn read_nbt_compound(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Resu
             return Ok(nbtx::Value::Compound(map));
         }
         let name = read_nbt_string(buf)?;
-        let value = read_nbt_payload(buf, tag_type, deeper(depth)?, memory)?;
-        let capacity = map.capacity();
+        let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        if map.len() == map.capacity() {
+            // It starts with four places, and then has twice as many each time
+            crate::memory::spend(map.capacity().max(4) * size_of::<(String, nbtx::Value)>())?;
+        }
         map.insert(name, value);
-        memory.grow::<(String, nbtx::Value)>(capacity, map.capacity())?;
     }
 }
 
@@ -1709,7 +1775,7 @@ fn read_flat_nbt(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Component
         8 => Value::String(read_nbt_string(buf)?),
         11 => Value::IntArray(read_nbt_array(buf, Bytes::try_get_i32)?),
         12 => Value::LongArray(read_nbt_array(buf, Bytes::try_get_i64)?),
-        _ => return Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))),
+        _ => return Err(unknown_nbt_type(tag_type)),
     })
 }
 
@@ -1753,6 +1819,9 @@ mod tests {
         let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);
         assert_eq!(read_nbt(&mut nothing).unwrap(), nbtx::Value::List(Vec::new()));
         assert!(nothing.is_empty());
+        // The type has to be one, even if nothing of it follows
+        assert!(read_nbt(&mut Bytes::from_static(&[9, 12, 0, 0, 0, 0])).is_ok());
+        assert!(read_nbt(&mut Bytes::from_static(&[9, 13, 0, 0, 0, 0])).is_err());
         for array in [7, 11, 12] {
             assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
         }
@@ -1768,15 +1837,15 @@ mod tests {
         ]);
         let tag = RawNbt::read_from(&mut bytes).unwrap();
         assert_eq!(bytes, [42][..]);
-        assert_eq!(tag.0, [10, 1, 0, 1, b'a', 3, 9, 0, 1, b'b', 0, 0, 0, 0, 0, 0][..]);
+        assert_eq!(*tag.0, [10, 1, 0, 1, b'a', 3, 9, 0, 1, b'b', 0, 0, 0, 0, 0, 0][..]);
         assert_eq!(RawNbt::from(&tag.values().unwrap()), tag);
         let nested = read(&[10, 10, 0, 1, b'b', 1, 0, 1, b'd', 1, 1, 0, 1, b'c', 2, 0, 0]).unwrap();
-        assert_eq!(nested.0, [10, 10, 0, 1, b'b', 1, 0, 1, b'c', 2, 1, 0, 1, b'd', 1, 0, 0][..]);
+        assert_eq!(*nested.0, [10, 10, 0, 1, b'b', 1, 0, 1, b'c', 2, 1, 0, 1, b'd', 1, 0, 0][..]);
 
         // Two million bytes would be 117 MB as values
         let many = [&[9, 1], &2_000_000i32.to_be_bytes()[..], &[0; 2_000_000]].concat();
         let kept = read(&many).unwrap();
-        assert_eq!(kept.0, many);
+        assert_eq!(kept.0[..], many[..]);
         assert!(kept.values().is_err());
         assert!(read(&[9, 1, 0, 0, 0, 2, 0]).is_err());
         assert!(read(&[10, 1, 0, 1, 0xC3, 0, 0]).is_err());
@@ -1811,6 +1880,65 @@ mod tests {
 
         assert_eq!(inherited.get_int(DataComponentType::MaxStackSize), Some(16));
         assert!(!inherited.contains(DataComponentType::Unbreakable));
+    }
+
+    #[test]
+    fn a_removed_component_is_something_else_than_none() {
+        use DataComponentType::{Damage, Lore, MaxDamage, Unbreakable};
+        let mut patch = DataComponents::new();
+        assert!(patch.is_empty() && patch.get(Damage).is_none() && !patch.is_removed(Damage));
+        assert_eq!(patch.remove(Damage), None);
+
+        patch.put(Lore, DataComponentValue::StringList(vec!["a".to_string()]));
+        patch.mark_removed(Unbreakable);
+        patch.put(MaxDamage, DataComponentValue::Int(1));
+        patch.mark_removed(Damage);
+        // In the order of the types, whatever came first
+        assert_eq!(patch.component_types().collect::<Vec<_>>(), [MaxDamage, Lore]);
+        assert_eq!(patch.removed_types().collect::<Vec<_>>(), [Damage, Unbreakable]);
+        assert_eq!((patch.len(), patch.is_empty()), (2, false));
+        assert!(!patch.contains(Damage) && patch.is_removed(Damage) && !patch.is_removed(Lore));
+
+        // Taking away a value doesn't take away that it is removed
+        assert_eq!(patch.remove(Damage), None);
+        assert!(patch.is_removed(Damage));
+        patch.put(Damage, DataComponentValue::Int(7));
+        assert_eq!((patch.get_int(Damage), patch.is_removed(Damage)), (Some(7), false));
+        assert_eq!(patch.remove(Damage), Some(DataComponentValue::Int(7)));
+        assert!(!patch.contains(Damage) && !patch.is_removed(Damage));
+
+        let mut only_removed = DataComponents::new();
+        only_removed.mark_removed(Damage);
+        assert_eq!((only_removed.len(), only_removed.is_empty()), (0, false));
+        assert_ne!(only_removed, DataComponents::new());
+    }
+
+    #[test]
+    fn a_copy_of_components_changes_on_its_own() {
+        let mut one = DataComponents::new();
+        one.set_damage(1);
+        let mut other = one.clone();
+        assert_eq!(one, other);
+        other.set_damage(2);
+        other.set_custom_name("name".to_string());
+        assert_eq!(one.get_int(DataComponentType::Damage), Some(1));
+        assert!(!one.contains(DataComponentType::CustomName));
+        other.remove(DataComponentType::CustomName);
+        assert_ne!(one, other);
+        other.set_damage(1);
+        assert_eq!(one, other);
+        assert!(one.remove(DataComponentType::Damage).is_some() && one.is_empty());
+        assert_eq!(one, DataComponents::new());
+        assert!(other.contains(DataComponentType::Damage));
+    }
+
+    /// Every item and every default component of an item has these.
+    #[test]
+    fn components_are_small() {
+        assert_eq!(size_of::<DataComponents>(), 8);
+        assert_eq!(size_of::<DataComponentValue>(), 32);
+        assert_eq!(size_of::<Entry>(), 40);
+        assert_eq!(size_of::<Option<ItemStackTemplate>>(), 24);
     }
 
     #[test]

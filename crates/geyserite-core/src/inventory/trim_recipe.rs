@@ -5,10 +5,10 @@
 use bedrock_protocol_rs::packet as bedrock;
 use bedrock_protocol_rs::packet::TrimDataPacket;
 use geyserite_protocol_java::data::component::{TrimMaterial, TrimMaterialHolder, TrimPattern};
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::{component_from_json, DataComponentType, DataComponentValue};
 use serde_json::Value as Json;
 
-use crate::inventory::{GeyserItemStack, GeyserSmithingRecipe, SlotDisplay};
+use crate::inventory::{GeyserItemStack, GeyserSmithingRecipe};
 use crate::registry::java::reader::Context;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -38,7 +38,7 @@ pub fn read_trim_pattern(context: &Context) -> Result<TrimPattern, String> {
 
 /// The legacy color of a description. The client uses it when the mouse is over the item.
 fn legacy_color(description: &str) -> String {
-    let description: Json = serde_json::from_str(description).unwrap_or_default();
+    let description: Json = component_from_json(description).unwrap_or_default();
     match description["color"].as_str().and_then(color_to_code) {
         Some(code) => format!("{}{code}", chat_color::ESCAPE),
         None => chat_color::WHITE.to_string(),
@@ -72,7 +72,7 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
     let patterns = patterns.map(|(_, key, _)| {
         // Java has a description for this, but the client wants the template
         let template = format!("{key}{TEMPLATE_SUFFIX}");
-        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier.as_str());
+        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier);
         bedrock::TrimPattern::new(item.to_string(), minimal_key(key))
     });
     let (materials, patterns) = (materials.collect(), patterns.collect());
@@ -84,19 +84,18 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
 /// Ported from: `TrimRecipes.getTrimMaterialProviders`
 fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, String)> {
     let components = session.component_cache().read();
-    let mut mappings: Vec<_> = session.item_mappings().iter().collect();
-    mappings.sort_unstable_by_key(|mapping| mapping.java_id);
+    let mappings = session.item_mappings();
     mappings
-        .into_iter()
+        .iter()
         .filter_map(|mapping| {
             let material = GeyserItemStack::new(mapping.java_id, 1).get_component(
-                &mapping.java_identifier,
+                mapping.java_identifier,
                 &components,
                 DataComponentType::ProvidesTrimMaterial,
             )?;
             match material {
                 DataComponentValue::ProvidesTrimMaterial(holder) => {
-                    Some((holder, mapping.bedrock_identifier.clone()))
+                    Some((*holder, mapping.bedrock_identifier.to_string()))
                 }
                 _ => None,
             }
@@ -104,25 +103,8 @@ fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, Strin
         .collect()
 }
 
-/// Remembers a smithing recipe of the recipe book.
-///
-/// Ported from: `TrimRecipes.addSmithingRecipe`
-pub fn add_smithing_recipe(
-    session: &GeyserSession,
-    id: i32,
-    net_id: i32,
-    [template, base, addition]: [SlotDisplay; 3],
-    result: SlotDisplay,
-) -> GeyserSmithingRecipe {
-    let is_trim = matches!(result, SlotDisplay::SmithingTrim { .. });
-    let output = (!is_trim).then_some(result);
-    let recipe = GeyserSmithingRecipe { id, net_id, template, base, addition, output };
-    session.recipe_cache().add_smithing_recipe(recipe.clone());
-    recipe
-}
-
 /// Learns a recipe from the items in a smithing table and what Java makes from them. `None` if the
-/// client already recognizes it.
+/// client already recognizes it. Also gives its network id.
 ///
 /// Ported from: `TrimRecipes.addDiscoveredRecipe`
 pub fn add_discovered_recipe(
@@ -131,13 +113,13 @@ pub fn add_discovered_recipe(
     input: &GeyserItemStack,
     material: &GeyserItemStack,
     output: &GeyserItemStack,
-) -> Option<GeyserSmithingRecipe> {
+) -> Option<(i32, GeyserSmithingRecipe)> {
     let is_trim = session
         .item_mappings()
         .get_mapping(template.java_id())
         .is_some_and(|mapping| mapping.java_identifier.ends_with(TEMPLATE_SUFFIX));
     let registries = session.java_registries();
-    let known = session.recipe_cache().smithing_recipes().into_iter().any(|recipe| {
+    let known = session.recipe_cache().smithing_recipes().any(|recipe| {
         recipe.is_trim() == is_trim && recipe.matches(&registries, template, input, material)
     });
     if known {
@@ -145,15 +127,13 @@ pub fn add_discovered_recipe(
     }
 
     let recipe = GeyserSmithingRecipe {
-        id: rand::random(),
-        net_id: session.next_recipe_net_id(),
         template: template.as_ingredient(),
         base: input.as_ingredient(),
         addition: material.as_ingredient(),
         output: (!is_trim).then(|| output.as_result_display()),
     };
-    session.recipe_cache().add_smithing_recipe(recipe.clone());
-    Some(recipe)
+    session.recipe_cache().learn_smithing(recipe.clone());
+    Some((session.next_recipe_net_id(), recipe))
 }
 
 /// Ported from: `Key.asMinimalString`
@@ -181,20 +161,20 @@ mod tests {
         let material = stack("minecraft:netherite_ingot");
         let discover = |template| add_discovered_recipe(&session, template, &input, &material, &output);
 
-        let recipe = discover(&template).expect("the first one is new");
-        assert_eq!(recipe.net_id, LAST_RECIPE_NET_ID + 1);
+        let (net_id, recipe) = discover(&template).expect("the first one is new");
+        assert_eq!(net_id, LAST_RECIPE_NET_ID + 1);
         assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 2);
         assert!(!recipe.is_trim());
         assert!(discover(&template).is_none(), "the client recognizes it now");
 
         // Trims have no result, and are something else than a recipe with the same items
-        let trim = discover(&stack("minecraft:coast_armor_trim_smithing_template")).unwrap();
+        let (trim_id, trim) = discover(&stack("minecraft:coast_armor_trim_smithing_template")).unwrap();
         assert!(trim.is_trim());
-        let data = trim.as_recipe_data(&session);
+        let data = trim.as_recipe_data(&session, 7, trim_id, &mut Default::default());
         assert_eq!(data[0].recipe_type, bedrock::CraftingDataType::SmithingTrim);
         assert!(data[0].outputs.is_empty());
         assert_eq!(data[0].inputs.len(), 3);
-        assert_eq!(trim.net_id, recipe.net_id + 1);
+        assert_eq!(trim_id, net_id + 1);
     }
 
     #[tokio::test]

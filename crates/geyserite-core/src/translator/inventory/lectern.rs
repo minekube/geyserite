@@ -236,7 +236,7 @@ fn translated_lectern_book(
 ) -> Option<(nbtx::Value, i32)> {
     let mapping = session.item_mappings().get_mapping(book.java_id())?;
     let components = book.gather_components(
-        &mapping.java_identifier,
+        mapping.java_identifier,
         &session.component_cache().read(),
     );
     let pages = components
@@ -251,7 +251,7 @@ fn translated_lectern_book(
 
     let item = ItemTranslator::translate_to_bedrock(session, book);
     let mut nested = match create_item_nbt(
-        &mapping.bedrock_identifier,
+        mapping.bedrock_identifier,
         item.count as i32,
         item.damage as i32,
     ) {

@@ -1,7 +1,7 @@
 //! Prints the lines of the log on a thread of its own.
 //!
-//! Whoever logs never waits for the reader of the terminal or pipe. Otherwise a reader that stopped would
-//! stop every player as well.
+//! No Java counterpart: with Log4j, whoever logs also prints, and waits for the reader of the terminal
+//! or pipe. Here a reader that stopped would stop every player as well.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -155,10 +155,14 @@ mod tests {
         printing.finish(Duration::from_secs(10));
         let printed: Vec<_> = printed.try_iter().collect();
         assert_eq!(printed.last().unwrap(), "last");
-        let missing = printed.iter().position(|line| line.contains("lines are missing here")).unwrap();
+        let missing = |line: &String| -> Option<usize> {
+            line.strip_prefix('(')?.strip_suffix(" lines are missing here, as nobody read them in time)")?.parse().ok()
+        };
         // At most the first line was taken before the others came
-        assert!(missing <= 1, "{missing}");
-        let gone = 1001 - (printed.len() - 1);
-        assert_eq!(printed[missing], format!("({gone} lines are missing here, as nobody read them in time)"));
+        let first = printed.iter().position(|line| missing(line).is_some()).unwrap();
+        assert!(first <= 1, "{first}");
+        // Told twice if the reader stopped while it was told for the first time, and more went after that
+        let told: Vec<_> = printed.iter().filter_map(missing).collect();
+        assert_eq!(told.iter().sum::<usize>() + printed.len() - told.len(), 1001, "{told:?}");
     }
 }

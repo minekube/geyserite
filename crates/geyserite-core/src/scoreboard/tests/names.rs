@@ -4,6 +4,42 @@
 use bedrock_protocol_rs::packet::SetEntityLinkPacket;
 
 use super::*;
+use crate::translator::text_budget::growing_text;
+
+/// They are kept for every entity and every line
+#[tokio::test]
+async fn names_cannot_become_long() {
+    const LIMIT: usize = 5000;
+    let t = Test::new().await;
+    let long = growing_text(3).to_string();
+    t.spawn_player_silently("player1", 2);
+    let name = || match t.next_packet() {
+        Some(Sent::Data(2, data)) => match data.get(&NAME).or(data.get(&SCORE)) {
+            Some(EntityDataValue::String(text)) => text.len(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    let is_limited = |length: usize| assert!((1000..LIMIT).contains(&length), "{length}");
+    t.team("team", &long, &long, NameTagVisibility::Always, None, &["player1"]);
+    is_limited(name());
+    t.update_team("team", &long, &long, NameTagVisibility::Always, Some(TeamColor::Red));
+    is_limited(name());
+
+    t.objective(Add, "objective", &long, Some(Fixed(long.clone())));
+    t.display(BelowName, "objective");
+    let below_name = name();
+    assert!((1000..2 * LIMIT).contains(&below_name), "{below_name}");
+    t.display(BelowName, "");
+    while t.next_packet().is_some() {}
+
+    t.score_with("owner", "objective", 1, Some(&long), Some(NumberFormat::Blank));
+    t.score_with("owner", "objective", 2, Some(&long), Some(NumberFormat::Blank));
+    t.display(Sidebar, "objective");
+    assert!(matches!(t.next_packet(), Some(Sent::Show { name, .. }) if name.len() < LIMIT));
+    let Some(Sent::Lines(lines)) = t.next_packet() else { panic!("no lines") };
+    is_limited(lines[0].3.len());
+}
 
 #[tokio::test]
 async fn player_visibility_never() {
@@ -69,10 +105,10 @@ async fn teams_dont_override_custom_name() {
     t.spawn_armor_stand(3);
     t.metadata(3, 3, EntityMetadataValue::Boolean(true));
     // We should be showing the generic type now, as no custom name is set
-    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1))]));
+    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1)), (SCALE, Float(1.0))]));
     // Now: Send custom name, it should show up too
     t.custom_name(3, "Custom Name");
-    t.expect(data(3, &[(NAME, string("Custom Name"))]));
+    t.expect(data(3, &[(NAME, string("Custom Name")), (SCALE, Float(1.0))]));
     // Adding the session player into a team refreshes all entities
     t.team("team1", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["Tim203"]);
     t.expect(data(2, &[(NAME, string("§4prefix§r§4Tim203§r§4suffix"))]));
@@ -111,7 +147,7 @@ async fn passengers_dont_hide_armor_stand_name() {
     t.spawn_armor_stand(2);
     t.spawn_armor_stand(3);
     t.custom_name(2, "apples are gud");
-    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+    t.expect(data(2, &[(NAME, string("apples are gud")), (SCALE, Float(1.0))]));
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
@@ -129,7 +165,7 @@ async fn armor_stand_vehicle_shows_new_name() {
     t.expect_data(3);
     t.custom_name(2, "apples are gud");
     // The custom name is sent, even though the armor stand is a vehicle
-    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+    t.expect(data(2, &[(NAME, string("apples are gud")), (SCALE, Float(1.0))]));
 }
 
 #[tokio::test]

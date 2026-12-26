@@ -162,7 +162,7 @@ pub(crate) struct ViewState {
 
     // What extensions last asked for
     preset: Option<Identifier>,
-    current_set: Option<CameraSet>,
+    current_set: Option<Box<CameraSet>>,
     /// Changes with every change of `current_set`
     set_number: u32,
     attached: Option<BoundEntity>,
@@ -350,7 +350,7 @@ impl CameraView<'_> {
     }
 
     fn rebound(&mut self, set: CameraSet, bindings: Bindings) -> Result<(), CameraError> {
-        if self.current_set.as_ref() == Some(&set) {
+        if self.current_set.as_deref() == Some(&set) {
             return Ok(());
         }
         self.set_camera(set, bindings)
@@ -360,7 +360,7 @@ impl CameraView<'_> {
         let Bindings { look_at, attached } = bindings;
         let shown = self.shown_preset();
         // The client shows the spectator view, not the current set
-        let current = self.current_set.as_ref().filter(|_| !self.is_spectator_view_active());
+        let current = self.current_set.as_deref().filter(|_| !self.is_spectator_view_active());
         // Only a change to another entity: whether the client restores the rotation of the set
         // after only a remove target is not known
         let only_rebinds = (look_at.is_some() || attached.is_some())
@@ -539,7 +539,7 @@ impl CameraView<'_> {
     }
 
     pub(super) fn current_set(&self) -> Option<CameraSet> {
-        self.current_set.clone()
+        self.current_set.as_deref().cloned()
     }
 
     pub(super) fn attached_entity(&self) -> Option<Arc<dyn GeyserEntity>> {
@@ -648,7 +648,7 @@ impl CameraView<'_> {
         };
         self.resend_bindings(&mut packet);
         self.session.send_packet(&packet);
-        let set = self.current_set.clone();
+        let set = self.current_set.as_deref().cloned();
         self.activated(&entry, set, None);
     }
 
@@ -690,7 +690,7 @@ impl CameraView<'_> {
     }
 
     fn set_current(&mut self, set: Option<CameraSet>) {
-        self.current_set = set;
+        self.current_set = set.map(Box::new);
         self.set_number = self.set_number.wrapping_add(1);
     }
 

@@ -1,5 +1,8 @@
 //! What a Java server sends
 
+#[path = "real.rs"]
+pub mod real;
+
 use std::sync::OnceLock;
 
 use bytes::{BufMut, BytesMut};
@@ -17,6 +20,9 @@ use geyserite_protocol_java::packets::clientbound::{
     ScoreboardPosition,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
+use uuid::Uuid;
+
+use super::peer::Place;
 
 const SECTIONS: i32 = 24;
 const BLOCKS: usize = 4096;
@@ -42,16 +48,16 @@ pub fn packet<P: MinecraftPacket>(packet: P) -> RawPacket {
 }
 
 /// The world around a chunk, its mobs and a sidebar
-pub fn join(first_chunk: i32, view_distance: i32, mobs: i32) -> Vec<RawPacket> {
+pub fn join(place: Place, view_distance: i32, mobs: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
-    for x in first_chunk - view_distance..=first_chunk + view_distance {
+    for x in place.0 - view_distance..=place.0 + view_distance {
         for z in -view_distance..=view_distance {
             let terrain = if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
             packets.push(chunk(x, z, terrain));
         }
     }
     packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: entities(mobs).collect() }));
-    packets.extend(entities(mobs).map(spawn));
+    packets.extend(entities(mobs).map(|entity_id| spawn(place, entity_id)));
     packets.extend(metadata(0, mobs));
     packets.push(packet(ClientboundSetObjectivePacket {
         name: "sidebar".into(),
@@ -69,35 +75,37 @@ pub fn join(first_chunk: i32, view_distance: i32, mobs: i32) -> Vec<RawPacket> {
 }
 
 /// A tick in which all the mobs move
-pub fn tick(tick: i32, mobs: i32) -> Vec<RawPacket> {
+pub fn tick(place: Place, tick: i32, mobs: i32) -> Vec<RawPacket> {
     let mut packets = moves(tick, mobs);
     packets.extend(entities(mobs).map(|entity_id| {
         packet(ClientboundRotateHeadPacket { entity_id, head_yaw: (tick * 3) as i8 })
     }));
     packets.extend(metadata(tick, mobs / 6));
-    packets.extend(block_updates(tick));
+    packets.extend(block_updates(place, tick));
     if tick % 5 == 0 {
         packets.extend(scores(tick));
-        // Mobs come and go
+    }
+    // Mobs come and go
+    if tick % 5 == 0 && mobs > 0 {
         let entity_id = FIRST_ENTITY + tick / 5 % mobs;
         packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] }));
-        packets.push(spawn(entity_id));
+        packets.push(spawn(place, entity_id));
     }
     if tick % 20 == 0 {
-        packets.push(section_update(tick));
-        packets.push(chunk(tick / 20 % 8, 4, Terrain::Surface));
+        packets.push(section_update(place, tick));
+        packets.push(chunk(place.0 + tick / 20 % 8, 4, Terrain::Surface));
     }
     packets
 }
 
 /// Boats that the player gets in and out of, and pistons that push next to it. Not a usual tick, but
 /// the locks of the vehicle, the pistons and the player's input meet here.
-pub fn stress(tick: i32, player_id: i32) -> Vec<RawPacket> {
-    const PISTON: BlockPos = BlockPos { x: 9, y: 64, z: 8 };
+pub fn stress(place: Place, tick: i32, player_id: i32) -> Vec<RawPacket> {
+    let position = BlockPos::new(place.block(9), 64, 8);
     let mut packets = Vec::new();
     match tick % 40 {
         0 => {
-            packets.push(spawn_as(BOAT, EntityType::OakBoat, (8.5, 65.0, 8.5)));
+            packets.push(spawn_as(BOAT, EntityType::OakBoat, (place.position(8.5), 65.0, 8.5), Uuid::from_u128(BOAT as u128)));
             packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![player_id] }));
         }
         20 => packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![] })),
@@ -112,10 +120,10 @@ pub fn stress(tick: i32, player_id: i32) -> Vec<RawPacket> {
             .find(|state| state.value("facing") == Some("up") && state.is_true("extended") != extends)
             .expect("a piston that looks up");
         packets.push(packet(ClientboundBlockUpdatePacket {
-            entry: BlockChangeEntry { position: PISTON, block: state.java_id() },
+            entry: BlockChangeEntry { position, block: state.java_id() },
         }));
         packets.push(packet(ClientboundBlockEventPacket {
-            position: PISTON,
+            position,
             raw_type: u8::from(!extends),
             // Up
             raw_value: 1,
@@ -129,16 +137,16 @@ fn entities(mobs: i32) -> std::ops::Range<i32> {
     FIRST_ENTITY..FIRST_ENTITY + mobs
 }
 
-fn spawn(entity_id: i32) -> RawPacket {
+fn spawn(place: Place, entity_id: i32) -> RawPacket {
     let types = [EntityType::Zombie, EntityType::Cow, EntityType::Skeleton, EntityType::Villager];
-    let position = (f64::from(entity_id % 16), 65.0, f64::from(entity_id / 16 % 16));
-    spawn_as(entity_id, types[entity_id as usize % types.len()], position)
+    let position = (place.position(f64::from(entity_id % 16)), 65.0, f64::from(entity_id / 16 % 16));
+    spawn_as(entity_id, types[entity_id as usize % types.len()], position, Uuid::from_u128(entity_id as u128))
 }
 
-fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f64)) -> RawPacket {
+pub fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f64), uuid: Uuid) -> RawPacket {
     packet(ClientboundAddEntityPacket {
         entity_id,
-        uuid: uuid::Uuid::from_u128(entity_id as u128),
+        uuid,
         entity_type: entity_type as i32,
         x,
         y,
@@ -193,23 +201,23 @@ pub fn metadata(tick: i32, mobs: i32) -> Vec<RawPacket> {
         .collect()
 }
 
-pub fn block_updates(tick: i32) -> Vec<RawPacket> {
+pub fn block_updates(place: Place, tick: i32) -> Vec<RawPacket> {
     (0..5)
         .map(|index| {
-            let position = BlockPos::new((tick + index) % 16, 64, tick / 16 % 16);
+            let position = BlockPos::new(place.block((tick + index) % 16), 64, tick / 16 % 16);
             packet(ClientboundBlockUpdatePacket { entry: BlockChangeEntry { position, block: 1 + tick % 2 } })
         })
         .collect()
 }
 
-pub fn section_update(tick: i32) -> RawPacket {
+pub fn section_update(place: Place, tick: i32) -> RawPacket {
     let entries = (0..64)
         .map(|index| BlockChangeEntry {
-            position: BlockPos::new(index % 16, 64 + index / 16, 3),
+            position: BlockPos::new(place.block(index % 16), 64 + index / 16, 3),
             block: 1 + (tick + index) % 5,
         })
         .collect();
-    packet(ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries })
+    packet(ClientboundSectionBlocksUpdatePacket { section_x: place.0, section_y: 4, section_z: 0, entries })
 }
 
 pub fn scores(tick: i32) -> Vec<RawPacket> {
@@ -226,7 +234,19 @@ pub fn scores(tick: i32) -> Vec<RawPacket> {
         .collect()
 }
 
+/// The one of a real world if there is one, and this terrain otherwise
 pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
+    packet(ClientboundLevelChunkWithLightPacket {
+        x,
+        z,
+        chunk_data: real::data(x, z).unwrap_or_else(|| made_up(x, z, terrain)),
+        heightmaps: Default::default(),
+        block_entities: Vec::new(),
+        light_data: Default::default(),
+    })
+}
+
+fn made_up(x: i32, z: i32, terrain: Terrain) -> Vec<u8> {
     let mut data = BytesMut::new();
     for section in 0..SECTIONS {
         let palette_size = match terrain {
@@ -236,14 +256,7 @@ pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
         };
         write_section(&mut data, x * 31 + z * 17 + section, palette_size, terrain);
     }
-    packet(ClientboundLevelChunkWithLightPacket {
-        x,
-        z,
-        chunk_data: data.to_vec(),
-        heightmaps: Default::default(),
-        block_entities: Vec::new(),
-        light_data: Default::default(),
-    })
+    data.to_vec()
 }
 
 fn natural_states() -> &'static [i32] {
@@ -311,10 +324,10 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize, terrain: T
     }
     storage.data().iter().for_each(|word| data.put_i64(*word));
 
-    // Two biomes
+    // Two biomes, one for every block
     data.put_u8(1);
     write_varint(data, 2);
     write_varint(data, 0);
     write_varint(data, 1);
-    (0..64).for_each(|_| data.put_i64(0x0F0F_0F0F_00FF_00FF));
+    (0..BLOCKS / 64).for_each(|_| data.put_i64(0x0F0F_0F0F_00FF_00FF));
 }

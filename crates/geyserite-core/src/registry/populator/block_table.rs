@@ -6,12 +6,13 @@
 //! Ported from: org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use valence_nbt::{Compound, Value};
 
 use super::block::bedrock_state;
 use super::conversion::ConversionHelper;
-use super::network_nbt::{read_gzip_nbt, to_network_nbt};
+use super::network_nbt::{read_gzip_nbt, to_network_nbt, unzip};
 use super::{CustomBlockRegistryPopulator, PALETTES};
 use crate::level::block::JavaBlock;
 use crate::registry::bedrock_blocks::hash;
@@ -91,7 +92,16 @@ fn data_driven_blocks(palette: &str) -> Vec<Vec<u8>> {
     if !DATA_DRIVEN_PALETTES.contains(&palette) {
         return Vec::new();
     }
-    let blocks = read_gzip_nbt(&format!("resources/bedrock/data_driven_blocks.{palette}.nbt")).unwrap();
+    let path = format!("resources/bedrock/data_driven_blocks.{palette}.nbt");
+    let mut blocks: Vec<_> = read_gzip_nbt(&path).unwrap().into_iter().collect();
+    // Java sends them in the order of the file, which our maps don't keep
+    let file = unzip(&path).unwrap();
+    blocks.sort_by_cached_key(|(name, _)| {
+        let entry = [&[10][..], &(name.len() as u16).to_be_bytes(), name.as_bytes()].concat();
+        let places: Vec<_> = file.windows(entry.len()).enumerate().filter(|(_, bytes)| *bytes == entry).collect();
+        assert_eq!(places.len(), 1, "{path} should have {name} once");
+        places[0].0
+    });
     let blocks = blocks.into_iter().map(|(name, value)| match value {
         Value::Compound(block) => [name.into_bytes(), to_network_nbt(&block)],
         _ => panic!("{palette} has no definition of {name}"),
@@ -145,13 +155,13 @@ fn every_version_has_the_blocks_of_its_files() {
     let custom = CustomBlockStates::new([]).unwrap();
     for palette in PALETTES {
         let expected = read_palette(palette, &java_blocks, &[]);
-        let mappings = BlockMappings::new(palette.0, custom, [], Vec::new()).unwrap();
+        let mappings = BlockMappings::new(palette.0, custom, [], Arc::default()).unwrap();
         assert_same_blocks(&mappings, &expected, palette.0);
         for (java_id, expected) in (0..).zip(expected.java_to_bedrock) {
             assert_eq!(mappings.get_bedrock_block_id(java_id), expected as i32, "{palette:?} {java_id}");
             assert_eq!(mappings.runtime_id_of(expected), expected as i32);
         }
-        let properties = mappings.block_properties().flat_map(|(name, nbt)| [name.as_bytes(), nbt]);
+        let properties = mappings.block_properties().flat_map(|(name, nbt)| [name.as_bytes().to_vec(), nbt.to_vec()]);
         assert!(properties.eq(data_driven_blocks(palette.0)), "{palette:?}");
     }
 }
@@ -174,7 +184,7 @@ fn the_palette_with_custom_blocks_is_the_sorted_one() {
     for palette in PALETTES {
         let expected = read_palette(palette, &java_blocks, &custom);
         let overrides = [(added, shown), (overridden, shown)];
-        let mappings = BlockMappings::new(palette.0, states, overrides, Vec::new()).unwrap();
+        let mappings = BlockMappings::new(palette.0, states, overrides, Arc::default()).unwrap();
 
         assert_same_blocks(&mappings, &expected, palette.0);
         let custom_id = mappings.custom_state_id(skulls[1].identifier(), &skulls[1].floor_state(3)).unwrap();
@@ -201,13 +211,13 @@ fn custom_blocks_cannot_be_there_twice() {
     let block = |identifier: &str| BedrockBlockState { identifier: identifier.to_string(), states: Default::default() };
     assert!(CustomBlockStates::new([block("mod:a"), block("mod:b"), block("mod:a")]).is_err());
     let stone = CustomBlockStates::new([block("minecraft:stone")]).unwrap();
-    assert!(BlockMappings::new(PALETTES[0].0, stone, [], Vec::new()).is_err());
+    assert!(BlockMappings::new(PALETTES[0].0, stone, [], Arc::default()).is_err());
 }
 
 #[test]
 fn a_version_without_a_table_is_noticed() {
     let custom = CustomBlockStates::new([]).unwrap();
-    assert!(BlockMappings::new("26_30", custom, [], Vec::new()).is_err());
+    assert!(BlockMappings::new("26_30", custom, [], Arc::default()).is_err());
 }
 
 /// Every head has 21 of them
@@ -220,7 +230,7 @@ fn equal_text_of_custom_states_is_kept_once() {
         })
     });
     let states = CustomBlockStates::new(states).unwrap();
-    let mappings = BlockMappings::new(PALETTES[0].0, states, [], Vec::new()).unwrap();
+    let mappings = BlockMappings::new(PALETTES[0].0, states, [], Arc::default()).unwrap();
     let block = |identifier, number| {
         let id = mappings.custom_state_id(identifier, &format!("number={number}")).unwrap();
         mappings.block(id as i32).unwrap()

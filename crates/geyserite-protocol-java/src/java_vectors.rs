@@ -3,6 +3,8 @@
 //! `tools/java-wire-vectors` makes the file. Each line has a kind, an id, a name, the bytes
 //! and for texts their JSON.
 
+use std::sync::LazyLock;
+
 use bytes::{Bytes, BytesMut};
 use serde_json::Value;
 
@@ -13,7 +15,12 @@ use crate::packets::clientbound::{read_component, write_component, ClientboundSe
 use crate::registry::MinecraftPacket;
 use crate::state::ProtocolState;
 
-const VECTORS: &str = include_str!("../tests/data/java_26.4.1.txt");
+/// `JAVA_VECTORS` names another file to check instead.
+static VECTORS: LazyLock<String> = LazyLock::new(|| {
+    let path = std::env::var("JAVA_VECTORS")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/java_26.4.1.txt").into());
+    std::fs::read_to_string(path).unwrap()
+});
 
 struct Vector {
     kind: &'static str,

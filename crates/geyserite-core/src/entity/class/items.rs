@@ -44,7 +44,7 @@ impl<'a> Cx<'a> {
 
     pub fn identifier(self, item: &GeyserItemStack) -> &'a str {
         let mapping = self.session.item_mappings().get_mapping(item.java_id());
-        mapping.map_or("minecraft:air", |mapping| &mapping.java_identifier)
+        mapping.map_or("minecraft:air", |mapping| mapping.java_identifier)
     }
 
     /// Compares with the name of a vanilla item, without `minecraft:`.
@@ -76,7 +76,7 @@ impl<'a> Cx<'a> {
 
     pub fn equippable(self, item: &GeyserItemStack) -> Option<Equippable> {
         match self.component(item, DataComponentType::Equippable)? {
-            DataComponentValue::Equippable(equippable) => Some(equippable),
+            DataComponentValue::Equippable(equippable) => Some(*equippable),
             _ => None,
         }
     }
@@ -194,8 +194,9 @@ pub fn item_tag(item: &BedrockItemData) -> Option<Compound> {
 ///
 /// Ported from: `BedrockItemBuilder.createItemNbt`
 pub fn item_nbt(item: &BedrockItemData) -> Compound {
+    let name = if item.identifier.is_empty() { "minecraft:air" } else { item.identifier.as_str() };
     let mut nbt = Compound::from([
-        ("Name".to_string(), nbtx::Value::String(item.identifier.clone())),
+        ("Name".to_string(), nbtx::Value::String(name.to_string())),
         ("Count".to_string(), nbtx::Value::Byte(item.count as i8)),
         ("Damage".to_string(), nbtx::Value::Short(item.damage)),
     ]);
@@ -210,7 +211,7 @@ impl Cx<'_> {
         self.class().equipment(self, slot)
     }
 
-    /// How Bedrock gets the item
+    /// How Bedrock gets the item. Only those in an inventory have a net id.
     pub fn item_data(self, item: &GeyserItemStack) -> ItemData {
         ItemTranslator::translate_to_bedrock(self.session, item).to_item_data()
     }
