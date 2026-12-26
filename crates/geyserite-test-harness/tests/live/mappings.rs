@@ -155,7 +155,16 @@ pub fn items() -> Result<Vec<Item>> {
     let item = |(id, item): (String, BedrockItem)| {
         let map = MAPS.iter().find(|(map, _)| id == format!("minecraft:{map}"));
         let damage = map.map_or(item.bedrock_data, |(_, data)| *data);
-        Item { id, bedrock: item.bedrock_identifier, damage }
+        let bedrock = match &*id {
+            // Bedrock has none, so this is one of Geyser's own items
+            "minecraft:furnace_minecart" => "geysermc:furnace_minecart".to_owned(),
+            "minecraft:test_block" => "geyser_custom:test_block".to_owned(),
+            "minecraft:test_instance_block" => "geyser_custom:test_instance_block".to_owned(),
+            // Bedrock has an item for each level
+            "minecraft:light" => "minecraft:light_block_15".to_owned(),
+            _ => item.bedrock_identifier,
+        };
+        Item { id, bedrock, damage }
     };
     Ok(items.map(item).collect())
 }

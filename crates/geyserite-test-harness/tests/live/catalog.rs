@@ -48,9 +48,12 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
     try_join_all(PLAYERS.iter().zip(shares).enumerate().map(|(index, (player, share))| async move {
         let client = live.join_at(player, x + 2 * index as i32, 0).await?;
         client.open_inventory().await?;
+        let mut wrong_items = Vec::new();
         for (round, items) in share {
             live.command(&format!("execute as {player} run function live:{name}_{round}")).await?;
-            has_items(&client, items).await?;
+            if let Err(error) = has_items(&client, items).await {
+                wrong_items.push(format!("{error:#}"));
+            }
             for mode in ["survival", "creative"] {
                 let from = if mode == "survival" { 0 } else { HALF };
                 live.command(&format!("gamemode {mode} {player}")).await?;
@@ -75,6 +78,7 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                 .await?;
         }
         client.leave().await;
+        ensure!(wrong_items.is_empty(), "{}", wrong_items.join("\n"));
         Ok::<_, anyhow::Error>(())
     }))
     .await?;
@@ -262,6 +266,10 @@ fn describe_data(state: &ClientState, item: &ItemData) -> Result<String> {
     Ok(text)
 }
 
+/// They are in the menu, but as in Java nobody can take them, because Geyser finds no item of Java for them
+const NOT_IN_JAVA: [(&str, i32); 3] =
+    [("minecraft:cocoa_beans", 0), ("minecraft:empty_map", 2), ("geysermc:furnace_minecart", 0)];
+
 /// One player takes everything out of the creative menu, another one gets a copy from the server.
 /// It has to look the same as in the menu.
 pub async fn creative_menu(live: &Live) -> Result<()> {
@@ -287,13 +295,16 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
         live.command(&format!("gamemode creative {name}")).await?;
         steve.until("they are in creative mode", |state| state.game_type == 1).await?;
         steve.open_inventory().await?;
-        let menu =
+        let mut menu =
             steve.packets::<CreativeContentPacket>(Moment::START).pop().context("there is no creative menu")?.contents;
+        menu.retain(|it| !NOT_IN_JAVA.contains(&(steve.state().item_name(&it.item), it.item.damage)));
         ensure!(menu.len() > 1500, "only {} items are in the creative menu", menu.len());
         let mut wrong = Vec::new();
         for items in menu.chunks(2 * HALF).skip(index).step_by(count) {
             for (slot, item) in items.iter().enumerate() {
-                take_from_menu(&steve, item, slot as u8).await?;
+                if let Err(error) = take_from_menu(&steve, item, slot as u8).await {
+                    wrong.push(format!("{error:#}"));
+                }
             }
             let on_server = live.inventory_when(&steve, |has| has.len() == items.len()).await?;
             live.command(&format!("function live:copy_{}", name.to_lowercase())).await?;

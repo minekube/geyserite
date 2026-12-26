@@ -536,10 +536,19 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
 pub async fn block_entities(live: &Live) -> Result<()> {
     const X: i32 = 3400;
     let at = |index: usize| (X + index as i32 % 16 * 2, GROUND, 4 + index as i32 / 16 * 2);
+    let chunk_of = |(x, _, z): Position| (x >> 4, z >> 4);
+    let has_chunks =
+        |state: &ClientState| (0..=BLOCK_ENTITIES.len()).all(|index| state.chunks.contains_key(&chunk_of(at(index))));
     let steve = live.join_at("Steve", X, 0).await?;
+    steve.until("the chunks are there", has_chunks).await?;
     live.command("tick freeze").await?;
     live.command(&format!("forceload add {X} 0 {} 40", X + 40)).await?;
     live.command(&format!("fill {X} {GROUND} 0 {} {GROUND} 40 minecraft:air strict", X + 40)).await?;
+    // What changes back within a tick is no change
+    let is_clear = |state: &ClientState| {
+        (0..=BLOCK_ENTITIES.len()).map(at).all(|(x, y, z)| state.block(x, y, z) == Some("minecraft:air"))
+    };
+    steve.until("nothing is left of an earlier run", is_clear).await?;
     for (index, (block, _)) in BLOCK_ENTITIES.iter().enumerate() {
         let (x, y, z) = at(index);
         // What hangs somewhere falls down when a neighbor changes
@@ -551,8 +560,6 @@ pub async fn block_entities(live: &Live) -> Result<()> {
     live.command(&format!("setblock {x} {y} {z} minecraft:stone strict")).await?;
     steve.until("everything is placed", |state| state.block(x, y, z) == Some("minecraft:stone")).await?;
     let alex = live.join_at("Alex", X, 0).await?;
-    let chunk_of = |(x, _, z): Position| (x >> 4, z >> 4);
-    let has_chunks = |state: &ClientState| (0..=done).all(|index| state.chunks.contains_key(&chunk_of(at(index))));
     alex.until("the chunks are there", has_chunks).await?;
     let mut wrong = Vec::new();
     for (index, (block, wanted)) in BLOCK_ENTITIES.iter().enumerate() {
