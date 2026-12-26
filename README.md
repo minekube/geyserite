@@ -153,8 +153,10 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
   waits when a player needs a chunk from a slow disk.
 
-If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
-there is no file. `geyser profile stats` shows how large it is.
+The environment variable `GEYSER_MEMORY_FILE` sets how large the file may get, such as `1g`, and 4 GB at most. It only grows if it is
+needed, and never gets more than a quarter of what is free on the disk. Players with slow lines need up to 5 MB each while they
+load a world. If the disk of a hoster makes trouble, turn it off with `GEYSER_MEMORY_FILE=false`. Without a memory limit there is
+no file. `geyser profile stats` shows how large it is.
 
 ### Profiling
 

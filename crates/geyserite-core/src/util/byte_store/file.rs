@@ -18,6 +18,9 @@ use super::ContentHash;
 /// So many are written before their memory is given back
 const BATCH_COUNT: usize = 1024;
 
+/// The part of the disk that the file may have, of what is free without it. Others need it as well.
+const DISK_SHARE: u64 = 4;
+
 pub(super) struct ByteFile {
     /// How many bytes may be in memory
     budget: usize,
@@ -59,11 +62,15 @@ impl ByteFile {
     /// it has a thread of its own.
     pub fn sweep(&self, table: &Mutex<Table>) {
         while !self.has_failed() {
+            // If nobody knows it, the disk says when it is full
+            let free = self.disk.free().unwrap_or(u64::MAX);
             let batch = {
                 let mut table = table.lock();
                 if !table.has_too_much_loaded() {
                     break;
                 }
+                let length = table.file_length();
+                table.allow_file(free.saturating_add(length.into()) / DISK_SHARE);
                 table.choose(self.budget / 4 * 3, BATCH_COUNT)
             };
             if batch.is_empty() {

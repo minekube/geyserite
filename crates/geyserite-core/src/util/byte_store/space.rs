@@ -15,11 +15,18 @@ pub(super) struct Space {
     end: u32,
     file_length: u32,
     maximum: u32,
+    /// How long the file may get with what is free on the disk
+    allowed: u32,
 }
 
 impl Space {
     pub fn new(maximum: u32) -> Self {
-        Self { lengths: BTreeMap::new(), by_length: BTreeSet::new(), end: 0, file_length: 0, maximum }
+        Self { lengths: BTreeMap::new(), by_length: BTreeSet::new(), end: 0, file_length: 0, maximum, allowed: maximum }
+    }
+
+    /// Tells how long the file may get. What is behind that stays.
+    pub fn allow(&mut self, length: u64) {
+        self.allowed = u32::try_from(length).unwrap_or(u32::MAX).min(self.maximum);
     }
 
     /// The start of a part that is used from now on: the smallest one that is large enough, or the
@@ -33,7 +40,7 @@ impl Space {
             return Some(start);
         }
         let start = self.end;
-        self.end = start.checked_add(length).filter(|end| *end <= self.maximum)?;
+        self.end = start.checked_add(length).filter(|end| *end <= self.allowed)?;
         self.file_length = self.file_length.max(self.end);
         Some(start)
     }
