@@ -22,6 +22,7 @@ It needs Linux, Docker, Bun, GNU c++filt (binutils), and a folder with region fi
 with `--chunks` is on the branch `agent/memory-harness-chunks` until it is merged. From a clean checkout of that:
 
 ```sh
+(cd tools/function-order && bun install --frozen-lockfile)
 tools/function-order/build.sh
 CARGO_PROFILE_RELEASE_LTO=off cargo test --release -p geyserite-test-harness --test memory --no-run  # names the harness at the end
 tools/function-order/record.sh target/release/geyserite <harness> <region files> . raknet raknet
