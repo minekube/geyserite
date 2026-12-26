@@ -87,7 +87,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 backtrace = "0.3"
 errno = "0.3"
 findshlibs = "0.10"
-pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
+pprof = { version = "0.15", default-features = false, features = ["flamegraph", "prost-codec"] }
 tikv-jemallocator = "0.8"
 
 # Compression. zlib-rs is a port of zlib to Rust, more than twice as fast for chunks as miniz_oxide.
