@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::waiting_budget::Place;
 use super::GeyserSession;
 
 /// How much may wait for the client before the server gets no answer
@@ -13,6 +14,9 @@ const MAX_UNSENT: usize = 256 * 1024;
 
 /// How much may wait for the client before nothing is read from the server, until half of it is gone
 const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
+
+/// What may wait in memory for each client, however much waits for the others
+const ALWAYS_ALLOWED: usize = 64 * 1024;
 
 /// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
 /// send away who doesn't answer it in time. That of Mojang waits for 15 seconds. Paper sends one every second, and
@@ -86,16 +90,35 @@ impl GeyserSession {
         }
         let mut waits = false;
         let has_to_wait = |waits, behind| {
-            let upstream = self.upstream().read();
-            // The level for all players is only about the memory
-            reading_waits(waits, upstream.unsent_bytes(), MAX_UNSENT_TO_READ, behind)
-                || reading_waits(waits, upstream.unsent_bytes_in_memory(), self.may_wait(MAX_UNSENT_TO_READ), behind)
+            let unsent = self.upstream().read().unsent_bytes();
+            if reading_waits(waits, unsent, MAX_UNSENT_TO_READ, behind) {
+                return true;
+            }
+            // With so little nobody waits because of the others, and this is asked for every packet
+            if unsent <= ALWAYS_ALLOWED / 2 {
+                return false;
+            }
+            // The share is only about the memory
+            let in_memory = self.count_what_waits();
+            let most = self.event_loop().share().may_wait(MAX_UNSENT_TO_READ, ALWAYS_ALLOWED);
+            reading_waits(waits, in_memory, most, behind)
         };
         while !self.is_closed() && has_to_wait(waits, caught_up.elapsed()) {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
         waits
+    }
+
+    /// Tells the budget what waits for the client and the server, besides what the outbox tells itself. Returns how
+    /// much of that is for the client. Called every tick, as neither of them has to do anything for it to change.
+    pub(super) fn count_what_waits(&self) -> usize {
+        let share = self.event_loop().share();
+        let for_client = self.upstream().read().unsent_bytes_in_memory().saturating_sub(share.bytes(Place::Uncompressed));
+        share.set(Place::Transport, for_client.saturating_sub(share.bytes(Place::Stored)));
+        let for_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
+        share.set(Place::ToServer, for_server);
+        for_client
     }
 
     /// The next server knows nothing of the batches of this one
@@ -270,6 +293,23 @@ mod tests {
                 assert!(latest > Duration::from_secs(5) && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn everything_that_waits_for_a_player_counts() {
+        const MIB: usize = 1024 * 1024;
+        // Nobody answers this connection
+        let session = GeyserSession::for_test().await;
+        let share = session.event_loop().share().clone();
+        assert_eq!(session.count_what_waits(), 0);
+        assert!(session.upstream().read().send(noise(1, 2000)));
+        let waiting = session.count_what_waits();
+        assert!(waiting >= 2000);
+        assert_eq!(share.bytes(Place::Stored) + share.bytes(Place::Transport), waiting);
+        // Even with a small share the server only waits as long as its keep alive packets can
+        assert!(!reading_waits(false, 2 * MIB, 4 * MIB, Duration::ZERO));
+        assert!(reading_waits(false, 2 * MIB, ALWAYS_ALLOWED, Duration::ZERO));
+        assert!(!reading_waits(true, 16 * MIB, ALWAYS_ALLOWED, LONGEST_PAUSE));
     }
 
     fn send_too_much(session: &GeyserSession) {

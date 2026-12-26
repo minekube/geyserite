@@ -37,6 +37,11 @@ pub fn set_max_unfinished_bytes(bytes: usize) {
     ALL.max_bytes.store(bytes, Ordering::Relaxed);
 }
 
+/// How many bytes of messages that are not complete, or not in order yet, all connections together have
+pub fn unfinished_bytes() -> usize {
+    ALL.bytes.load(Ordering::Relaxed)
+}
+
 /// The part of one connection. Nothing is left of it when it is dropped.
 pub(crate) struct Share {
     all: &'static Unfinished,
