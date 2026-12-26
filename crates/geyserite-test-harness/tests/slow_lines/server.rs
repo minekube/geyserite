@@ -21,11 +21,14 @@ use rand::{Rng, RngCore};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
+use tokio::task::spawn_blocking;
 use tokio::time::{interval, Instant};
 use uuid::Uuid;
 
 use super::setting;
 
+/// The usual `network-compression-threshold`
+const COMPRESSED_FROM: i32 = 256;
 const TICK: Duration = Duration::from_millis(50);
 const SECTIONS: usize = 24;
 /// Chunks around the start that everybody gets before the lines become slow
@@ -39,7 +42,7 @@ enum Kind {
     /// All at once
     Hostile,
     /// `RegionizedPlayerChunkLoader` of Paper 26.4.1: 75 a second (`player-max-chunk-send-rate`), whatever the player
-    /// does. The burst that it allows at the start is missing.
+    /// does, and more after a pause
     Paper,
     /// `PlayerChunkSender` of the vanilla server: in batches, and only so many without an answer
     Vanilla,
@@ -68,6 +71,8 @@ pub struct Counts {
     /// Who did not answer in time
     pub kicked: AtomicUsize,
     pub chunks: AtomicUsize,
+    /// Players whose first chunks are made
+    pub ready: AtomicUsize,
     /// Chunks of the place where the player was before, that were sent already
     pub forgotten: AtomicUsize,
 }
@@ -88,7 +93,7 @@ impl Server {
         let (counting, places) = (counts.clone(), place.clone());
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                let player = Player { stream, received: BytesMut::new(), counts: counting.clone(), place: places.subscribe() };
+                let player = Player { stream, received: BytesMut::new(), codec: PacketCodec::new(), counts: counting.clone(), place: places.subscribe() };
                 // Ends with an error if the player leaves
                 tokio::spawn(player.play());
             }
@@ -100,6 +105,7 @@ impl Server {
 struct Player {
     stream: TcpStream,
     received: BytesMut,
+    codec: PacketCodec,
     counts: Arc<Counts>,
     place: watch::Receiver<i32>,
 }
@@ -112,6 +118,12 @@ impl Player {
             return self.tell_status().await;
         }
         let name = ServerboundLoginHelloPacket::deserialize(&mut self.read().await?.data)?.username;
+        // As every server does unless it is behind a proxy
+        self.send(ProtocolState::Login, &ClientboundSetupCompressionPacket { threshold: COMPRESSED_FROM }).await?;
+        let options = ConnectionOptions(ConnectionOptions::COMPRESSION);
+        self.send(ProtocolState::Login, &ClientboundApplyOptionsPacket { options }).await?;
+        self.read().await?;
+        self.codec = compressing();
         let finished = ClientboundLoginFinishedPacket {
             profile_id: Uuid::new_v4(),
             username: name.clone(),
@@ -202,7 +214,10 @@ impl Player {
         let playing = async {
             let send = |bytes| _ = queue.send(bytes);
             let mut place = 0;
-            let mut chunks = [].iter();
+            let mut chunks = Vec::new().into_iter();
+            // Making them takes long, so it happens before they are needed
+            let mut next_chunks = spawn_blocking(|| chunks_of(1));
+            self.counts.ready.fetch_add(1, Ordering::Relaxed);
             let mut sent = Vec::new();
             let mut asked = HashMap::new();
             let mut sender = ChunkSender::default();
@@ -212,7 +227,7 @@ impl Player {
                 tokio::select! {
                     size = reader.read_buf(&mut self.received) => {
                         ensure!(size? > 0, "the player left");
-                        while let Some(mut packet) = PacketCodec::new().decode(&mut self.received)? {
+                        while let Some(mut packet) = self.codec.decode(&mut self.received)? {
                             if Some(packet.id) == keep_alive {
                                 let id = ServerboundKeepAlivePacket::deserialize(&mut packet.data)?.id;
                                 let since: Instant = asked.remove(&id).context("nobody asked that")?;
@@ -251,7 +266,8 @@ impl Player {
                         }
                     }
                     place = wanted;
-                    chunks = prepared_chunks().iter();
+                    chunks = next_chunks.await??.into_iter();
+                    next_chunks = spawn_blocking(move || chunks_of(wanted + 1));
                 }
                 let count = sender.next(kind, chunks.len());
                 if count == 0 {
@@ -260,15 +276,9 @@ impl Player {
                 if kind == Kind::Vanilla {
                     send(encoded(&ClientboundChunkBatchStartPacket)?);
                 }
-                for ((x, z), chunk) in chunks.by_ref().take(count) {
-                    let mut own = chunk.clone();
-                    let x = x + (place - 1) * FAR_AWAY;
-                    set_x(&mut own, x)?;
-                    if setting("SAME_PLACE", 0) == 0 {
-                        ensure!(change_blocks(&mut own) > 0, "nothing was replaced");
-                    }
-                    send(own);
-                    sent.push((x, *z));
+                for (place, chunk) in chunks.by_ref().take(count) {
+                    send(chunk);
+                    sent.push(place);
                 }
                 self.counts.chunks.fetch_add(count, Ordering::Relaxed);
                 if kind == Kind::Vanilla {
@@ -284,7 +294,7 @@ impl Player {
 
     async fn read(&mut self) -> Result<RawPacket> {
         loop {
-            if let Some(packet) = PacketCodec::new().decode(&mut self.received)? {
+            if let Some(packet) = self.codec.decode(&mut self.received)? {
                 return Ok(packet);
             }
             ensure!(self.stream.read_buf(&mut self.received).await? > 0, "the player left");
@@ -292,7 +302,8 @@ impl Player {
     }
 
     async fn send<P: MinecraftPacket + 'static>(&mut self, state: ProtocolState, packet: &P) -> Result<()> {
-        Ok(self.stream.write_all(&encoded_in(state, packet)?).await?)
+        let bytes = self.codec.encode(&raw(state, packet)?)?;
+        Ok(self.stream.write_all(&bytes).await?)
     }
 }
 
@@ -302,31 +313,47 @@ struct ChunkSender {
     most_unanswered: usize,
     per_tick: f32,
     quota: f32,
+    /// What Paper may send now, for each of [`LIMITS`]
+    allowed: [f64; LIMITS.len()],
 }
+
+/// `player-max-chunk-send-rate`
+const PAPER_RATE: f64 = 75.0;
+/// `PlayerChunkLoaderData.createChunkLimiter`: over so many seconds, so many times the rate. All of them hold at once.
+const LIMITS: [(f64, f64); 4] = [(0.1, 4.0), (0.5, 2.0), (1.0, 1.25), (3.0, 1.0)];
 
 impl Default for ChunkSender {
     /// As in `PlayerChunkSender`
     fn default() -> Self {
-        Self { unanswered: 0, most_unanswered: 1, per_tick: 9.0, quota: 0.0 }
+        Self { unanswered: 0, most_unanswered: 1, per_tick: 9.0, quota: 0.0, allowed: [0.0; LIMITS.len()] }
     }
 }
 
 impl ChunkSender {
     fn next(&mut self, kind: Kind, left: usize) -> usize {
-        let (per_tick, most) = match kind {
-            Kind::Hostile => return left,
-            Kind::Paper => (75.0 / 20.0, f32::MAX),
-            Kind::Vanilla if self.unanswered >= self.most_unanswered => return 0,
-            Kind::Vanilla => (self.per_tick, self.per_tick.max(1.0)),
-        };
-        if left == 0 && kind == Kind::Paper {
-            return 0;
+        match kind {
+            Kind::Hostile => left,
+            Kind::Paper => self.next_of_paper(left),
+            Kind::Vanilla if self.unanswered >= self.most_unanswered => 0,
+            Kind::Vanilla => {
+                self.quota = (self.quota + self.per_tick).min(self.per_tick.max(1.0));
+                let count = (self.quota as usize).min(left);
+                self.quota -= count as f32;
+                self.unanswered += usize::from(count > 0);
+                count
+            }
         }
-        self.quota = (self.quota + per_tick).min(most);
-        let count = (self.quota as usize).min(left);
-        self.quota -= count as f32;
-        self.unanswered += usize::from(kind == Kind::Vanilla && count > 0);
-        count
+    }
+
+    /// `StaggeredRateLimiter`. What isn't used is saved up, for each limit as much as fits into its time.
+    fn next_of_paper(&mut self, left: usize) -> usize {
+        for (allowed, (seconds, factor)) in self.allowed.iter_mut().zip(LIMITS) {
+            let rate = PAPER_RATE * factor;
+            *allowed = allowed.min(rate * seconds) + rate * TICK.as_secs_f64();
+        }
+        let count = self.allowed.iter().fold(left as f64, |least, allowed| least.min(allowed.floor()));
+        self.allowed.iter_mut().for_each(|allowed| *allowed -= count);
+        count as usize
     }
 
     /// `PlayerChunkSender.onChunkBatchReceivedByClient`
@@ -340,16 +367,22 @@ impl ChunkSender {
     }
 }
 
-fn encoded<P: MinecraftPacket + 'static>(packet: &P) -> Result<Vec<u8>> {
-    encoded_in(ProtocolState::Game, packet)
+fn compressing() -> PacketCodec {
+    let mut codec = PacketCodec::new();
+    codec.enable_compression(COMPRESSED_FROM);
+    codec
 }
 
-fn encoded_in<P: MinecraftPacket + 'static>(state: ProtocolState, packet: &P) -> Result<Vec<u8>> {
+fn encoded<P: MinecraftPacket + 'static>(packet: &P) -> Result<Vec<u8>> {
+    Ok(compressing().encode(&raw(ProtocolState::Game, packet)?)?.to_vec())
+}
+
+fn raw<P: MinecraftPacket + 'static>(state: ProtocolState, packet: &P) -> Result<RawPacket> {
     let registry = MINECRAFT_CODEC.get_registry(state).context("every state has packets")?;
     let id = registry.get_clientbound_id::<P>().context("the packet isn't in this state")?;
     let mut data = BytesMut::new();
     packet.serialize(&mut data);
-    Ok(PacketCodec::new().encode(&RawPacket::new(id, data.freeze()))?.to_vec())
+    Ok(RawPacket::new(id, data.freeze()))
 }
 
 fn position(place: i32) -> ClientboundPlayerPositionPacket {
@@ -378,34 +411,30 @@ fn around(distance: i32) -> Vec<(i32, i32)> {
 /// The place of a chunk and its packet
 type PreparedChunk = ((i32, i32), Vec<u8>);
 
-/// The packets of all chunks a player can see. Making them takes long, so it happens before the test.
-pub fn prepared_chunks() -> &'static [PreparedChunk] {
-    static CHUNKS: OnceLock<Vec<PreparedChunk>> = OnceLock::new();
-    CHUNKS.get_or_init(|| {
-        let places = around(distance()).into_iter();
-        places
-            .map(|(x, z)| {
-                let mut packet = encoded(&chunk(x, z)).expect("a chunk can be written");
-                change_blocks(&mut packet);
-                ((x, z), packet)
-            })
-            .collect()
-    })
+/// All chunks a player can see at one of the places
+fn chunks_of(place: i32) -> Result<Vec<PreparedChunk>> {
+    static PLAIN: OnceLock<RawPacket> = OnceLock::new();
+    let plain = PLAIN.get_or_init(|| raw(ProtocolState::Game, &chunk(0, 0)).expect("a chunk can be written"));
+    let mut codec = compressing();
+    let chunks = around(distance()).into_iter().map(|(x, z)| {
+        let x = x + (place - 1) * FAR_AWAY;
+        let mut data = plain.data.to_vec();
+        data[..4].copy_from_slice(&x.to_be_bytes());
+        data[4..8].copy_from_slice(&z.to_be_bytes());
+        ensure!(change_blocks(&mut data) > 0, "nothing was replaced");
+        Ok(((x, z), codec.encode(&RawPacket::new(plain.id, data.into()))?.to_vec()))
+    });
+    chunks.collect()
 }
 
-/// How far a packet that isn't compressed is taken up by its length and its id
-fn start_of_data(packet: &[u8]) -> Result<usize> {
-    let end_of_number = |from: usize| packet[from..].iter().position(|byte| byte & 0x80 == 0).map(|at| from + at + 1);
-    end_of_number(0).and_then(end_of_number).context("no packet")
+/// How many chunks a player sees, and how many bytes a packet has on average
+pub fn describe_chunks() -> Result<(usize, usize)> {
+    let chunks = chunks_of(1)?;
+    Ok((chunks.len(), chunks.iter().map(|(_, packet)| packet.len()).sum::<usize>() / chunks.len()))
 }
 
-fn set_x(packet: &mut [u8], x: i32) -> Result<()> {
-    let start = start_of_data(packet)?;
-    packet[start..start + 4].copy_from_slice(&x.to_be_bytes());
-    Ok(())
-}
-
-/// Other blocks in all sections, as everybody is somewhere else. Equal batches are only stored once. Returns in how many
+/// Other blocks in all sections, as everybody is somewhere else. Equal batches are only stored once, which happens with
+/// `SAME_PLACE`. Returns in how many
 /// sections that were.
 ///
 /// `NOISE` is how many of the 2048 bytes of a section nothing can compress. A chunk has about 3 KB compressed with 200,
@@ -422,7 +451,7 @@ fn change_blocks(packet: &mut [u8]) -> usize {
     let (mut at, mut sections) = (0, 0);
     while let Some(found) = packet[at..].windows(header.len()).position(|bytes| bytes == header) {
         let start = at + found + header.len();
-        let from = rand::thread_rng().gen_range(0..noise.len() - random);
+        let from = if setting("SAME_PLACE", 0) == 1 { sections * 1024 } else { rand::thread_rng().gen_range(0..noise.len() - random) };
         packet[start..start + random].copy_from_slice(&noise[from..from + random]);
         // The rest are layers of the same block, or half noise
         for (at, states) in packet[start + random..start + 2048].iter_mut().enumerate() {
@@ -458,5 +487,24 @@ fn flat_chunk(x: i32, z: i32) -> ClientboundLevelChunkWithLightPacket {
         heightmaps: HashMap::new(),
         block_entities: Vec::new(),
         light_data: LightUpdateData::empty(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many chunks Paper sends in the first tick, in one second and in three
+    fn sent(sender: &mut ChunkSender) -> [usize; 3] {
+        let ticks: Vec<_> = (0..60).map(|_| sender.next(Kind::Paper, 1000)).collect();
+        [1, 20, 60].map(|count| ticks[..count].iter().sum())
+    }
+
+    #[test]
+    fn paper_sends_more_after_a_pause() {
+        let mut sender = ChunkSender::default();
+        assert_eq!(sent(&mut sender), [3, 75, 225]);
+        (0..60).for_each(|_| assert_eq!(sender.next(Kind::Paper, 0), 0));
+        assert_eq!(sent(&mut sender), [45, 187, 375]);
     }
 }

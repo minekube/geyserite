@@ -12,6 +12,7 @@
 //! | `PLAYERS` | 10 | |
 //! | `MEMORY` | `64m` | `GEYSER_MEMORY_LIMIT` of the proxy, `none` for no limit |
 //! | `SPEED` | 100000 | bytes a second to each client, once everybody has joined |
+//! | `SLOW_START` | 0 | 1 if the lines are slow from the start. Otherwise they get slow once everybody has joined, which is harder for RakNet |
 //! | `SECONDS` | 60 | |
 //! | `TELEPORT` | 0 | so often everybody is teleported far away, spread over the time |
 //! | `NOISE` | 200 | how much of a chunk can't be compressed, see `change_blocks` |
@@ -20,7 +21,6 @@
 
 mod server;
 
-use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -130,14 +130,6 @@ fn watch_stalls() -> Arc<AtomicUsize> {
     longest
 }
 
-fn describe_chunks() {
-    let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-    let chunks = server::prepared_chunks();
-    chunks.iter().for_each(|(_, packet)| encoder.write_all(packet).expect("a Vec takes everything"));
-    let compressed = encoder.finish().map_or(0, |data| data.len()) / chunks.len();
-    println!("{} chunks for each player, with {} bytes, {compressed} compressed", chunks.len(), chunks[0].1.len());
-}
-
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "measures, and takes minutes"]
 async fn slow_lines() -> Result<()> {
@@ -146,14 +138,16 @@ async fn slow_lines() -> Result<()> {
     let (players, seconds, teleports) = (setting("PLAYERS", 10), setting("SECONDS", 60), setting("TELEPORT", 0));
     let memory = text_setting("MEMORY", "64m");
     println!("{kind}, {players} players, {} bytes a second, memory limit {memory}", setting("SPEED", 100_000));
-    describe_chunks();
+    let (chunks_each, size) = server::describe_chunks()?;
+    println!("{chunks_each} chunks for each player, {size} bytes each from the server, without light");
     let server = Server::start().await?;
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("slow-lines");
     let port = PROFILES.to_string();
     let variables = [("GEYSER_MEMORY_LIMIT", &memory[..]), ("GEYSER_OOM_SCORE_ADJ", "1000"), ("GEYSER_PROFILING_PORT", &port)];
     let mut proxy = Geyserite::start_with(&proxy_binary()?, &directory, server.address.port(), &variables).await?;
 
-    let speed = Arc::new(AtomicUsize::new(10_000_000));
+    let slow = setting("SPEED", 100_000);
+    let speed = Arc::new(AtomicUsize::new(if setting("SLOW_START", 0) == 1 { slow } else { 10_000_000 }));
     let stalls = watch_stalls();
     let mut clients = Vec::new();
     for index in 0..players {
@@ -165,7 +159,10 @@ async fn slow_lines() -> Result<()> {
     let near = clients.iter().map(chunks).max().unwrap_or_default();
     println!("{:.0} MiB with everybody there, and {near} chunks each", proxy.memory().await?);
 
-    speed.store(setting("SPEED", 100_000), Ordering::Relaxed);
+    while server.counts.ready.load(Ordering::Relaxed) < players {
+        sleep(Duration::from_millis(100)).await;
+    }
+    speed.store(slow, Ordering::Relaxed);
     server.place.send_replace(1);
     let start = Instant::now();
     let mut most = 0.0f64;
@@ -191,7 +188,7 @@ async fn slow_lines() -> Result<()> {
             counts.kicked.load(Ordering::Relaxed),
             range(&clients, |client| chat_messages(client).saturating_sub(5)),
             range(&clients, chunks),
-            server::prepared_chunks().len(),
+            chunks_each,
             counts.chunks.load(Ordering::Relaxed),
             THROUGH.swap(0, Ordering::Relaxed),
             DROPPED.swap(0, Ordering::Relaxed),
