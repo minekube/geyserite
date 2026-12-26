@@ -249,7 +249,8 @@ public class BedrockVectors {
         };
     }
 
-    static float decimal() { return (random.nextInt(2000) - 1000) / 8f; }
+    /** Finer than an eighth, as some packets have less in them and have to round */
+    static float decimal() { return (random.nextInt(32000) - 16000) / 128f; }
 
     static NbtMap map() {
         var builder = NbtMap.builder();

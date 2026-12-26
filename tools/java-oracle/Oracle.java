@@ -76,9 +76,9 @@ import org.geysermc.geyser.configuration.GeyserRemoteConfig;
 import org.geysermc.erosion.packet.Packets;
 import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.registry.BlockRegistries;
-import org.geysermc.geyser.registry.mappings.BuiltInMappings;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.session.DownstreamSession;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
@@ -169,8 +169,7 @@ public class Oracle {
         });
         // What `GeyserImpl.initialize` does, without everything that needs a network
         GeyserImpl geyser = GeyserImpl.load(bootstrap);
-        geyser.eventBus().subscribe(geyser, GeyserDefineCustomBlocksEvent.class, BuiltInMappings::registerBlocks);
-        geyser.eventBus().subscribe(geyser, GeyserDefineCustomItemsEvent.class, BuiltInMappings::registerItems);
+        // Without Geyser's own custom blocks and items: the tests of Rust share their registries, and don't have them
         Registries.load();
         MessageTranslator.init();
         Registries.WAYPOINT_STYLE_MAPPINGS.load();
@@ -332,6 +331,11 @@ public class Oracle {
                 @Override public int size() { return 0; }
             });
             session.setSpawned(!name.startsWith("world"));
+            // The others begin after the login
+            if (session.isSpawned()) {
+                session.setDimensionType(JavaRegistries.DIMENSION_TYPE.getOrThrow(session.javaRegistries(), 0));
+                session.getPlayerEntity().setEntityId(77);
+            }
             var protocol = new MinecraftProtocol("Steve");
             protocol.setInboundState(ProtocolState.GAME);
             protocol.setOutboundState(ProtocolState.GAME);
@@ -387,6 +391,12 @@ public class Oracle {
             ByteBuf bytes = Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(step.bytes));
             FAILURES.clear();
             sent.clear();
+            // Otherwise only the first five of a session are told
+            try {
+                set(session, "translatorFailures", 0);
+            } catch (Exception error) {
+                throw new IllegalStateException(error);
+            }
             randomNumbers(++received);
             if (step.way.equals("^")) {
                 var definition = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(step.id);

@@ -53,16 +53,34 @@ fn hex(text: &str) -> Bytes {
     (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap()).collect()
 }
 
+/// A difference that somebody looked at: the start of its group, and why it is there
+struct Known {
+    group: &'static str,
+    reason: &'static str,
+}
+
+/// Reads `tests/oracle/known.tsv`, where each line has a topic, the start of a group, and the reason
+fn known(topic: &str) -> Vec<Known> {
+    include_str!("../tests/oracle/known.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .filter(|fields| fields[0] == topic)
+        .map(|fields| Known { group: fields[1], reason: fields[2] })
+        .collect()
+}
+
 /// Collects what differs. The shortest question of each group says the most.
 struct Report {
     topic: &'static str,
     compared: usize,
     groups: BTreeMap<String, (usize, String)>,
+    known: Vec<Known>,
 }
 
 impl Report {
     fn new(topic: &'static str) -> Self {
-        Self { topic, compared: 0, groups: BTreeMap::new() }
+        Self { topic, compared: 0, groups: BTreeMap::new(), known: known(topic) }
     }
 
     fn compare(&mut self, group: impl Into<String>, question: &str, java: &str, rust: &str) {
@@ -82,11 +100,20 @@ impl Report {
 
     #[track_caller]
     fn finish(self) {
-        let differences: Vec<_> =
-            self.groups.iter().map(|(group, (count, example))| format!("{group} x{count}: {example}\n")).collect();
-        let summary = format!("{}: {} compared, {} kinds of differences\n", self.topic, self.compared, differences.len());
+        let known = |group: &str| self.known.iter().find(|it| group.starts_with(it.group));
+        let (mut differences, mut known_ones) = (Vec::new(), Vec::new());
+        for (group, (count, example)) in &self.groups {
+            match known(group) {
+                Some(Known { reason, .. }) => known_ones.push(format!("known: {group} x{count}: {reason}\n    {example}\n")),
+                None => differences.push(format!("{group} x{count}: {example}\n")),
+            }
+        }
+        let summary = format!(
+            "{}: {} compared, {} kinds of differences, {} known ones\n",
+            self.topic, self.compared, differences.len(), known_ones.len()
+        );
         if let Some(directory) = std::env::var_os("ORACLE_REPORT") {
-            let report = summary.clone() + &differences.concat();
+            let report = summary.clone() + &differences.concat() + &known_ones.concat();
             std::fs::write(PathBuf::from(directory).join(self.topic).with_extension("txt"), report).unwrap();
         }
         assert!(self.compared > 0, "{} has no questions", self.topic);
@@ -297,6 +324,10 @@ async fn scenes(topic: &'static str) {
             let session = session(version).await;
             // The others begin with the login
             session.set_spawned(!name.starts_with("world"));
+            if session.is_spawned() {
+                session.set_dimension_type(session.dimension_type_by_id(0).unwrap());
+                session.player_entity().base().set_entity_id(77);
+            }
             session.set_logged_in(true);
             let client = PacketHandler::new(session.clone());
             // Nobody asked for the resource packs
@@ -436,8 +467,14 @@ async fn blocks() {
 
 #[tokio::test]
 async fn slots() {
-    // `ShulkerBox` and `SHULKER_BOX` are the same name
-    let plain = |name: &str| name.replace('_', "").to_uppercase();
+    // `ShulkerBox` and `SHULKER_BOX` are the same name, and we left out the end of `DISC_PRESS_DYE_CONTAINER`
+    let plain = |name: &str| {
+        let name = name.replace('_', "").to_uppercase().replace("CRAFTERBLOCKCONTAINER", "CRAFTER");
+        match name.strip_suffix("CONTAINER") {
+            Some(short) if short.starts_with("DISCPRESS") || short.starts_with("RECIPE") => short.to_string(),
+            _ => name,
+        }
+    };
     let translators = init_registry();
     let mut report = Report::new("slots");
     for line in read("slots").lines() {

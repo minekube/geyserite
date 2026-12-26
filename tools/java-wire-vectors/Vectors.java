@@ -337,8 +337,8 @@ public class Vectors {
         if (raw == short.class || raw == Short.class) return (short) number();
         if (raw == byte.class || raw == Byte.class) return (byte) number();
         if (raw == boolean.class || raw == Boolean.class) return random.nextBoolean();
-        if (raw == float.class || raw == Float.class) return (random.nextInt(2000) - 1000) / 8f;
-        if (raw == double.class || raw == Double.class) return (random.nextInt(2000) - 1000) / 8d;
+        if (raw == float.class || raw == Float.class) return (random.nextInt(32000) - 16000) / 128f;
+        if (raw == double.class || raw == Double.class) return (random.nextInt(32000) - 16000) / 128d;
         if (raw == String.class) return text();
         if (raw == Key.class) return Key.key("minecraft", (String) pick(new String[] {"stone", "a/b", "overworld"}));
         if (raw == Component.class) return component();
