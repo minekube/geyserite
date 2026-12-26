@@ -449,7 +449,7 @@ async fn an_old_key_retires_when_it_was_first_said_even_after_a_restart() {
         let saved = home.state()["ticketKeys"].clone();
         assert_eq!((&saved[0]["keyId"], &saved[0]["retireAfter"]), (&json!("T001"), &json!(retire_after)));
         assert_eq!((&saved[1]["keyId"], saved[1].get("retireAfter")), (&json!("T002"), None));
-        assert!(holds(&server, "T001") && holds(&server, "T002"));
+        assert!(holds(server, "T001") && holds(server, "T002"));
     };
     expect_keys(&server);
     provider.state().retirements = retirement(retire_after + 300_000);

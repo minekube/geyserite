@@ -6,6 +6,8 @@ mod allocator;
 mod arguments;
 mod bootstrap;
 mod console;
+#[cfg(feature = "deadlock-detection")]
+mod deadlocks;
 mod geyser_standalone_logger;
 mod log_file;
 mod oom_score;
@@ -28,6 +30,7 @@ use bootstrap::GeyserStandaloneBootstrap;
 use console::TerminalState;
 use geyser_standalone_logger::GeyserStandaloneLogger;
 
+#[expect(clippy::print_stderr, clippy::print_stdout, reason = "there is no log yet")]
 fn main() -> ExitCode {
     // Before everything that needs memory. Nothing of it is logged, as the log belongs to the one that runs.
     // Containers ask with the smaller geyserite-health.
@@ -71,6 +74,13 @@ fn main() -> ExitCode {
         info!("Ignored options for the JVM: {}", arguments.ignored.join(" "));
     }
 
+    #[cfg(feature = "deadlock-detection")]
+    if let Err(error) = deadlocks::watch() {
+        error!("Could not start: {error}");
+        logger.finish();
+        return ExitCode::FAILURE;
+    }
+
     let terminal = TerminalState::save();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
@@ -93,6 +103,7 @@ fn main() -> ExitCode {
 }
 
 /// Returns once Geyser has stopped.
+#[expect(clippy::exit, reason = "somebody asked for it twice")]
 async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::Result<()> {
     if let Some(file) = &arguments.downstream_lifecycle_diagnostic {
         geyserite_core::configure_downstream_lifecycle_diagnostic(file)?;

@@ -5,6 +5,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/PlayerListPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/PlayerListPacket.java
 
+use std::ops::Range;
+
 use bytes::{BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
@@ -73,13 +75,14 @@ pub fn write_added_entries<E: std::borrow::Borrow<PlayerListEntry>>(
     entries: impl ExactSizeIterator<Item = E>,
     buf: &mut BytesMut,
     version: i32,
+    skins: &mut Vec<Range<usize>>,
 ) -> ProtocolResult<()> {
     if version >= 2168 {
         buf.write_unsigned_var_int(entries.len() as u32);
         for entry in entries {
             buf.write_unsigned_var_int(1);
             buf.put_u8(ADD);
-            entry.borrow().write(buf, version)?;
+            skins.push(entry.borrow().write_with_skin(buf, version)?);
         }
         return Ok(());
     }
@@ -87,7 +90,7 @@ pub fn write_added_entries<E: std::borrow::Borrow<PlayerListEntry>>(
     buf.write_unsigned_var_int(entries.len() as u32);
     let mut trusted = Vec::with_capacity(entries.len());
     for entry in entries {
-        entry.borrow().write(buf, version)?;
+        skins.push(entry.borrow().write_with_skin(buf, version)?);
         trusted.push(entry.borrow().trusted_skin);
     }
     trusted.into_iter().for_each(|trusted| buf.write_bool(trusted));
@@ -104,7 +107,7 @@ impl VersionedPacket for PlayerListPacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         match &self.action {
-            PlayerListAction::Add(entries) => write_added_entries(entries.iter(), buf, version),
+            PlayerListAction::Add(entries) => write_added_entries(entries.iter(), buf, version, &mut Vec::new()),
             PlayerListAction::Remove(uuids) if version >= 2168 => write_list(buf, uuids, |buf, uuid| {
                 buf.write_unsigned_var_int(0);
                 buf.put_u8(REMOVE);
@@ -150,8 +153,9 @@ impl VersionedPacket for PlayerListPacket {
     }
 }
 
-impl Wire for PlayerListEntry {
-    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+impl PlayerListEntry {
+    /// Returns where the skin is in the buffer. All clients of a version get the same bytes for the same skin.
+    fn write_with_skin(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<Range<usize>> {
         self.uuid.write(buf, version)?;
         buf.write_var_long(self.entity_id);
         buf.write_string(&self.name);
@@ -161,12 +165,20 @@ impl Wire for PlayerListEntry {
         }
         buf.write_string(&self.platform_chat_id);
         buf.put_i32_le(self.build_platform);
+        let start = buf.len();
         self.skin.write(buf, version)?;
+        let skin = start..buf.len();
         buf.write_bool(self.teacher);
         buf.write_bool(self.host);
         buf.write_bool(self.sub_client);
         buf.put_u32_le(self.color);
-        Ok(())
+        Ok(skin)
+    }
+}
+
+impl Wire for PlayerListEntry {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        self.write_with_skin(buf, version).map(drop)
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {

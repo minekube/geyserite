@@ -17,6 +17,9 @@
 //!
 //! Packet IDs are determined by registration order in the codec, not stored in packets.
 
+// Bytes follow the order of a loop
+#![warn(clippy::iter_over_hash_type)]
+
 pub mod client_login;
 pub mod codec;
 pub mod crypt;

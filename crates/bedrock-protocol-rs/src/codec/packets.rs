@@ -14,7 +14,7 @@ macro_rules! packets {
     ($($id:literal $packet:ident $recipient:ident $since:literal .. $($until:literal)?;)*) => {
         pub(super) fn definitions(version: i32) -> Vec<PacketDefinition> {
             let mut packets = Vec::new();
-            $(if version >= $since $(&& version < $until)? {
+            $(if ($since..$($until)?).contains(&version) {
                 packets.push(PacketDefinition::new::<$packet>($id, stringify!($packet), $recipient));
             })*
             packets
@@ -23,7 +23,7 @@ macro_rules! packets {
         /// Who receives the packet with this id in a version. Nothing has to be made for it, unlike for the codec.
         pub fn packet_recipient(id: u32, version: i32) -> Option<PacketRecipient> {
             match id {
-                $($id if version >= $since $(&& version < $until)? => Some($recipient),)*
+                $($id if ($since..$($until)?).contains(&version) => Some($recipient),)*
                 _ => None,
             }
         }

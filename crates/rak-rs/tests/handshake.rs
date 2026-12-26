@@ -3,6 +3,8 @@
 //! Ported from: org/cloudburstmc/netty/RakCookieTests.java, RakProxyTests.java
 //! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/test/java/org/cloudburstmc/netty
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

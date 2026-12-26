@@ -1,6 +1,8 @@
 //! Puts what is read from `resources/` into the binary, so that it runs without the source tree.
 //! What gets smaller by it is compressed. `src/resources.rs` reads the table this writes.
 
+#![expect(clippy::unwrap_used, reason = "the build shall stop")]
+
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};

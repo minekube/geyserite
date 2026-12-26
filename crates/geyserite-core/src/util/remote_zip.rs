@@ -39,7 +39,7 @@ struct ZipFile {
 /// The contents of these files, in the same order
 pub async fn read_files(url: &str, names: &[&str]) -> anyhow::Result<Vec<Vec<u8>>> {
     let client = get_client();
-    let files = find(&client, url, names).await?;
+    let files = find(client, url, names).await?;
     let files = names.iter().zip(files).map(|(name, file)| {
         let client = &client;
         async move {

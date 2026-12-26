@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -80,7 +80,7 @@ async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>) -> Result<SocketAddr> 
         let mut free = Instant::now();
         while let Some(data) = next.recv().await {
             let time = data.len() as f64 / speed.load(Ordering::Relaxed) as f64;
-            free = free.max(Instant::now()) + Duration::from_secs_f64(time);
+            free = free.max(Instant::now()) + Duration::try_from_secs_f64(time).expect("the speed isn't 0");
             sleep_until(free).await;
             if let Some(client) = client.get() {
                 let _ = near.send_to(&data, client).await;
@@ -96,7 +96,9 @@ async fn profile(path: &str) -> Result<String> {
     stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes()).await?;
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await?;
-    Ok(answer.split_once("\r\n\r\n").map_or(answer.clone(), |(_, content)| content.to_owned()))
+    let (head, content) = answer.split_once("\r\n\r\n").context("no answer")?;
+    ensure!(head.starts_with("HTTP/1.1 200 "), "{path}: {answer}");
+    Ok(content.to_owned())
 }
 
 /// The least and the most of all clients
@@ -210,8 +212,8 @@ async fn slow_lines() -> Result<()> {
             }
         }
         if second == 15 || second == seconds / 5 * 5 {
-            let file = directory.join(format!("heap-{second}.svg"));
-            std::fs::write(&file, profile("/heap").await?)?;
+            let file = directory.join(format!("heap-{second}.txt"));
+            std::fs::write(&file, profile("/heap.txt").await?)?;
             println!("    the heap is in {}", file.display());
         }
     }

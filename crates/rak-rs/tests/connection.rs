@@ -3,6 +3,8 @@
 //! Ported from: org/cloudburstmc/netty/RakTests.java, RakThrottleTests.java
 //! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/test/java/org/cloudburstmc/netty
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;

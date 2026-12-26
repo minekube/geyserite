@@ -20,7 +20,7 @@ impl EntityClass for EndermanEntity {
 impl EndermanEntity {
     /// Bedrock shows the item in its hand as the block it carries
     pub fn set_carried_block(&self, cx: Cx, java_state: i32) {
-        let item = BlockState::from_java_id(java_state).block().and_then(|block| block.item_identifier());
+        let item = BlockState::from_java_id(java_state).block().and_then(crate::level::block::java_block::JavaBlock::item_identifier);
         let mapping = item.and_then(|item| cx.session.item_mappings().get_by_identifier(&item));
         let item = mapping.map_or(GeyserItemStack::EMPTY, |mapping| GeyserItemStack::new(mapping.java_id, 1));
         cx.class().set_equipment(cx, EquipmentSlot::MainHand, item);

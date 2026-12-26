@@ -223,7 +223,8 @@ mod tests {
                 if is_reversed { Box::new((0..20).rev()) } else { Box::new(0..20) }
             };
             let nested = compound(&mut names(), Value::List(vec![compound(&mut names(), Value::Int(1))]));
-            let mut parts: Vec<Box<dyn Fn(&mut DataComponents)>> = vec![
+            type Change = Box<dyn Fn(&mut DataComponents)>;
+            let mut parts: Vec<Change> = vec![
                 Box::new(move |it| it.put(DataComponentType::CustomData, DataComponentValue::Nbt((&nested).into()))),
                 Box::new(|it| it.set_damage(3)),
                 Box::new(|it| it.mark_removed(DataComponentType::Rarity)),
@@ -270,7 +271,7 @@ mod tests {
         assert!(item.has_lost_components() && item.loaded().has_lost_components());
         assert_eq!((item.java_id(), item.amount(), item.component_patch()), (1, 3, Some(DataComponents::new())));
         // Also if something is changed or copied
-        let mut changed = item.clone();
+        let mut changed = item;
         changed.components_mut().set_damage(5);
         (0..3).for_each(|_| changed.store_old_components());
         assert!(changed.clone().has_lost_components());

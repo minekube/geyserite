@@ -443,7 +443,7 @@ fn color_of_star(explosion: &FireworkExplosion) -> Option<i32> {
 fn firework_lore(flight: i32, explosions: &[FireworkExplosion]) -> Vec<String> {
     let mut lore = vec![with_translation(&["§r", "item.fireworks.flight", &format!(" {flight}")])];
     let colors = |prefix: &[&str], colors: &[i32]| {
-        let mut line: Vec<_> = prefix.iter().map(|part| part.to_string()).collect();
+        let mut line: Vec<_> = prefix.iter().map(ToString::to_string).collect();
         for color in colors {
             let color = FireworkColor::from_bedrock_id(FireworkColor::from_java_rgb(*color).into());
             line.push(format!("item.fireworksCharge.{}", color.name()));

@@ -71,6 +71,7 @@ pub(super) fn thumbprint(jwk: &Value) -> String {
 
 /// Whether the holder of a published key signed the payload.
 #[cfg(any(test, feature = "test-utils"))]
+#[expect(clippy::unwrap_used, reason = "only for tests")]
 pub(super) fn verify(jwk: &Value, signature: &str, payload: &str) -> bool {
     use p384::ecdsa::signature::Verifier;
     use p384::ecdsa::VerifyingKey;

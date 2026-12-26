@@ -260,7 +260,8 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             return Ok(value);
         }
         // Everyone who waited for the same attempt fails with it, instead of trying again one after another
-        if let (count, Some(error)) = self.cache.lock().await.failures {
+        let last_attempt = self.cache.lock().await.failures;
+        if let (count, Some(error)) = last_attempt {
             if count != failures {
                 return Err(error);
             }
@@ -525,8 +526,9 @@ mod tests {
         }
     }
 
+    type Responses = HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>>;
     struct MockFetcher {
-        responses: Mutex<HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>>>,
+        responses: Mutex<Responses>,
         calls: Mutex<usize>,
     }
     #[async_trait]

@@ -539,7 +539,7 @@ mod tests {
                 .map(|servers| (addresses, !servers.is_empty()))
                 .map_err(|error| error.to_string())
         };
-        let addresses = |listed: &[&str]| listed.iter().map(|address| address.to_string()).collect::<Vec<_>>();
+        let addresses = |listed: &[&str]| listed.iter().map(ToString::to_string).collect::<Vec<_>>();
         let listed = "bedrock: { signaling: { advertise-addresses: [' 198.51.100.1 ', '', 198.51.100.1, a.example] } }";
         let stun = |servers| (STUN_SERVERS, servers);
 

@@ -21,6 +21,7 @@ use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
 
 /// The ordinals of `GameEvent` in MCProtocolLib
+#[expect(clippy::module_inception, reason = "the values of the enum this packet is named after")]
 mod game_event {
     pub const NO_RESPAWN_BLOCK_AVAILABLE: u8 = 0;
     pub const START_RAINING: u8 = 1;

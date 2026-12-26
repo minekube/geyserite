@@ -88,6 +88,7 @@ fn readable(random: &mut StdRng, count: u64, read: impl Fn(&mut Bytes) -> bool) 
 }
 
 /// Handles the packets of all types mixed. Returns where that panicked or took too long.
+#[expect(clippy::print_stdout, reason = "it is a test")]
 async fn handle_all(
     packets: Vec<(String, Bytes, i32)>,
     random: &mut StdRng,
@@ -104,7 +105,7 @@ async fn handle_all(
         *handled.entry(name).or_default() += 1;
         let before = thread_time();
         handle(&session, *id, data.clone()).await;
-        let time = thread_time() - before;
+        let time = thread_time().saturating_sub(before);
         if time > Duration::from_secs(1) {
             problems.insert(format!("{name} took {time:?}"), format!("{data:02x?}"));
         }
@@ -112,7 +113,7 @@ async fn handle_all(
             problems.entry(panic).or_insert_with(|| format!("{name} {data:02x?}"));
         }
     }
-    eprintln!("{} packets of {} types handled", handled.values().sum::<usize>(), handled.len());
+    println!("{} packets of {} types handled", handled.values().sum::<usize>(), handled.len());
     problems
 }
 
@@ -143,7 +144,7 @@ fn assert_none(problems: BTreeMap<String, String>) {
 }
 
 fn of_a_client(random: &mut StdRng) -> Vec<(String, Bytes, i32)> {
-    let codec = codec(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+    let codec = codec(DEFAULT_BEDROCK_PROTOCOL).expect("our own version");
     let mut packets = Vec::new();
     // Not the packets of the login
     for definition in codec.definitions().filter(|it| it.recipient != PacketRecipient::Client && ![1, 193].contains(&it.id)) {
@@ -155,12 +156,12 @@ fn of_a_client(random: &mut StdRng) -> Vec<(String, Bytes, i32)> {
     packets
 }
 
-async fn handle_of_a_client(session: &Arc<GeyserSession>, id: i32, data: Bytes) {
-    PacketHandler::new(session.clone()).handle_packet_raw(id as u32, data).await;
+fn handle_of_a_client(session: &Arc<GeyserSession>, id: i32, data: Bytes) {
+    PacketHandler::new(session.clone()).handle_packet_raw(id as u32, data);
 }
 
 fn of_a_server(random: &mut StdRng, state: ProtocolState) -> Vec<(String, Bytes, i32)> {
-    let registry = MINECRAFT_CODEC.get_registry(state).unwrap();
+    let registry = MINECRAFT_CODEC.get_registry(state).expect("every state");
     let mut packets = Vec::new();
     for definition in (0..).map_while(|id| registry.get_clientbound_definition(id)) {
         let found = readable(random, setting("GEYSERITE_FUZZ_ROUNDS", 100), |data| {
@@ -193,7 +194,7 @@ async fn nonsense_in_the_game() {
         if id < 0 {
             handle_of_a_server(session, !id, data);
         } else {
-            handle_of_a_client(session, id, data).await;
+            handle_of_a_client(session, id, data);
         }
     })
     .await;

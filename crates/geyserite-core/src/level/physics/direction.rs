@@ -95,7 +95,7 @@ impl Direction {
             Direction::East => Direction::South,
             Direction::South => Direction::West,
             Direction::West => Direction::North,
-            _ => panic!("Unable to get CW facing of {:?}", self),
+            _ => panic!("Unable to get CW facing of {self:?}"),
         }
     }
 
@@ -109,7 +109,7 @@ impl Direction {
             Direction::West => Direction::South,
             Direction::South => Direction::East,
             Direction::East => Direction::North,
-            _ => panic!("Unable to get CCW facing of {:?}", self),
+            _ => panic!("Unable to get CCW facing of {self:?}"),
         }
     }
 

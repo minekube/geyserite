@@ -309,7 +309,7 @@ fn write_auth_jwt_v291(payload: &AuthPayload) -> Result<String, ProtocolError> {
         AuthPayload::CertificateChain { chain, .. } => {
             let json = serde_json::json!({ "chain": chain });
             serde_json::to_string(&json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize auth chain: {}", e))
+                ProtocolError::SerializeError(format!("Failed to serialize auth chain: {e}"))
             })
         }
         AuthPayload::Token { .. } => Err(ProtocolError::SerializeError(
@@ -333,7 +333,7 @@ fn read_auth_jwt_v291(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
         .iter()
         .map(|v| {
             v.as_str()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .ok_or_else(|| {
                     ProtocolError::DeserializeError("Expected String in login chain".to_string())
                 })
@@ -371,7 +371,7 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
         AuthPayload::CertificateChain { chain, .. } => {
             let cert_json = serde_json::json!({ "chain": chain });
             let cert_str = serde_json::to_string(&cert_json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {}", e))
+                ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {e}"))
             })?;
             serde_json::json!({
                 "AuthenticationType": auth_type_ordinal,
@@ -389,7 +389,7 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
     };
 
     serde_json::to_string(&json).map_err(|e| {
-        ProtocolError::SerializeError(format!("Failed to serialize auth payload: {}", e))
+        ProtocolError::SerializeError(format!("Failed to serialize auth payload: {e}"))
     })
 }
 
@@ -409,15 +409,14 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     }
     let auth_type_ordinal = json
         .get("AuthenticationType")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             ProtocolError::DeserializeError("Missing AuthenticationType in JWT".to_string())
         })? as i32;
 
     let auth_type = AuthType::from_wire_ordinal(auth_type_ordinal).ok_or_else(|| {
         ProtocolError::DeserializeError(format!(
-            "Invalid AuthenticationType ordinal: {}",
-            auth_type_ordinal
+            "Invalid AuthenticationType ordinal: {auth_type_ordinal}"
         ))
     })?;
 
@@ -497,7 +496,7 @@ mod tests {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Unknown);
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert!(decoded.client_data_jwt.starts_with("eyJ"));
     }
@@ -528,7 +527,7 @@ mod tests {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Full);
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert_eq!(decoded.client_data_jwt, "client_jwt_data");
     }
@@ -553,7 +552,7 @@ mod tests {
                 assert_eq!(token, "my_auth_token");
                 assert_eq!(*auth_type, AuthType::Guest);
             }
-            _ => panic!("Expected Token payload"),
+            AuthPayload::CertificateChain { .. } => panic!("Expected Token payload"),
         }
     }
 
@@ -638,7 +637,7 @@ mod tests {
             AuthPayload::CertificateChain { chain, .. } => {
                 assert!(chain.is_empty());
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert!(decoded.client_data_jwt.is_empty());
     }

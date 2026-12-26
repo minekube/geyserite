@@ -66,7 +66,7 @@ pub fn translate_skull(
             let (x, y, z) = position;
             let state = session.block_at(position);
             // The head can be gone by now
-            if state.block().is_some_and(|block| block.is_player_head()) {
+            if state.block().is_some_and(crate::level::block::java_block::JavaBlock::is_player_head) {
                 if let Some(block) = put_skull(session, position, &profile, state) {
                     session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
                 }

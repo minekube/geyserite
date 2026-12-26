@@ -208,13 +208,13 @@ impl GeyserCustomBlockDataBuilder {
             // Check for duplicates (comparing PropertyValue enum values)
             let mut seen = std::collections::HashSet::new();
             for value in values {
-                if !seen.insert(format!("{:?}", value)) {
-                    return Err(format!("{} has duplicate values", prop_name));
+                if !seen.insert(format!("{value:?}")) {
+                    return Err(format!("{prop_name} has duplicate values"));
                 }
             }
 
             if values.is_empty() {
-                return Err(format!("{} contains no values", prop_name));
+                return Err(format!("{prop_name} contains no values"));
             }
         }
 

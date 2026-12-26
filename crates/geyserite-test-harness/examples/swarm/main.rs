@@ -8,6 +8,8 @@
 //! servers. They fly in creative mode, so that no wall is in their way. It says when everybody is
 //! there and lets them play for the given time, which is when the proxy can be measured.
 
+#![expect(clippy::print_stdout, clippy::unwrap_used, reason = "it is an example")]
+
 mod tap;
 
 use std::collections::{HashMap, VecDeque};

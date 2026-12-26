@@ -381,9 +381,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_i16::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_i16::<LittleEndian>(v)?
+                self.writer.write_i16::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -394,7 +394,7 @@ where
             Variant::BigEndian => self.writer.write_i32::<BigEndian>(v)?,
             Variant::LittleEndian => self.writer.write_i32::<LittleEndian>(v)?,
             Variant::NetworkEndian => self.writer.write_i32_varint(v)?,
-        };
+        }
 
         Ok(())
     }
@@ -405,7 +405,7 @@ where
             Variant::BigEndian => self.writer.write_i64::<BigEndian>(v)?,
             Variant::LittleEndian => self.writer.write_i64::<LittleEndian>(v)?,
             Variant::NetworkEndian => self.writer.write_i64_varint(v)?,
-        };
+        }
 
         Ok(())
     }
@@ -415,9 +415,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_f32::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_f32::<LittleEndian>(v)?
+                self.writer.write_f32::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -427,9 +427,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_f64::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_f64::<LittleEndian>(v)?
+                self.writer.write_f64::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -464,10 +464,8 @@ where
         ))
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, _: &T) -> Result<(), NbtError> {
-        Err(NbtError::Unsupported(
-            "Serializing Options is not supported",
-        ))
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), NbtError> {
+        value.serialize(self)
     }
 
     fn serialize_unit(self) -> Result<(), NbtError> {

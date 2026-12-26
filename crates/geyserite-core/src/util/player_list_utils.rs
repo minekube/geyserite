@@ -65,8 +65,8 @@ pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<SharedEn
     while entries.peek().is_some() {
         let entries: Vec<_> = entries.by_ref().take(MAX_ADDED_ENTRIES).collect();
         let size = entries.iter().map(SharedEntry::size).sum();
-        session.send_large_packet::<PlayerListPacket>(size, move |buf, version| {
-            write_added_entries(entries.iter().map(SharedEntry::build), buf, version)
+        session.send_large_packet::<PlayerListPacket>(size, move |buf, version, skins| {
+            write_added_entries(entries.iter().map(SharedEntry::build), buf, version, skins)
         });
     }
 }
@@ -167,13 +167,13 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     // Try to find the player's session to get their XUID
     if let Some(player_session) = crate::skin::provider::connection_by_uuid(&player_uuid) {
         if let Some(xuid) = player_session.xuid() {
-            return xuid.to_string();
+            return xuid;
         }
     }
 
     // If this is the session's own player, use their XUID
     if session.player_uuid() == player_uuid {
-        return session.xuid().unwrap_or_default().to_string();
+        return session.xuid().unwrap_or_default();
     }
 
     // For UUID version 0 (Bedrock players), extract XUID from least significant bits
@@ -270,5 +270,70 @@ mod tests {
             let removed = (!persistent).then(|| PlayerListAction::Remove(vec![uuid]));
             assert_eq!(sent.collect::<Vec<_>>(), Vec::from_iter(removed));
         }
+    }
+
+    /// Who gets the same skins as others can't tell: the packets have the bytes they always had
+    #[tokio::test]
+    async fn skins_that_are_compressed_once_give_the_same_packets() {
+        use bedrock_protocol_rs::network::{CompressionAlgorithm, PacketCodec};
+        use bedrock_protocol_rs::packet::VersionedPacket;
+        use bytes::Bytes;
+
+        const PLAYERS: u128 = 40;
+        let noise = |seed: u32, size: u32| (0..size).map(|at| ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 25) as u8).collect::<Vec<_>>();
+        let shown = |player: u128| {
+            let mut shown = determine_fallback_skin_data(Uuid::from_u128(player));
+            // Some have a skin of their own, one of them a large one, and the others share theirs
+            match player % 4 {
+                0 => shown.skin = crate::skin::types::Skin::new(format!("own {player}"), noise(player as u32, 64 * 64 * 4)),
+                1 if player == 1 => shown.skin = crate::skin::types::Skin::new("large", noise(7, 128 * 128 * 4)),
+                _ => {}
+            }
+            shown
+        };
+        let mut sizes = Vec::new();
+        // The second one gets everything from the table, the entity ids differ
+        for viewer in 1..=2 {
+            let mut listener = crate::session::listener_for_test().await;
+            let client = rak_rs::Client::default();
+            let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
+            let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
+            session.upstream().read().connection().enable_compression(256, 6);
+            let entries = |session: &GeyserSession| -> Vec<_> {
+                let skin = |player| SharedSkin::new(session, shown(player));
+                let id = |player| 1000 * viewer + player as u64;
+                (0..PLAYERS).map(|it| build_entry_manually(session, Uuid::from_u128(it), &format!("P{it}"), id(it), skin(it))).collect()
+            };
+            batch_send_player_list_add(&session, entries(&session));
+
+            // As every packet was before, in one piece
+            let version = session.upstream().read().codec_version();
+            let expected: Vec<Bytes> = entries(&session)
+                .chunks(MAX_ADDED_ENTRIES)
+                .map(|entries| {
+                    let mut data = bytes::BytesMut::new();
+                    bedrock_protocol_rs::types::VarIntWrite::write_unsigned_var_int(&mut data, PlayerListPacket::packet_id());
+                    let action = PlayerListAction::Add(entries.iter().map(SharedEntry::build).collect());
+                    PlayerListPacket { action }.serialize(&mut data, version).unwrap();
+                    data.freeze()
+                })
+                .collect();
+
+            let mut codec = PacketCodec::new();
+            codec.enable_compression(CompressionAlgorithm::Zlib, 256, 6);
+            let (mut received, mut size) = (Vec::new(), 0);
+            while received.len() < expected.len() {
+                let batch = tokio::time::timeout(std::time::Duration::from_secs(20), client.recv()).await.unwrap().unwrap();
+                size += batch.len();
+                let packets = codec.decode_batch(batch.slice(1..)).unwrap();
+                assert_eq!(packets.len(), 1, "each of them is a batch of its own");
+                received.extend(packets);
+            }
+            assert!(received == expected, "viewer {viewer} got something else");
+            let before: usize = expected.iter().map(|packet| codec.encode_batch(&[packet.clone()]).unwrap().len()).sum();
+            sizes.push((size, before));
+        }
+        // The geometry is in each skin again, where the compression found it in the entry before
+        assert!(sizes.iter().all(|(now, before)| *now < before + 40 * 600), "{sizes:?}");
     }
 }

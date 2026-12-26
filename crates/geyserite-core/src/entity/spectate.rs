@@ -95,10 +95,7 @@ impl EntitySpectateHelper {
     ///
     /// Ported from: Java's `EntitySpectateHelper.stop(GeyserSession)`.
     pub fn stop(session: &GeyserSession) {
-        let target = match session.spectated_entity() {
-            Some(target) => target,
-            None => return,
-        };
+        let Some(target) = session.spectated_entity() else { return };
         session.set_spectated_entity(None);
         session.set_spectate_mode(SpectateMode::FirstPerson);
         if target.is_valid() {
@@ -113,10 +110,7 @@ impl EntitySpectateHelper {
     ///
     /// Ported from: Java's `EntitySpectateHelper.cycleMode(GeyserSession)`.
     pub fn cycle_mode(session: &GeyserSession) {
-        let target = match session.spectated_entity() {
-            Some(target) => target,
-            None => return,
-        };
+        let Some(target) = session.spectated_entity() else { return };
         let mode = session.spectate_mode().next();
         session.set_spectate_mode(mode);
         apply(session, &target, mode);
@@ -128,10 +122,7 @@ impl EntitySpectateHelper {
     /// Ported from: Java's `EntitySpectateHelper.tick(GeyserSession)`, called from
     /// `GeyserSession#tick()`.
     pub fn tick(session: &GeyserSession) {
-        let target = match session.spectated_entity() {
-            Some(target) => target,
-            None => return,
-        };
+        let Some(target) = session.spectated_entity() else { return };
         if !target.is_valid() {
             Self::stop(session);
             return;

@@ -98,7 +98,7 @@ async fn many_names_leave_a_large_team_quickly() {
     t.team("new", EMPTY, EMPTY, Always, None, &[]);
     let before = crate::test_time::thread_time();
     t.join("new", &names[700..]);
-    let time = crate::test_time::thread_time() - before;
+    let time = crate::test_time::thread_time().saturating_sub(before);
     assert!(time.as_secs() < 3, "{time:?}");
     while t.next_packet().is_some() {}
 }

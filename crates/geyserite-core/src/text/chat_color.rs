@@ -120,8 +120,8 @@ pub fn chat_color_for(team_color: TeamColor) -> &'static str {
 /// Strip all color codes from a string
 pub fn strip_color(input: &str) -> String {
     let mut result = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    
+    let mut chars = input.chars();
+
     while let Some(c) = chars.next() {
         if c == ESCAPE {
             // Skip the next character (the color code)
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn test_to_ansi() {
-        let input = format!("{}Hello {}World", RED, GREEN);
+        let input = format!("{RED}Hello {GREEN}World");
         let output = to_ansi(&input);
         assert!(output.contains("\x1b[31;1m"));
         assert!(output.contains("\x1b[32;1m"));
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn test_strip_color() {
-        let input = format!("{}Hello {}World{}", RED, GREEN, RESET);
+        let input = format!("{RED}Hello {GREEN}World{RESET}");
         let stripped = strip_color(&input);
         assert_eq!(stripped, "Hello World");
     }

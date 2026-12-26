@@ -18,6 +18,7 @@ mod cancellation;
 mod handler;
 pub mod packet;
 #[cfg(all(test, unix))]
+#[expect(clippy::unwrap_used, reason = "only for tests")]
 mod tests;
 // Java needs Epoll for this, which only Linux has
 #[cfg(any(target_os = "linux", all(test, unix)))]

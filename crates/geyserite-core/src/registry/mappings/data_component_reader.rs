@@ -155,7 +155,7 @@ pub fn read_data_component(
         }
         "minecraft:swing_animation" | "minecraft:attack_animation" => {
             let duration = node.optional("duration", positive_int)?.unwrap_or(6);
-            #[allow(deprecated)]
+            #[expect(deprecated, reason = "it still has to work")]
             let component = match identifier.as_str() {
                 "minecraft:swing_animation" => java::swing_animation(),
                 _ => java::attack_animation(),

@@ -556,7 +556,7 @@ mod tests {
         cx.class().spawn(cx);
         sent(&session);
         let display = entity.class().find::<TextDisplayEntity>().unwrap();
-        display.parent.set_left_rotation(cx, vek::Quaternion::zero());
+        display.parent.set_left_rotation(cx, Quaternion::zero());
         cx.update_bedrock_metadata();
         assert!(session.take_sent::<DebugDrawerPacket>().is_empty());
     }

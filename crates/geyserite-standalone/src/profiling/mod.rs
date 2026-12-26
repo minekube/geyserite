@@ -28,10 +28,10 @@ fn statistics() -> String {
 }
 
 /// Writes a result to a file that is not there yet
-fn save(folder: &Path, kind: &str, extension: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+fn save(folder: &Path, kind: &str, content: &[u8]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     let seconds = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    let path = folder.join(format!("{kind}-{seconds}.{extension}"));
+    let path = folder.join(format!("{kind}-{seconds}.pb"));
     std::fs::write(&path, content)?;
     Ok(path)
 }

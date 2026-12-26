@@ -5,6 +5,9 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/
 
+// Bytes follow the order of a loop
+#![warn(clippy::iter_over_hash_type)]
+
 mod add_entity;
 mod add_item_entity;
 mod add_painting;

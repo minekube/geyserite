@@ -1,6 +1,8 @@
 //! Compares the blocks of items between the Bedrock versions. Only the registries are used, so it
 //! doesn't matter how these keep their data.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::collections::BTreeSet;
 
 use geyserite_core::registry::{BedrockBlock, BlockMappings, BlockRegistries, ItemRegistries, Registries};

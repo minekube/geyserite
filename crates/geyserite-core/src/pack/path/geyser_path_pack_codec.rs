@@ -71,7 +71,7 @@ impl GeyserPathPackCodec {
                 }
             }
             Err(e) => {
-                panic!("Could not check last modified time: {}", e);
+                panic!("Could not check last modified time: {e}");
             }
         }
     }
@@ -102,7 +102,8 @@ impl PackCodec for GeyserPathPackCodec {
 
     fn size(&self) -> u64 {
         self.check_last_modified();
-        if let Some(size) = *self.size.lock() {
+        let known = *self.size.lock();
+        if let Some(size) = known {
             return size;
         }
 

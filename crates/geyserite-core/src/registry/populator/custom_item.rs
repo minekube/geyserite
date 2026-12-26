@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "it still has to work")]
     fn items_of_the_old_api_become_definitions() {
         let registry = Arc::new(CustomItemRegistry::default());
         let mut event = GeyserDefineCustomItemsEvent::new(registry.clone());

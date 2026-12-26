@@ -51,6 +51,7 @@ pub(super) enum End {
 
 impl LegacySkinUploader {
     pub fn new() -> (Arc<Self>, mpsc::UnboundedReceiver<String>) {
+        #[expect(clippy::disallowed_methods, reason = "one skin for each login, as in Java")]
         let (uploads, to_upload) = mpsc::unbounded_channel();
         let uploader = Arc::new(Self {
             uploads,
@@ -289,6 +290,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn queues_only_after_the_api_was_reached_once() {
+        #[expect(clippy::disallowed_methods, reason = "it is a test")]
         let (sender, mut uploads) = mpsc::unbounded_channel();
         let mut queue = None;
         sender.send("lost".to_string()).unwrap();

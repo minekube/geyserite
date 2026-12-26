@@ -6,7 +6,6 @@
 
 use std::io;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::codec::ReceivedPacket;
@@ -25,6 +24,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
 use super::event_loop::{self, AnswersFrom};
+use super::slow_client::LONGEST_PAUSE;
 use super::GeyserSession;
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
@@ -141,7 +141,7 @@ async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
     let preamble = haproxy.then(|| proxy_protocol_header(session.address(), address));
-    #[allow(unused_mut)]
+    #[cfg_attr(not(feature = "packet-capture"), expect(unused_mut, reason = "only the capture changes it"))]
     let (mut downstream, reader) = DownstreamSession::connect(address, preamble).await?;
     #[cfg(feature = "packet-capture")]
     if let Some(session) = session.get_arc() {
@@ -449,7 +449,7 @@ async fn receive_game_packet(
             session.wait_until_done(AnswersFrom::Server).await;
         }
         // As long as `slow_client` makes a server wait at most
-        let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().elapsed());
+        let longest = LONGEST_PAUSE.saturating_sub(reader.caught_up().elapsed());
         let share = session.upstream().read().wait_for_share(longest);
         share.await;
     }
@@ -572,7 +572,7 @@ mod tests {
         for state in [ProtocolState::Configuration, ProtocolState::Game] {
             let id = MINECRAFT_CODEC.get_registry(state).unwrap().get_clientbound_id::<ClientboundCustomPayloadPacket>();
             for (channel, expected) in [(PLUGIN_MESSAGE, true), ("minecraft:brand", false)] {
-                let mut data = bytes::BytesMut::new();
+                let mut data = BytesMut::new();
                 ClientboundCustomPayloadPacket { channel: channel.to_owned(), data: vec![1] }.serialize(&mut data);
                 assert_eq!(runs_on_network_thread(state, &RawPacket::new(id.unwrap(), data.freeze())), expected);
             }
@@ -583,7 +583,7 @@ mod tests {
         assert!(!runs_on_network_thread(ProtocolState::Configuration, &keep_alive));
     }
 
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use bedrock_protocol_rs::packet::{DisconnectPacket, TextPacket};
     use bytes::BytesMut;
@@ -647,7 +647,7 @@ mod tests {
                 let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
                 let count = match reading.await.expect("the player says nothing") {
                     // They left before they read everything
-                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => 0,
+                    Err(error) if error.kind() == io::ErrorKind::ConnectionReset => 0,
                     result => result.unwrap(),
                 };
                 if count == 0 {
@@ -965,7 +965,7 @@ mod tests {
     /// With one thread nobody answers while what the slow client gets is compressed, which can take seconds here
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn others_get_large_packets_while_a_slow_client_holds_up_its_server() {
-        let _alone = crate::network::downstream::LARGE_PACKETS_IN_TESTS.lock().await;
+        let _alone = downstream::LARGE_PACKETS_IN_TESTS.lock().await;
         let (slow, mut its_server) = joined().await;
         let (other, mut other_server) = joined().await;
         for (session, server) in [(&slow, &mut its_server), (&other, &mut other_server)] {
@@ -1094,6 +1094,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn nobody_has_many_places() {
+        // Another test has the places of everybody for a while
+        let _alone = downstream::LARGE_PACKETS_IN_TESTS.lock().await;
         let (session, game, mut reader, _server) = receiving().await;
         let (free, stuck) = std::sync::mpsc::channel::<()>();
         session.execute_in_event_loop(move |_| _ = stuck.recv());
@@ -1280,14 +1282,14 @@ mod tests {
     #[tokio::test]
     async fn the_task_of_a_connection_has_its_reader_once() {
         let (session, _listener) = player(AuthType::Offline).await;
-        let (connection, reader) = (std::mem::size_of_val(&run_connection(session)), std::mem::size_of::<DownstreamReader>());
+        let (connection, reader) = (size_of_val(&run_connection(session)), size_of::<DownstreamReader>());
         assert!(connection < 2 * reader + 512, "{connection} bytes with a reader of {reader}");
     }
 
     #[tokio::test]
     async fn waiting_for_the_connection_needs_no_room_for_it() {
         let (session, _listener) = player(AuthType::Offline).await;
-        let (waiting, connection) = (std::mem::size_of_val(&run(session.clone())), std::mem::size_of_val(&run_connection(session)));
+        let (waiting, connection) = (size_of_val(&run(session.clone())), size_of_val(&run_connection(session)));
         assert!(waiting <= 64, "{waiting} of {connection} bytes");
     }
 

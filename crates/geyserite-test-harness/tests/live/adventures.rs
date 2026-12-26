@@ -143,7 +143,7 @@ pub async fn dragon(live: &Live) -> Result<()> {
     live.command(&format!("{end} tp Steve 0.5 130 0.5")).await?;
     steve.until("they are in the End", |state| state.dimension == END && !state.changes_dimension).await?;
     // They heal it
-    live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await.ok();
+    let _ = live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await;
     // The server has one of its own the first time
     live.command(&format!(
         "{end} execute unless entity {SELECTOR} run summon minecraft:ender_dragon 0 110 0 {{DragonPhase:0}}"
@@ -165,7 +165,8 @@ pub async fn dragon(live: &Live) -> Result<()> {
             trail.pop_front();
         }
         // It also flies further away than players see
-        if let Some(here) = steve.state().entities_of(DRAGON).next().map(|it| it.position) {
+        let shown = steve.state().entities_of(DRAGON).next().map(|it| it.position);
+        if let Some(here) = shown {
             let off = trail.iter().map(|there| far(here, *there)).fold(f32::MAX, f32::min);
             ensure!(off < 10.0, "the dragon is at {there:?}, but they see it at {here:?}");
             seen += 1;
@@ -282,7 +283,7 @@ pub async fn spectator(live: &Live) -> Result<()> {
         sleep(Duration::from_millis(500)).await;
         let views = steve.packets::<CameraInstructionPacket>(since);
         ensure!(views.is_empty(), "the camera still changes after {how}: {views:?}");
-        live.command("kill @e[type=minecraft:cow]").await.ok();
+        let _ = live.command("kill @e[type=minecraft:cow]").await;
         steve.until("no cow is left", |state| state.entities_of("minecraft:cow").next().is_none()).await?;
     }
     live.command("gamemode survival Steve").await?;

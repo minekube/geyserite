@@ -125,10 +125,9 @@ impl BlockMappingsReaderV1 {
                 }
             }
         }
-        if components_by_state.is_empty() {
+        let Some((first_state, _)) = components_by_state.first() else {
             return Err(InvalidCustomMappingsFileException::new(format!("Unknown Java block: {identifier}")));
-        }
-        let first_state = components_by_state.first().unwrap().0;
+        };
         let default_components = self.create_custom_block_components_mapping(element, first_state, name)?;
         self.create_custom_block_mapping(block_data_builder.components(default_components), components_by_state, identifier, !only_override_states)
     }

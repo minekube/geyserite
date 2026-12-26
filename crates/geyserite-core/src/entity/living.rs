@@ -200,7 +200,7 @@ impl GeyserAttributeType {
             | Self::ArmorToughness | Self::AttackKnockback | Self::MiningEfficiency
             | Self::Absorption | Self::Exhaustion | Self::Experience | Self::ExperienceLevel => 0.0,
             Self::MovementSpeed => 0.1,
-            Self::FlyingSpeed => 0.4000000059604645,
+            Self::FlyingSpeed => 0.4,
             Self::AttackDamage => 1.0,
             Self::HorseJumpStrength => 0.7,
             Self::FrictionModifier | Self::Bounciness | Self::BlockBreakSpeed | Self::Scale => 1.0,

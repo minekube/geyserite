@@ -179,7 +179,7 @@ impl Provider {
                     continue;
                 }
                 if signed && refusal.code == "generation_fenced" {
-                    self.relinquish(|log| log.replaced());
+                    self.relinquish(super::log::ProviderLog::replaced);
                 } else if signed && refusal.code == "registration_gone" {
                     self.relinquish(|log| log.registration_gone(&refusal.to_string()));
                 }

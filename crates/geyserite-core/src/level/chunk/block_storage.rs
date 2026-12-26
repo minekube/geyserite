@@ -110,7 +110,7 @@ impl BlockStorage {
         let words = self.bit_array.words();
         let start = buffer.len();
         buffer.resize(start + words.len() * 4, 0);
-        for (bytes, word) in buffer[start..].chunks_exact_mut(4).zip(words) {
+        for (bytes, word) in buffer[start..].as_chunks_mut::<4>().0.iter_mut().zip(words) {
             bytes.copy_from_slice(&word.to_le_bytes());
         }
 

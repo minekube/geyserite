@@ -563,9 +563,7 @@ mod tests {
         assert_eq!(state.piston_head_pos(), (3, 64, 5));
         let flattened = state.flattened_attached_blocks();
         assert_eq!(flattened.len(), 6);
-        assert!(flattened.chunks_exact(3).all(|xyz| {
-            (xyz == [4, 64, 5]) || (xyz == [5, 64, 5])
-        }));
+        assert!(flattened.as_chunks::<3>().0.iter().all(|xyz| [[4, 64, 5], [5, 64, 5]].contains(xyz)));
 
         state.update_progress();
         assert_eq!(state.progress, 0.5);

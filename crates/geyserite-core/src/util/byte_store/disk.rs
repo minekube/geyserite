@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Everything can be slow, and is called without a lock that others need
 pub(super) trait Disk: Send + Sync {
@@ -76,7 +76,9 @@ impl Disk for File {
             system.assume_init()
         };
         // Without what is only for the administrator
-        Ok((system.f_bavail as u64).saturating_mul(system.f_frsize as u64))
+        #[expect(trivial_numeric_casts, reason = "their type is another one on each system")]
+        let (blocks, size) = (system.f_bavail as u64, system.f_frsize as u64);
+        Ok(blocks.saturating_mul(size))
     }
 
     #[cfg(not(unix))]
@@ -101,7 +103,7 @@ pub(super) fn open(folders: &[PathBuf]) -> io::Result<(File, String)> {
     Err(io::Error::other(errors.join(", ")))
 }
 
-fn open_in(folder: &PathBuf) -> io::Result<File> {
+fn open_in(folder: &Path) -> io::Result<File> {
     let file = tempfile::tempfile_in(folder)?;
     // It never had a name that others could open, but the file can still be found through the process
     #[cfg(unix)]

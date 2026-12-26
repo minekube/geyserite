@@ -11,7 +11,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -53,7 +53,13 @@ pub(crate) fn check() {
     }
     if let Some(used) = watch.used() {
         watch.react(used, Instant::now(), &release);
+        IS_SHORT.store(watch.state.lock().is_short, Ordering::Relaxed);
     }
+}
+
+/// Whether little memory was left when somebody looked last
+pub(crate) fn is_short() -> bool {
+    IS_SHORT.load(Ordering::Relaxed)
 }
 
 /// How much there may be at most of something of which there is `now`, so that the rest still fits. Never more than
@@ -76,6 +82,8 @@ pub fn status() -> Option<MemoryStatus> {
     let (used, state) = (watch.used()?, watch.state.lock());
     Some(MemoryStatus { limit: watch.limit, used, is_short: state.is_short })
 }
+
+static IS_SHORT: AtomicBool = AtomicBool::new(false);
 
 static WATCH: LazyLock<Option<Watch>> = LazyLock::new(|| {
     // The tests share their machine

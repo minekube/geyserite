@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, ItemData, Vector3f};
-use bedrock_protocol_rs::BedrockPacket;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, Vector3f};
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
@@ -114,7 +113,7 @@ pub struct ClientState {
     /// How many inputs the client has made
     pub ticks: u64,
     /// When it made the last one
-    pub last_tick: Option<std::time::Instant>,
+    pub last_tick: Option<Instant>,
     pub game_type: i32,
     pub screen: Screen,
     pub attributes: HashMap<String, f32>,
@@ -252,12 +251,11 @@ impl ClientState {
     }
 
     fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
-        self.screen.apply(packet, self.runtime_id, self.unique_id);
+        self.screen.apply(packet, self.runtime_id);
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
-                /// Only the first arm for a packet would run, so a second one does not compile.
-                #[allow(dead_code)]
+                #[allow(dead_code, reason = "only the first arm for a packet would run, so a second one does not compile")]
                 trait HasOneArm {}
                 $(impl HasOneArm for $type {})*
                 $(if let Some($packet) = any.downcast_ref::<$type>() {
@@ -305,7 +303,8 @@ impl ClientState {
                 self.entities.clear();
                 // The loading screen takes the place of a chest, and nobody sits on what is gone
                 self.open_container = None;
-                self.screen.vehicle = None;
+                self.vehicle = None;
+                self.vehicles.clear();
             };
             NetworkChunkPublisherUpdatePacket => |p| {
                 // A client only keeps chunks within this distance
@@ -728,7 +727,7 @@ fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
 
 impl SeenEntity {
     pub fn name_tag(&self) -> &str {
-        match self.metadata.get(bedrock_protocol_rs::types::entity_data_id::NAME) {
+        match self.metadata.get(entity_data_id::NAME) {
             Some(EntityDataValue::String(name)) => name,
             _ => "",
         }

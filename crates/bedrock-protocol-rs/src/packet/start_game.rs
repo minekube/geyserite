@@ -129,7 +129,7 @@ pub struct StartGamePacket {
     #[wire(U8)]
     pub editor_level_migration_version: EditorLevelMigrationVersion,
     pub day_cycle_stop_time: i32,
-    #[wire(super::start_game::EduOffers)]
+    #[wire(EduOffers)]
     pub edu_edition_offers: i32,
     pub edu_features_enabled: bool,
     pub education_production_id: String,
@@ -144,14 +144,14 @@ pub struct StartGamePacket {
     pub platform_broadcast_mode: GamePublishSetting,
     pub commands_enabled: bool,
     pub texture_packs_required: bool,
-    #[wire(super::start_game::GameRules)]
+    #[wire(GameRules)]
     pub game_rules: Vec<GameRuleData>,
     #[wire(LeList<Own>)]
     pub experiments: Vec<ExperimentData>,
     pub experiments_previously_toggled: bool,
     pub bonus_chest_enabled: bool,
     pub starting_with_map: bool,
-    #[wire(super::start_game::Permission)]
+    #[wire(Permission)]
     pub default_player_permission: PlayerPermission,
     #[wire(I32Le)]
     pub server_chunk_tick_range: i32,
@@ -205,7 +205,7 @@ pub struct StartGamePacket {
     #[since(1001)]
     #[until(2168)]
     pub logging_chat: bool,
-    #[wire(Opt<super::start_game::JoinInfo>)]
+    #[wire(Opt<JoinInfo>)]
     pub server_configuration_join_info: Option<ServerConfigurationJoinInfo>,
     pub server_id: String,
     pub scenario_id: String,

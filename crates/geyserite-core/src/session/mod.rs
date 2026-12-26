@@ -17,6 +17,7 @@ pub mod lifecycle;
 mod manager;
 pub mod pending_auth;
 mod movement;
+#[expect(clippy::module_inception, reason = "as GeyserSession in the package session of Java")]
 mod session;
 pub mod session_disconnect_listener;
 mod slow_client;

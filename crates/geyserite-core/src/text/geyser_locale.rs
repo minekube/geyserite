@@ -9,9 +9,8 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
 use super::translations::{Translations, Writer};
@@ -29,10 +28,10 @@ static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
 static FILES: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// The translations of every loaded locale. English is always there, the others fall back to it.
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> =
-    Lazy::new(|| RwLock::new(HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))])));
+static LOCALE_MAPPINGS: LazyLock<RwLock<HashMap<String, Arc<Translations>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))])));
 
-static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(ENGLISH.to_string()));
+static DEFAULT_LOCALE: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new(ENGLISH.to_string()));
 
 pub struct GeyserLocale;
 

@@ -738,7 +738,7 @@ async fn mobs_walk_in_steps_and_fly_off_at_once() {
         };
         JavaEntityPositionSyncTranslator.translate(&session, packet);
     };
-    let cx = class::Cx::new(&session, cow.as_ref());
+    let cx = Cx::new(&session, cow.as_ref());
 
     go_to(4.0);
     let mut way = vec![cow.position().x];

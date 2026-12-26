@@ -153,7 +153,7 @@ macro_rules! own_format {
             type Value = Self;
 
             fn read(buf: &mut Bytes) -> Result<Self> {
-                Ok($name::read(buf)?)
+                $name::read(buf)
             }
 
             fn write(buf: &mut BytesMut, value: &Self) {
@@ -186,12 +186,12 @@ macro_rules! fields {
         impl $crate::packets::wire::Wire for $name {
             type Value = Self;
 
-            #[allow(unused_variables)]
+            #[allow(unused_variables, reason = "a packet can have no fields")]
             fn read(buf: &mut bytes::Bytes) -> $crate::error::Result<Self> {
                 Ok(Self { $($field: <$format as $crate::packets::wire::Wire>::read(buf)?,)* })
             }
 
-            #[allow(unused_variables)]
+            #[allow(unused_variables, reason = "a packet can have no fields")]
             fn write(buf: &mut bytes::BytesMut, value: &Self) {
                 $(<$format as $crate::packets::wire::Wire>::write(buf, &value.$field);)*
             }

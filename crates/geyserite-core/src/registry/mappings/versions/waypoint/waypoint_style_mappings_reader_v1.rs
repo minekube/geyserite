@@ -85,7 +85,7 @@ mod tests {
             let value = serde_json::json!({ "near_distance": distance, "sprites": ["a", "b", "c"] });
             let (id, style) = WaypointStyleMappingsReaderV1::read_entry("example:style", &value)?;
             // 332 is far, everything in between has the second sprite
-            Ok::<_, String>([127.0, 129.0].map(|distance| style.texture_path(&id, distance).to_string()))
+            Ok::<_, String>([127.0, 129.0].map(|distance| style.texture_path(&id, distance)))
         };
         let expected = Ok(["a", "b"].map(|sprite| format!("ui/minecraft/locator_bar_dot/{sprite}")));
         assert_eq!(near(serde_json::json!(128)), expected);

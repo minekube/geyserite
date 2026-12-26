@@ -110,7 +110,8 @@ impl PackedChunk {
     pub fn section(&self, index: usize) -> Option<Result<Arc<UnpackedSection>, i32>> {
         let Ok(number) = u8::try_from(index) else { return Some(Err(AIR)) };
         let place = (self.0.number(), number);
-        if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
+        let known = UNPACKED.lock().get(&place).and_then(Weak::upgrade);
+        if let Some(section) = known {
             return Some(Ok(section));
         }
         // This may wait for the disk
@@ -175,7 +176,9 @@ impl Section<'_> {
 
 /// The sections that somebody reads right now, by the number of the chunk and their index. Each of
 /// them keeps its chunk, so that no other chunk gets the number.
-static UNPACKED: LazyLock<Mutex<HashMap<(u32, u8), Weak<UnpackedSection>>>> = LazyLock::new(Mutex::default);
+static UNPACKED: LazyLock<Mutex<HashMap<Place, Weak<UnpackedSection>>>> = LazyLock::new(Mutex::default);
+
+type Place = (u32, u8);
 
 /// A section that is fast to read
 #[derive(Debug)]
@@ -316,6 +319,13 @@ mod tests {
         chunk.section(section).unwrap_or(Err(AIR)).map_or_else(|uniform| uniform, |section| section.get(index))
     }
 
+    /// All of them, as reading them one by one unpacks the section every time
+    fn blocks(chunk: &PackedChunk, section: usize) -> Vec<i32> {
+        let section = chunk.section(section).unwrap_or(Err(AIR));
+        let block = |index| section.as_ref().map_or_else(|uniform| *uniform, |section| section.get(index));
+        (0..BLOCK_STORAGE_SIZE).map(block).collect()
+    }
+
     /// Sections with 1, 2 and more blocks, up to so many that there is no palette
     fn sections(random: &mut StdRng) -> Vec<DataPalette> {
         let mut section = |count: i32| {
@@ -336,9 +346,9 @@ mod tests {
         let sections = sections(&mut StdRng::seed_from_u64(1));
         let chunk = PackedChunk::new(&sections);
         for (number, section) in sections.iter().enumerate() {
-            for index in 0..BLOCK_STORAGE_SIZE {
+            for (index, block) in blocks(&chunk, number).into_iter().enumerate() {
                 let (x, y, z) = position(index);
-                assert_eq!(block(&chunk, number, index), section.get(x, y, z), "{number} {index}");
+                assert_eq!(block, section.get(x, y, z), "{number} {index}");
             }
         }
         assert_eq!(block(&chunk, sections.len(), 0), AIR);
@@ -361,9 +371,9 @@ mod tests {
         let changed = original.with_changes(&changes.into_iter().collect::<Vec<_>>());
         for (chunk, sections) in [(&original, &copies), (&changed, &sections)] {
             for (number, section) in sections.iter().enumerate() {
-                for index in 0..BLOCK_STORAGE_SIZE {
+                for (index, block) in blocks(chunk, number).into_iter().enumerate() {
                     let (x, y, z) = position(index);
-                    assert_eq!(block(chunk, number, index), section.get(x, y, z));
+                    assert_eq!(block, section.get(x, y, z));
                 }
             }
         }

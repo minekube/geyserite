@@ -64,7 +64,7 @@ pub struct WaterdogIdentity {
 /// Operating system of the client device
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(i32)]
-#[allow(non_camel_case_types)]
+#[expect(non_camel_case_types, reason = "the names are those of Java")]
 pub enum DeviceOS {
     #[default]
     Unknown = 0,
@@ -400,13 +400,13 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
 
     // Decode payload (second part)
     let payload_bytes = URL_SAFE_NO_PAD.decode(parts[1])
-        .map_err(|e| ClientDataError::InvalidJwt(format!("Base64 decode failed: {}", e)))?;
+        .map_err(|e| ClientDataError::InvalidJwt(format!("Base64 decode failed: {e}")))?;
 
     let payload_str = String::from_utf8(payload_bytes)
-        .map_err(|e| ClientDataError::InvalidJwt(format!("UTF8 decode failed: {}", e)))?;
+        .map_err(|e| ClientDataError::InvalidJwt(format!("UTF8 decode failed: {e}")))?;
 
     let payload: ClientDataPayload = serde_json::from_str(&payload_str)
-        .map_err(|e| ClientDataError::InvalidJwt(format!("JSON parse failed: {}", e)))?;
+        .map_err(|e| ClientDataError::InvalidJwt(format!("JSON parse failed: {e}")))?;
 
     // Build skin data
     let skin = SkinData {

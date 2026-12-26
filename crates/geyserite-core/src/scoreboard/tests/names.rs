@@ -21,9 +21,9 @@ async fn names_cannot_become_long() {
         other => panic!("{other:?}"),
     };
     let is_limited = |length: usize| assert!((1000..LIMIT).contains(&length), "{length}");
-    t.team("team", &long, &long, NameTagVisibility::Always, None, &["player1"]);
+    t.team("team", &long, &long, Always, None, &["player1"]);
     is_limited(name());
-    t.update_team("team", &long, &long, NameTagVisibility::Always, Some(TeamColor::Red));
+    t.update_team("team", &long, &long, Always, Some(Red));
     is_limited(name());
 
     t.objective(Add, "objective", &long, Some(Fixed(long.clone())));

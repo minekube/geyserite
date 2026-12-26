@@ -119,7 +119,6 @@ impl FloodgateCipher {
     ///
     /// The last two fields let Floodgate subscribe to the skins we upload, and are `-1` and
     /// `null` without `subscriber`. No linked player is known here, which is `null` and `0`.
-    #[allow(clippy::too_many_arguments)]
     pub fn hostname_suffix(
         &self,
         hostname: &str,
@@ -180,7 +179,7 @@ mod tests {
     use super::*;
 
     /// What `BedrockData.toString` writes: the UI profile comes before the input mode
-    const DATA: &str = "1.21.10\0Bedrock\042\01\0en_US\01\02\0198.51.100.9\0null\00\0-1\0null";
+    const DATA: &str = "1.21.10\0Bedrock\x0042\x001\0en_US\x001\x002\x00198.51.100.9\0null\x000\0-1\0null";
 
     #[test]
     fn floodgate_and_gate_aes_key_sizes_round_trip() {
@@ -239,7 +238,7 @@ mod tests {
         assert_eq!(original, host);
         assert_eq!(
             String::from_utf8(cipher.decrypt(encrypted).unwrap()).unwrap(),
-            "1.21.10\0Flood gate\0\01\0en_US\01\02\0198.51.100.9\0null\00\07\0code",
+            "1.21.10\0Flood gate\0\x001\0en_US\x001\x002\x00198.51.100.9\0null\x000\x007\0code",
         );
     }
 

@@ -357,6 +357,8 @@ impl BlockEntities<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
     use crate::util::chunk::index_yzx_to_xzy;
     use crate::level::block::java_block::state;
     use crate::session::cache::custom_biome_cache::tests::custom_biomes;
@@ -437,9 +439,9 @@ mod tests {
 
     #[tokio::test]
     async fn with_erosion_chunks_are_not_stored() {
-        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
-        let handshake = bytes::Bytes::from_static(&[0, 0, 1, 0]);
+        let handshake = Bytes::from_static(&[0, 0, 1, 0]);
         crate::erosion::receive(&session, handshake);
         assert!(session.erosion().is_active());
         let stone = state("stone", &[]).java_id();

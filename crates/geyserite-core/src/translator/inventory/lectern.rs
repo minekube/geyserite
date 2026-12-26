@@ -254,14 +254,12 @@ fn translated_lectern_book(
         .unwrap_or(0) as i32;
 
     let item = ItemTranslator::translate_to_bedrock(session, book);
-    let mut nested = match create_item_nbt(
+    let item_nbt = create_item_nbt(
         mapping.bedrock_identifier,
         item.count as i32,
         item.damage as i32,
-    ) {
-        nbtx::Value::Compound(compound) => compound,
-        _ => unreachable!("create_item_nbt always returns a compound"),
-    };
+    );
+    let nbtx::Value::Compound(mut nested) = item_nbt else { unreachable!("create_item_nbt always returns a compound") };
     if let Some(nbt) = item.nbt.as_ref().filter(|nbt| !nbt.is_empty()) {
         let mut encoded = nbt.as_slice();
         match nbtx::from_le_bytes::<nbtx::Value, _>(&mut encoded) {
@@ -364,8 +362,8 @@ mod tests {
             // No book means no hasBook/page/totalPages/book fields at all (matches Java: the
             // `else` branch just returns the constant tag, unlike the old pre-fix behavior
             // which always emitted hasBook=0).
-            assert!(compound.get("hasBook").is_none());
-            assert!(compound.get("book").is_none());
+            assert!(!compound.contains_key("hasBook"));
+            assert!(!compound.contains_key("book"));
         } else {
             panic!("Expected compound tag");
         }
@@ -385,10 +383,10 @@ mod tests {
                         Some(&nbtx::Value::String("minecraft:writable_book".to_string()))
                     );
                 }
-                other => panic!("Expected book compound, got {:?}", other),
+                other => panic!("Expected book compound, got {other:?}"),
             }
             // The fix commit removed the standalone `isMovable` field lecterns used to add.
-            assert!(compound.get("isMovable").is_none());
+            assert!(!compound.contains_key("isMovable"));
         } else {
             panic!("Expected compound tag");
         }

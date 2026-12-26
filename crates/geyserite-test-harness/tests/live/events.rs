@@ -12,7 +12,6 @@ use std::time::Duration;
 use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{entity_data_id as id, EntityDataMap, EntityFlag};
-use bedrock_protocol_rs::BedrockPacket;
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment};
 use tokio::time::{sleep, Instant};
 
@@ -205,7 +204,7 @@ async fn act(live: &Live, steve: &Client, action: &str) -> Result<()> {
             Ok(())
         }
         Some(("wait", seconds)) => {
-            sleep(Duration::from_secs_f32(seconds.parse()?)).await;
+            sleep(Duration::try_from_secs_f32(seconds.parse()?)?).await;
             Ok(())
         }
         Some(("have", item)) => {

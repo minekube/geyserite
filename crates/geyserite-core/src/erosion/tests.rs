@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
-use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
@@ -17,7 +16,7 @@ use geyserite_api::{DefineNetworkChannelsState, GeyserConnection};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::serverbound::{
-    Direction, PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
+    PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
@@ -492,7 +491,7 @@ async fn the_time_goes_on_if_a_tick_is_cancelled() {
     session.piston_cache().write().set_piston((6, 64, 8), piston);
 
     let ticks = session.ticks();
-    let tick = spawn(&session, |session| session.tick());
+    let tick = spawn(&session, GeyserSession::tick);
     next_requests(&session).await;
     session.erosion().reset();
     // The tick itself is not cancelled
@@ -584,7 +583,7 @@ async fn packets_of_erosion_wait_as_the_bytes_they_are() {
     let (go_on, blocked) = channel::<()>();
     session.execute_in_event_loop(move |_| _ = blocked.recv());
     // Many empty compounds, which take far more memory once they are read
-    let list = nbtx::Value::List(vec![nbtx::Value::Compound(Default::default()); 300_000]);
+    let list = Value::List(vec![Value::Compound(Default::default()); 300_000]);
     let packet = GeyserboundPacket::BlockEntity(Value::Compound([("a".to_owned(), list)].into())).encode();
     for count in 1..=4 {
         receive(&session, packet.clone());
@@ -765,7 +764,7 @@ async fn the_server_sends_block_entities_of_bedrock() {
     let sent = session.take_sent::<BlockEntityDataPacket>();
     let [packet] = &sent[..] else { panic!("{sent:?}") };
     let position = &packet.block_position;
-    assert_eq!((position.x, position.y as i32, position.z), (1, 65, -3));
+    assert_eq!((position.x, position.y, position.z), (1, 65, -3));
     assert_eq!(nbtx::from_net_bytes::<Value, _>(&mut &packet.data[..]).unwrap(), lectern);
 }
 

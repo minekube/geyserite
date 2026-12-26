@@ -1,5 +1,7 @@
 //! Raw-wire regression coverage for Cloudburst inbound editor/pick packets.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::*;
 use bytes::BytesMut;

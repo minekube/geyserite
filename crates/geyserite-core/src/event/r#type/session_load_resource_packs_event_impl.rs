@@ -212,7 +212,7 @@ mod tests {
     use std::io::Cursor;
 
     use geyserite_api::pack_codec::ReadSeek;
-    use geyserite_api::pack::option::{PriorityOption, SubpackOption};
+    use geyserite_api::pack::option::SubpackOption;
     use geyserite_api::pack::PackCodec;
     use geyserite_api::{EventBus, EventRegistrar};
 

@@ -59,12 +59,10 @@ impl ItemTranslator {
 
         let item = &*item.loaded();
         // Look up the item mapping
-        let mapping = session.item_mappings().get_mapping(item.java_id());
-        if mapping.is_none() {
+        let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
             tracing::debug!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::air();
-        }
-        let mapping = mapping.unwrap();
+        };
 
         // Create basic bedrock item data
         let mut result = BedrockItemData {
@@ -1049,7 +1047,7 @@ mod tests {
         let id = session.item_mappings().get_by_identifier("minecraft:firework_rocket").unwrap().java_id;
         let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::with_data_components(id, 1, components));
         assert_eq!(item.can_break.len(), 2);
-        assert!(item.nbt.as_ref().map_or(0, |nbt| nbt.len()) < 100_000);
+        assert!(item.nbt.as_ref().map_or(0, Vec::len) < 100_000);
     }
 
     /// Many texts that are small in the packet, each of them far smaller than the limit of one text

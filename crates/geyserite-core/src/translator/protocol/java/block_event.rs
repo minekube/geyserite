@@ -123,8 +123,8 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
             };
             session.send_packet(&block_event);
         } else if block_id == CHEST || block_id == ENDER_CHEST || block_id == TRAPPED_CHEST
-            || (block_id >= SHULKER_BOX_LOWER && block_id <= SHULKER_BOX_HIGHER)
-            || (block_id >= COPPER_CHEST_LOWER && block_id <= COPPER_CHEST_HIGHER) {
+            || (SHULKER_BOX_LOWER..=SHULKER_BOX_HIGHER).contains(&block_id)
+            || (COPPER_CHEST_LOWER..=COPPER_CHEST_HIGHER).contains(&block_id) {
             // Chest opening/closing animation
             let block_event = BlockEventPacket {
                 x,

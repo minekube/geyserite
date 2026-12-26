@@ -245,7 +245,7 @@ pub async fn crafter(live: &Live) -> Result<()> {
     steve.until("one slot is off", disabled(1 << 4)).await?;
     steve.close_container().await?;
     live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
-    live.command(&format!("execute positioned {X} {GROUND} 0 run kill @e[type=item,distance=..10]")).await.ok();
+    let _ = live.command(&format!("execute positioned {X} {GROUND} 0 run kill @e[type=item,distance=..10]")).await;
     steve.leave().await;
     alex.leave().await;
     Ok(())

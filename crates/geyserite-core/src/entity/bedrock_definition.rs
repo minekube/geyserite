@@ -12,6 +12,7 @@
 //! - org/geysermc/geyser/entity/properties/type/IntProperty.java
 //! - org/geysermc/geyser/entity/properties/type/PropertyType.java
 //! - org/geysermc/geyser/entity/properties/type/StringEnumProperty.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity
 
 use std::{
@@ -408,7 +409,8 @@ impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
                 identifier.clone(),
             ));
         }
-        if let Some(existing) = self.unregistered_custom.read().get(identifier).cloned() {
+        let existing = self.unregistered_custom.read().get(identifier).cloned();
+        if let Some(existing) = existing {
             return Ok(existing);
         }
         let mut pending = self.unregistered_custom.write();
@@ -546,7 +548,7 @@ mod tests {
         assert!(registered.registered());
         assert_eq!(registry.custom_definitions().len(), 1);
         assert!(matches!(
-            registry.register_custom(definition.clone()),
+            registry.register_custom(definition),
             Err(DefinitionRegistrationError::Duplicate(_))
         ));
         registry.freeze();
@@ -568,7 +570,7 @@ mod tests {
         let first = CustomEntityDefinition::parse("test:canonical").unwrap();
         let second = CustomEntityDefinition::parse("test:canonical").unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        registry.register_custom(first.clone()).unwrap();
+        registry.register_custom(first).unwrap();
         assert!(second.registered());
         let looked_up = entity_definition_of(second.identifier()).unwrap();
         assert_eq!(looked_up.identifier(), second.identifier());

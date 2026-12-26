@@ -21,6 +21,10 @@ use crate::util::interner::{Interned, Interner};
 static REGISTRIES: LazyLock<Interner<ReadRegistries>> = LazyLock::new(Interner::default);
 static TAGS: LazyLock<Interner<TagCache>> = LazyLock::new(Interner::default);
 
+/// The id and the data of an entry
+#[cfg(test)]
+type TestEntry<'a> = (&'a str, Option<nbtx::Value>);
+
 #[derive(Debug)]
 struct ReadRegistries {
     key: RegistriesKey,
@@ -102,10 +106,10 @@ impl JavaRegistryTagCache {
     /// Replaces the registries by those with these entries. An entry without data has the one of
     /// Java.
     #[cfg(test)]
-    pub fn set_for_test(&self, registries: &[(&str, &[(&str, Option<nbtx::Value>)])]) {
+    pub fn set_for_test(&self, registries: &[(&str, &[TestEntry])]) {
         self.clear();
         for (registry, entries) in registries {
-            let entry = |(id, data): &(&str, Option<nbtx::Value>)| RegistryEntry { id: id.to_string(), data: data.clone() };
+            let entry = |(id, data): &TestEntry| RegistryEntry { id: id.to_string(), data: data.clone() };
             self.load_registry_data(registry.to_string(), entries.iter().map(entry).collect());
         }
         self.freeze();

@@ -20,7 +20,6 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::BedrockPacket;
 use parking_lot::{Mutex, MutexGuard};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
@@ -174,7 +173,7 @@ impl Client {
         let Some(settings) = packet.as_ref().and_then(|it| it.as_any().downcast_ref::<NetworkSettingsPacket>()) else {
             bail!("the first packet has the id {id} instead of the network settings: {}", ended(&state));
         };
-        connection.enable_compression(usize::from(settings.compression_threshold), 1).await;
+        connection.enable_compression(usize::from(settings.compression_threshold), 1);
         connection.send(&player.login_packet(options.version)?).await?;
 
         let shared = Arc::new(Shared {
@@ -565,7 +564,8 @@ impl Shared {
         let pitch = state.body.as_ref().map_or(0.0, |body| body.pitch);
         input.rotation = (pitch, state.yaw, state.yaw);
         input.interact_rotation = (pitch, state.yaw);
-        if let Some(change) = self.inputs.lock().pop_front() {
+        let change = self.inputs.lock().pop_front();
+        if let Some(change) = change {
             change(&mut input);
         }
         input
@@ -575,7 +575,7 @@ impl Shared {
 /// The resource packs a client still has to get
 struct Packs {
     downloads: bool,
-    waiting: std::collections::VecDeque<String>,
+    waiting: VecDeque<String>,
     /// Bytes that are still missing of the current one
     missing: i64,
 }
@@ -623,7 +623,7 @@ impl Session {
     async fn answer(&mut self, packet: &dyn BedrockPacket) -> Result<()> {
         let connection = &self.shared.connection;
         if let Some(packet) = as_packet::<ServerToClientHandshakePacket>(packet) {
-            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?).await?;
+            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?)?;
             connection.send(&ClientToServerHandshakePacket {}).await?;
         } else if let Some(packet) = as_packet::<ResourcePacksInfoPacket>(packet) {
             if self.packs.downloads {

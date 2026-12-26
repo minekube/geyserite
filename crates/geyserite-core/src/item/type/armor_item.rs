@@ -49,7 +49,7 @@ mod tests {
     use super::*;
     use crate::session::cache::registry::JavaRegistryTagCache;
     use geyserite_protocol_java::data::{ArmorTrim, TrimMaterial as ProtoTrimMaterial};
-    use geyserite_protocol_java::packets::{TrimPattern as ProtoTrimPattern, TrimPatternHolder};
+    use geyserite_protocol_java::packets::TrimPattern as ProtoTrimPattern;
 
     /// Registries with a material and a pattern that both have the ID 1
     fn registries_with(material: &str, pattern: &str) -> JavaRegistryProvider {

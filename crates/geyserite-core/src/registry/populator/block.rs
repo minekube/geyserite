@@ -122,7 +122,7 @@ impl BlockRegistryPopulator {
             .properties()
             .into_iter()
             .map(|(name, value_str)| {
-                let property_type = schema.get(&name).map(|property| property.property_type());
+                let property_type = schema.get(&name).map(geyserite_api::CustomBlockProperty::property_type);
                 let value = match property_type {
                     Some(PropertyType::Boolean) => PropertyValue::Boolean((value_str == "true") as u8),
                     Some(PropertyType::Integer) => PropertyValue::Integer(value_str.parse().unwrap_or(0)),

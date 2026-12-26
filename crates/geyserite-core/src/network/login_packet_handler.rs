@@ -145,7 +145,7 @@ impl LoginPacketHandler {
 
     pub(super) async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
         let session = self.session.clone();
-        if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
+        if Geyser::try_instance().is_some_and(Geyser::is_shutting_down) {
             // Don't allow new players in if we're no longer operating
             session.disconnect(&GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.message"));
             return None;

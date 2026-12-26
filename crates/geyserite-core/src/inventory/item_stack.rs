@@ -331,8 +331,7 @@ impl GeyserItemStack {
     /// an ingredient descriptor only needs to identify *what* is required, not how many are
     /// currently stacked; this matters for [`crate::inventory::recipe_util::translate_to_input`],
     /// which reads the descriptor's count back out.
-    pub fn as_ingredient(&self) -> crate::inventory::recipe::SlotDisplay {
-        use crate::inventory::recipe::SlotDisplay;
+    pub fn as_ingredient(&self) -> SlotDisplay {
 
         if self.is_empty() {
             return SlotDisplay::Empty;
@@ -351,8 +350,7 @@ impl GeyserItemStack {
     /// Ported from: the unconditional `new ItemStackSlotDisplay(item)` construction in
     /// `JavaContainerSetSlotTranslator.updateCraftingGrid`/`updateSmithingTableOutput` - notably
     /// *not* `asIngredient()`, which only those methods' *ingredient* positions use.
-    pub fn as_result_display(&self) -> crate::inventory::recipe::SlotDisplay {
-        use crate::inventory::recipe::SlotDisplay;
+    pub fn as_result_display(&self) -> SlotDisplay {
 
         debug_assert!(!self.is_empty(), "recipe result slot must not be empty");
         SlotDisplay::ItemStack(self.to_template())
@@ -824,7 +822,7 @@ mod tests {
     fn test_as_ingredient_empty() {
         assert_eq!(
             GeyserItemStack::EMPTY.as_ingredient(),
-            crate::inventory::recipe::SlotDisplay::Empty
+            SlotDisplay::Empty
         );
     }
 
@@ -833,7 +831,7 @@ mod tests {
         let item = GeyserItemStack::new(5, 64);
         assert_eq!(
             item.as_ingredient(),
-            crate::inventory::recipe::SlotDisplay::Item(5)
+            SlotDisplay::Item(5)
         );
     }
 
@@ -843,7 +841,7 @@ mod tests {
         let item = GeyserItemStack::with_data_components(5, 64, components.clone());
         assert_eq!(
             item.as_ingredient(),
-            crate::inventory::recipe::SlotDisplay::ItemStack(ItemStackTemplate {
+            SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 5,
                 count: 1,
                 data_components: components,
@@ -856,7 +854,7 @@ mod tests {
         let item = GeyserItemStack::new(5, 3);
         assert_eq!(
             item.as_result_display(),
-            crate::inventory::recipe::SlotDisplay::ItemStack(ItemStackTemplate {
+            SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 5,
                 count: 3,
                 data_components: DataComponents::new(),

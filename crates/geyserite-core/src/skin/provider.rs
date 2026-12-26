@@ -167,7 +167,7 @@ pub fn empty_skin() -> Skin {
 /// Bedrock has no use for that size.
 pub(crate) fn image_size(bytes: usize) -> Option<(u32, u32)> {
     match bytes / 4 {
-        _ if bytes % 4 != 0 => None,
+        _ if !bytes.is_multiple_of(4) => None,
         0 => Some((0, 0)),
         2048 => Some((64, 32)),
         4096 => Some((64, 64)),
@@ -644,13 +644,15 @@ mod tests {
         let default = provided::default_player_skin(uuid);
         assert_eq!(fallback_skin_data(uuid, true).skin.texture_url, default.0.texture_url);
 
-        let mut own = crate::auth::SkinData::default();
-        own.skin_id = "own skin".to_string();
-        own.skin_data = vec![7; 64 * 64 * 4];
-        own.skin_resource_patch = "own patch".to_string();
-        own.geometry_data = "own geometry".to_string();
-        own.cape_id = "own cape".to_string();
-        own.cape_data = vec![8; 64 * 32 * 4];
+        let mut own = crate::auth::SkinData {
+            skin_id: "own skin".to_string(),
+            skin_data: vec![7; 64 * 64 * 4],
+            skin_resource_patch: "own patch".to_string(),
+            geometry_data: "own geometry".to_string(),
+            cape_id: "own cape".to_string(),
+            cape_data: vec![8; 64 * 32 * 4],
+            ..Default::default()
+        };
         crate::skin::manager::handle_bedrock_skin(uuid, &own);
 
         let shown = fallback_skin_data(uuid, true);

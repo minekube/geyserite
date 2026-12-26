@@ -13,7 +13,7 @@ use crate::wire::{prelude::*, read_big_flags, write_big_flags, Codec};
 #[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
 #[packet(id = 322, internal = true)]
 pub struct MovementPredictionSyncPacket {
-    #[wire(super::movement_prediction_sync::Flags)]
+    #[wire(Flags)]
     pub flags: BTreeSet<EntityFlag>,
     pub bounding_box: Vector3f,
     pub speed: f32,
@@ -86,8 +86,8 @@ mod tests {
 
     #[test]
     fn too_many_flag_bytes_are_an_error() {
-        let bytes = Bytes::from(vec![0xff; 200]);
-        assert!(MovementPredictionSyncPacket::deserialize(&mut bytes.clone(), 2169).is_err());
+        let mut bytes = Bytes::from(vec![0xff; 200]);
+        assert!(MovementPredictionSyncPacket::deserialize(&mut bytes, 2169).is_err());
     }
 
     #[test]

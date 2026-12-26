@@ -188,7 +188,7 @@ fn without_defaults(json: Value) -> Value {
             .filter(|(key, value)| match key.as_str() {
                 "interpret" | "plain" => *value != Value::Bool(false),
                 "hat" => *value != Value::Bool(true),
-                "count" => *value != Value::from(1),
+                "count" => *value != 1,
                 _ => true,
             })
             .map(|(key, value)| {

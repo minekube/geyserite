@@ -333,7 +333,7 @@ mod tests {
         let codec = PacketCodec::uncompressed();
         for length in [1, 127, 128, 16_383, 16_384, 2_097_151, 2_097_152] {
             let packet = Bytes::from(vec![5; length]);
-            assert_eq!(codec.encode_batch(&[packet.clone()]).unwrap().len(), size_in_batch(&packet), "{length}");
+            assert_eq!(codec.encode_batch(std::slice::from_ref(&packet)).unwrap().len(), size_in_batch(&packet), "{length}");
         }
     }
 

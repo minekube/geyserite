@@ -96,9 +96,11 @@ pub struct EventLoop {
     scheduled: Mutex<Scheduled>,
 }
 
+type Later = Box<dyn FnOnce(Arc<GeyserSession>) + Send>;
+
 #[derive(Default)]
 struct Scheduled {
-    tasks: BTreeMap<(Time, u64), Box<dyn FnOnce(Arc<GeyserSession>) + Send>>,
+    tasks: BTreeMap<(Time, u64), Later>,
     count: u64,
 }
 
@@ -176,6 +178,11 @@ impl EventLoop {
         &self.share
     }
 
+    #[cfg(test)]
+    pub(super) fn set_share_for_test(&mut self, share: Share) {
+        self.share = Arc::new(share);
+    }
+
     fn place(&self) -> &'static Semaphore {
         self.place.get().copied().unwrap_or(&PLACE_OF_ALL)
     }
@@ -216,7 +223,8 @@ pub(crate) fn current_session() -> Option<u64> {
 /// for a client or a server, which could stop everybody. The reader of the server can have the place of
 /// `downstream.rs` meanwhile, but no task waits for that one.
 pub(crate) fn settle_place(needs_much: bool) {
-    match PLACE.take() {
+    let place = PLACE.take();
+    match place {
         Place::Open(place) if needs_much => {
             if let Ok(permit) = place.try_acquire() {
                 PLACE.set(Place::Taken { _permit: Some(permit) });

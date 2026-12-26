@@ -616,7 +616,6 @@ impl BlockBreakHandler {
     }
 
     /// Ported from: `BlockBreakHandler.handleContinueDestroy`.
-    #[allow(clippy::too_many_arguments)]
     fn handle_continue_destroy(
         &self,
         session: &GeyserSession,
@@ -930,7 +929,8 @@ impl BlockBreakHandler {
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
     fn get_current_block_state(&self, session: &GeyserSession, position: BlockPos) -> i32 {
         if self.current_block_pos() == Some(position) {
-            if let Some(updated) = self.current.lock().updated_server_block_state_id.take() {
+            let updated = self.current.lock().updated_server_block_state_id.take();
+            if let Some(updated) = updated {
                 return updated;
             }
             if let Some(state) = self.current_block_state_id() {
@@ -968,11 +968,9 @@ impl BlockBreakHandler {
         };
 
         let mut cache = self.block_predicate_cache.lock();
-        if cache.last_block_state == Some(state)
-            && cache.last_result.is_some()
-            && cache.last_item_stack.as_ref() == Some(stack)
-        {
-            return cache.last_result.expect("checked above");
+        let is_same = cache.last_block_state == Some(state) && cache.last_item_stack.as_ref() == Some(stack);
+        if let Some(result) = cache.last_result.filter(|_| is_same) {
+            return result;
         }
 
         cache.last_block_state = Some(state);

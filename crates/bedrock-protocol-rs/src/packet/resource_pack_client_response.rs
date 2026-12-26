@@ -65,7 +65,7 @@ mod tests {
     use super::*;
 
     fn bytes(response: ResourcePackResponse, pack_ids: &[&str], version: i32) -> Vec<u8> {
-        let packet = ResourcePackClientResponsePacket { response, pack_ids: pack_ids.iter().map(|id| id.to_string()).collect() };
+        let packet = ResourcePackClientResponsePacket { response, pack_ids: pack_ids.iter().map(ToString::to_string).collect() };
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, version).unwrap();
         assert_eq!(ResourcePackClientResponsePacket::deserialize(&mut buf.clone().freeze(), version).unwrap(), packet);

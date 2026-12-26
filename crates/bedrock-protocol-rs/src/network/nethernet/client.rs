@@ -165,7 +165,7 @@ mod tests {
         let large = Bytes::from(vec![7; 300_000]);
         for (from, to) in [(&client, &connection), (&connection, &client)] {
             from.send_raw(large.clone()).await.unwrap();
-            assert_eq!(timeout(SOON, to.recv_raw()).await.unwrap().unwrap(), [large.clone()]);
+            assert_eq!(timeout(SOON, to.recv_raw()).await.unwrap().unwrap(), std::slice::from_ref(&large));
         }
         client.close().await;
         assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());

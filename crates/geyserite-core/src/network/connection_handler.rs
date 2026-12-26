@@ -47,7 +47,7 @@ enum Handler {
 }
 
 impl Handler {
-    async fn handle(&mut self, session: &GeyserSession, id: u32, data: bytes::Bytes) -> PacketResult {
+    async fn handle(&mut self, session: &GeyserSession, id: u32, data: Bytes) -> PacketResult {
         match self {
             // In a box, or the task would have room for the login during the whole game
             Self::Login(login) => match Box::pin(login.handle_packet(id, data)).await {
@@ -57,7 +57,7 @@ impl Handler {
             },
             Self::Upstream(upstream) => {
                 if let Some((id, data)) = session.bedrock_packet_received(id, data) {
-                    return upstream.handle_packet_raw(id, data).await;
+                    return upstream.handle_packet_raw(id, data);
                 }
             }
         }
@@ -72,11 +72,10 @@ impl Handler {
         }
     }
 
-    async fn send_next_chunk(&mut self) -> PacketResult {
+    fn send_next_chunk(&mut self) {
         if let Self::Upstream(upstream) = self {
             upstream.packs.send_next_chunk();
         }
-        PacketResult::Handled
     }
 }
 
@@ -148,7 +147,11 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
             packet = session.network().next_from_client() => Ok(Received::Packet(packet)),
             () = handler.next_chunk_is_due() => {
-                handle(session, handler.send_next_chunk(), privacy_policy).await;
+                let send = async {
+                    handler.send_next_chunk();
+                    PacketResult::Handled
+                };
+                handle(session, send, privacy_policy).await;
                 continue;
             }
             () = sleep_until(login_over), if logs_in => continue,
@@ -185,7 +188,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         login_over = latest.min(login_over + started.elapsed());
         match handled {
             Ok(()) => {}
-            Err(_) if connection.is_closed_async().await => break,
+            Err(_) if connection.is_exhausted() => break,
             // One report per connection is enough
             Err(_) if session.is_closed() => {}
             Err(error) => {
@@ -202,7 +205,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell
 async fn closed(session: &GeyserSession, connection: &Connection) {
-    while !connection.is_closed_async().await {
+    while !connection.is_exhausted() {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
         // It doesn't tick before the login and after its end, but what waits changes
         session.count_what_waits();
@@ -244,7 +247,7 @@ async fn handle_packet(
     session: &GeyserSession,
     handler: &mut Handler,
     id: u32,
-    data: bytes::Bytes,
+    data: Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
     handle(session, handler.handle(session, id, data), privacy_policy).await;
@@ -410,7 +413,7 @@ mod tests {
         // The last tick was before the queues got empty
         share.set(Place::ToServer, 1_000_000);
         let connection = session.upstream().read().connection();
-        let _ = tokio::time::timeout(CLOSED_CHECK_INTERVAL * 3 / 2, closed(&session, &connection)).await;
+        let _ = timeout(CLOSED_CHECK_INTERVAL * 3 / 2, closed(&session, &connection)).await;
         assert_eq!(share.bytes(Place::ToServer), 0);
     }
 
@@ -435,7 +438,7 @@ mod tests {
         }
         let start = std::time::Instant::now();
         while share.bytes(Place::Reading) < BATCH || share.bytes(Place::ToServer) < BATCH {
-            assert!(start.elapsed() < LONGEST_WAIT - Duration::from_secs(1), "it does not count");
+            assert!(start.elapsed() < LONGEST_WAIT.saturating_sub(Duration::from_secs(1)), "it does not count");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         drop(places);
@@ -451,7 +454,7 @@ mod tests {
     }
 
     /// A player, a packet that an extension sends in their place, and whether the extension also got it
-    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, bytes::Bytes), Arc<AtomicBool>) {
+    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, Bytes), Arc<AtomicBool>) {
         let session = GeyserSession::shared_for_test().await;
         let handled = Arc::new(AtomicBool::new(false));
         let event = define_event(&session, DefineNetworkChannelsState::Created);
@@ -498,7 +501,7 @@ mod tests {
             let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 1024 * 1024].into());
             downstream.send_packet(&packet).unwrap();
         }
-        let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
+        let wait = || timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
         assert!(wait().await.is_err());
         // Not if one of them is gone
         downstream.close();
@@ -522,7 +525,7 @@ mod tests {
 
             let mut handler = upstream(&session);
             let policy = Arc::new(PrivacyPolicy::new(false));
-            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+            handle_packet(&session, &mut handler, id, Bytes::from_static(&[0]), &policy).await;
             assert!(session.is_closed(), "{id}");
             assert!(downstream.is_closed(), "{id}");
             let kick = session.take_sent::<DisconnectPacket>();
@@ -537,7 +540,7 @@ mod tests {
         let policy = Arc::new(PrivacyPolicy::new(false));
         // The skin of a player, one that belongs to the login, and one that doesn't exist
         for id in [93, packet_ids::LOGIN, 9999] {
-            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+            handle_packet(&session, &mut handler, id, Bytes::from_static(&[0]), &policy).await;
         }
         assert!(!session.is_closed());
     }

@@ -221,7 +221,7 @@ mod tests {
         let logged = Logged::default();
         let mut log = ProviderLog::new(logged.sink());
         log.failed(Drain, "refused");
-        tokio::time::advance(REMINDER - Duration::from_nanos(1)).await;
+        tokio::time::advance(REMINDER.saturating_sub(Duration::from_nanos(1))).await;
         log.failed(Drain, "refused");
         tokio::time::advance(Duration::from_secs(5 * 60)).await;
         log.failed(Drain, "refused");

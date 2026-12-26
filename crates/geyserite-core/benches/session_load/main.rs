@@ -12,6 +12,8 @@
 //!
 //! The memory of this process says nothing about the real one, so only the heap is shown.
 
+#![expect(clippy::exit, clippy::print_stderr, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 mod heap;
 mod log;
 mod login;
@@ -181,7 +183,7 @@ async fn run(options: Options) {
     for index in 0..options.sessions {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
-    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu - start.cpu) / options.sessions as f64);
+    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu.saturating_sub(start.cpu)) / options.sessions as f64);
     settle(options.sessions).await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
@@ -193,13 +195,13 @@ async fn run(options: Options) {
         if world.0 != player.place {
             let start = heap::usage();
             world = (player.place, traffic::join(player.place, options.view_distance, options.mobs));
-            generating += heap::usage().cpu - start.cpu;
+            generating += heap::usage().cpu.saturating_sub(start.cpu);
         }
         world.1.iter().for_each(|packet| player.receive(packet.clone()));
         player.session.wait_for_event_loop().await;
     }
     drop(world);
-    let loading = heap::usage().cpu - start.cpu - generating;
+    let loading = heap::usage().cpu.saturating_sub(start.cpu + generating);
     let chunks = (options.view_distance * 2 + 1).pow(2) as usize;
     for player in &players {
         assert_eq!(player.session.chunk_cache().read().len(), chunks, "a chunk was sent but isn't there");
@@ -291,7 +293,7 @@ async fn listen() -> Listener {
 fn config() -> GeyserConfig {
     let mut config = GeyserConfig::default();
     config.bedrock.address = "127.0.0.1".into();
-    config.bedrock.port = free_port().into();
+    config.bedrock.port = free_port();
     config.enable_metrics = false;
     config.bedrock.signaling.stun_discovery = false;
     config
@@ -310,7 +312,7 @@ impl Player {
     async fn connect(listener: &mut Listener, peers: &Peers, index: usize, place: Place, options: &Options) -> Self {
         peers.connect(place);
         let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
+        peer::secure(&connection);
         Self::join(connection, peers, index, place, options).await
     }
 
@@ -353,7 +355,7 @@ async fn receive(session: Arc<GeyserSession>) {
     let mut handler = PacketHandler::new(session);
     while let Ok(packets) = connection.recv().await {
         for (id, data) in packets {
-            handler.handle_packet_raw(id, data).await;
+            handler.handle_packet_raw(id, data);
         }
     }
 }
@@ -368,7 +370,7 @@ async fn costs(player: &Player, options: &Options) {
                 let before = heap::usage();
                 let start = test_time::thread_time();
                 packets.iter().for_each(|packet| java.handle_packet(packet.clone()));
-                (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
+                (test_time::thread_time().saturating_sub(start), heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
             print_cost(name, time, allocations, packets.len());
@@ -398,7 +400,7 @@ async fn input_cost(player: &Player) {
     let before = heap::usage();
     let start = Instant::now();
     for input in inputs {
-        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input).await;
+        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input);
     }
     player.session.wait_for_event_loop().await;
     print_cost("player input", start.elapsed(), heap::usage().allocations - before.allocations, INPUTS as usize);
@@ -466,7 +468,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
     heap::WATCHED.store(false, Ordering::Relaxed);
-    let cpu = (after.cpu - before.cpu).as_secs_f64();
+    let cpu = after.cpu.saturating_sub(before.cpu).as_secs_f64();
     println!(
         "a tick of a player takes {:.0} us of a core",
         cpu * 1e6 / options.seconds as f64 / 20.0 / players.len() as f64

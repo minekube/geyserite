@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::ItemData;
 use bedrock_protocol_rs::types::Vector3i;
 use futures::future::try_join_all;
 use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, CURSOR, INVENTORY, RESULT};

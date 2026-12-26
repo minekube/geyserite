@@ -118,7 +118,7 @@ async fn merged_skin(
 
 fn merge(original: SkinData, head: &Skin, head_url: &str) -> SkinData {
     let mut pixels = original.skin.skin_data();
-    for (pixel, painted) in pixels.chunks_exact_mut(4).zip(head.skin_data()[..HEAD].chunks_exact(4)) {
+    for (pixel, painted) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(head.skin_data()[..HEAD].as_chunks::<4>().0) {
         pixel.copy_from_slice(if painted[3] == 0 { &[0; 4] } else { painted });
     }
     let geometry = if original.geometry.geometry_name == SkinGeometry::slim().geometry_name {

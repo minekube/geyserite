@@ -115,13 +115,14 @@ that as an environment variable.
 
 Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
 together are about 39 MiB over NetherNet and 63 MiB over RakNet. There is one budget for everything that waits for all players, an
-eighth of the memory limit, but at least 8 MiB:
+eighth of the memory limit, at least 2 MiB:
 
 - What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
-  players with the most have to wait. Everybody may have 64 KiB, and one more packet of any size, so nobody waits forever.
+  players with the most have to wait. Everybody may have 16 KiB, and one more packet of any size, so nobody waits forever. While
+  the memory is short, the budget for that is only a quarter.
 - What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
   processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
-  wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  wait for 5 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
   the budget. Without a memory limit this kind does not count.
 - Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
   alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
@@ -165,12 +166,15 @@ The running binary can tell where its processor time and its memory go, without 
 | Command | Result |
 | --- | --- |
 | `geyser profile stats` | Memory, processor time, sessions, cached chunks, entities, waiting packets and the duration of the ticks |
-| `geyser profile heap` | What is allocated right now, as a flamegraph |
-| `geyser profile cpu 30` | What ran in the next 30 seconds, as a flamegraph and for the `pprof` tool |
+| `geyser profile heap` | What is allocated right now, as a file for the `pprof` tool |
+| `geyser profile cpu 30` | What ran in the next 30 seconds, as a file for the `pprof` tool |
 
-The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
+The files are written to the folder `profiles` where Geyserite is started. Players can not run the command. To see one as a flame graph, copy it to a computer with [Go](https://go.dev/dl/) and run `go tool pprof -http=: cpu-1790000000.pb`. It opens the browser, and the flame graph is in the menu View.
 
-With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
+The published programs for Linux and the image come without the names of the functions. Put the `.debug` file of the same release next to
+the program, or profiles only show addresses.
+
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap.txt` and `/cpu.txt?seconds=30` with the functions as text, and `/heap.pb` and `/cpu.pb?seconds=30` for `pprof`. It can also fetch them itself: `go tool pprof -http=: http://127.0.0.1:6060/heap.pb`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 
@@ -231,6 +235,29 @@ geyserite/
 └── tools/
     └── port-analyzer/           # Porting progress tracker
 ```
+
+## Releases
+
+Merging the pull request "chore(main): release x.y.z" is the release. Nobody writes a version, a tag or `CHANGELOG.md` by hand.
+
+1. Every push to `main` updates that pull request with the next version and the changelog, made from the commits:
+
+   | Commit | Version | In the changelog |
+   | --- | --- | --- |
+   | `fix: ...`, `port: ...`, `perf: ...`, `fix(deps): ...` | 0.1.0 to 0.1.1 | yes |
+   | `feat: ...`, and breaking changes such as `feat!: ...` | 0.1.0 to 0.2.0 | yes |
+   | `docs`, `test`, `ci`, `chore`, `refactor`, `merge` | no release on their own | no |
+
+2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
+3. The workflow [Release](./.github/workflows/release.yml) builds the programs, lets 100 players join in 64 MB, and only then
+   publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, `geyserite-darwin-arm64` and `SHA256SUMS` in the GitHub release,
+   with a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
+   and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
+
+If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
+never change. If the code has to be fixed, delete the draft and release the next version.
+
+To rehearse it without publishing anything: `gh workflow run release.yml --ref <branch>`.
 
 ## Contributing
 

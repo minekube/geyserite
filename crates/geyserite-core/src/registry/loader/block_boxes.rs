@@ -24,7 +24,7 @@ const DIFFERS_IN_BEDROCK: usize = 2;
 const IS_SOLID: usize = 1;
 
 fn boxes(list: &[u8]) -> Box<[BoundingBox]> {
-    let mut numbers = list.chunks_exact(8).map(|it| f64::from_le_bytes(it.try_into().expect("8 bytes")));
+    let mut numbers = list.as_chunks::<8>().0.iter().map(|it| f64::from_le_bytes(*it));
     let mut next = || numbers.next().expect("a box has 6 numbers");
     (0..list.len() / 48).map(|_| BoundingBox::new(next(), next(), next(), next(), next(), next())).collect()
 }

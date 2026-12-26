@@ -303,6 +303,7 @@ impl Host {
         let handshake_over = Instant::now() + remaining.min(MAX_HANDSHAKE);
         tokio::spawn(async move {
             let is_authorized = || place.host.is_authorized(&admission, &purpose, &is_current);
+            #[expect(clippy::large_futures, reason = "nothing waits for it but the task, which is on the heap")]
             let result = check.run(handshake_over, is_authorized).await;
             debug!("A check of the external signaling provider ({attempt}) ended: {result}");
         });
@@ -412,7 +413,7 @@ impl Check {
             }
             Event::ChannelData(data) => {
                 let first = self.ping.is_none() && self.echoed.is_none() && Some(data.id) == self.reliable;
-                let ping = Some(&data.data).filter(|_| first && data.binary).and_then(|data| self.read(data));
+                let ping = if first && data.binary { self.read(&data.data) } else { None };
                 self.ping = Some(ping.ok_or(BROKEN)?);
             }
             Event::ChannelClose(_)
@@ -487,7 +488,7 @@ fn offered(offer: &str, family: Family) -> Option<Claimed> {
         && lines.iter().filter(|line| **line == "a=end-of-candidates").count() == 1;
     let ufrag = one("a=ice-ufrag:")?;
     let fields: Vec<&str> = one("a=candidate:")?.split(' ').collect();
-    if !valid || !(8..=20).contains(&fields.len()) || fields.len() % 2 != 0 {
+    if !valid || !(8..=20).contains(&fields.len()) || !fields.len().is_multiple_of(2) {
         return None;
     }
     let host = fields[7] == "host";
@@ -594,7 +595,7 @@ mod tests {
     #[tokio::test]
     async fn a_check_gets_its_message_echoed_and_never_becomes_a_player() {
         for bind in ["127.0.0.1:0", "[::1]:0"] {
-            let arrivals = Arrivals::open(bind).await;
+            let arrivals = Arrivals::open(bind);
             let key = TestKey::installed(&arrivals.host);
             let (own, _) = allow(&arrivals);
             let mut prober = prober(&arrivals, &key, (own, CANDIDATES), [5; 16]).await;
@@ -611,22 +612,24 @@ mod tests {
 
     #[tokio::test]
     async fn only_what_was_allowed_gets_checked() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let own = arrivals.host.mux.hosts()[0];
         let elsewhere = Target::Endpoint(SocketAddr::new(own.ip(), 1));
-        let answered = async |target, attempt| {
+        let answered_within = async |longest, target, attempt| {
             let mut prober = prober(&arrivals, &key, target, attempt).await;
             let _ = prober.sender.send(frame(PING, attempt));
-            timeout(Duration::from_millis(700), prober.received.recv()).await.is_ok_and(|echo| echo.is_some())
+            timeout(longest, prober.received.recv()).await.is_ok_and(|echo| echo.is_some())
         };
+        // An answer that never comes is waited for in vain, so only the one that has to come gets much time
+        let answered = async |target, attempt| answered_within(Duration::from_millis(700), target, attempt).await;
         assert!(!answered((Target::Endpoint(own), CANDIDATES), [1; 16]).await, "nothing is allowed yet");
         let (own, versions) = allow(&arrivals);
         let (other, assisted, old, good) = tokio::join!(
             answered((elsewhere, CANDIDATES), [2; 16]),
             answered((Target::Assisted(Family::V4), CANDIDATES), [3; 16]),
             answered((own, CANDIDATES - 1), [4; 16]),
-            answered((own, CANDIDATES), [5; 16]),
+            answered_within(SOON, (own, CANDIDATES), [5; 16]),
         );
         assert_eq!((other, assisted, old, good), (false, false, false, true));
         assert!(!answered((own, CANDIDATES), [5; 16]).await, "a check runs once");
@@ -638,7 +641,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_check_ends_when_it_is_withdrawn_or_says_something_else() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let (own, _) = allow(&arrivals);
         let talking = prober(&arrivals, &key, (own, CANDIDATES), [1; 16]).await;
@@ -654,7 +657,7 @@ mod tests {
 
     #[tokio::test]
     async fn checks_never_take_more_than_their_share() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let (own, _) = allow(&arrivals);
         let mut probers = Vec::new();
@@ -668,7 +671,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_way_of_players_with_help_is_checked_as_well() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let host = &arrivals.host;
         allow(&arrivals);

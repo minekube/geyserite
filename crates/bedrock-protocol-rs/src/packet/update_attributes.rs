@@ -52,7 +52,6 @@ impl AttributeData {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn full(
         name: impl Into<String>,
         minimum: f32,

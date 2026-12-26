@@ -22,7 +22,7 @@ pub struct JavaChangeDifficultyTranslator;
 
 impl PacketTranslator<ClientboundChangeDifficultyPacket> for JavaChangeDifficultyTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundChangeDifficultyPacket) {
-        let difficulty = Difficulty::from_id(packet.difficulty as i32);
+        let difficulty = Difficulty::from_id(packet.difficulty);
         session.world_cache().set_difficulty(difficulty);
 
         // Peaceful difficulty allows always eating food, so the client doesn't get to know it

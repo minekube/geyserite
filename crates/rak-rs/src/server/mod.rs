@@ -111,6 +111,7 @@ impl Listener {
         }
         let address = socket.local_addr()?;
         let (accept, accepted) = mpsc::channel(ACCEPT_QUEUE);
+        #[expect(clippy::disallowed_methods, reason = "every connection only ends once")]
         let (ended_sender, ended) = mpsc::unbounded_channel();
         let server = Server {
             socket: Arc::new(socket),

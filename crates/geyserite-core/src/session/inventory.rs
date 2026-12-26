@@ -103,7 +103,7 @@ impl InventoryState {
 
     fn take_click(&self) -> bool {
         let take = |left: i32| (left > 0).then(|| left - 1);
-        self.clicks_left.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
+        self.clicks_left.try_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
     }
 }
 
@@ -453,7 +453,7 @@ impl GeyserSession {
         packet: &P,
     ) -> Option<RawPacket> {
         let registry = MINECRAFT_CODEC.get_registry(state);
-        let Some(id) = registry.and_then(|registry| registry.get_serverbound_id::<P>()) else {
+        let Some(id) = registry.and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<P>) else {
             tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>());
             return None;
         };
@@ -779,7 +779,8 @@ impl GeyserSession {
 
     fn int_component(&self, item: &GeyserItemStack, component: DataComponentType) -> Option<i32> {
         let identifier = self.identifier(item)?;
-        match item.get_component(&identifier, &self.component_cache().read(), component)? {
+        let value = item.get_component(&identifier, &self.component_cache().read(), component)?;
+        match value {
             DataComponentValue::Int(value) => Some(value),
             _ => None,
         }
@@ -947,7 +948,7 @@ mod tests {
                 let place = ItemStackRequestAction::Place { count: 2, source: own(), destination: there() };
                 let take = ItemStackRequestAction::Take { count: 2, source: there(), destination: own() };
                 for action in [place, take] {
-                    assert_eq!(planned(container, plan_request, &[action.clone()]), expected, "{action:?}");
+                    assert_eq!(planned(container, plan_request, std::slice::from_ref(&action)), expected, "{action:?}");
                 }
             }
         }
@@ -1045,7 +1046,7 @@ mod tests {
         let name = nbtx::Value::String("a".to_string());
         let nbt = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(HashMap::from([(
             "Name".to_string(),
-            name.clone(),
+            name,
         )])));
         for (before, tags) in [(nbt.as_slice(), 2), (&[], 1)] {
             let after = with_bundle_id(before, 7);

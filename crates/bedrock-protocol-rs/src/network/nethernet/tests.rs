@@ -9,6 +9,9 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/test/java/org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 
+#![expect(clippy::disallowed_methods, reason = "it is a test")]
+
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,7 +142,7 @@ fn description(rtc: &mut Rtc, candidate: &str) -> String {
 
 /// A Bedrock client that signaled nowhere yet.
 pub(in crate::network) struct Dialer {
-    rtc: Rtc,
+    rtc: Box<Rtc>,
     pub socket: UdpSocket,
     pub address: SocketAddr,
 }
@@ -150,7 +153,7 @@ impl Dialer {
         let address = socket.local_addr().unwrap();
         let mut rtc = Rtc::builder().clear_codecs().build(Instant::now());
         rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-        Self { rtc, socket, address }
+        Self { rtc: Box::new(rtc), socket, address }
     }
 
     fn candidate(&self, kind: &str) -> String {
@@ -254,7 +257,7 @@ impl Dialer {
 }
 
 async fn play(
-    mut rtc: Rtc,
+    mut rtc: Box<Rtc>,
     names: Option<LongNames>,
     socket: UdpSocket,
     reliable: ChannelId,
@@ -502,12 +505,12 @@ impl Relay {
                 if silent.load(Ordering::Relaxed) {
                     continue;
                 }
-                if !sockets.contains_key(&client) {
+                if let Entry::Vacant(socket) = sockets.entry(client) {
                     let flow = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
                     let server = server.lock().unwrap().unwrap();
                     flow.connect(server).await.unwrap();
                     flows.lock().unwrap().insert(client, flow.local_addr().unwrap());
-                    sockets.insert(client, flow.clone());
+                    socket.insert(flow.clone());
                     let (front, silent) = (front.clone(), silent.clone());
                     tokio::spawn(async move {
                         let mut buffer = [0; 2048];
@@ -682,7 +685,7 @@ fn no_datagram_or_offer_panics() {
     use str0m::IceCreds;
 
     let creds = |ufrag: usize| IceCreds { ufrag: "a".repeat(ufrag), pass: "password".to_owned() };
-    let (_, _, names) = super::names::LongNames::shorten(creds(200), creds(20));
+    let (_, _, names) = LongNames::shorten(creds(200), creds(20));
     let names = names.unwrap();
     let offer = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-ufrag:abcd\r\na=ice-pwd:secret\r\n\
                  a=fingerprint:sha-256 AB:CD\r\na=setup:actpass\r\na=candidate:1 1 UDP 5 192.0.2.1 5000 typ relay\r\n";
@@ -718,8 +721,8 @@ fn no_datagram_or_offer_panics() {
                 broken[index] = random.gen_range(b' '..=b'~');
             }
             let broken = String::from_utf8(broken).unwrap();
-            if let Ok(offer) = super::sdp::Offer::parse(&broken) {
-                offer.candidates.iter().for_each(|candidate| _ = str0m::Candidate::from_sdp_string(candidate));
+            if let Ok(offer) = Offer::parse(&broken) {
+                offer.candidates.iter().for_each(|candidate| _ = Candidate::from_sdp_string(candidate));
             }
             let from = "192.0.2.1".parse().unwrap();
             super::sdp::inferred_peer_candidates(&broken, from);

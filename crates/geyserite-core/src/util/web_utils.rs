@@ -190,7 +190,7 @@ impl WebUtils {
         response
             .json::<T>()
             .await
-            .map_err(|e| WebError::Parse(format!("Failed to parse JSON from {}: {}", url, e)))
+            .map_err(|e| WebError::Parse(format!("Failed to parse JSON from {url}: {e}")))
     }
 
     /// Download bytes from a URL
@@ -210,7 +210,7 @@ impl WebUtils {
             .bytes()
             .await
             .map(|b| b.to_vec())
-            .map_err(|e| WebError::Connection(format!("Failed to read bytes from {}: {}", url, e)))
+            .map_err(|e| WebError::Connection(format!("Failed to read bytes from {url}: {e}")))
     }
 
     /// Post JSON to a URL. Unlike the others this also gives back answers that say no.
@@ -262,7 +262,7 @@ impl WebUtils {
         response
             .text()
             .await
-            .map_err(|e| WebError::Connection(format!("Failed to read body from {}: {}", url, e)))
+            .map_err(|e| WebError::Connection(format!("Failed to read body from {url}: {e}")))
     }
 
     /// Post string content to a URL
@@ -283,7 +283,7 @@ impl WebUtils {
         response
             .text()
             .await
-            .map_err(|e| WebError::Connection(format!("Failed to read response from {}: {}", url, e)))
+            .map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
     }
 
     /// Post form data to a URL
@@ -303,7 +303,7 @@ impl WebUtils {
         response
             .text()
             .await
-            .map_err(|e| WebError::Connection(format!("Failed to read response from {}: {}", url, e)))
+            .map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
     }
 
     /// Get a stream of lines from a URL
@@ -339,14 +339,14 @@ impl WebUtils {
         // Ensure cache directory exists
         tokio::fs::create_dir_all(&cache_dir)
             .await
-            .map_err(|e| format!("Failed to create cache directory: {}", e))?;
+            .map_err(|e| format!("Failed to create cache directory: {e}"))?;
 
         let client = get_client();
         let mut response = client
             .get(url)
             .send()
             .await
-            .map_err(|e| format!("Failed to connect to {}: {}", url, e))?;
+            .map_err(|e| format!("Failed to connect to {url}: {e}"))?;
 
         let status = response.status();
         if status.is_client_error() || status.is_server_error() {
@@ -381,13 +381,12 @@ impl WebUtils {
             .headers()
             .get("last-modified")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| parse_http_date(v))
+            .and_then(parse_http_date)
             .unwrap_or(0);
 
         if content_length == 0 {
             return Err(format!(
-                "Invalid content length received from remote pack at URL: {} (size: {})",
-                url, content_length
+                "Invalid content length received from remote pack at URL: {url} (size: {content_length})"
             ));
         }
 
@@ -401,7 +400,7 @@ impl WebUtils {
         }
 
         let url_hash = simple_hash(url);
-        let metadata_path = cache_dir.join(format!("{}.metadata", url_hash));
+        let metadata_path = cache_dir.join(format!("{url_hash}.metadata"));
 
         // Check if we have cached metadata and the pack hasn't changed
         if !force {
@@ -421,31 +420,28 @@ impl WebUtils {
             .map(|d| d.as_millis())
             .unwrap_or(0);
 
-        let download_path = cache_dir.join(format!("{}_{}.zip", url_hash, timestamp));
+        let download_path = cache_dir.join(format!("{url_hash}_{timestamp}.zip"));
 
         // Never in memory as a whole, as a pack can be larger than what a small container has
         let download = RemotePackFile::temporary(download_path);
         let mut file = tokio::fs::File::create(download.path())
             .await
-            .map_err(|e| format!("Failed to create pack file: {}", e))?;
+            .map_err(|e| format!("Failed to create pack file: {e}"))?;
         let mut size = 0;
         while let Some(part) =
-            response.chunk().await.map_err(|e| format!("Failed to download pack from {}: {}", url, e))?
+            response.chunk().await.map_err(|e| format!("Failed to download pack from {url}: {e}"))?
         {
-            file.write_all(&part).await.map_err(|e| format!("Failed to write pack file: {}", e))?;
+            file.write_all(&part).await.map_err(|e| format!("Failed to write pack file: {e}"))?;
             size += part.len();
         }
         // Only this tells whether the last part was written
-        file.flush().await.map_err(|e| format!("Failed to write pack file: {}", e))?;
+        file.flush().await.map_err(|e| format!("Failed to write pack file: {e}"))?;
         drop(file);
 
         // Verify size
         if size != content_length {
             return Err(format!(
-                "Size mismatch with resource pack at url: {}. Downloaded pack has {} bytes, expected {} bytes!",
-                url,
-                size,
-                content_length
+                "Size mismatch with resource pack at url: {url}. Downloaded pack has {size} bytes, expected {content_length} bytes!"
             ));
         }
 
@@ -472,13 +468,13 @@ impl WebUtils {
     /// Map reqwest error to WebError
     fn map_reqwest_error(e: reqwest::Error, url: &str) -> WebError {
         if e.is_timeout() {
-            WebError::Timeout(format!("Request to {} timed out", url))
+            WebError::Timeout(format!("Request to {url} timed out"))
         } else if e.is_connect() {
-            WebError::Connection(format!("Failed to connect to {}: {}", url, e))
+            WebError::Connection(format!("Failed to connect to {url}: {e}"))
         } else if let Some(status) = e.status() {
             WebError::HttpError(status.as_u16(), e.to_string())
         } else {
-            WebError::Connection(format!("Request to {} failed: {}", url, e))
+            WebError::Connection(format!("Request to {url} failed: {e}"))
         }
     }
 
@@ -488,7 +484,7 @@ impl WebUtils {
         if status.is_client_error() || status.is_server_error() {
             return Err(WebError::HttpError(
                 status.as_u16(),
-                format!("HTTP {} from {}", status, url),
+                format!("HTTP {status} from {url}"),
             ));
         }
         Ok(())
@@ -516,8 +512,7 @@ fn simple_hash(s: &str) -> i32 {
 fn parse_http_date(s: &str) -> Option<u64> {
     httpdate::parse_http_date(s)
         .ok()
-        .map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .flatten()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
 }
 
@@ -591,8 +586,8 @@ fn check_and_extract_nested_zip(
 ) -> Result<RemotePackFile, String> {
     use zip::ZipArchive;
 
-    let file = File::open(zip_file.path()).map_err(|e| format!("Failed to open zip: {}", e))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read zip: {}", e))?;
+    let file = File::open(zip_file.path()).map_err(|e| format!("Failed to open zip: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read zip: {e}"))?;
 
     // Check if all entries are zips
     let all_zips = (0..archive.len()).all(|i| {
@@ -602,16 +597,16 @@ fn check_and_extract_nested_zip(
             .unwrap_or(false)
     });
 
-    if !all_zips || archive.len() == 0 {
+    if !all_zips || archive.is_empty() {
         return Ok(zip_file);
     }
 
     // Extract the first zip
-    let mut inner = archive.by_index(0).map_err(|e| format!("Failed to read inner zip: {}", e))?;
-    let extracted = RemotePackFile::temporary(cache_dir.join(format!("{}_{}_unzipped.zip", url_hash, timestamp)));
+    let mut inner = archive.by_index(0).map_err(|e| format!("Failed to read inner zip: {e}"))?;
+    let extracted = RemotePackFile::temporary(cache_dir.join(format!("{url_hash}_{timestamp}_unzipped.zip")));
 
-    let mut outfile = File::create(extracted.path()).map_err(|e| format!("Failed to create extracted file: {}", e))?;
-    std::io::copy(&mut inner, &mut outfile).map_err(|e| format!("Failed to extract: {}", e))?;
+    let mut outfile = File::create(extracted.path()).map_err(|e| format!("Failed to create extracted file: {e}"))?;
+    std::io::copy(&mut inner, &mut outfile).map_err(|e| format!("Failed to extract: {e}"))?;
 
     // The zip around it is deleted here
     Ok(extracted)
@@ -745,7 +740,7 @@ mod tests {
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let (error, _) = tokio::join!(WebUtils::post_json(&url, String::new()), async {
+        let (error, ()) = tokio::join!(WebUtils::post_json(&url, String::new()), async {
             drop(listener.accept().await);
         });
         assert!(matches!(error, Err(PostError::AfterConnect(_))), "{error:?}");

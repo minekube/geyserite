@@ -628,8 +628,7 @@ pub(crate) mod tests {
                 let mut quoted = false;
                 let mut escaped = false;
                 let mut end = bytes.len();
-                for index in open..bytes.len() {
-                    let byte = bytes[index];
+                for (index, &byte) in bytes.iter().enumerate().skip(open) {
                     if quoted {
                         if escaped {
                             escaped = false;
@@ -772,6 +771,7 @@ pub(crate) mod tests {
     /// Whoever started the program may be gone
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::exit, reason = "another process runs this part")]
     fn a_panic_without_a_reader_does_not_end_the_program() {
         if std::env::var_os("GEYSERITE_PANIC_WITHOUT_READER").is_some() {
             install_panic_hook(Arc::new(PrivacyPolicy::new(true)));

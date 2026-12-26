@@ -279,7 +279,8 @@ pub fn below(state: &ClientState) -> Option<&str> {
 pub async fn reason(client: &Client, patience: Duration) -> Result<String> {
     let deadline = Instant::now() + patience;
     loop {
-        if let Some(reason) = client.state().ended.clone() {
+        let reason = client.state().ended.clone();
+        if let Some(reason) = reason {
             return Ok(reason);
         }
         ensure!(Instant::now() < deadline, "{} is still there after {patience:?}", client.name());

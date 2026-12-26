@@ -283,7 +283,7 @@ static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
 fn add<P: 'static>(handlers: &mut Vec<Option<Handler>>, handler: Handler) {
     let name = std::any::type_name::<P>();
     let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game);
-    let id = registry.and_then(|registry| registry.get_clientbound_id::<P>());
+    let id = registry.and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>);
     let id = id.unwrap_or_else(|| panic!("{name} has no id")) as usize;
     if handlers.len() <= id {
         handlers.resize(id + 1, None);
@@ -334,7 +334,7 @@ impl JavaPacketHandler {
         let is_new = !crate::session::event_loop::is_second_turn();
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.session.packet_recorder().filter(|_| is_new) {
-            let packet_name = format!("JavaPacket_{:#x}", id);
+            let packet_name = format!("JavaPacket_{id:#x}");
             recorder.record_java_ingress(
                 id as u32,
                 &packet_name,

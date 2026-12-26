@@ -32,7 +32,7 @@ pub fn unpack(data: &[u8], count: usize) -> [u16; BLOCKS] {
     (0..4).for_each(|_| decoder.next_byte());
     let grid = code(&mut decoder, None, count);
     let mut ids = [0; BLOCKS];
-    for (row, ids) in ids.chunks_exact_mut(ROW).enumerate() {
+    for (row, ids) in ids.as_chunks_mut::<ROW>().0.iter_mut().enumerate() {
         ids.copy_from_slice(row_at(&grid, row_start(row)));
     }
     ids
@@ -47,7 +47,7 @@ fn code(coder: &mut impl Coder, ids: Option<&[u16; BLOCKS]>, count: usize) -> Bo
     let mut has_bit = vec![Probability::HALF; 1 << bits];
 
     let mut grid: Box<Grid> = vec![0; WIDTH * WIDTH * WIDTH].try_into().expect("the same size");
-    for (row, ids) in ids.iter().flat_map(|ids| ids.chunks_exact(ROW)).enumerate() {
+    for (row, ids) in ids.iter().flat_map(|ids| ids.as_chunks::<ROW>().0).enumerate() {
         grid[row_start(row)..][..ROW].copy_from_slice(ids);
     }
 

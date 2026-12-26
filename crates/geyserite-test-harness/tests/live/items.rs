@@ -172,7 +172,7 @@ pub async fn reload_recipes(live: &Live) -> Result<()> {
     const X: i32 = 6200;
     let grid = |slot: u8| (Type::CraftingInput, 32 + slot);
     let steve = live.join_at("Steve", X, 0).await?;
-    live.command("recipe give Steve minecraft:stick").await.ok();
+    let _ = live.command("recipe give Steve minecraft:stick").await;
     live.give(&steve, 0, "minecraft:oak_planks 6").await?;
     live.open(&steve, X, "crafting_table", ContainerType::Workbench).await?;
     steve.move_some(2, own(0), grid(0)).await?;
@@ -221,7 +221,7 @@ pub async fn crossbow(live: &Live) -> Result<()> {
     steve.hold(0).await?;
     let is_loaded = |state: &ClientState| {
         let crossbow = state.item_in(own(0));
-        let nbt = nbtx::from_le_bytes::<nbtx::Value, _>(&mut crossbow.nbt_data.as_slice());
+        let nbt = nbtx::from_le_bytes::<Value, _>(&mut crossbow.nbt_data.as_slice());
         nbt.is_ok_and(|nbt| format!("{nbt:?}").contains("chargedItem"))
     };
     for left in [2, 1] {

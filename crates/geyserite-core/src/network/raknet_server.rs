@@ -181,7 +181,7 @@ mod tests {
     const PLAYER: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 7));
 
     async fn senders(listed: &[&str]) -> Senders {
-        let listed: Vec<String> = listed.iter().map(|entry| entry.to_string()).collect();
+        let listed: Vec<String> = listed.iter().map(ToString::to_string).collect();
         Senders::read(&listed).await
     }
 

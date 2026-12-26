@@ -76,7 +76,7 @@ impl BundleData {
     /// Create a deep copy of this bundle data
     pub fn deep_copy(&self) -> Self {
         Self {
-            contents: self.contents.iter().map(|s| s.copy()).collect(),
+            contents: self.contents.iter().map(GeyserItemStack::copy).collect(),
             bundle_id: self.bundle_id,
             fresh_from_server: self.fresh_from_server,
         }

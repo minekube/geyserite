@@ -364,7 +364,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
 impl Runner {
     /// Not an `async fn`, as that has room for what it is called with and for the variable that goes to. There would
     /// be two sessions for as long as the connection stays.
-    #[allow(clippy::manual_async_fn)]
+    #[expect(clippy::manual_async_fn, reason = "it would be larger")]
     pub fn run(mut self) -> impl Future<Output = ()> + Send {
         async move { self.run_until_closed().await }
     }
@@ -632,8 +632,8 @@ mod tests {
     async fn the_task_of_a_connection_has_its_session_once() {
         let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let (_connection, runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
-        let task = std::mem::size_of_val(&runner.run());
-        let runner = std::mem::size_of::<Runner>();
+        let task = size_of_val(&runner.run());
+        let runner = size_of::<Runner>();
         assert!(task < 2 * runner, "{task} bytes for a runner of {runner}");
     }
 

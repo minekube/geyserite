@@ -30,20 +30,11 @@ static RECORDING: Mutex<()> = Mutex::new(());
 /// The signal handler can interrupt whoever holds the lock, so nobody ever waits for it
 static SAMPLES: Mutex<Samples> = Mutex::new(Samples { stacks: Vec::new(), no_callers: Vec::new() });
 
-pub struct CpuProfile {
-    /// An SVG
-    pub flamegraph: Vec<u8>,
-    /// For the pprof tool, not compressed
-    pub pprof: Vec<u8>,
-}
-
-/// Blocks for this long
-pub fn record(duration: Duration) -> anyhow::Result<CpuProfile> {
+/// What runs, for the pprof tool. Blocks for this long.
+pub fn record(duration: Duration) -> anyhow::Result<Vec<u8>> {
     let report = sample(duration)?;
     anyhow::ensure!(!report.data.is_empty(), "Nothing ran in this time");
-    let mut flamegraph = Vec::new();
-    report.flamegraph(&mut flamegraph)?;
-    Ok(CpuProfile { flamegraph, pprof: report.pprof()?.encode_to_vec() })
+    Ok(report.pprof()?.encode_to_vec())
 }
 
 /// The functions that run the most as text. Blocks.
@@ -136,14 +127,17 @@ impl Samples {
         if self.stacks.capacity() - start < MAXIMUM_DEPTH + 1 {
             return;
         }
-        let address = stack::interrupted(context);
+        // SAFETY: it is the one of the signal handler
+        let address = unsafe { stack::interrupted(context) };
         // All the others are return addresses, which are one instruction too far
         self.stacks.extend([0, address + 1]);
         if !self.no_callers.iter().any(|library| library.contains(&address)) {
-            stack::callers(context, |address| {
+            let next = |address| {
                 self.stacks.push(address);
                 self.stacks.len() - start <= MAXIMUM_DEPTH
-            });
+            };
+            // SAFETY: it is the one of the signal handler
+            unsafe { stack::callers(context, next) };
         }
         self.stacks[start] = self.stacks.len() - start - 1;
     }
@@ -165,12 +159,12 @@ impl Timer {
         if result != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Self::set(1_000_000 / FREQUENCY)?;
+        Self::set(Duration::from_secs(1) / FREQUENCY as u32)?;
         Ok(Self)
     }
 
-    fn set(microseconds: i32) -> std::io::Result<()> {
-        let interval = libc::timeval { tv_sec: 0, tv_usec: microseconds as _ };
+    fn set(interval: Duration) -> std::io::Result<()> {
+        let interval = libc::timeval { tv_sec: 0, tv_usec: interval.subsec_micros() as libc::suseconds_t };
         let timer = libc::itimerval { it_interval: interval, it_value: interval };
         // SAFETY: the timer lives until the call is over
         match unsafe { libc::setitimer(libc::ITIMER_PROF, &timer, std::ptr::null_mut()) } {
@@ -183,7 +177,7 @@ impl Timer {
 impl Drop for Timer {
     /// The handler stays, as the last signal can still be on its way and would end the process
     fn drop(&mut self) {
-        let _ = Self::set(0);
+        let _ = Self::set(Duration::ZERO);
     }
 }
 
@@ -305,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_both_formats() {
+    fn writes_the_format_of_the_pprof_tool() {
         let _alone = ONE_AT_A_TIME.lock();
         let stop = AtomicBool::new(false);
         let profile = std::thread::scope(|scope| {
@@ -313,9 +307,8 @@ mod tests {
             scope.spawn(|| keep_the_processor_busy(&stop));
             until_enough(|| record(Duration::from_millis(100)).inspect_err(|error| eprintln!("{error}")).ok())
         });
-        assert!(String::from_utf8(profile.flamegraph).unwrap().contains("<svg"));
-        let pprof = pprof::protos::Profile::decode(profile.pprof.as_slice()).unwrap();
-        assert!(!pprof.sample.is_empty());
-        assert_eq!(pprof.period, 1_000_000_000 / FREQUENCY as i64);
+        let profile = pprof::protos::Profile::decode(profile.as_slice()).unwrap();
+        assert!(!profile.sample.is_empty());
+        assert_eq!(profile.period, 1_000_000_000 / FREQUENCY as i64);
     }
 }

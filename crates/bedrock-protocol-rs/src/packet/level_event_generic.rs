@@ -17,7 +17,7 @@ use crate::wire::{prelude::*, Codec};
 #[packet(id = 124, internal = true)]
 pub struct LevelEventGenericPacket {
     pub event_type: i32,
-    #[wire(super::level_event_generic::TagValue)]
+    #[wire(TagValue)]
     pub tag: HashMap<String, Value>,
 }
 

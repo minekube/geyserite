@@ -6,8 +6,10 @@
 //! Counts the bytes that are allocated, and the most there were at one moment. The clients run in a
 //! second process, see `session_load`.
 
+#![expect(clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 #[path = "../session_load/peer.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -63,20 +65,23 @@ unsafe impl GlobalAlloc for Counting {
         add(layout.size());
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         MADE.fetch_add(1, Ordering::Relaxed);
-        System.alloc(layout)
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
         ALLOCATIONS.fetch_sub(1, Ordering::Relaxed);
-        System.dealloc(pointer, layout);
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.dealloc(pointer, layout) };
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // Both may exist for a moment
         add(new_size);
         LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.realloc(pointer, layout, new_size)
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.realloc(pointer, layout, new_size) }
     }
 }
 
@@ -121,7 +126,7 @@ impl Player {
     async fn join(listener: &mut Listener, peers: &Peers) -> Self {
         peers.connect(Place(0));
         let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
+        peer::secure(&connection);
         let geyser = Geyser::instance();
         let translators = geyser.inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators));

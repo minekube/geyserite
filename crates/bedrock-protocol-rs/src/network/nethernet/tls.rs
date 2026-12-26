@@ -49,9 +49,9 @@ impl Https {
     }
 
     fn new(certificates: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<Self, String> {
-        // Deprecated because it knows no post-quantum key exchange. The HTTP client depends on ring as
-        // well, and with two providers in rustls every other user of it would have to choose one.
-        #[allow(deprecated)]
+        // The HTTP client depends on ring as well, and with two providers in rustls every other user of it would have to
+        // choose one
+        #[expect(deprecated, reason = "it has no post-quantum key exchange")]
         let mut provider = ring::default_provider();
         // Without secp384r1: rustls prefers it whatever the order here is, but most clients begin with a
         // key for X25519 only, and would need a second hello. TLS 1.3 requires secp256r1 of every client.
@@ -196,7 +196,7 @@ pub(super) mod tests {
         let (https, certificate) = self_signed();
         let mut roots = RootCertStore::empty();
         roots.add(certificate).unwrap();
-        #[allow(deprecated)]
+        #[expect(deprecated, reason = "it has no post-quantum key exchange")]
         let provider = Arc::new(ring::default_provider());
         let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap();
         let mut config = builder.with_root_certificates(roots).with_no_client_auth();

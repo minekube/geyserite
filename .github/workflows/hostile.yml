@@ -1,0 +1,49 @@
+name: Hostile clients and servers
+
+# Clients and servers that misbehave, see e2e/README.md. About ten minutes and the build, so only by hand
+on:
+  workflow_dispatch:
+  # Every night, if somebody wants to pay for it. GitHub only runs it on main
+  # schedule:
+  #   - cron: "23 2 * * *"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # As in e2e.yml, whose cache this uses
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUSTFLAGS: -C symbol-mangling-version=v0
+  GEYSERITE_BIN: ${{ github.workspace }}/target/debug/geyserite
+  FEATURES: geyserite-standalone/deadlock-detection
+
+jobs:
+  hostile:
+    name: Hostile clients and servers
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: e2e
+          save: "false"
+
+      - name: Build the proxy and the tests
+        run: cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test hostile
+
+      # One after the other, as they measure memory and open files
+      - name: Run the tests
+        run: >-
+          cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test hostile --no-fail-fast
+          -- --test-threads=1
+
+      - name: Show the end of the proxy logs on failure
+        if: failure()
+        run: tail -n 200 target/tmp/hostile-*/proxy.log

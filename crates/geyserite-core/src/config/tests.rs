@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
-use uuid::Uuid;
 
 use super::document::Document;
 use super::*;
@@ -438,7 +437,7 @@ fn finds_the_variable_of_a_system_property() {
         ("geyserTransport", None),
         ("io.netty.eventLoopThreads", None),
     ] {
-        assert_eq!(super::variable_of_property(property), variable, "{property}");
+        assert_eq!(variable_of_property(property), variable, "{property}");
     }
 }
 

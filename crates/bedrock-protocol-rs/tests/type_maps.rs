@@ -5,6 +5,8 @@
 //! who receives them. `tools/java-wire-vectors/TypeMaps.java` writes it, and `CLOUDBURST_TYPE_MAPS`
 //! names another file to check instead.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 

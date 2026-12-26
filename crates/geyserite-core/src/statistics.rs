@@ -107,7 +107,7 @@ impl ProcessStatistics {
             statistics.queued_bytes_to_clients += session.upstream().read().unsent_bytes();
             statistics.waiting_bytes += session.event_loop().waiting_bytes();
             statistics.queued_to_servers +=
-                session.downstream().read().as_ref().map_or(0, |downstream| downstream.queued());
+                session.downstream().read().as_ref().map_or(0, super::network::downstream::DownstreamSession::queued);
         }
         [statistics.chunk_bytes, statistics.other_bytes] = byte_store::sizes(&chunks);
         statistics

@@ -68,7 +68,7 @@ pub fn load(folder: &Path) -> Result<usize> {
         .filter(|file| file.extension().is_some_and(|it| it == "mca"))
     {
         let region = std::fs::read(file)?;
-        for place in region.get(..4096).unwrap_or_default().chunks_exact(4) {
+        for place in region.get(..4096).unwrap_or_default().as_chunks::<4>().0 {
             // Three bytes say where it is, in blocks of 4096 bytes
             let start = u32::from_be_bytes([0, place[0], place[1], place[2]]) as usize * 4096;
             if start == 0 {

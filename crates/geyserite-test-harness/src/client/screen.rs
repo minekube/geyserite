@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::LevelEvent;
-use bedrock_protocol_rs::BedrockPacket;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Screen {
@@ -25,14 +24,12 @@ pub struct Screen {
     pub thunders: bool,
     pub time: i32,
     pub fog: Vec<String>,
-    /// The entity the player sits on
-    pub vehicle: Option<i64>,
     pub open_forms: BTreeSet<u32>,
     pub view_distance: i32,
 }
 
 impl Screen {
-    pub(super) fn apply(&mut self, packet: &dyn BedrockPacket, runtime_id: u64, unique_id: i64) {
+    pub(super) fn apply(&mut self, packet: &dyn BedrockPacket, runtime_id: u64) {
         let any = packet.as_any();
         if let Some(p) = any.downcast_ref::<BossEventPacket>() {
             match p.action {
@@ -95,10 +92,6 @@ impl Screen {
             self.time = p.time;
         } else if let Some(p) = any.downcast_ref::<PlayerFogPacket>() {
             self.fog.clone_from(&p.fog_stack);
-        } else if let Some(p) = any.downcast_ref::<SetEntityLinkPacket>() {
-            if p.entity_link.to == unique_id {
-                self.vehicle = (p.entity_link.link_type != EntityLinkType::Remove).then_some(p.entity_link.from);
-            }
         } else if let Some(p) = any.downcast_ref::<ModalFormRequestPacket>() {
             self.open_forms.insert(p.form_id);
         } else if any.is::<ClientboundCloseFormPacket>() {

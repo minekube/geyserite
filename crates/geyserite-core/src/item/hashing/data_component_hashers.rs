@@ -398,9 +398,9 @@ impl RegistryHasher<'_> {
             Type::HorseVariant => by_id(variant::HORSE, value),
             Type::LlamaVariant => by_id(variant::LLAMA, value),
             Type::AxolotlVariant => by_id(variant::AXOLOTL, value),
-            Type::RabbitVariant => variant::rabbit(value).map(|name| name.hash_code()),
+            Type::RabbitVariant => variant::rabbit(value).map(MinecraftHash::hash_code),
             Type::TropicalFishPattern => {
-                variant::tropical_fish_pattern(value).map(|name| name.hash_code())
+                variant::tropical_fish_pattern(value).map(MinecraftHash::hash_code)
             }
             Type::Dye
             | Type::BaseColor
@@ -609,7 +609,7 @@ mod tests {
             let data = CustomModelData {
                 floats: floats.into(),
                 bools: bools.into(),
-                strings: strings.iter().map(|string| string.to_string()).collect(),
+                strings: strings.iter().map(ToString::to_string).collect(),
                 colors: colors.into(),
             };
             hash(Type::CustomModelData, Value::CustomModelData(Box::new(data)))
@@ -641,7 +641,7 @@ mod tests {
         assert_eq!(food(3, 5.7, true), 1917653498);
         assert_eq!(food(7, 0.15, false), -184166204);
 
-        let effects = [Effect::BadOmen, Effect::Regeneration].map(|effect| effect.ordinal());
+        let effects = [Effect::BadOmen, Effect::Regeneration].map(Effect::ordinal);
         let consumable = Consumable {
             consume_seconds: 2.0,
             animation: 1,
@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(tool(rules, 1.0, 1, true), 2103678261);
 
         let weapon = |item_damage_per_attack, disable_blocking_for_seconds| {
-            let weapon = super::Weapon { item_damage_per_attack, disable_blocking_for_seconds };
+            let weapon = Weapon { item_damage_per_attack, disable_blocking_for_seconds };
             hash(Type::Weapon, Value::Weapon(weapon))
         };
         assert_eq!(weapon(5, 2.0), -154556976);
@@ -906,7 +906,7 @@ mod tests {
             has_glowing_text: true,
         };
         let expected = MapHasher::new()
-            .accept("messages", hash_list(["a", "b", "", ""].map(|line| line.hash_code())))
+            .accept("messages", hash_list(["a", "b", "", ""].map(MinecraftHash::hash_code)))
             .accept("color", "black")
             .accept("has_glowing_text", true)
             .build();

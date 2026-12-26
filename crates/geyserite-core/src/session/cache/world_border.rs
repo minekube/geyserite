@@ -605,7 +605,7 @@ impl WorldBorder {
 
             if let Some(position) = position {
                 let mut x_slot = self.x_collision_entity.write();
-                // Safety: still Some - only this method (called with the WorldBorder held by
+                // Still there - only this method (called with the WorldBorder held by
                 // the single session it belongs to) and spawn_or_move_border_collision (which
                 // never runs concurrently with itself per-session) touch this field.
                 let current = x_slot.as_ref().expect("checked above").clone();
@@ -741,7 +741,7 @@ mod collision_tests {
         border.spawn_or_move_border_collision(&session, Vec3f::new(10.0, 64.0, 0.0));
 
         let packet = session.take_sent::<AddEntityPacket>().remove(0);
-        assert!(packet.metadata.has_flag(bedrock_protocol_rs::types::EntityFlag::Collidable));
+        assert!(packet.metadata.has_flag(EntityFlag::Collidable));
         let hitbox = packet.metadata.get(entity_data_id::HITBOX);
         assert_eq!(hitbox, Some(&EntityDataValue::Nbt(vec![10, 0, 0])));
     }

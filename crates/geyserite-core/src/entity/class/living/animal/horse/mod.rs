@@ -1,7 +1,6 @@
 mod abstract_horse;
 mod camel;
 mod chested_horse;
-#[allow(clippy::module_inception)]
 mod horse;
 mod llama;
 mod undead_horse;

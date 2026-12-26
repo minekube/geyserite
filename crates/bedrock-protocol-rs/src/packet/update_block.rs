@@ -128,11 +128,7 @@ impl UpdateBlockPacket {
     }
 
     fn flags_to_bits(&self) -> u32 {
-        let mut bits: u32 = 0;
-        for flag in &self.flags {
-            bits |= flag.bit();
-        }
-        bits
+        self.flags.iter().fold(0, |bits, flag| bits | flag.bit())
     }
 
     fn flags_from_bits(bits: u32) -> HashSet<UpdateBlockFlag> {

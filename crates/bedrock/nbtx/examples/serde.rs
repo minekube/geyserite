@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "it is an example")]
+
 use byteorder::BigEndian;
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
