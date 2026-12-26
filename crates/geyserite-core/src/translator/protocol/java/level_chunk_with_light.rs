@@ -725,6 +725,22 @@ mod tests {
         assert_eq!(tags, [("Bed".to_string(), [163, 81, 66])]);
     }
 
+    /// The tags at the end apart from the rest, as their entries are in no fixed order
+    fn split(data: &[u8]) -> (&[u8], Vec<Compound>) {
+        let tags_from = |mut rest: &[u8]| {
+            let mut tags = Vec::new();
+            while !rest.is_empty() {
+                match nbtx::from_net_bytes(&mut rest) {
+                    Ok(nbtx::Value::Compound(tag)) if tag.contains_key("id") => tags.push(tag),
+                    _ => return None,
+                }
+            }
+            Some(tags)
+        };
+        let ends = (0..data.len()).filter(|index| data[*index] == 10);
+        ends.filter_map(|end| Some((&data[..end], tags_from(&data[end..])?))).next().expect("tags at the end")
+    }
+
     fn chest_and_bed(x: u8) -> ClientboundLevelChunkWithLightPacket {
         let palette = [0, state("chest", &[]).java_id(), state("black_bed", &[]).java_id()];
         let chest = BlockEntityInfo { x, z: 0, y: 64, block_entity_type: Some(BlockEntityType::Chest), nbt: None };
@@ -742,7 +758,8 @@ mod tests {
             let alone = translate_chunk(&first, &Arc::default(), packet.clone()).unwrap();
             let second = GeyserSession::for_test().await;
             let shared = translate_chunk(&second, &mappings, packet.clone()).unwrap();
-            assert_eq!(shared, alone);
+            assert_eq!(split(&shared.data), split(&alone.data));
+            assert_eq!(shared.sub_chunk_count, alone.sub_chunk_count);
             // Its own block entities, and the blocks are stored
             let block = |session: &GeyserSession, x, y, z| session.chunk_cache().read().get_block_at(x, y, z);
             for (x, y, z) in [(33, 64, -48), (34, 64, -48), (35, 67, -45), (36, 64, -48)] {
@@ -752,7 +769,9 @@ mod tests {
         }
         // One is remembered, although they were not the same because of the chests
         assert_eq!(Arc::strong_count(&mappings), 2);
-        assert_ne!(translated[0].data, translated[1].data);
+        let chests = translated.iter().map(|chunk| split(&chunk.data).1.iter().map(summary).collect::<Vec<_>>());
+        let expected = [33, 34].map(|x| vec![("Bed".into(), [35, 67, -45]), ("Chest".into(), [x, 64, -48])]);
+        assert_eq!(chests.collect::<Vec<_>>(), expected);
     }
 
     #[tokio::test]
@@ -774,7 +793,7 @@ mod tests {
         // The same bytes, but 4 sections lower
         session.chunk_cache().write().set_min_y(-128);
         let lower = translate_chunk(&session, &mappings, chest_and_bed(1)).unwrap();
-        assert_ne!(first.data, lower.data);
+        assert_ne!(split(&first.data), split(&lower.data));
         assert_eq!(Arc::strong_count(&mappings), 3);
     }
 }
