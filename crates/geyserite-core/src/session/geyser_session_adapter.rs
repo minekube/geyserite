@@ -1094,6 +1094,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn nobody_has_many_places() {
+        // Whoever takes all places at once keeps the others waiting until our first one is free again
+        let _alone = downstream::LARGE_PACKETS_IN_TESTS.lock().await;
         let (session, game, mut reader, _server) = receiving().await;
         let (free, stuck) = std::sync::mpsc::channel::<()>();
         session.execute_in_event_loop(move |_| _ = stuck.recv());
