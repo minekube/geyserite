@@ -1,9 +1,15 @@
 [package]
 name = "bedrock-protocol-macros"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
 description = "Proc macros for bedrock-protocol-rs - 3-tier serialization system"
 license = "Apache-2.0"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [lib]
 proc-macro = true

@@ -4,6 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Standalone CLI for Geyserite"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [[bin]]
 name = "geyserite"
@@ -24,24 +30,24 @@ anyhow.workspace = true
 # Console and log file
 tracing.workspace = true
 tracing-subscriber.workspace = true
-chrono = "0.4.42"
+chrono.workspace = true
 flate2.workspace = true
 parking_lot.workspace = true
 rustyline = { version = "19.0", default-features = false }
 
 # Profiles
-backtrace = "0.3"
-errno = "0.3"
-findshlibs = "0.10"
-libc = "0.2"
-pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
-tempfile = "3"
+backtrace.workspace = true
+errno.workspace = true
+findshlibs.workspace = true
+libc.workspace = true
+pprof.workspace = true
+tempfile.workspace = true
 tikv-jemalloc-ctl = { version = "0.8", features = ["profiling", "stats"] }
 tikv-jemalloc-sys = "0.8"
-tikv-jemallocator = { version = "0.8", features = ["profiling", "stats"] }
+tikv-jemallocator = { workspace = true, features = ["profiling", "stats"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1", features = ["process", "termios"] }
+rustix = { workspace = true, features = ["process", "termios"] }
 
 [dev-dependencies]
 bytes.workspace = true

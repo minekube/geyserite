@@ -4,13 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Core implementation of Geyserite protocol translator"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [features]
 packet-capture = ["geyserite-debug"]
 
 [dependencies]
 # Debug/capture infrastructure (optional)
-geyserite-debug = { path = "../geyserite-debug", optional = true }
+geyserite-debug = { workspace = true, optional = true }
 geyserite-api.workspace = true
 geyserite-health.workspace = true
 
@@ -34,7 +40,7 @@ anyhow.workspace = true
 
 # Concurrency
 parking_lot.workspace = true
-small-queue = { path = "../small-queue" }
+small-queue.workspace = true
 dashmap.workspace = true
 
 # Collections
@@ -48,7 +54,7 @@ once_cell.workspace = true
 vek.workspace = true
 flate2.workspace = true
 rand.workspace = true
-base64 = "0.22"
+base64.workspace = true
 md-5.workspace = true
 sha2.workspace = true
 sha1.workspace = true
@@ -57,7 +63,7 @@ aes-gcm.workspace = true
 aes.workspace = true
 p384.workspace = true
 jsonwebtoken.workspace = true
-regex = "1.10"
+regex.workspace = true
 
 # Bedrock protocol - CloudburstMC/Protocol port
 bedrock-protocol-rs.workspace = true
@@ -76,20 +82,20 @@ geyserite-protocol-java.workspace = true
 tokio-tungstenite.workspace = true
 
 # Image processing for skins, with the formats of Java's ImageIO
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff"] }
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "tiff"] }
 # With certificates of its own as in Java, so that no OpenSSL is needed
-reqwest = { version = "0.12", default-features = false, features = ["charset", "http2", "json", "rustls-tls"] }
-chrono = "0.4.42"
+reqwest = { workspace = true, features = ["charset", "http2", "json"] }
+chrono.workspace = true
 iana-time-zone = "0.1"
 url = "2"
 idna = "1.1"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
 # What the system knows about the process
-libc = "0.2"
+libc.workspace = true
 
 # For the file with what nobody reads right now
-tempfile = "3.24"
+tempfile.workspace = true
 
 # HTTP utilities
 httpdate.workspace = true
@@ -98,15 +104,15 @@ httpdate.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]
-backtrace = "0.3"
+backtrace.workspace = true
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
-errno = "0.3"
-findshlibs = "0.10"
-pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
-rak-rs = { path = "../rak-rs" }
-rcgen = "0.14"
+errno.workspace = true
+findshlibs.workspace = true
+pprof.workspace = true
+rak-rs.workspace = true
+rcgen.workspace = true
 serial_test = "3.0"
-tikv-jemallocator = "0.8"
+tikv-jemallocator.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
 

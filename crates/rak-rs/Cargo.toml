@@ -2,17 +2,23 @@
 name = "rak-rs"
 version = "0.4.0"
 authors = ["John Bergman <olybear9@gmail.com>"]
-edition = "2021"
+edition.workspace = true
 description = "The RakNet transport of CloudburstMC/Network, for Bedrock servers and clients."
 license = "Apache-2.0"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 bytes.workspace = true
 hmac.workspace = true
 rand.workspace = true
 sha2.workspace = true
-small-queue = { path = "../small-queue" }
-socket2 = "0.6"
+small-queue.workspace = true
+socket2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true }
+tokio.workspace = true
 tracing.workspace = true
