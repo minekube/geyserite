@@ -136,7 +136,7 @@ impl Player {
 
     fn receive(&self, packet: &RawPacket) {
         let (java, packet) = (self.java.clone(), packet.clone());
-        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
+        self.session.execute_in_event_loop(move |_| java.handle_packet(packet));
     }
 }
 
@@ -309,7 +309,7 @@ async fn run(player_count: usize) {
     players[0].session.execute_in_event_loop(move |_| {
         for round in 0..2 {
             let (made, start) = (MADE.load(Ordering::Relaxed), Instant::now());
-            changes.iter().for_each(|change| java.handle_packet(change));
+            changes.iter().for_each(|change| java.handle_packet(change.clone()));
             let (count, made) = (changes.len(), MADE.load(Ordering::Relaxed) - made);
             let time = start.elapsed().as_secs_f64() * 1e6 / count as f64;
             println!("a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)", made / count);

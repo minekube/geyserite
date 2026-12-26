@@ -444,7 +444,7 @@ fn translate_together(
 /// handled at once: it has to go on while the session waits for an answer of Erosion.
 pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
     if runs_on_network_thread(ProtocolState::Game, &packet) {
-        event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(&packet));
+        event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(packet));
         // Some packets of Erosion wait for their turn
         return session.wait_for_room().await;
     }

@@ -310,9 +310,9 @@ impl JavaPacketHandler {
 
     /// Handle a received raw packet from the Java server
     ///
-    pub fn handle_packet(&self, packet: &RawPacket) {
-        let id = packet.id;
-        let mut data = packet.data.clone();
+    pub fn handle_packet(&self, packet: RawPacket) {
+        // Taken and not borrowed: the first copy of `Bytes` allocates
+        let RawPacket { id, mut data, .. } = packet;
 
         tracing::trace!("[JAVA RECV] PacketID={id} (0x{id:02X}) DataLen={}", data.len());
 
@@ -1251,9 +1251,24 @@ mod dispatch_tests {
         let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
         let id = registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>().unwrap();
         assert_ne!(session.last_chunk_position(), Some((3, 5)));
-        JavaPacketHandler::new(session.clone()).handle_packet(&RawPacket::new(id, Bytes::from_static(&[3, 5])));
+        JavaPacketHandler::new(session.clone()).handle_packet(RawPacket::new(id, Bytes::from_static(&[3, 5])));
         assert_eq!(session.last_chunk_position(), Some((3, 5)));
 
         assert_eq!(HANDLERS.iter().flatten().count(), 116);
+    }
+
+    #[tokio::test]
+    async fn handing_over_a_packet_does_not_allocate() {
+        let handler = JavaPacketHandler::new(Arc::new(GeyserSession::for_test().await));
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+        let id = registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>().unwrap();
+        let handle = |data: Bytes| {
+            let packet = RawPacket::new(id, data);
+            crate::test_allocator::allocations(|| handler.handle_packet(packet))
+        };
+        handle(Bytes::from_static(&[3, 5]));
+        // To share bytes that are in the program itself costs nothing, unlike those of the server
+        let expected = handle(Bytes::from_static(&[3, 5]));
+        assert_eq!(handle(vec![3, 5].into()), expected);
     }
 }

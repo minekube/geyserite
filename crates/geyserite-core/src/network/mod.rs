@@ -47,7 +47,7 @@ mod java_handler_tests;
 #[cfg(all(test, unix))]
 mod robustness_tests;
 pub mod java_login_handler;
-mod java_packet;
+pub(crate) mod java_packet;
 mod join_address;
 mod login_identity;
 mod login_packet_handler;

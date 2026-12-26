@@ -187,7 +187,7 @@ mod tests {
             .with_max_level(tracing::Level::INFO)
             .with_writer(move || writer.clone())
             .finish();
-        tracing::subscriber::with_default(subscriber, || (0..100).for_each(|_| handler.handle_packet(&packet)));
+        tracing::subscriber::with_default(subscriber, || (0..100).for_each(|_| handler.handle_packet(packet.clone())));
         let logged = log.0.load(Ordering::Relaxed);
         assert!((1..LOGGED_FAILURES_PER_SESSION as usize * 2 * LOGGED_BYTES).contains(&logged), "{logged} bytes");
         assert!(!session.is_closed());
