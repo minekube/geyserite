@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use geyserite_test_harness::compare::Finding;
 
 /// The packet, a part of the path of the field, the end of this path, and why it may differ
-const KNOWN: [(&str, &str, &str, &str); 21] = [
+const KNOWN: [(&str, &str, &str, &str); 22] = [
     ("ServerToClientHandshake", "", ".jwt", "has a new key for each player"),
     ("StartGame", "", ".world_template_id", "is random"),
     ("StartGame", "", ".vanilla_block_data.block_id", HASH_MAP),
@@ -16,6 +16,7 @@ const KNOWN: [(&str, &str, &str, &str); 21] = [
     ("LocatorBar", "", ".client_position_authority", SAME_WAYPOINT),
     ("LocatorBar", "", ".entity_unique_id", SAME_WAYPOINT),
     ("LevelEvent", "", " 2001]", "the Java Geyser lost the effect of a broken block by mistake, see level_event.rs"),
+    ("ModalFormRequest", ".form_data.buttons order", "", "advancements come as the server sends them, not out of a hash map"),
     ("SpawnParticleEffect", "minecraft:note_particle", ".molang_variables_json", "the notes of a jukebox have random colors"),
     ("Blocks", ".data.display_item.", "", "a vault shows random items"),
     ("PlaySound", "ambient.weather.", ".pitch", "the pitch of thunder is random"),

@@ -72,11 +72,13 @@ pub async fn dialogs(stage: &Stage<'_>) -> Result<()> {
             ],
         }), vec![Some(r#"[null,"abc","l",false,2,1,0,1]"#)]),
         ("inputs with a text that is too long", json!({
-            "type": "confirmation", "title": "Inputs", "inputs": inputs, "after_action": "none",
+            "type": "confirmation", "title": "Inputs", "inputs": inputs, "after_action": "none", "pause": false,
             "yes": button("Say", json!({ "type": "dynamic/run_command", "template": "me says $(text) $(lines) $(yes) $(half) $(option) $(none)" })), "no": close("No"),
         }), vec![Some(r#"["much too long","l",false,2,1,0,0]"#), None, Some("true")]),
         ("inputs that are closed", json!({ "type": "notice", "title": "Inputs", "inputs": inputs }), vec![None]),
     ];
+    // Of an earlier run
+    stage.paper.run("scoreboard objectives remove answer").await?;
     stage.step(&steve, "an objective", &["scoreboard objectives add answer trigger"]).await?;
     for (name, dialog, answers) in dialogs {
         let shown = stage.command(&format!("dialog show Steve {dialog}")).await?;
@@ -85,6 +87,7 @@ pub async fn dialogs(stage: &Stage<'_>) -> Result<()> {
         stage.end_step(&steve, name).await?;
         for (count, given) in (1..).zip(answers) {
             answer(&steve, given).await?;
+            stage.settle(&steve).await?;
             stage.command("scoreboard players get Steve answer").await?;
             stage.end_step(&steve, &format!("{name}, answer {count}")).await?;
         }
@@ -109,7 +112,7 @@ pub async fn dialogs(stage: &Stage<'_>) -> Result<()> {
 }
 
 /// Answers the form that came last.
-async fn answer(client: &Client, data: Answer) -> Result<()> {
+async fn answer(client: &Client, data: Option<&str>) -> Result<()> {
     let forms = client.packets::<ModalFormRequestPacket>(Moment::START);
     let form_id = forms.last().context("there was no form")?.form_id;
     client
@@ -125,6 +128,7 @@ async fn answer(client: &Client, data: Answer) -> Result<()> {
 pub async fn on_top(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
     let alex = stage.join_over(stage.elsewhere, "Alex").await?;
+    stage.settle(&alex).await?;
     stage.command(&format!("tp Alex 3.5 {GROUND} 3.5 0 0")).await?;
     stage.settle(&alex).await?;
     stage.end_step(&steve, "Alex is there").await?;
@@ -193,7 +197,7 @@ pub async fn on_top(stage: &Stage<'_>) -> Result<()> {
     ] {
         stage.step(&steve, name, &commands).await?;
     }
-    alex.leave().await;
+    stage.leave(alex).await?;
     sleep(Duration::from_millis(500)).await;
     stage.end_step(&steve, "Alex left").await?;
     stage.leave(steve).await
@@ -259,8 +263,8 @@ pub async fn menus(stage: &Stage<'_>) -> Result<()> {
     steve.run("/geyser advancements").await?;
     shown(&steve, since).await?;
     stage.end_step(&steve, "the advancements").await?;
-    for step in ["a tab", "an advancement", "back to the tab"] {
-        press(&steve, Some("0")).await?;
+    for (step, button) in [("a tab", "Husbandry"), ("an advancement", "A Balanced Diet"), ("back to the tab", "Back"), ("back to all", "Back")] {
+        press_the_one(&steve, button).await?;
         stage.end_step(&steve, step).await?;
     }
     stage.step(&steve, "loses everything meanwhile", &["advancement revoke Steve everything"]).await?;
@@ -311,8 +315,18 @@ async fn shown(client: &Client, since: Moment) -> Result<()> {
     Ok(())
 }
 
+/// Presses a button with a text. The advancements come in another order from the Java Geyser.
+async fn press_the_one(client: &Client, text: &str) -> Result<()> {
+    let forms = client.packets::<ModalFormRequestPacket>(Moment::START);
+    let form: Value = serde_json::from_str(&forms.last().context("there was no form")?.form_data)?;
+    let buttons = form["buttons"].as_array().context("the form has no buttons")?;
+    let is_it = |button: &Value| button["text"].as_str().is_some_and(|it| it.contains(text));
+    let index = buttons.iter().position(is_it).with_context(|| format!("no button {text} in {form}"))?;
+    press(client, Some(&index.to_string())).await
+}
+
 /// Presses a button that leads to another form.
-async fn press(client: &Client, data: Answer) -> Result<()> {
+async fn press(client: &Client, data: Option<&str>) -> Result<()> {
     let since = client.now();
     answer(client, data).await?;
     shown(client, since).await

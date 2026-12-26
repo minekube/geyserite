@@ -336,10 +336,14 @@ fn tidy(packet: &str, tree: &mut Tree) {
             ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
         }
         "ModalFormRequest" => {
-            // The order of the fields in a JSON object does not count
-            if let Some(Tree::Leaf(json)) = tree.get_mut("form_data") {
-                let form = serde_json::from_str::<String>(json).and_then(|form| serde_json::from_str::<serde_json::Value>(&form));
-                form.map(|form| *json = form.to_string()).ok();
+            let Some(data) = tree.get_mut("form_data") else { return };
+            let json = data.as_leaf().and_then(|json| serde_json::from_str::<String>(json).ok());
+            let Some(form) = json.and_then(|json| serde_json::from_str(&json).ok()) else { return };
+            *data = Tree::json(&form);
+            // What a player did so far is more for the second proxy
+            let is_statistics = data.to_string().contains("textures/gui/newgui/undo");
+            if let (true, Some(Tree::Leaf(content))) = (is_statistics, data.get_mut("content")) {
+                content.retain(|character| !character.is_ascii_digit());
             }
             return;
         }
