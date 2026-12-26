@@ -12,8 +12,8 @@ pub struct PlayerlistDisplayScore {
     id: i64,
     player_id: u64,
     reference: Arc<ScoreReference>,
-    /// What was sent last
-    sent: Option<ScoreInfo>,
+    /// The score that was sent last. The rest of the packet is always the same.
+    sent: Option<i32>,
 }
 
 impl PlayerlistDisplayScore {
@@ -22,24 +22,29 @@ impl PlayerlistDisplayScore {
     }
 
     pub fn should_update(&self) -> bool {
-        self.sent.as_ref().is_none_or(|sent| sent.score != self.reference.score())
+        self.sent != Some(self.reference.score())
     }
 
-    pub fn update(&mut self, objective_id: &str) {
-        self.sent = Some(ScoreInfo::for_entity(
-            self.id,
-            objective_id.to_string(),
-            self.reference.score(),
-            ScorerType::Player,
-            self.player_id as i64,
-        ));
+    pub fn update(&mut self) {
+        self.sent = Some(self.reference.score());
     }
 
     pub fn reference_removed(&self) -> bool {
         self.reference.is_removed()
     }
 
-    pub fn sent(&self) -> Option<&ScoreInfo> {
-        self.sent.as_ref()
+    pub fn is_sent(&self) -> bool {
+        self.sent.is_some()
+    }
+
+    /// What adds the score as it was sent last
+    pub fn addition(&self, objective_id: &str) -> Option<ScoreInfo> {
+        let player = self.player_id as i64;
+        Some(ScoreInfo::for_entity(self.id, objective_id.to_string(), self.sent?, ScorerType::Player, player))
+    }
+
+    /// What removes the score, if it was sent
+    pub fn removal(&self, objective_id: &str) -> Option<ScoreInfo> {
+        self.is_sent().then(|| ScoreInfo::for_removal(self.id, objective_id.to_string(), 0))
     }
 }

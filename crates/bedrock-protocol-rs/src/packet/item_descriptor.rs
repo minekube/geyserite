@@ -16,7 +16,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
 use crate::wire::{Codec, Wire};
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub enum ItemDescriptor {
     /// Nothing
     #[default]
@@ -32,7 +32,7 @@ pub enum ItemDescriptor {
     ComplexAlias { name: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct ItemDescriptorWithCount {
     pub descriptor: ItemDescriptor,
     pub count: i32,

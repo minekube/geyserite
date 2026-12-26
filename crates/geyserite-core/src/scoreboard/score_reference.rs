@@ -5,32 +5,34 @@
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
 use parking_lot::RwLock;
 
-use super::{Ids, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
+use super::{Ids, Name, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
 use crate::translator::text::convert_message_raw;
 
 pub struct ScoreReference {
-    name: String,
+    name: Name,
     state: RwLock<State>,
 }
 
 struct State {
     score: i32,
-    display_name: Option<String>,
-    number_format: Option<NumberFormat>,
+    display_name: Option<Box<str>>,
+    /// Hardly any score has one of its own
+    number_format: Option<Box<NumberFormat>>,
     last_update: i64,
 }
 
 impl ScoreReference {
     pub fn new(
-        name: &str,
+        name: Name,
         score: i32,
         display_name: Option<&str>,
         number_format: Option<NumberFormat>,
         locale: &str,
     ) -> Self {
-        let display_name = display_name.map(|name| convert_message_raw(name, locale));
+        let display_name = display_name.map(|name| convert_message_raw(name, locale).into());
+        let number_format = number_format.map(Box::new);
         let state = State { score, display_name, number_format, last_update: LAST_UPDATE_DEFAULT };
-        Self { name: name.to_string(), state: RwLock::new(state) }
+        Self { name, state: RwLock::new(state) }
     }
 
     pub fn update_properties(
@@ -41,7 +43,8 @@ impl ScoreReference {
         locale: &str,
         ids: &mut Ids,
     ) {
-        let display_name = display_name.map(|name| convert_message_raw(name, locale));
+        let display_name = display_name.map(|name| convert_message_raw(name, locale).into());
+        let number_format = number_format.map(Box::new);
         let mut state = self.state.write();
         if state.score == score && state.display_name == display_name && state.number_format == number_format {
             return;
@@ -67,11 +70,11 @@ impl ScoreReference {
     }
 
     pub fn display_name(&self) -> Option<String> {
-        self.state.read().display_name.clone()
+        self.state.read().display_name.as_deref().map(str::to_string)
     }
 
     pub fn number_format(&self) -> Option<NumberFormat> {
-        self.state.read().number_format.clone()
+        self.state.read().number_format.as_deref().cloned()
     }
 
     pub fn last_update(&self) -> i64 {

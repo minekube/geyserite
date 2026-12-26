@@ -15,6 +15,7 @@ pub mod living;
 pub mod metadata;
 mod network_entity;
 pub mod player;
+mod player_listing;
 pub mod pose;
 pub mod riding;
 mod session_attributes;
@@ -44,6 +45,7 @@ pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTIT
 pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType};
 pub use network_entity::{vanilla_definition, NetworkEntity, SpawnContext};
 pub use player::{PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
+pub use player_listing::PlayerListing;
 pub use pose::Pose;
 pub use skull::SkullPlayerEntity;
 pub use vanilla_entities::BORDER_COLLISION;

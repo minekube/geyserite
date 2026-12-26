@@ -46,7 +46,7 @@ use crate::registry::populator::{custom_biome, custom_content, custom_skull};
 use crate::registry::Registries;
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
-use crate::skin::provider::clean_image_cache;
+use crate::skin::provider::{clean_caches, clean_image_cache};
 use crate::skin::uploader::FloodgateSkinUploader;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
@@ -263,6 +263,7 @@ impl Geyser {
         self.entity_definitions.freeze();
 
         self.load_registries().await;
+        crate::util::byte_store::start_file(self.config_folder());
 
         // English is the fallback for every player, whatever the default locale is
         let config_folder = self.config_folder();
@@ -353,7 +354,9 @@ impl Geyser {
             _news: news,
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
-            housekeeping: tokio::spawn(clean_image_cache(self.config_folder(), cache_images)),
+            housekeeping: tokio::spawn(async move {
+                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches());
+            }),
             skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
         self.started.store(true, Ordering::Release);

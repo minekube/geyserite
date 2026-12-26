@@ -37,8 +37,9 @@ permissions.yml
 # Locale files (generated at runtime)
 locales/
 
-# Local cargo config
-.cargo/
+# Local cargo config, apart from what every build needs
+.cargo/*
+!.cargo/config.toml
 
 # Temporary debug plans
 CONNECTION_DEBUG_PLAN.md

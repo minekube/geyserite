@@ -128,12 +128,12 @@ impl ResolvableComponent {
                         correct_for_drops: None,
                     })
                 });
-                Some(DataComponentValue::Tool(ToolData {
+                Some(DataComponentValue::Tool(Box::new(ToolData {
                     rules: rules.collect::<Option<_>>()?,
                     default_mining_speed: tool.default_mining_speed,
                     damage_per_block: 0,
                     can_destroy_blocks_in_creative: tool.can_destroy_blocks_in_creative,
-                }))
+                })))
             }
         }
     }
@@ -141,13 +141,13 @@ impl ResolvableComponent {
     fn value(&self, id: i32) -> Option<DataComponentValue> {
         Some(match (&self.reference, self.component) {
             (Reference::Holder { .. }, DataComponentType::ProvidesTrimMaterial) => {
-                DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(id))
+                DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(id)))
             }
             (Reference::Holder { .. }, DataComponentType::Instrument) => {
-                DataComponentValue::Instrument(InstrumentHolder::RegistryId(id))
+                DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(id)))
             }
             (Reference::Holder { .. }, DataComponentType::JukeboxPlayable) => {
-                DataComponentValue::JukeboxPlayable(JukeboxSongHolder::RegistryId(id))
+                DataComponentValue::JukeboxPlayable(Box::new(JukeboxSongHolder::RegistryId(id)))
             }
             (Reference::Holder { .. } | Reference::Items(_) | Reference::Tool(_), _) => return None,
             (Reference::Id { .. }, _) => DataComponentValue::Int(id),
@@ -200,7 +200,7 @@ mod tests {
         let registries = registries("minecraft:trim_material", &[("iron", None), ("redstone", None)]);
         let holder = trim_material(true, "minecraft:provides_trim_material").unwrap();
         assert_eq!(holder.component(), DataComponentType::ProvidesTrimMaterial);
-        let expected = DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(1));
+        let expected = DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(1)));
         assert_eq!(holder.resolve(&registries), Some(expected));
         let id = trim_material(false, "minecraft:chicken/variant").unwrap();
         assert_eq!(id.resolve(&registries), Some(DataComponentValue::Int(1)));

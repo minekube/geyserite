@@ -7,6 +7,8 @@ COPY . .
 ARG GEYSERITE_BRANCH GEYSERITE_COMMIT GEYSERITE_BUILD_NUMBER
 # How many processors to use, all of them by default
 ARG CARGO_BUILD_JOBS
+# For an ARM kernel with pages of more than 4 KiB, see .cargo/config.toml
+ARG AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
     if [ -z "$CARGO_BUILD_JOBS" ]; then unset CARGO_BUILD_JOBS; fi \
     && cargo build --locked --release -p geyserite-standalone \

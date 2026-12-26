@@ -12,14 +12,11 @@ use crate::translator::PacketTranslator;
 
 /// Translates Java chunk batch finished packets
 ///
-/// The vanilla client uses a ChunkBatchSizeCalculator to calculate the desiredChunksPerTick,
-/// but currently we just send an arbitrary value. The server clamps the value between 0.01 and 64.
+/// Java answers here at once, which we do once the client has most of what was sent to it.
 pub struct JavaChunkBatchFinishedTranslator;
 
 impl PacketTranslator<ClientboundChunkBatchFinishedPacket> for JavaChunkBatchFinishedTranslator {
     fn translate(&self, session: &GeyserSession, _packet: ClientboundChunkBatchFinishedPacket) {
-        // Send acknowledgement to the Java server
-        // Using a fixed value of 20 chunks per tick (same as Java Geyser)
-        session.send_chunk_batch_received(20.0);
+        session.chunk_batch_finished();
     }
 }

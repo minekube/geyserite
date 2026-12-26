@@ -4,16 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookAddTranslator.java
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{CraftingDataPacket, UnlockedRecipesPacket};
 use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::ClientboundRecipeBookAddPacket;
 
-use crate::inventory::recipe::{
-    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, RecipeData,
-};
-use crate::inventory::trim_recipe::add_smithing_recipe;
+use crate::inventory::recipe::{FurnaceRecipeType, GeyserSmithingRecipe, RecipeData};
+use crate::inventory::recipe_cache::StoredRecipe;
 use crate::session::GeyserSession;
 use crate::translator::inventory::smithing;
 use crate::translator::protocol::java::inventory::container_set_slot::{
@@ -27,71 +24,53 @@ pub struct JavaRecipeBookAddTranslator;
 impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookAddPacket) {
         let cache = session.recipe_cache();
-        let mut net_id = session.last_recipe_net_id();
         let mut crafting_data = CraftingDataPacket::new();
         let mut unlocked_recipes: Vec<String> = Vec::new();
         let mut has_smithing_recipes = false;
+        let mut budget = cache.book_budget().lock();
+        let mut new = cache.new_recipes(session.last_recipe_net_id());
 
-        for entry in packet.entries {
+        let mut entries = packet.entries.into_iter();
+        while let Some(entry) = entries.next() {
+            if budget.is_used_up() {
+                budget.skip(1 + entries.len());
+                break;
+            }
             // The server sends the whole book again after a reconfiguration
-            if cache.has_java_recipe(entry.id) {
+            if new.is_known(entry.id) {
                 continue;
             }
-            let recipe = match entry.display {
-                RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
-                    RecipeData::Shaped(GeyserShapedRecipe::new(
-                        entry.id,
-                        net_id,
-                        width,
-                        height,
-                        ingredients,
-                        result,
-                    ))
-                }
-                RecipeDisplayData::Shapeless { ingredients, result, .. } => {
-                    let recipe = GeyserShapelessRecipe::new(entry.id, net_id, ingredients, result);
-                    RecipeData::Shapeless(recipe)
-                }
-                // The client crashes when there are no furnace recipes, which have to be shapeless
-                RecipeDisplayData::Furnace { ingredient, result, .. } => {
-                    RecipeData::Shapeless(GeyserShapelessRecipe::new_with_tag(
-                        entry.id,
-                        net_id,
-                        vec![ingredient],
-                        result,
-                        FurnaceRecipeType::from_category(entry.category).tag(),
-                    ))
-                }
-                RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
-                    let items = [template, base, addition];
-                    let recipe = add_smithing_recipe(session, entry.id, net_id, items, result);
-                    let recipes = recipe.as_recipe_data(session);
-                    net_id += recipes.len() as i32;
-                    has_smithing_recipes |= !recipes.is_empty();
-                    crafting_data.crafting_data.extend(recipes);
-                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated
-                    // unlock from adding it twice
-                    cache.set_java_to_bedrock_mapping(entry.id, Vec::new());
-                    continue;
-                }
-                RecipeDisplayData::Stonecutter { .. } => {
-                    tracing::debug!("Ignoring the recipe display of {}", entry.id);
-                    continue;
-                }
+            let (id, net_id) = (entry.id, new.next_net_id());
+            let is_smithing = matches!(entry.display, RecipeDisplayData::Smithing { .. });
+            let stored = StoredRecipe::new(&entry.display, entry.category);
+            let recipes = if is_smithing {
+                GeyserSmithingRecipe::from_display(entry.display)
+                    .map(|recipe| recipe.as_recipe_data(session, id, net_id, &mut budget))
+            } else {
+                RecipeData::from_display(entry.display, FurnaceRecipeType::from_category(entry.category))
+                    .map(|recipe| recipe.as_recipe_data(session, id, net_id, &mut budget))
             };
-
-            let recipe = Arc::new(recipe);
-            let recipes = recipe.as_recipe_data(session);
-            let mut bedrock_ids = Vec::with_capacity(recipes.len());
-            for data in recipes {
-                bedrock_ids.push(data.recipe_id.clone());
-                crafting_data.crafting_data.push(data);
-                cache.add_crafting_recipe(net_id, recipe.clone());
-                net_id += 1;
+            let Some(recipes) = recipes else {
+                tracing::debug!("Ignoring the recipe display of {id}");
+                continue;
+            };
+            if !budget.take(&recipes, stored.size()) {
+                continue;
             }
-            unlocked_recipes.extend(bedrock_ids.iter().cloned());
-            cache.set_java_to_bedrock_mapping(entry.id, bedrock_ids);
+            new.add(id, stored, recipes.len());
+            if is_smithing {
+                // Smithing recipes can't be locked on Bedrock, so they aren't unlocked either
+                has_smithing_recipes |= !recipes.is_empty();
+            } else {
+                unlocked_recipes.extend(recipes.iter().map(|recipe| recipe.recipe_id.clone()));
+            }
+            crafting_data.crafting_data.extend(recipes);
         }
+
+        let next_net_id = new.next_net_id();
+        cache.add_to_book(new);
+        budget.log_skipped();
+        drop(budget);
 
         // Sending an empty list here will crash the client as of 1.20.60
         if !unlocked_recipes.is_empty() {
@@ -107,7 +86,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
             // packet of its own
             session.send_packet(&crafting_data);
         }
-        session.set_last_recipe_net_id(net_id);
+        session.set_last_recipe_net_id(next_net_id);
 
         let grid_hidden = &session.inventory_state().crafting_grid_hidden;
         if let Some(holder) = session.current_inventory().filter(|_| packet.replace) {
@@ -148,7 +127,7 @@ impl Default for JavaRecipeBookAddTranslator {
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::packet::{CraftingDataType, ItemDescriptor, ItemDescriptorWithCount};
-    use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, ResourceKey};
+    use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, PotionContents, ResourceKey};
     use geyserite_protocol_java::data::component::TrimPatternHolder;
     use geyserite_protocol_java::packets::clientbound::RecipeBookEntry;
 
@@ -192,11 +171,13 @@ mod tests {
             }],
             replace: false,
         };
+        let first = session.last_recipe_net_id();
         JavaRecipeBookAddTranslator.translate(session, packet);
         let cache = session.recipe_cache();
-        match cache.crafting_recipes().first() {
-            Some(recipe) => recipe.as_recipe_data(session),
-            None => cache.smithing_recipes().iter().flat_map(|it| it.as_recipe_data(session)).collect(),
+        let net_id = first;
+        match cache.crafting_recipes().next() {
+            Some(recipe) => recipe.as_recipe_data(session, 7, net_id, &mut Default::default()),
+            None => cache.smithing_recipes().flat_map(|it| it.as_recipe_data(session, 7, net_id, &mut Default::default())).collect(),
         }
     }
 
@@ -245,11 +226,202 @@ mod tests {
         assert_eq!((output.damage, output.count), (potion + 1, 8));
         assert!(recipes[0].assume_symmetry);
         assert_eq!(recipes[0].recipe_id, "7_0");
-        assert_eq!(session.recipe_cache().get_bedrock_ids(7), ["7_0"]);
+        assert_eq!(session.recipe_cache().bedrock_ids(&[7]), ["7_0"]);
 
         // The result is still the item of Java when the recipe is crafted
-        let recipe = session.recipe_cache().get_crafting_recipe(recipes[0].net_id as i32).unwrap();
+        let recipe = session.recipe_cache().crafting_recipe(recipes[0].net_id as i32).unwrap();
         assert_eq!(*recipe.result(), arrow);
+    }
+
+    fn smithing(items: [Vec<SlotDisplay>; 3], result: SlotDisplay) -> RecipeDisplayData {
+        let [template, base, addition] = items.map(SlotDisplay::Composite);
+        RecipeDisplayData::Smithing { template, base, addition, result, crafting_station: SlotDisplay::Empty }
+    }
+
+    #[tokio::test]
+    async fn a_smithing_recipe_does_not_become_millions() {
+        let session = session().await;
+        let result = item(&session, "netherite_sword");
+        let many = || (1..=15).map(SlotDisplay::Item).collect::<Vec<_>>();
+        // Java has no limit, so all of them are there
+        assert_eq!(add(&session, smithing([many(), many(), many()], result.clone())).len(), 15 * 15 * 15);
+        session.recipe_cache().clear_recipe_book();
+        let more = || (1..=200).map(SlotDisplay::Item).collect::<Vec<_>>();
+        let recipes = add(&session, smithing([more(), more(), more()], result.clone())).len();
+        assert!((5_000..10_000).contains(&recipes), "{recipes}");
+
+        // The same items again are no other recipe
+        session.recipe_cache().clear_recipe_book();
+        let same = || vec![item(&session, "stone"); 20];
+        assert_eq!(add(&session, smithing([same(), same(), vec![item(&session, "dirt"), item(&session, "stone")]], result)).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_recipe_has_an_end() {
+        let session = session().await;
+        let result = item(&session, "stone");
+        let many = || SlotDisplay::Composite((1..=1000).map(SlotDisplay::Item).collect());
+        // Each ingredient is a few bytes for the server, as a tag or as a list
+        let recipes = add(&session, shapeless(vec![many(); 9], result.clone()));
+        assert!((500..=1000).contains(&recipes.len()), "{}", recipes.len());
+        session.recipe_cache().clear_recipe_book();
+        assert!(add(&session, shapeless(vec![many(); 1000], result)).is_empty());
+    }
+
+    /// Many packets with recipes that all take the most they can
+    #[tokio::test]
+    async fn the_recipe_book_has_an_end() {
+        let session = session().await;
+        let many = SlotDisplay::Composite((1..=1000).map(SlotDisplay::Item).collect());
+        let learn = |ids: std::ops::Range<i32>| {
+            let entry = |id| RecipeBookEntry {
+                id,
+                display: shapeless(vec![many.clone(); 9], item(&session, "stone")),
+                group: None,
+                category: 0,
+                crafting_requirements: None,
+                notify: false,
+                highlight: false,
+            };
+            let packet = ClientboundRecipeBookAddPacket { entries: ids.map(entry).collect(), replace: false };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+            // Too many to read them again
+            session.sent_packets.lock().clear();
+            session.last_recipe_net_id()
+        };
+        let first = session.last_recipe_net_id();
+        let full = learn(0..60);
+        assert!((5_000..20_000).contains(&(full - first)), "{full}");
+        assert_eq!(learn(60..70), full);
+        // The server sends another book
+        session.recipe_cache().clear_recipe_book();
+        assert!(learn(0..1) > full);
+    }
+
+    /// What is left out has to cost something as well, because a packet has room for more than 100,000 of
+    /// these, and other players wait for the same thread
+    #[tokio::test]
+    async fn recipes_that_are_left_out_end_as_well() {
+        let session = session().await;
+        // Too many items to become a recipe
+        let many = SlotDisplay::Composite(vec![SlotDisplay::Item(1); 10_000]);
+        let entry = |id| RecipeBookEntry {
+            id,
+            display: shapeless(vec![many.clone(); 3], item(&session, "stone")),
+            group: None,
+            category: 0,
+            crafting_requirements: None,
+            notify: false,
+            highlight: false,
+        };
+        let entries: Vec<_> = (0..1000).map(entry).collect();
+        JavaRecipeBookAddTranslator.translate(&session, ClientboundRecipeBookAddPacket { entries, replace: false });
+        let budget = session.recipe_cache().book_budget().lock();
+        assert!(budget.is_used_up(), "{budget:?}");
+    }
+
+    /// Only the item is large, the packet has it once
+    #[tokio::test]
+    async fn a_large_item_with_any_potion_costs_as_often_as_it_is_translated() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.set_custom_name("a".repeat(1024 * 1024));
+        let potions = SlotDisplay::WithAnyPotion(Box::new(stack(&session, "potion", 1, components)));
+        assert!(add(&session, shapeless(vec![potions], item(&session, "tipped_arrow"))).is_empty());
+        assert!(session.recipe_cache().book_budget().lock().is_used_up());
+    }
+
+    /// Its bytes are few, but it can't be kept as bytes
+    #[tokio::test]
+    async fn what_is_kept_as_it_is_costs_its_memory() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.set_potion_contents(PotionContents { custom_color: -5, ..PotionContents::new(3) });
+        let mut slots = vec![SlotDisplay::Empty; 100_000];
+        slots.push(stack(&session, "potion", 1, components));
+        for id in 0..10 {
+            let entry = RecipeBookEntry {
+                id,
+                display: shapeless(vec![SlotDisplay::Composite(slots.clone())], item(&session, "stone")),
+                group: None,
+                category: 0,
+                crafting_requirements: None,
+                notify: false,
+                highlight: false,
+            };
+            let packet = ClientboundRecipeBookAddPacket { entries: vec![entry], replace: false };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+        }
+        assert!(session.recipe_cache().book_budget().lock().is_used_up());
+        let known = (0..10).filter(|id| session.recipe_cache().has_java_recipe(*id)).count();
+        assert!(known <= 2, "{known}");
+    }
+
+    /// As many as in vanilla, but each with the most ingredients, so the real ones need less
+    #[tokio::test]
+    async fn all_recipes_of_vanilla_have_room() {
+        let session = session().await;
+        let entry = |id: i32| RecipeBookEntry {
+            id,
+            display: RecipeDisplayData::Shaped {
+                width: 3,
+                height: 3,
+                ingredients: (0..9).map(|slot| SlotDisplay::Item(1 + (id + slot) % 1000)).collect(),
+                result: stack(&session, "stone", 1, DataComponents::new()),
+                crafting_station: SlotDisplay::Empty,
+            },
+            group: None,
+            category: 0,
+            crafting_requirements: None,
+            notify: false,
+            highlight: false,
+        };
+        let packet = ClientboundRecipeBookAddPacket { entries: (0..1369).map(entry).collect(), replace: true };
+        JavaRecipeBookAddTranslator.translate(&session, packet);
+        let used = session.recipe_cache().book_budget().lock().used();
+        assert!((0.1..0.4).contains(&used), "{used}");
+
+        // Those of a large modpack have it as well
+        let packet = ClientboundRecipeBookAddPacket { entries: (1369..5000).map(entry).collect(), replace: false };
+        JavaRecipeBookAddTranslator.translate(&session, packet);
+        assert!((0..5000).all(|id| !session.recipe_cache().bedrock_ids(&[id]).is_empty()));
+    }
+
+    /// The writer of Java leaves out a negative color, but a server can send one
+    #[tokio::test]
+    async fn an_ingredient_is_the_same_as_the_server_sent_it() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.set_potion_contents(PotionContents { custom_color: -5, ..PotionContents::new(3) });
+        let potion = stack(&session, "potion", 1, components);
+        add(&session, shapeless(vec![potion.clone()], item(&session, "stone")));
+        let recipe = session.recipe_cache().crafting_recipes().next().unwrap();
+        let RecipeData::Shapeless(recipe) = &*recipe else { panic!("it has no shape") };
+        assert_eq!(recipe.ingredients, [potion]);
+    }
+
+    /// The client gets nothing for them, but they would be kept
+    #[tokio::test]
+    async fn large_recipes_for_nothing_have_an_end() {
+        let session = session().await;
+        let mut name = DataComponents::new();
+        // As it is after it was read. A text can't be longer than 65,535 bytes.
+        name.set_custom_name(format!("\"{}\"", "a".repeat(64_000)));
+        let entry = |id| RecipeBookEntry {
+            id,
+            display: shapeless(vec![stack(&session, "stone", 1, name.clone()); 16], SlotDisplay::Empty),
+            group: None,
+            category: 0,
+            crafting_requirements: None,
+            notify: false,
+            highlight: false,
+        };
+        for id in 0..40 {
+            let packet = ClientboundRecipeBookAddPacket { entries: vec![entry(id)], replace: false };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+        }
+        let known = (0..40).filter(|id| session.recipe_cache().has_java_recipe(*id)).count();
+        assert!((13..=16).contains(&known), "{known}");
     }
 
     #[tokio::test]
@@ -260,7 +432,7 @@ mod tests {
         let recipes = add(&session, shapeless(vec![potions], item(&session, "tipped_arrow")));
         assert_eq!(recipes.len(), Potion::VALUES.len());
         assert_eq!(session.last_recipe_net_id(), first + recipes.len() as i32);
-        assert_eq!(session.recipe_cache().get_bedrock_ids(7).len(), recipes.len());
+        assert_eq!(session.recipe_cache().bedrock_ids(&[7]).len(), recipes.len());
     }
 
     #[tokio::test]
@@ -347,7 +519,7 @@ mod tests {
         assert_eq!(identifiers(&recipes[1].inputs)[1], ("minecraft:iron_sword", 0));
         // It can't be unlocked, but isn't added a second time
         assert!(session.recipe_cache().has_java_recipe(7));
-        assert!(session.recipe_cache().get_bedrock_ids(7).is_empty());
+        assert!(session.recipe_cache().bedrock_ids(&[7]).is_empty());
         assert_eq!(session.take_sent::<CraftingDataPacket>().len(), 1);
         assert!(session.take_sent::<UnlockedRecipesPacket>().is_empty());
     }
