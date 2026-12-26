@@ -248,10 +248,13 @@ mod tests {
         let registry = CommandRegistry::new(Vec::new(), &[], &GeyserEventBus::new(), folder.path());
         let commands = registry.commands(DEFAULT_ROOT_COMMAND).iter().map(|command| command.permission.clone());
         let mut known: HashSet<String> = commands.collect();
-        // This command is only there with extensions, which have permissions of their own
-        known.extend(["geyser.command.extensions", Permissions::SERVER_SETTINGS].map(str::to_owned));
+        // The first command is only there with extensions, which have permissions of their own, and the
+        // second one is added by `geyserite-standalone`
+        let others = ["geyser.command.extensions", "geyser.command.profile", Permissions::SERVER_SETTINGS];
+        known.extend(others.map(str::to_owned));
+        // The bracket is there because the test reads this file, too
         move |key| {
-            known.contains(key) || ["geyser.command.exthelp.", "geyser.extension."].iter().any(|start| key.starts_with(start))
+            known.contains(key) || ["geyser.command.exthelp.{", "geyser.extension."].iter().any(|start| key.starts_with(start))
         }
     }
 
@@ -268,6 +271,7 @@ mod tests {
             rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name).join("src"), &mut files);
         }
         let mut found = 0;
+        let mut missing = Vec::new();
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap();
             for line in source.lines().filter(|line| !line.trim_start().starts_with("//")) {
@@ -281,12 +285,15 @@ mod tests {
                             _ => text.starts_with(parts[0]) && text.ends_with(parts[parts.len() - 1]),
                         };
                         let exists = english.keys().any(fits);
-                        assert!(exists || is_permission(key), "{}: there is no text {key}", file.display());
                         found += usize::from(exists);
+                        if !exists && !is_permission(key) {
+                            missing.push(format!("{key} in {}", file.display()));
+                        }
                     }
                 }
             }
         }
+        assert!(missing.is_empty(), "there are no texts {missing:#?}");
         assert!(found > 100, "found only {found}, so this test looks in the wrong place");
     }
 

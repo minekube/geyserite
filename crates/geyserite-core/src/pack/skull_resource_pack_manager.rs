@@ -271,7 +271,11 @@ mod tests {
             json(&format!("models/blocks/player_skull_floor_{quadrant}.geo.json"));
         }
         for path in BASE_FILES {
-            json(path);
+            if path.ends_with(".json") {
+                json(path);
+            } else {
+                image::load_from_memory(&file_in(&pack, path)).unwrap();
+            }
         }
 
         // It's only created again for other heads
