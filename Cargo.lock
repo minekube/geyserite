@@ -1533,6 +1533,7 @@ dependencies = [
  "futures",
  "geyserite-api",
  "geyserite-debug",
+ "geyserite-health",
  "geyserite-protocol-java",
  "hashbrown 0.15.5",
  "hickory-resolver",
@@ -1591,6 +1592,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "geyserite-health"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "geyserite-protocol-java"
 version = "0.1.0"
 dependencies = [
@@ -1625,6 +1633,7 @@ dependencies = [
  "flate2",
  "geyserite-api",
  "geyserite-core",
+ "geyserite-health",
  "libc",
  "parking_lot",
  "pprof",

@@ -12,6 +12,7 @@ packet-capture = ["geyserite-debug"]
 # Debug/capture infrastructure (optional)
 geyserite-debug = { path = "../geyserite-debug", optional = true }
 geyserite-api.workspace = true
+geyserite-health.workspace = true
 
 # Async
 tokio.workspace = true
