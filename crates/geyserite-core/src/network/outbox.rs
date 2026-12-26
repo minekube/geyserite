@@ -249,7 +249,7 @@ impl Outbox {
     }
 
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
-    pub fn store_waiting(&self) {
+    pub async fn store_waiting(&self) {
         let mut index = 0;
         loop {
             let batch = {
@@ -276,6 +276,8 @@ impl Outbox {
             self.waiting.lock()[index] = Waiting::Stored(stored);
             self.tell_all();
             index += 1;
+            // There can be megabytes, and the transport has to answer meanwhile
+            tokio::task::yield_now().await;
         }
         // Nobody else should have to wait for the rest of it
         let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
@@ -489,7 +491,7 @@ mod tests {
         assert_eq!(uncompressed().0, 94 * PACKET);
 
         // What is compressed is no work anymore. The last ones may still get more into their batch.
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!(uncompressed(), (0, 0));
         assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory());
         push(2);
@@ -523,7 +525,7 @@ mod tests {
                 }
                 sent += 1;
             }
-            outbox.store_waiting();
+            outbox.store_waiting().await;
             stored += outbox.stored.load(Ordering::Relaxed);
             for _ in 0..3 {
                 if outbox.packets() == 0 {
@@ -545,12 +547,12 @@ mod tests {
     async fn only_much_is_stored_and_the_end_comes_last() {
         let outbox = outbox(1_000_000);
         (0..10).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (50_000, 0));
         (0..1000).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
         outbox.push_large(Box::new(|| None));
         outbox.close();
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert!(outbox.bytes() < 200_000 && outbox.waiting.lock().len() < 60, "{}", outbox.bytes());
         // There is no file in tests
         assert_eq!(outbox.bytes_in_memory(), outbox.bytes());

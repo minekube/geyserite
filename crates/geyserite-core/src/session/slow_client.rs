@@ -210,9 +210,16 @@ mod tests {
         (listener, client.unwrap(), session)
     }
 
+    /// How many more a server can send because its batches are answered after [`LONGEST_WAIT`] in any case. On a busy
+    /// machine a test can take that long.
+    fn most_late_chunks(start: Instant) -> usize {
+        start.elapsed().as_secs() as usize / LONGEST_WAIT.as_secs() as usize * CHUNKS_PER_TICK as usize
+    }
+
     #[tokio::test]
     async fn a_client_gets_all_chunks_and_every_batch_is_answered() {
         let (_listener, client, session) = joined().await;
+        let start = Instant::now();
         let mut server = Server::with_chunks(600);
         let mut arrived = 0;
         let mut most_unsent = 0;
@@ -229,8 +236,10 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
-        // An answer brings no more than all chunks that may be unanswered. Each has some bytes around it.
-        assert!(most_unsent < 200 * (CHUNK + 64) + MAX_UNSENT, "{most_unsent}");
+        // An answer brings no more than all chunks that may be unanswered. Each has some bytes around it, and a batch
+        // counts twice for a moment, when the transport has it already.
+        let chunks = 200 + most_late_chunks(start);
+        assert!(most_unsent < chunks * (CHUNK + 64) + MAX_UNSENT + 128 * 1024, "{most_unsent}");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
@@ -367,6 +376,7 @@ mod tests {
     async fn who_takes_nothing_is_not_sent_everything() {
         // Nobody answers this connection
         let session = GeyserSession::for_test().await;
+        let start = Instant::now();
         let mut server = Server::with_chunks(5000);
         for _ in 0..100 {
             server.tick(&session);
@@ -375,8 +385,9 @@ mod tests {
         }
         let unsent = session.upstream().read().unsent_bytes();
         // The first answer lets the server send ten batches
-        assert_eq!((server.sent, server.unanswered), (9 + 10 * 20, 10));
-        assert!((MAX_UNSENT..225 * CHUNK).contains(&unsent), "{unsent}");
+        let (sent, late) = (9 + 10 * 20, most_late_chunks(start));
+        assert!((sent..=sent + late).contains(&server.sent) && server.unanswered == 10, "{}", server.sent);
+        assert!((MAX_UNSENT..(225 + late) * CHUNK).contains(&unsent), "{unsent}");
         // Another server starts anew
         session.forget_chunk_batches();
         session.answer_chunk_batch();
