@@ -764,7 +764,7 @@ impl GeyserSession {
         Self::new(
             connection,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
-            Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
+            Arc::new(crate::translator::inventory::init_registry()),
         )
     }
 

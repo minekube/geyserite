@@ -10,15 +10,20 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 
 /// What starts like this is only read by the tests that make the files in `tables/`
-const IN_TABLES: [&str; 9] = [
+const IN_TABLES: &[&str] = &[
     "bedrock/block_palette.",
+    "bedrock/creative_items.",
     "bedrock/data_driven_blocks.",
+    "bedrock/item_components.",
+    "bedrock/item_tags.",
+    "bedrock/runtime_item_states.",
     "mappings/block_hardness.json",
     "mappings/block_shapes.nbt",
     "mappings/block_states.json",
     "mappings/blocks.nbt",
     "mappings/collisions.nbt",
     "mappings/item_data_components.json",
+    "mappings/items.json",
     "mappings/sounds.json",
 ];
 

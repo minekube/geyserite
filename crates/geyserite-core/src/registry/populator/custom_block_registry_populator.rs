@@ -186,7 +186,9 @@ impl CustomBlockRegistryPopulator {
             let boxes = state.collision().iter().map(|it| {
                 BoundingBox::new(it.middle_x, it.middle_y, it.middle_z, it.size_x, it.size_y, it.size_z)
             });
-            BlockRegistries::collisions().insert(state.java_id(), BlockCollision::new(boxes.collect()));
+            // This happens once, and then they are needed as long as the program runs
+            let boxes: &'static [_] = Vec::leak(boxes.collect());
+            BlockRegistries::collisions().insert(state.java_id(), BlockCollision::known(boxes, None, false));
         }
         tracing::info!("Registered {} non-vanilla block overrides.", overrides.len());
         Ok(())

@@ -22,6 +22,7 @@ use super::item_id_order::JAVA_ITEM_ID_ORDER;
 use super::network_nbt::{read_gzip_nbt, to_network_nbt};
 use super::{read_resource, CustomBlockRegistryPopulator, PALETTES};
 use crate::level::block::JavaBlock;
+use crate::level::FireworkColor;
 use crate::registry::bedrock_items::{BLOCK_OF_STATE, COMPONENT_BASED, IS_BLOCK, IS_ENTITY_PLACER};
 use crate::registry::custom_types::CustomSkull;
 use crate::registry::{
@@ -29,6 +30,7 @@ use crate::registry::{
     ItemMappings,
 };
 use crate::tables::making::{self, Distinct};
+use crate::translator::item::{item_details, item_nbt_bytes, java_item};
 
 /// Items without a counterpart in Bedrock, in every version and with every config
 ///
@@ -258,6 +260,7 @@ impl ItemMappingsBuilder {
                 Some(b64) => STANDARD.decode(b64).unwrap(),
                 None => Vec::new(),
             };
+            let nbt_data = if item_json.id == "minecraft:firework_rocket" { rocket_nbt(&nbt_data) } else { nbt_data };
 
             net_id += 1;
             let item_data = BedrockItemData {
@@ -772,6 +775,63 @@ fn assert_same_items(version: usize, blocks: impl Fn() -> BlockMappings, java_on
     for item in creative.chain(own).chain(others).chain(unknown) {
         let expected = mapping_of(&expected.mappings, &ids, &item);
         assert_eq!(mappings.mapping_of(&item), expected, "{palette} {item:?}");
+    }
+}
+
+/// The client doesn't show the fireworks of a rocket, as that is a data driven item, so they become lore
+///
+/// Ported from: the last loop over `creativeItems` in `ItemRegistryPopulator.populate`
+fn rocket_nbt(nbt: &[u8]) -> Vec<u8> {
+    use nbtx::Value;
+
+    let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut &*nbt) else { return Vec::new() };
+    let Some(fireworks) = java_item::fireworks(&tag) else { return Vec::new() };
+    let (fireworks, lore) = item_details::rocket(&fireworks);
+    let lore = Value::List(lore.into_iter().map(Value::String).collect());
+    let display = Value::Compound(HashMap::from([("Lore".to_string(), lore)]));
+    item_nbt_bytes(Value::Compound(HashMap::from([
+        ("Fireworks".to_string(), fireworks),
+        ("display".to_string(), display),
+    ])))
+}
+
+#[test]
+fn rockets_in_the_creative_menu_show_their_fireworks() {
+    use nbtx::Value;
+
+    let line = |parts: &[&str]| {
+        let parts: Vec<_> = parts.iter().map(|part| format!(r#"{{"translate":"{part}"}}"#)).collect();
+        format!(r#"{{"rawtext":[{}]}}"#, parts.join(","))
+    };
+    let flight = line(&["§r", "item.fireworks.flight", " 1"]);
+    let shape = line(&["§r  ", "item.fireworksCharge.type.0"]);
+    for (version, (palette, _)) in PALETTES.into_iter().enumerate() {
+        let mappings = ItemMappings::new(version, Arc::new(vanilla_blocks(version)), &[]);
+        let rocket = mappings.get_bedrock_definition("minecraft:firework_rocket").unwrap();
+        let rockets = mappings.creative_items().filter(|entry| entry.item.runtime_id == rocket);
+        let shown = rockets.map(|entry| {
+            let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut entry.item.nbt_data.as_slice()) else {
+                panic!("{palette} has a rocket without a tag")
+            };
+            let Value::Compound(display) = &tag["display"] else { panic!("{:?}", tag["display"]) };
+            let Value::List(lore) = &display["Lore"] else { panic!("{display:?}") };
+            // Whoever takes it still gets the same rocket on the server
+            let fireworks = java_item::fireworks(&tag).unwrap();
+            let lore = lore.iter().map(|line| match line {
+                Value::String(line) => line.clone(),
+                other => panic!("{other:?}"),
+            });
+            (lore.collect::<Vec<_>>(), fireworks.explosions.first().map(|explosion| explosion.colors.clone()))
+        });
+        let mut shown: Vec<_> = shown.collect();
+        assert_eq!(shown.len(), 17, "{palette}");
+        assert_eq!(shown[0], (vec![flight.clone()], None), "{palette}");
+        let black = line(&["§r  ", "item.fireworksCharge.black", " "]);
+        let black = (vec![flight.clone(), shape.clone(), black], Some(vec![FireworkColor::Black.rgb_value()]));
+        assert_eq!(shown[1], black, "{palette}");
+        shown.sort();
+        shown.dedup();
+        assert_eq!(shown.len(), 17, "{palette} has rockets that look the same");
     }
 }
 
