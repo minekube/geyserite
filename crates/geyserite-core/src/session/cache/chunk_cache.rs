@@ -393,7 +393,8 @@ mod tests {
 
         const SECTIONS: i32 = 3;
         let mut random = StdRng::seed_from_u64(1);
-        // Three players in the same world who get the same changes, except for the last one
+        // Three players in the same world who get the same changes, except for the last one. The chunks
+        // of the second one are sometimes in the file.
         let mut caches = [(); 3].map(|()| ChunkCache::new());
         for cache in &mut caches {
             cache.set_min_y(0);
@@ -401,6 +402,7 @@ mod tests {
         }
         let mut world = std::collections::HashMap::<(i32, i32, i32), i32>::new();
         let mut last_world = world.clone();
+        let (mut known, mut unknown) = (0, 0);
         for round in 0..60 {
             // Sometimes a chunk is sent again, or taken away
             let (chunk_x, chunk_z) = (random.gen_range(-1..2), random.gen_range(-1..2));
@@ -436,9 +438,21 @@ mod tests {
                 let (x, y, z) = position;
                 let block = random.gen_range(0..40);
                 let old = world.get(&position).copied();
+                if random.gen_bool(0.02) {
+                    caches[1].move_to_file();
+                }
                 world.entry(position).and_modify(|it| *it = block);
                 caches[0].update_block(x, y, z, block);
-                assert_eq!(caches[1].replace_block(x, y, z, block), old.map(OldBlock::Known));
+                match caches[1].replace_block(x, y, z, block) {
+                    Some(OldBlock::Unknown) => {
+                        assert!(old.is_some());
+                        unknown += 1;
+                    }
+                    replaced => {
+                        assert_eq!(replaced, old.map(OldBlock::Known));
+                        known += 1;
+                    }
+                }
                 if random.gen_bool(0.5) {
                     last_world.entry(position).and_modify(|it| *it = block);
                     caches[2].update_block(x, y, z, block);
@@ -457,6 +471,7 @@ mod tests {
             }
             assert!(caches.iter().all(|cache| cache.recent.lock().sections.len() <= RecentSections::MAXIMUM));
         }
+        assert!(known > 100 && unknown > 100, "{known} known, {unknown} unknown");
     }
 
     fn changes(cache: &ChunkCache) -> usize {
