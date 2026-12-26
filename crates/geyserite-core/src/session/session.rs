@@ -58,6 +58,7 @@ use crate::registry::{ItemMappings, ItemRegistries};
 use crate::scoreboard::Scoreboard;
 use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use super::waiting_budget::Share;
 use crate::util::byte_store::StoredBytes;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
@@ -602,6 +603,7 @@ impl GeyserSession {
         let gameplay = Geyser::try_instance()
             .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
+        let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
@@ -615,7 +617,7 @@ impl GeyserSession {
             language: RwLock::new(None),
             language_loading: Default::default(),
             pending_floodgate_skin: Mutex::new(None),
-            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
+            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version, share.clone())),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
                 Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
@@ -723,7 +725,7 @@ impl GeyserSession {
             world: RwLock::default(),
             item_mappings: Default::default(),
             erosion: Erosion::default(),
-            event_loop: Default::default(),
+            event_loop: super::event_loop::EventLoop::new(share),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -2676,32 +2678,6 @@ impl GeyserSession {
         self.player_entity.update_bedrock_metadata(self);
     }
 
-    /// Send player entity data to the Bedrock client
-    ///
-    /// Ported from: Entity.updateBedrockMetadata() called in JavaPlayerPositionTranslator.java line 83
-    ///
-    /// Unlike `update_player_metadata()` which only sends dirty data, this method
-    /// always sends the full entity data. Required during initial spawn to tell
-    /// the Bedrock client about the player entity's flags/metadata so it can
-    /// properly initialize the player and exit the loading screen.
-    pub fn send_player_entity_data(&self) {
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        let player = self.player_entity();
-        let geyser_id = player.geyser_id();
-
-        // Build full entity data (not just dirty data)
-        let metadata = player.base().build_entity_data();
-
-        let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
-
-        self.send_packet(&packet);
-        tracing::debug!(
-            "Sent SetEntityDataPacket for player entity (geyser_id={})",
-            geyser_id
-        );
-    }
-
     /// Get the upstream (Bedrock client) session
     ///
     /// Based on Java's `getUpstream()` method
@@ -2783,7 +2759,7 @@ impl GeyserSession {
                         session.tick();
                         crate::statistics::record_tick(start.elapsed());
                         crate::memory::check();
-                        super::waiting_budget::check();
+                        session.count_what_waits();
                     }
                 });
             }
@@ -4679,22 +4655,26 @@ mod connect_tests {
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
-        let chunk = |size: usize| LevelChunkPacket { data: vec![7; size], ..Default::default() };
+        // Another place for each, or only the last one would be sent
+        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size].into(), ..Default::default() };
         // Around the size from which one gets memory of its own, and more than a thread keeps
         let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
         assert!(session.send_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_packet(chunk)));
         let expected = session.sent_packets.lock().clone();
+        assert_eq!(expected.len(), 8);
+        let receive = async || {
+            let mut received = Vec::new();
+            while received.len() < expected.len() {
+                let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+                received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
+            }
+            received
+        };
+        assert!(receive().await == expected);
         assert!(session.send_unseen_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_unseen_packet(chunk)));
-
-        let mut received = Vec::new();
-        while received.len() < 2 * expected.len() {
-            let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
-            received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
-        }
-        assert_eq!(expected.len(), 8);
-        assert!(received == [expected.clone(), expected].concat());
+        assert!(receive().await == expected);
     }
 
     #[tokio::test]

@@ -34,7 +34,6 @@ pub mod game_event;
 pub mod initialize_border;
 pub mod keep_alive;
 pub mod level_chunk_with_light;
-mod translated_chunks;
 pub mod level_event;
 pub mod level_particles;
 pub mod login;

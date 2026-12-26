@@ -56,16 +56,6 @@ impl PackedChunk {
         })
     }
 
-    /// How many bytes all sections have together
-    pub fn size(&self) -> usize {
-        self.0.length()
-    }
-
-    /// Whether a broken disk has lost the blocks. The next one who stores the same ones brings them back.
-    pub fn is_lost(&self) -> bool {
-        self.0.is_lost()
-    }
-
     #[cfg(test)]
     pub(crate) fn lose(&self) {
         self.0.move_to_file();
@@ -108,6 +98,11 @@ impl PackedChunk {
     #[cfg(test)]
     pub(crate) fn move_to_file(&self) {
         self.0.move_to_file();
+    }
+
+    /// The same number for the same blocks, see [`byte_store::sizes`]
+    pub fn number(&self) -> u32 {
+        self.0.number()
     }
 
     /// The section, or its block if it consists of one block only. `None` if a broken disk has lost the chunk:
@@ -194,16 +189,8 @@ pub struct UnpackedSection {
     index: u8,
 }
 
-#[cfg(test)]
-thread_local! {
-    /// How many sections the thread has unpacked
-    pub(crate) static TIMES_UNPACKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 impl UnpackedSection {
     fn new(section: &[u8], chunk: PackedChunk, index: u8) -> Self {
-        #[cfg(test)]
-        TIMES_UNPACKED.set(TIMES_UNPACKED.get() + 1);
         let (palette, ids) = read_mixed(section);
         let bits = usize::BITS - (palette.len() - 1).leading_zeros();
         Self { ids: BitStorage::from_values(bits as u8, &ids), palette, chunk, index }

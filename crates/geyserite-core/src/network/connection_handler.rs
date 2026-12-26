@@ -14,7 +14,7 @@ use bedrock_protocol_rs::network::{Connection, ConnectionError, DisconnectReason
 use bytes::Bytes;
 use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::sync::Semaphore;
 use tokio::time::{sleep_until, timeout, Instant};
 
 use super::api::define_network_channels;
@@ -22,11 +22,12 @@ use super::DownstreamSession;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::login_packet_handler::LoginPacketHandler;
+use super::place::in_place;
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
-use crate::session::event_loop::panic_message;
+use crate::session::event_loop::{panic_message, WaitingBytes};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
@@ -111,28 +112,13 @@ enum Received {
 const LARGE_BATCH: usize = 4 * 1024;
 
 /// How many large batches of clients, which are logins nearly always, are read at the same time. A login has a
-/// skin in it, and needs several times as much as it had on its way.
+/// skin in it, and needs several times as much as it had on its way. Whoever waits for the keys of Mojang
+/// doesn't keep it.
 static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
 const PLACES: usize = 4;
 
-/// Whoever isn't done after this time gives the place to the next one. They wait for something else then, like for
-/// the keys of Mojang.
-const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
-
 /// Whoever waited for so long goes on without a place
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
-
-/// Does the work, and gives the place back once that is done or takes too long
-async fn in_place<T>(place: Option<SemaphorePermit<'_>>, work: impl Future<Output = T>) -> T {
-    let mut work = pin!(work);
-    if place.is_some() {
-        if let Ok(done) = timeout(LONGEST_IN_WORK, work.as_mut()).await {
-            return done;
-        }
-        drop(place);
-    }
-    work.await
-}
 
 /// Handles the packets of a client until its connection is closed. That ends the session, too.
 async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>, login_timeout: Duration) {
@@ -154,7 +140,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 receiving.set(connection.recv_batch());
                 if session.is_closed() {
                     // The client has to leave, but may still send something until it does
-                    connection.discard().await;
+                    while_counting(session, connection.discard()).await;
                     break;
                 }
                 received.map(Received::Batch)
@@ -169,12 +155,18 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 continue;
             }
             () = sleep_until(login_over), if logs_in => continue,
-            () = closed(&connection) => break,
+            () = closed(session, &connection) => break,
+        };
+        // Until its packets are handled, which need at least as much
+        let _counted = match &received {
+            Ok(Received::Batch(batch)) => Some(WaitingBytes::new(session.event_loop(), batch.len())),
+            _ => None,
         };
         let started = Instant::now();
         let place = match &received {
             Ok(Received::Batch(batch)) if batch.len() > LARGE_BATCH => {
-                timeout(LONGEST_WAIT, LARGE_IN_WORK.acquire()).await.ok().and_then(Result::ok)
+                let place = while_counting(session, timeout(LONGEST_WAIT, LARGE_IN_WORK.acquire())).await;
+                place.ok().and_then(Result::ok)
             }
             _ => None,
         };
@@ -191,7 +183,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
             Ok::<_, ConnectionError>(())
         });
-        let handled = handled.await;
+        let handled = while_counting(session, handled).await;
         // The client can't help it if this took long
         login_over = latest.min(login_over + started.elapsed());
         match handled {
@@ -212,9 +204,22 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 }
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell
-async fn closed(connection: &Connection) {
+async fn closed(session: &GeyserSession, connection: &Connection) {
     while !connection.is_exhausted() {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
+        // It doesn't tick before the login and after its end, but what waits changes
+        session.count_what_waits();
+    }
+}
+
+/// Does something that can take longer. Without the ticks nobody else would tell the budget what waits meanwhile.
+async fn while_counting<T>(session: &GeyserSession, future: impl Future<Output = T>) -> T {
+    let mut future = pin!(future);
+    loop {
+        if let Ok(done) = timeout(CLOSED_CHECK_INTERVAL, future.as_mut()).await {
+            return done;
+        }
+        session.count_what_waits();
     }
 }
 
@@ -295,6 +300,7 @@ mod tests {
     use super::super::handler::packet_ids;
     use super::*;
     use crate::network::api::{bedrock_channel, define_event};
+    use crate::session::waiting_budget::Place;
 
     #[tokio::test]
     async fn a_client_that_is_gone_leaves_the_java_server() {
@@ -397,6 +403,51 @@ mod tests {
         handling.await.unwrap();
     }
 
+    #[tokio::test]
+    async fn what_waits_still_counts_right_while_a_client_leaves() {
+        // Nobody answers this connection, so it takes a while
+        let session = GeyserSession::shared_for_test().await;
+        assert!(session.upstream().read().send(vec![7; 200_000].into()));
+        session.disconnect("Bye");
+        let share = session.event_loop().share().clone();
+        // The last tick was before the queues got empty
+        share.set(Place::ToServer, 1_000_000);
+        let connection = session.upstream().read().connection();
+        let _ = timeout(CLOSED_CHECK_INTERVAL * 3 / 2, closed(&session, &connection)).await;
+        assert_eq!(share.bytes(Place::ToServer), 0);
+    }
+
+    #[tokio::test]
+    async fn what_waits_counts_before_the_login() {
+        const BATCH: usize = 50_000;
+        let mut listener = crate::session::listener_for_test().await;
+        let client = rak_rs::Client::default();
+        let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let client = client.unwrap();
+        let session = Arc::new(GeyserSession::on_connection_for_test(connection.unwrap()));
+        session.set_self_ref(&session);
+        let share = session.event_loop().share().clone();
+        // The first one waits for a place, and nobody reads the second one meanwhile
+        let places = LARGE_IN_WORK.acquire_many(PLACES as u32).await.unwrap();
+        let handling = tokio::spawn({
+            let session = session.clone();
+            async move { handle_client(&session, &Arc::new(PrivacyPolicy::new(false)), LOGIN_TIMEOUT).await }
+        });
+        for _ in 0..2 {
+            client.send([vec![0xfe], vec![7; BATCH]].concat().into(), rak_rs::Reliability::ReliableOrdered).unwrap();
+        }
+        let start = std::time::Instant::now();
+        while share.bytes(Place::Reading) < BATCH || share.bytes(Place::ToServer) < BATCH {
+            assert!(start.elapsed() < LONGEST_WAIT - Duration::from_secs(1), "it does not count");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        drop(places);
+        client.close().await;
+        handling.await.unwrap();
+        assert!(session.is_closed());
+        assert_eq!(share.bytes(Place::Reading), 0);
+    }
+
     /// The handler of a client that logged in
     fn upstream(session: &Arc<GeyserSession>) -> Handler {
         Handler::Upstream(Box::new(PacketHandler::new(session.clone())))
@@ -436,21 +487,6 @@ mod tests {
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
         assert!(!session.is_closed());
         assert!(handled.load(Ordering::Acquire));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_large_batch_keeps_its_place_only_for_a_while() {
-        let places = Semaphore::new(1);
-        let (started, place) = (Instant::now(), || places.try_acquire().ok());
-        assert_eq!(in_place(place(), async { places.available_permits() }).await, 0);
-        assert_eq!(places.available_permits(), 1);
-
-        let slow = async {
-            let _next = places.acquire().await.unwrap();
-            started.elapsed()
-        };
-        assert_eq!(in_place(place(), slow).await, LONGEST_IN_WORK);
-        assert_eq!(places.available_permits(), 1);
     }
 
     #[tokio::test]

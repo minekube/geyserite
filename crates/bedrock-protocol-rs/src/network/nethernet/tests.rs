@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use futures::future::join_all;
 use p384::ecdsa::SigningKey;
 use p384::elliptic_curve::Generate;
 use rak_rs::Throttle;
@@ -266,6 +267,7 @@ async fn play(
     let address = socket.local_addr().unwrap();
     let mut buffer = [0; 2048];
     let mut open = false;
+    let mut leaves = false;
     while rtc.is_alive() {
         let wake = match rtc.poll_output().unwrap() {
             Output::Timeout(wake) => wake,
@@ -293,9 +295,12 @@ async fn play(
                 let received = Receive::new(Protocol::Udp, source, address, &contents).unwrap();
                 rtc.handle_input(Input::Receive(Instant::now(), received)).unwrap();
             }
-            message = to_send.recv(), if open && !to_send.is_closed() => match message {
+            message = to_send.recv(), if open && !leaves => match message {
                 Some(message) => assert!(rtc.channel(reliable).unwrap().write(true, &message).unwrap()),
-                None => rtc.close().unwrap(),
+                None => {
+                    leaves = true;
+                    rtc.close().unwrap();
+                }
             },
             () = tokio::time::sleep_until(wake.into()) => rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
         }
@@ -754,6 +759,31 @@ async fn everything_sent_before_closing_arrives_in_order() {
     }
 }
 
+/// The limit for these is the one of RakNet, too
+#[tokio::test]
+async fn a_message_that_is_not_complete_counts() {
+    const SEGMENT: usize = 10_000;
+    /// What other tests may have at the same time
+    const OTHERS: usize = 100_000;
+    async fn send_all_but_the_last(player: &Player) {
+        for following in (1..40).rev() {
+            player.sender.send([vec![following], vec![7; SEGMENT]].concat()).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        eventually("it counts", || rak_rs::unfinished_bytes() >= 39 * SEGMENT).await;
+    }
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let player = Player::join(&server, b"", "", "typ host").await;
+    let connection = accept(&mut server).await;
+    send_all_but_the_last(&player).await;
+    player.sender.send([vec![0], vec![7; SEGMENT]].concat()).unwrap();
+    eventually("it is complete", || rak_rs::unfinished_bytes() < OTHERS && connection.unread_bytes() > 40 * SEGMENT).await;
+    // It also ends with the connection
+    send_all_but_the_last(&player).await;
+    drop(player.sender);
+    eventually("nothing is left", || rak_rs::unfinished_bytes() < OTHERS).await;
+}
+
 #[tokio::test]
 async fn what_waits_for_a_slow_client_is_limited() {
     let mut server = NetherNetListener::bind(config()).await.unwrap();
@@ -795,6 +825,28 @@ async fn what_is_on_its_way_does_not_wait_anymore() {
         connection.send_raw(vec![7; 20_000].into()).await.unwrap();
     }
     assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_sent_after_a_quiet_moment_is_not_lost_at_once() {
+    const MESSAGES: u64 = 8;
+    let players = (0..4).map(|_| async {
+        let mut server = NetherNetListener::bind(config()).await.unwrap();
+        let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(50)).await;
+        // As often as the statistics are updated
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = connection.nethernet_stats().unwrap().bytes_sent;
+        for _ in 0..MESSAGES {
+            connection.send_raw(vec![7; 1000].into()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(850)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        connection.nethernet_stats().unwrap().bytes_sent - before
+    });
+    let sent: u64 = join_all(players).await.into_iter().sum();
+    // A few can really be late on a busy machine
+    let once = 4 * MESSAGES * 1000;
+    assert!(sent >= once && sent < once * 3 / 2, "{sent} bytes for {once}");
 }
 
 /// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`

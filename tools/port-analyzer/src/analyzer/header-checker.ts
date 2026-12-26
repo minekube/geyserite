@@ -45,7 +45,9 @@ export function findTestFiles(sources: Map<string, string>): Set<string> {
   for (const [file, content] of sources) {
     roots.push(...readModuleFiles(content).filter((it) => it.isTest).map((it) => modulePath(file, it)));
   }
-  for (const file of sources.keys()) {
+  for (const [file, content] of sources) {
+    // The port of what reads the mappings, see `withoutTests`
+    if (/\bfn \w+_table_fits\(/.test(content)) continue;
     const inTestModule = roots.some((root) => file === `${root}.rs` || file.startsWith(`${root}/`));
     if (inTestModule || /\/(?:tests|benches|examples)\/|\/build\.rs$/.test(file)) tests.add(file);
   }

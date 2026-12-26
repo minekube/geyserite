@@ -74,8 +74,6 @@ GEYSER_JAR=<Geyser-Standalone.jar> GEYSERITE_BIN=e2e/network/java-geyser.sh GEYS
   cargo test -p geyserite-test-harness --test live -- looks events
 ```
 
-That was not done for the whole files so far, so both only run while they are recorded.
-
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 
 ### A network of servers

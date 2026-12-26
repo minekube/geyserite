@@ -12,16 +12,17 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::pending;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, OnceLock, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
+use geyserite_protocol_java::codec::ReceivedPacket;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::ProtocolState;
 use parking_lot::Mutex;
 use tokio::sync::{oneshot, watch, Semaphore, SemaphorePermit};
 use tokio::time::Instant as Time;
 
+use super::waiting_budget::{Place as Waits, Share};
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
 use crate::network::java_handler::JavaPacketHandler;
@@ -29,20 +30,15 @@ use crate::network::java_packet::Start;
 use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
-/// How many tasks may wait before the connections have to wait, too
-const MAX_WAITING: usize = 1024;
-
-/// How many bytes of packets may wait before the connections have to wait. What comes after that stays with
+/// How many bytes of packets and tasks may wait before the connections have to wait. What comes after that stays with
 /// the sender, as nobody takes it out of the socket. One more packet always fits, whatever its size.
-const MAX_WAITING_BYTES: usize = 1024 * 1024;
+///
+/// To read ahead only helps until the next packet is there when the one before is done, and with 100 players
+/// everything here waits 100 times.
+const MAX_WAITING_BYTES: usize = 32 * 1024;
 
-/// How many bytes may wait for all players together, at least. If there are more, whoever has more than their share
-/// has to wait until their own packets are translated. That never depends on the others, so everybody gets on.
-const MAX_WAITING_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
-
-/// The part of the memory limit that may wait if that is more. Without a limit it is as if there was 1 GiB.
-const WAITING_PART: u64 = 8;
-const USUAL_MEMORY: u64 = 1024 * 1024 * 1024;
+/// Whoever has at most this waiting never has to wait because of the others
+const ALWAYS_ALLOWED: usize = 8 * 1024;
 
 /// How many bytes may wait while a task waits for an answer of the server. The answer comes after them, so
 /// the connection has to go on. A server that never answers can't fill the memory this way. The largest
@@ -50,7 +46,7 @@ const USUAL_MEMORY: u64 = 1024 * 1024 * 1024;
 const MAX_WAITING_BYTES_IN_LOOKUP: usize = 12 * 1024 * 1024;
 
 /// What a task needs besides its packet, or tiny packets would cost nothing
-const TASK_OVERHEAD: usize = 256;
+const TASK_OVERHEAD: usize = 128;
 
 /// How long to wait for the place of a packet that needs much memory. Nobody should have it for that long, but then
 /// it is better to have two of them than to stop the game of everybody else.
@@ -87,14 +83,13 @@ enum Place {
 /// Unwinds the stack if somebody else has the place. It is no panic, like [`ErosionCancellation`].
 struct PlaceRefused;
 
-#[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
     tasks: OnceLock<small_queue::Sender<Task>>,
-    waiting: AtomicUsize,
-    waiting_bytes: Arc<AtomicUsize>,
-    /// Missing for [`ALL`]
-    all: OnceLock<&'static AllWaiting>,
+    /// The part of the budget for what waits, which `network` uses as well
+    share: Arc<Share>,
+    /// Missing for [`PLACE_OF_ALL`]
+    place: OnceLock<&'static Semaphore>,
     /// Whether a task waits for an answer, and who reads that
     looks_up: watch::Sender<Option<AnswersFrom>>,
     /// What runs later, by its time and then in the order of the calls
@@ -126,7 +121,7 @@ struct Task {
 enum Work {
     Run(Box<dyn FnOnce(&GeyserSession) + Send>),
     /// Packets of the Java server that arrived together
-    Packets(Arc<JavaPacketHandler>, Vec<RawPacket>),
+    Packets(Arc<JavaPacketHandler>, Vec<ReceivedPacket>),
 }
 
 impl Work {
@@ -139,73 +134,59 @@ impl Work {
     }
 }
 
-/// What waits in the event loops of all players
-struct AllWaiting {
-    bytes: AtomicUsize,
-    /// How many of them have something. For a moment it can be less than none, if somebody was faster.
-    sessions: AtomicIsize,
-    max_bytes: usize,
-    /// For the only packet that may need much memory
-    place: Semaphore,
-}
-
-static ALL: LazyLock<AllWaiting> = LazyLock::new(|| AllWaiting::new(crate::memory::limit().unwrap_or(USUAL_MEMORY)));
-
-impl AllWaiting {
-    fn new(memory: u64) -> Self {
-        let max_bytes = usize::try_from(memory / WAITING_PART).unwrap_or(usize::MAX).max(MAX_WAITING_BYTES_OF_ALL);
-        Self { bytes: AtomicUsize::new(0), sessions: AtomicIsize::new(0), max_bytes, place: Semaphore::new(1) }
-    }
-
-    /// How many bytes a session may have
-    fn share(&self) -> usize {
-        if self.bytes.load(Ordering::Relaxed) <= self.max_bytes {
-            return MAX_WAITING_BYTES;
-        }
-        let sessions = self.sessions.load(Ordering::Relaxed).max(1) as usize;
-        (self.max_bytes / sessions).min(MAX_WAITING_BYTES)
-    }
-}
+/// For the only packet that may need much memory
+static PLACE_OF_ALL: Semaphore = Semaphore::const_new(1);
 
 /// Counts as waiting until it is dropped, which also happens if the task fails or never runs
-struct WaitingBytes {
-    session: Arc<AtomicUsize>,
-    all: &'static AllWaiting,
+pub(crate) struct WaitingBytes {
+    share: Arc<Share>,
     size: usize,
 }
 
 impl WaitingBytes {
-    fn new(event_loop: &EventLoop, size: usize) -> Self {
-        let (session, all) = (event_loop.waiting_bytes.clone(), event_loop.all());
-        all.bytes.fetch_add(size, Ordering::Relaxed);
-        if session.fetch_add(size, Ordering::Relaxed) == 0 {
-            all.sessions.fetch_add(1, Ordering::Relaxed);
-        }
-        Self { session, all, size }
+    pub(crate) fn new(event_loop: &EventLoop, size: usize) -> Self {
+        let share = event_loop.share().clone();
+        share.add(Waits::Reading, size);
+        Self { share, size }
     }
 }
 
 impl Drop for WaitingBytes {
     fn drop(&mut self) {
-        self.all.bytes.fetch_sub(self.size, Ordering::Relaxed);
-        if self.session.fetch_sub(self.size, Ordering::Relaxed) == self.size {
-            self.all.sessions.fetch_sub(1, Ordering::Relaxed);
-        }
+        self.share.remove(Waits::Reading, self.size);
     }
 }
 
 impl EventLoop {
-    /// The bytes of the packets that wait for their turn, and of the one whose turn it is
-    pub(crate) fn waiting_bytes(&self) -> usize {
-        self.waiting_bytes.load(Ordering::Relaxed)
+    pub(super) fn new(share: Arc<Share>) -> Self {
+        Self {
+            tasks: OnceLock::new(),
+            share,
+            place: OnceLock::new(),
+            looks_up: watch::Sender::default(),
+            scheduled: Mutex::default(),
+        }
     }
 
-    fn all(&self) -> &'static AllWaiting {
-        self.all.get().copied().unwrap_or(&ALL)
+    /// The bytes of the packets that wait for their turn, and of the one whose turn it is
+    pub(crate) fn waiting_bytes(&self) -> usize {
+        self.share().bytes(Waits::Reading)
+    }
+
+    /// What this player has of the budget for everything that waits
+    pub(crate) fn share(&self) -> &Arc<Share> {
+        &self.share
+    }
+
+    fn place(&self) -> &'static Semaphore {
+        self.place.get().copied().unwrap_or(&PLACE_OF_ALL)
     }
 
     fn has_room(&self) -> bool {
-        self.waiting.load(Ordering::Relaxed) <= MAX_WAITING && self.waiting_bytes() <= self.all().share()
+        let bytes = self.waiting_bytes();
+        bytes <= MAX_WAITING_BYTES
+            // Only what is here gets less while the connection waits for the event loop
+            && (bytes <= ALWAYS_ALLOWED || !self.share().has_too_much(ALWAYS_ALLOWED))
     }
 
     /// Lets the connection with the answer go on while a task waits for that
@@ -294,19 +275,21 @@ impl GeyserSession {
     }
 
     /// Like [`Self::execute_packet_in_event_loop`] for each of these packets, which are translated one after the other
-    pub(crate) fn translate_in_event_loop(&self, handler: &Arc<JavaPacketHandler>, packets: Vec<RawPacket>) {
+    pub(crate) fn translate_in_event_loop(&self, handler: &Arc<JavaPacketHandler>, packets: Vec<ReceivedPacket>) {
         match self.event_loop.tasks.get() {
             Some(tasks) => {
-                let size = packets.iter().map(|packet| packet.data.len()).sum();
+                let size = packets.iter().map(ReceivedPacket::waiting_size).sum();
                 self.queue(tasks, size, Work::Packets(handler.clone(), packets));
             }
-            None => packets.into_iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+            None => packets.into_iter().for_each(|packet| match packet.decompress() {
+                Ok(packet) => erosion::run(self, || translate_java(self, handler, packet)),
+                Err(error) => handler.fail(&error),
+            }),
         }
     }
 
     fn queue(&self, tasks: &small_queue::Sender<Task>, size: usize, work: Work) {
         let count = work.count();
-        self.event_loop.waiting.fetch_add(count, Ordering::Relaxed);
         let size = WaitingBytes::new(&self.event_loop, size + count * TASK_OVERHEAD);
         // Fails only if the whole runtime ends
         let _ = tasks.send(Task { work, size });
@@ -410,7 +393,6 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receive
     let mut turn_started = Instant::now();
     while let Some(Task { work, size }) = next_task(&mut tasks, &mut turn_started).await {
         let Some(session) = session.upgrade() else { return };
-        session.event_loop.waiting.fetch_sub(work.count(), Ordering::Relaxed);
         match work {
             Work::Run(run) => _ = take_turn(&session, Place::NotNeeded, run),
             Work::Packets(handler, packets) => {
@@ -418,7 +400,15 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receive
                     if index % PACKETS_WITHOUT_LOOK == PACKETS_WITHOUT_LOOK - 1 {
                         let_others_run(&mut turn_started).await;
                     }
-                    let mut place = Place::Open(&session.event_loop.all().place);
+                    let packet = match packet.decompress() {
+                        Ok(packet) => packet,
+                        Err(error) => {
+                            // Nobody can know what comes after it
+                            take_turn(&session, Place::NotNeeded, |_| handler.fail(&error));
+                            break;
+                        }
+                    };
+                    let mut place = Place::Open(session.event_loop.place());
                     let (id, start) = (packet.id, Start::of(&packet.data));
                     let mut packet = packet;
                     while take_turn(&session, place, |session| translate_java(session, &handler, packet)) {
@@ -448,7 +438,7 @@ async fn wait_for_place(session: &GeyserSession) -> Option<Place> {
     tokio::select! {
         biased;
         () = has_left => None,
-        permit = tokio::time::timeout(PLACE_TIMEOUT, session.event_loop.all().place.acquire()) => {
+        permit = tokio::time::timeout(PLACE_TIMEOUT, session.event_loop.place().acquire()) => {
             Some(Place::Taken { _permit: permit.ok().and_then(Result::ok) })
         }
     }
@@ -542,17 +532,21 @@ mod tests {
     use geyserite_protocol_java::packets::clientbound::ClientboundCommandsPacket;
     use tokio::net::TcpListener;
 
+    use super::super::waiting_budget::Budget;
     use super::*;
     use crate::network::downstream::DownstreamSession;
 
     async fn session() -> Arc<GeyserSession> {
-        session_among(Box::leak(Box::new(AllWaiting::new(0)))).await
+        session_among(Box::leak(Box::new(Budget::new(None))), &PLACE_OF_ALL).await
     }
 
     /// Other tests don't count, as they run at the same time
-    async fn session_among(all: &'static AllWaiting) -> Arc<GeyserSession> {
-        let session = GeyserSession::shared_for_test().await;
-        session.event_loop.all.set(all).ok().unwrap();
+    async fn session_among(budget: &'static Budget, place: &'static Semaphore) -> Arc<GeyserSession> {
+        let mut session = GeyserSession::for_test().await;
+        session.event_loop.share = Arc::new(budget.share());
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
+        session.event_loop.place.set(place).ok().unwrap();
         session.start_event_loop();
         session
     }
@@ -660,7 +654,7 @@ mod tests {
         let (go_on, blocked) = channel::<()>();
         session.execute_in_event_loop(move |_| _ = blocked.recv());
         tokio::time::sleep(Duration::from_millis(200)).await;
-        assert!(session.event_loop.waiting.load(Ordering::Relaxed) <= 1);
+        assert!(session.event_loop.waiting_bytes() <= 2 * TASK_OVERHEAD);
 
         // But the time that was lost is made up for, as in Java
         go_on.send(()).unwrap();
@@ -708,7 +702,7 @@ mod tests {
             let _ = blocked.recv();
         });
         has_started.await.unwrap();
-        for _ in 0..MAX_WAITING {
+        for _ in 0..MAX_WAITING_BYTES / TASK_OVERHEAD - 1 {
             session.execute_in_event_loop(|_| {});
             session.wait_for_room().await;
         }
@@ -746,14 +740,13 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
     async fn all_players_share_what_may_wait() {
         const PLAYERS: usize = 10;
-        const PACKET: usize = 100 * 1024;
-        // The container of 64 MB, and larger ones
-        let mib = 1024 * 1024;
-        assert_eq!([64, 1024].map(|memory| AllWaiting::new(memory * 1024 * 1024).max_bytes), [8 * mib, 128 * mib]);
-        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new(64 * 1024 * 1024)));
+        const PACKET: usize = 1024 * 1024;
+        // The container of 64 MB
+        const BUDGET: usize = 8 * 1024 * 1024;
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 * 1024 * 1024))));
         let mut players = vec![];
         for _ in 0..PLAYERS {
-            let session = session_among(all).await;
+            let session = session_among(budget, &PLACE_OF_ALL).await;
             let (go_on, blocked) = channel::<()>();
             session.execute_in_event_loop(move |_| _ = blocked.recv());
             players.push((session, go_on));
@@ -765,12 +758,13 @@ mod tests {
                     session.execute_packet_in_event_loop(PACKET, |_| {});
                 }
             }
-            assert!(all.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL + PLAYERS * 2 * PACKET, "{round}");
+            assert!(budget.for_processor() <= BUDGET + PLAYERS * 2 * PACKET, "{round}");
         }
-        assert!(all.bytes.load(Ordering::Relaxed) > MAX_WAITING_BYTES_OF_ALL);
-        assert!(players.iter().all(|(session, _)| !session.event_loop.has_room()));
+        assert!(budget.for_processor() > BUDGET);
+        // Whoever has the most waits, which is enough so that it gets no more
+        assert!(players.iter().any(|(session, _)| !session.event_loop.has_room()));
         // Somebody new still gets everything, one packet after the other
-        let late = session_among(all).await;
+        let late = session_among(budget, &PLACE_OF_ALL).await;
         for _ in 0..20 {
             late.execute_packet_in_event_loop(8 * 1024 * 1024, |_| {});
             tokio::time::timeout(Duration::from_secs(5), late.wait_for_room()).await.expect("they starve");
@@ -782,7 +776,7 @@ mod tests {
             session.wait_for_event_loop().await;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert_eq!((all.bytes.load(Ordering::Relaxed), all.sessions.load(Ordering::Relaxed)), (0, 0));
+        assert_eq!(budget.for_processor(), 0);
     }
 
     struct Player {
@@ -792,7 +786,7 @@ mod tests {
 
     impl Player {
         fn receive(&self, packet: RawPacket) {
-            self.session.translate_in_event_loop(&self.handler, vec![packet]);
+            self.session.translate_in_event_loop(&self.handler, vec![packet.into()]);
         }
 
         /// How many of the packets of [`commands`] were translated since the last call
@@ -807,12 +801,13 @@ mod tests {
 
     /// Players among whom nobody else is
     async fn players<const COUNT: usize>() -> ([Player; COUNT], &'static Semaphore) {
-        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new(0)));
+        let budget: &Budget = Box::leak(Box::new(Budget::new(None)));
+        let place: &Semaphore = Box::leak(Box::new(Semaphore::new(1)));
         let players = futures::future::join_all([(); COUNT].map(|()| async move {
-            let session = session_among(all).await;
+            let session = session_among(budget, place).await;
             Player { handler: Arc::new(JavaPacketHandler::new(session.clone())), session }
         }));
-        (players.await.try_into().ok().unwrap(), &all.place)
+        (players.await.try_into().ok().unwrap(), place)
     }
 
     /// Commands that have two bytes each, and need far more once they are read
@@ -875,7 +870,7 @@ mod tests {
     async fn packets_that_arrived_together_give_the_place_back_on_every_thread() {
         let (players, place) = players::<4>().await;
         for player in &players {
-            player.session.translate_in_event_loop(&player.handler, vec![commands(MANY); 25]);
+            player.session.translate_in_event_loop(&player.handler, vec![commands(MANY).into(); 25]);
         }
         for player in &players {
             player.finish().await;

@@ -561,6 +561,14 @@ impl ClientState {
         self.entities.insert(runtime_id, entity);
     }
 
+    /// The name of a property with a whole number, and of its value
+    pub fn show_property(&self, entity: &str, index: u32, value: i32) -> String {
+        match self.properties.get(entity).and_then(|known| known.get(index as usize)) {
+            Some(property) => format!("{}={}", property.name, property.show(value)),
+            None => format!("{index}={value}"),
+        }
+    }
+
     fn set_properties(&mut self, runtime_id: u64, changed: &EntityProperties) {
         let Some(entity) = self.entities.get_mut(&runtime_id) else { return };
         let known = self.properties.get(&entity.identifier).map_or(&[][..], Vec::as_slice);

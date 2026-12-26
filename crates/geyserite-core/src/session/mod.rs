@@ -21,7 +21,7 @@ mod movement;
 mod session;
 pub mod session_disconnect_listener;
 mod slow_client;
-mod waiting_budget;
+pub(crate) mod waiting_budget;
 mod toast;
 mod world;
 

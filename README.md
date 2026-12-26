@@ -114,13 +114,20 @@ that as an environment variable.
 ### Memory
 
 Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
-together are about 39 MiB over NetherNet and 63 MiB over RakNet. With a memory limit, a quarter of it is the budget for what waits
-for the clients and servers of all players. Above that, the servers of the players with the most have to wait earlier, so that this
-gets less. They only wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send
-can still get above the budget. Messages of RakNet clients that are not complete have an eighth of the limit, at least 8 MiB:
-if all of them together have more, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
-login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB. Whoever has been waiting for the longest
-has to leave then.
+together are about 39 MiB over NetherNet and 63 MiB over RakNet. There is one budget for everything that waits for all players, an
+eighth of the memory limit, but at least 8 MiB:
+
+- What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
+  players with the most have to wait. Everybody may have 64 KiB, and one more packet of any size, so nobody waits forever.
+- What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
+  processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
+  wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  the budget. Without a memory limit this kind does not count.
+- Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
+  alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+  login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB, and only as many as there is memory
+  free, but always the budget. Whoever has been waiting for the longest has to leave then, after all free memory was given back.
+  A message that waits for an earlier one or for the rest of it for 30 seconds ends its connection.
 
 Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
 system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
@@ -146,8 +153,10 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
   waits when a player needs a chunk from a slow disk.
 
-If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
-there is no file. `geyser profile stats` shows how large it is.
+The environment variable `GEYSER_MEMORY_FILE` sets how large the file may get, such as `1g`, and 4 GB at most. It only grows if it is
+needed, and never gets more than a quarter of what is free on the disk. Players with slow lines need up to 5 MB each while they
+load a world. If the disk of a hoster makes trouble, turn it off with `GEYSER_MEMORY_FILE=false`. Without a memory limit there is
+no file. `geyser profile stats` shows how large it is.
 
 ### Profiling
 

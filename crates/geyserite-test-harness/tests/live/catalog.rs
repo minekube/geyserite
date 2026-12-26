@@ -194,13 +194,15 @@ pub async fn components(live: &Live) -> Result<()> {
     steve.open_inventory().await?;
     let mut wrong = Vec::new();
     for (round, items) in COMPONENTS.chunks(HALF).enumerate() {
+        let bundle_id = format!("bundle_id:{}", next_bundle_id(&steve)?);
         live.command(&format!("execute as Steve run function live:components_{round}")).await?;
         let last = items.len() - 1;
         steve.until("they have the items", |state| (0..=last).all(|slot| state.slot(INVENTORY, slot).1 > 0)).await?;
         for (slot, (item, wanted)) in items.iter().enumerate() {
             // The hash only keeps the client from stacking different items
             let seen = without_hash(&describe_item(&steve.state(), slot)?);
-            if seen != *wanted {
+            let wanted = wanted.replace("bundle_id:0", &bundle_id);
+            if seen != wanted {
                 wrong.push(format!("{item} is {seen} instead of {wanted}"));
             }
         }
@@ -231,6 +233,20 @@ pub async fn components(live: &Live) -> Result<()> {
     ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
     steve.leave().await;
     Ok(())
+}
+
+/// Bundles are counted from the join on, and Steve may still have some of another scene at that time.
+/// A bundle keeps its number, so a new one comes right after those the client has seen.
+fn next_bundle_id(client: &Client) -> Result<i32> {
+    let contents = client.packets::<InventoryContentPacket>(Moment::START).into_iter().flat_map(|it| it.contents);
+    let slots = client.packets::<InventorySlotPacket>(Moment::START).into_iter().map(|it| it.item);
+    let mut next = 0;
+    for item in contents.chain(slots) {
+        if let Some(Value::Int(id)) = tag_of(&item)?.get("bundle_id") {
+            next = next.max(id + 1);
+        }
+    }
+    Ok(next)
 }
 
 fn without_hash(item: &str) -> String {

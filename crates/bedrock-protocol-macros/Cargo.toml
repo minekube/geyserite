@@ -2,7 +2,7 @@
 name = "bedrock-protocol-macros"
 version = "0.1.0"
 edition.workspace = true
-description = "Proc macros for bedrock-protocol-rs - 3-tier serialization system"
+description = "Derive macros for the packets of bedrock-protocol-rs"
 license = "Apache-2.0"
 repository.workspace = true
 publish = false

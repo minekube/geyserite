@@ -3,13 +3,13 @@
 //! No Java counterpart: there every player has a copy in memory.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::sync::Arc;
 
 use hashbrown::HashTable;
 
 use super::space::Space;
-use super::{ContentHash, SourceHash};
+use super::{ContentHash, Sizes, SourceHash};
 
 /// Tables of up to this size aren't made smaller
 const SMALL: usize = 1024;
@@ -197,13 +197,15 @@ impl Table {
         Some(loaded.bytes)
     }
 
-    pub fn is_lost(&self, number: u32) -> bool {
-        self.entry(number).is_lost()
-    }
-
-    /// How many bytes they are, also if they are in the file
-    pub fn length(&self, number: u32) -> u32 {
-        self.entry(number).length
+    /// How large the bytes with these numbers are, and all the others
+    pub fn sizes(&self, numbers: &HashSet<u32>) -> [Sizes; 2] {
+        let mut sizes = [Sizes::default(); 2];
+        for (number, entry) in (0..).zip(&self.entries).filter(|(_, entry)| entry.owners > 0 && !entry.is_lost()) {
+            let sizes = &mut sizes[usize::from(!numbers.contains(&number))];
+            let place = if entry.loaded == NOWHERE { &mut sizes.in_file } else { &mut sizes.in_memory };
+            *place += entry.length as usize;
+        }
+        sizes
     }
 
     pub fn is_loaded(&self, number: u32) -> bool {
@@ -309,6 +311,10 @@ impl Table {
 
     pub fn file_length(&self) -> u32 {
         self.space.file_length()
+    }
+
+    pub fn allow_file(&mut self, length: u64) {
+        self.space.allow(length);
     }
 
     pub fn has_too_much_loaded(&self) -> bool {

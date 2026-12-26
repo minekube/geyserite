@@ -153,6 +153,11 @@ impl ChunkCache {
         self.chunks.len()
     }
 
+    /// The number of the blocks of every chunk, see [`PackedChunk::number`]
+    pub fn stored(&self) -> impl Iterator<Item = u32> + '_ {
+        self.chunks.iter().map(|chunk| chunk.packed.number())
+    }
+
     pub fn is_empty(&self) -> bool {
         self.chunks.is_empty()
     }

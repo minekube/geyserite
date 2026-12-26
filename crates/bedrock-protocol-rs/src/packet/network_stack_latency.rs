@@ -1,7 +1,5 @@
 //! NetworkStackLatency packet - for latency measurement
 //!
-//! This demonstrates the 3-tier serialization system with the proc macro.
-//!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/NetworkStackLatencyPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/NetworkStackLatencyPacket.java
 

@@ -1,24 +1,18 @@
 # End-to-end testing instructions
 
-- Use offline authentication for ordinary automated testing. Paper must use
-  `online-mode=false`; do not involve Xbox/Microsoft authentication unless the
-  user explicitly requests and authorizes that tier.
-- Start with focused behavioral tests and workspace checks, then run
-  `bash e2e/auto-client/converge.sh --mock` for login/runtime changes.
-- Mock convergence proves the automated Bedrock join path only. It does not prove
-  real Paper behavior, Xbox authentication, or exact Java Geyser packet parity.
-- Golden replay must use a current Java Geyser capture with matching protocol
-  versions and all four directions. Never use Geyserite output as the golden
-  reference.
-- M0 has no active CI-eligible golden. Protocol-898 fixtures are quarantined;
-  never restore or upload them. Automated artifacts must satisfy the root
-  `CAPTURE_ARTIFACT_POLICY.md` metadata-only trace-v2 boundary.
-- Use bounded timeouts, avoid occupied ports, clean up clients/processes/containers,
-  and retain diagnostic artifacts on failure.
-- Diagnose the first missing or malformed packet from logs and source. Do not mask
-  failures with sleeps, swallowed errors, or looser assertions.
+[README.md](README.md) lists the tests, what each one proves and how to run it.
 
-Use `$geyser-equivalence-testing` for tier selection, convergence, golden replay,
-and reporting. Its detailed guide is
-`../.agents/skills/geyser-equivalence-testing/references/e2e-guide.md`.
-`CLAUDE.md` aliases this concise file.
+- Players are made up and Paper runs with `online-mode=false`. Use a real Xbox or Microsoft account only if the
+  user asks for exactly that.
+- Start with focused tests of the crate. After changes to the login, the session, the world, entities, items or
+  packets, run the scenarios that cover them: `cargo test -p geyserite-test-harness --test live -- <names>`.
+- A passing scenario proves what it checks, for clients in Rust on a Paper server. It proves nothing about a real
+  phone or console, Xbox accounts, or that every packet equals the one of the Java Geyser.
+- Recordings of packets stay out of the repository and of workflow artifacts, see
+  [what a trace may contain](../crates/geyserite-debug/README.md#what-a-trace-may-contain).
+- Wait for what has to happen, never for a fixed time. Use free ports, and remove what a test started.
+- Find the first missing or wrong packet in the logs and in the source. Do not hide a failure with a pause, a
+  swallowed error or a weaker check.
+
+Use `$geyser-equivalence-testing` to choose the tests and to report them.
+`CLAUDE.md` aliases this file.

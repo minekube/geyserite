@@ -12,6 +12,7 @@ use std::net::IpAddr;
 
 use bytes::{BufMut, Bytes, BytesMut};
 
+use crate::bit_queue::BitQueue;
 use crate::connection::{DisconnectReason, SendError};
 use crate::datagram::{encode_ranges, Datagram, Frame, Part, Range, Received};
 use crate::protocol::{
@@ -27,6 +28,14 @@ use crate::unfinished;
 const MAX_RECEIVE_GAP: i64 = 32_768;
 /// Charged per queued ordered message on top of its payload.
 const ORDERING_ENTRY_OVERHEAD: usize = 2048;
+
+/// What a sent datagram needs besides its bytes. A list with a frame has room for four.
+const DATAGRAM_OVERHEAD: usize = size_of::<Datagram>() + 4 * size_of::<Frame>();
+/// How long a message may wait for an earlier one. The peer sends that again until it arrives, so after this time
+/// it lost it, or never had it. In Java it waits as long as the session lasts.
+const LONGEST_ORDERING_WAIT: i64 = 30_000;
+/// What the missing indices may need without being counted. Any loss makes some, and it is over in a moment.
+const FREE_MISSING_SIZE: usize = 256;
 /// What may wait to be sent to a peer, and what may wait to be read. Java allows 64 MiB, which many slow peers
 /// at once could fill the memory with.
 pub(crate) const MAX_QUEUED_BYTES: usize = 16 * 1024 * 1024;
@@ -87,10 +96,12 @@ pub struct Session {
     expected_datagram: u32,
     expected_reliable: u32,
     /// Reliable indices from `expected_reliable` on, true if still missing.
-    missing_reliable: VecDeque<bool>,
+    missing_reliable: BitQueue,
     expected_ordered: [u32; ORDERING_CHANNELS],
     /// By ordering index, then by when they arrived. A peer can use an index twice, both are held then.
-    ordering_queues: [BTreeMap<(u32, u64), Bytes>; ORDERING_CHANNELS],
+    ordering_queues: [BTreeMap<(u32, u64), Waiting>; ORDERING_CHANNELS],
+    /// Nothing in these queues has been waiting since before that.
+    ordering_waits_since: i64,
     /// Messages that were ever put into the ordering queues.
     ordering_queued: u64,
     ordering_queued_bytes: usize,
@@ -103,6 +114,12 @@ pub struct Session {
     last_tick: i64,
     last_ping_sent: Option<i64>,
     ping: i64,
+}
+
+/// An ordered message that came before an earlier one
+struct Waiting {
+    since: i64,
+    message: Bytes,
 }
 
 impl Session {
@@ -135,9 +152,10 @@ impl Session {
             outgoing_nacks: VecDeque::new(),
             expected_datagram: 0,
             expected_reliable: 0,
-            missing_reliable: VecDeque::new(),
+            missing_reliable: BitQueue::default(),
             expected_ordered: [0; ORDERING_CHANNELS],
             ordering_queues: Default::default(),
+            ordering_waits_since: now,
             ordering_queued: 0,
             ordering_queued_bytes: 0,
             splits: HashMap::new(),
@@ -202,6 +220,11 @@ impl Session {
         Ok(())
     }
 
+    /// What the datagrams need that are kept until the peer has them.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD
+    }
+
     /// Bytes that wait to be sent for the first time.
     pub fn queued_bytes(&self) -> usize {
         self.queued_bytes
@@ -253,7 +276,10 @@ impl Session {
         if self.ordering_queued_bytes > MAX_ORDERING_QUEUED_BYTES {
             return self.disconnect(now, DisconnectReason::OrderingQueueTooLong);
         }
-        if self.unfinished.update(self.split_queued_bytes.saturating_add(self.ordering_queued_bytes)) {
+        if self.waits_too_long(now) {
+            return self.disconnect(now, DisconnectReason::OrderingQueueTooLong);
+        }
+        if self.unfinished.update(self.unfinished_size()) {
             return self.disconnect(now, DisconnectReason::SplitQueueTooLong);
         }
         if now - self.last_received >= SESSION_TIMEOUT.as_millis() as i64 {
@@ -269,6 +295,24 @@ impl Session {
         self.flush(now);
     }
 
+    /// What waits for something that is still missing
+    fn unfinished_size(&self) -> usize {
+        let missing = self.missing_reliable.size();
+        let missing = if missing > FREE_MISSING_SIZE { missing } else { 0 };
+        self.split_queued_bytes.saturating_add(self.ordering_queued_bytes).saturating_add(missing)
+    }
+
+    /// Whether an ordered message has been waiting for an earlier one for too long. Only looks at all of them if that
+    /// is possible, which isn't more often than that.
+    fn waits_too_long(&mut self, now: i64) -> bool {
+        if self.ordering_queued_bytes == 0 || now - self.ordering_waits_since < LONGEST_ORDERING_WAIT {
+            return false;
+        }
+        let since = self.ordering_queues.iter().flat_map(BTreeMap::values).map(|waiting| waiting.since).min();
+        self.ordering_waits_since = since.unwrap_or(now);
+        now - self.ordering_waits_since >= LONGEST_ORDERING_WAIT
+    }
+
     /// When to tick next, right after a tick, if nothing is sent or received until then.
     pub fn due(&self) -> i64 {
         // Unreliable messages only take up the bandwidth of one tick, so more can go in the next one. Everything else
@@ -278,7 +322,7 @@ impl Session {
             return 0;
         }
         let mut ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);
-        if self.split_queued_bytes > 0 || self.ordering_queued_bytes > 0 {
+        if self.unfinished_size() > 0 {
             ping = ping.min(self.last_tick + UNFINISHED_INTERVAL);
         }
         let timeout = self.last_received + SESSION_TIMEOUT.as_millis() as i64;
@@ -363,15 +407,13 @@ impl Session {
         if missed == 0 {
             self.expected_reliable += 1;
             self.missing_reliable.pop_front();
-        } else if let Some(missing) = self.missing_reliable.get_mut(missed) {
-            if !std::mem::take(missing) {
-                return Some(false);
-            }
+        } else if self.missing_reliable.get(missed) == Some(false) {
+            return Some(false);
         } else {
-            self.missing_reliable.resize(missed, true);
-            self.missing_reliable.push_back(false);
+            self.missing_reliable.fill_to(missed + 1);
+            self.missing_reliable.set(missed, false);
         }
-        while self.missing_reliable.front() == Some(&false) {
+        while self.missing_reliable.get(0) == Some(false) {
             self.missing_reliable.pop_front();
             self.expected_reliable += 1;
         }
@@ -380,18 +422,17 @@ impl Session {
 
     fn reassemble(&mut self, now: i64, part: Part, payload: &Bytes) -> Result<Option<Bytes>, Malformed> {
         let in_progress = self.splits.len();
-        let split = match self.splits.entry(part.id) {
+        let (before, split) = match self.splits.entry(part.id) {
             // An unrelated message has the ID. Rather lose this part than one in progress.
             Entry::Occupied(split) if !split.get().matches(part) => return Ok(None),
-            Entry::Occupied(split) => split.into_mut(),
+            Entry::Occupied(split) => (split.get().size(), split.into_mut()),
             Entry::Vacant(_) if in_progress >= MAXIMUM_SPLITS_IN_FLIGHT => {
                 // The part is acknowledged already, so without it the message would never arrive
                 self.disconnect(now, DisconnectReason::SplitQueueTooLong);
                 return Ok(None);
             }
-            Entry::Vacant(entry) => entry.insert(SplitPacket::new(part, now)?),
+            Entry::Vacant(entry) => (0, entry.insert(SplitPacket::new(part, now)?)),
         };
-        let before = split.size();
         let message = split.add(part, payload)?;
         hold(&mut self.split_queued_bytes, split.size() - before);
         if message.is_some() {
@@ -417,7 +458,10 @@ impl Session {
         }
         if distance > 0 {
             hold(&mut self.ordering_queued_bytes, message.len() + ORDERING_ENTRY_OVERHEAD);
-            self.ordering_queues[channel].insert((index, self.ordering_queued), message);
+            if self.ordering_queues.iter().all(BTreeMap::is_empty) {
+                self.ordering_waits_since = now;
+            }
+            self.ordering_queues[channel].insert((index, self.ordering_queued), Waiting { since: now, message });
             self.ordering_queued += 1;
             return Ok(());
         }
@@ -431,7 +475,7 @@ impl Session {
             if entry.key().0 != self.expected_ordered[channel] {
                 break;
             }
-            let message = entry.remove();
+            let message = entry.remove().message;
             release(&mut self.ordering_queued_bytes, message.len() + ORDERING_ENTRY_OVERHEAD);
             self.expected_ordered[channel] += 1;
             self.deliver(now, message)?;

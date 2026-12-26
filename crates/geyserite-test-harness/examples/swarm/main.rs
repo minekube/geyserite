@@ -47,7 +47,7 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
     let count: usize = arguments.get(3).map_or(Ok(100), |it| it.parse())?;
     let seconds: u64 = arguments.get(4).map_or(Ok(30), |it| it.parse())?;
-    let options = Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false };
+    let options = Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false, answers_at_once: false };
 
     console.run("defaultgamemode creative").await?;
     let dimension = if nether { "minecraft:the_nether" } else { "minecraft:overworld" };
