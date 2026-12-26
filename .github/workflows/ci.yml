@@ -59,7 +59,8 @@ jobs:
               - '!.github/**'
               - '!tools/**'
               - '!e2e/**'
-              - '!{Dockerfile,.dockerignore,renovate.json}'
+              - '!.claude/**'
+              - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,renovate.json}'
             e2e:
               - 'e2e/**'
               - '!**/*.md'
