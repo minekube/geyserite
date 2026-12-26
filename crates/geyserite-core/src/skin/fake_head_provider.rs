@@ -43,7 +43,7 @@ pub const HELMET_SLOT: i32 = 5;
 /// Shows what someone has put on their head, as far as it is about player heads.
 pub fn update_head(session: &GeyserSession, avatar: Avatar, item: &GeyserItemStack) {
     let is_head = is_player_head(session, item);
-    match item.component_patch().and_then(DataComponents::get_profile) {
+    match item.component_patch().as_ref().and_then(DataComponents::get_profile) {
         Some(profile) if is_head => set_head(session, avatar, profile),
         _ => restore_original_skin(session, avatar),
     }

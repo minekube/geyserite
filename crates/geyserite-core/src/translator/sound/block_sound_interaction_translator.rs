@@ -225,7 +225,7 @@ pub fn can_interact(session: &GeyserSession, item_in_hand: &GeyserItemStack) -> 
         return true;
     }
 
-    match item_in_hand.component(DataComponentType::CanPlaceOn) {
+    match item_in_hand.component(DataComponentType::CanPlaceOn).as_deref() {
         // Component exists with predicates - Java's loop body is a no-op (unimplemented), so this
         // always returns false here, matching that.
         Some(DataComponentValue::AdventureModePredicate(it)) => it.predicates.is_empty(),

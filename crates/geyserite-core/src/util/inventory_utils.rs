@@ -217,7 +217,7 @@ pub fn accepts_as_input(
             // Amount check might be flimsy? (matches Java's own comment)
             item_stack.java_id() == other.item_id
                 && item_stack.amount() >= other.count
-                && item_stack.component_patch()
+                && item_stack.component_patch().as_ref()
                     == Some(&other.data_components).filter(|it| !it.is_empty())
         }
         SlotDisplay::Tag(tag) => registries.is_in_set(JavaRegistries::ITEM, tag, item_stack.java_id()),
@@ -237,7 +237,7 @@ pub fn accepts_as_input(
             SlotDisplay::ItemStack(stack) => {
                 let mut expected = stack.clone();
                 expected.data_components.remove(DataComponentType::PotionContents);
-                let mut actual = item_stack.component_patch().cloned().unwrap_or_default();
+                let mut actual = item_stack.component_patch().unwrap_or_default();
                 actual.remove(DataComponentType::PotionContents);
                 let actual = GeyserItemStack::with_data_components(
                     item_stack.java_id(),

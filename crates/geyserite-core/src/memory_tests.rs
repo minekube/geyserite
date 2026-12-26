@@ -206,6 +206,9 @@ async fn equipment_is_small() {
 
 #[tokio::test]
 async fn an_inventory_is_small() {
+    if !is_alone("memory_tests::an_inventory_is_small") {
+        return;
+    }
     let session = session().await;
     let fill = |items: Vec<ItemStackJava>| {
         let packet = ClientboundContainerSetContentPacket {
@@ -232,6 +235,16 @@ async fn an_inventory_is_small() {
     assert_at_most("41 items with a name and lore", bytes, 55_000);
     let bytes = usually_kept(|| fill(full(true)), clear);
     assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 66_000);
+    let wait = || (0..2).for_each(|_| session.store_old_items());
+    let bytes = usually_kept(|| (fill(full(true)), wait()).1, clear);
+    assert_at_most("41 such items that didn't change for a while", bytes, 46_000);
+    let to_file = || assert_eq!(session.player_inventory().read().inventory().move_components_to_file(), 41);
+    let bytes = usually_kept(|| (fill(full(true)), wait(), to_file()).2, clear);
+    assert_at_most("41 such items in a small container", bytes, 4_000);
+    // The session does it on its own, within two seconds
+    fill(full(true));
+    (0..40).for_each(|_| session.tick());
+    to_file();
 
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));
