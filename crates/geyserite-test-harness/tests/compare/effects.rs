@@ -25,7 +25,7 @@ pub async fn every_particle(stage: &Stage<'_>) -> Result<()> {
     let mut commands = Vec::new();
     for particle in particles.keys().map(|name| name.to_lowercase()) {
         let options = match &*particle {
-            "block" | "block_crumble" | "block_marker" | "dust_pillar" | "falling_dust" => "{block_state:{Name:\"minecraft:stone\"}}",
+            "block" | "block_crumble" | "block_marker" | "dust_pillar" | "falling_dust" => "{block_state:\"minecraft:stone\"}",
             "dust" => "{color:[1.0,0.5,0.0],scale:1.5}",
             "dust_color_transition" => "{from_color:[1.0,0.0,0.0],to_color:[0.0,0.0,1.0],scale:1.0}",
             "effect" | "instant_effect" => "{color:[0.2,0.4,0.6],power:1.0}",

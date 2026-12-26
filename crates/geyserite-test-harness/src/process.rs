@@ -57,6 +57,7 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 pub struct Paper {
     pub port: u16,
     console: tokio::sync::Mutex<TcpStream>,
+    container: String,
 }
 
 impl Paper {
@@ -73,7 +74,9 @@ impl Paper {
         loop {
             // The console opens after the world is loaded
             match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+                Ok(console) => {
+                    return Ok(Self { port, console: tokio::sync::Mutex::new(console), container: server.container() });
+                }
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -96,6 +99,19 @@ impl Paper {
             .and_then(|answer| answer)
             .with_context(|| format!("Paper does not answer to: {command}"))?;
         Ok(answer)
+    }
+
+    /// Data of commands that the server didn't understand and left out in the last seconds, although it says
+    /// that the command worked
+    pub async fn ignored_data(&self, seconds: u64) -> Result<Vec<String>> {
+        let since = format!("{seconds}s");
+        let output = Command::new("docker").args(["logs", "--since", &since, &self.container]).output().await?;
+        let log = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
+        let mut ignored: Vec<_> =
+            log.lines().filter_map(|line| Some(line[line.find("Failed to decode value")?..].to_owned())).collect();
+        ignored.sort_unstable();
+        ignored.dedup();
+        Ok(ignored)
     }
 
     async fn log_in(address: SocketAddr) -> Result<TcpStream> {

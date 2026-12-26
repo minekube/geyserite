@@ -272,6 +272,6 @@ mod tests {
         };
         assert_eq!(walk(1.5, "Normal"), (false, true));
         assert_eq!(walk(2.5, "Normal"), (false, false));
-        assert_eq!(walk(1.5, "Teleport").0, true);
+        assert!(walk(1.5, "Teleport").0);
     }
 }

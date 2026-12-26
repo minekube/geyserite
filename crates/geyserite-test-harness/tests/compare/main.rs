@@ -129,6 +129,8 @@ async fn main() -> Result<ExitCode> {
             let stage = Stage::new(&paper, version, proxy, proxy);
             let steve = stage.join_over(proxy, "Steve").await?;
             stage.command(&format!("execute in minecraft:overworld run tp Steve 0.5 {GROUND} 0.5 0 0")).await?;
+            // A run before this one may have left another
+            stage.command(&format!("spawnpoint Steve 0 {GROUND} 0")).await?;
             stage.command("kill Steve").await?;
             steve.respawn().await?;
             stage.leave(steve).await?;
@@ -155,6 +157,8 @@ async fn main() -> Result<ExitCode> {
             let rust_problems = rust_problems.into_iter().map(|problem| format!("rust: {problem}"));
             let mut problems: Vec<_> = java_problems.chain(rust_problems).collect();
             problems.extend(of_both.into_iter().filter(|it| it.starts_with(FAILED)).map(|problem| format!("both: {problem}")));
+            let ignored = paper.ignored_data(begun.elapsed().as_secs() + 1).await?;
+            problems.extend(ignored.into_iter().map(|problem| format!("Paper: {problem}")));
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));
             for packet in &shown {
                 for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {

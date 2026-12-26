@@ -70,7 +70,12 @@ impl<'a> Stage<'a> {
             keeps_blocks: true,
             downloads_packs: false,
         };
-        Client::join(Player::new(name), &options).await
+        let client = Client::join(Player::new(name), &options).await?;
+        // If the scenario before ended while they were dead, they still are
+        if self.paper.run(&format!("data get entity {name} Health")).await?.ends_with(" 0.0f") {
+            client.respawn().await?;
+        }
+        Ok(client)
     }
 
     /// Joins, goes to a place and forgets what happened so far.

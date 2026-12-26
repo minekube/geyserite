@@ -41,8 +41,13 @@ impl Tree {
 
     fn parse(first: &str, lines: &mut Peekable<Lines>) -> Self {
         let first = first.trim().trim_end_matches(',');
-        if first.starts_with('"') || first.starts_with("b\"") {
+        if first.starts_with('"') {
             return Self::leaf(first);
+        }
+        if let Some(text) = first.strip_prefix("b\"").and_then(|it| it.strip_suffix('"')) {
+            let bytes = escaped_bytes(text);
+            let list = || Self::List(bytes.iter().map(Self::leaf).collect());
+            return if bytes.len() > 2 { Self::bytes(&bytes).unwrap_or_else(list) } else { list() };
         }
         match first {
             "[]" => return Self::List(Vec::new()),
@@ -211,6 +216,30 @@ impl std::fmt::Display for Tree {
 }
 
 /// The name of a field and what follows it. A key of a map can be a text with a colon in it.
+/// What `Bytes` shows as text
+fn escaped_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte != b'\\' {
+            bytes.push(byte);
+            continue;
+        }
+        bytes.push(match rest.next() {
+            Some(b'n') => b'\n',
+            Some(b'r') => b'\r',
+            Some(b't') => b'\t',
+            Some(b'0') => 0,
+            Some(b'x') => {
+                let digits: String = rest.by_ref().take(2).map(char::from).collect();
+                u8::from_str_radix(&digits, 16).expect("two digits follow")
+            }
+            other => other.expect("something follows"),
+        });
+    }
+    bytes
+}
+
 fn split_key(line: &str) -> (&str, Option<&str>) {
     let mut quoted = false;
     let mut escaped = false;
@@ -285,6 +314,16 @@ mod tests {
         let Some(Tree::Map(_, words)) = tree.get("words") else { panic!("the words are a map") };
         assert_eq!(words.iter().map(|(key, _)| &**key).collect::<Vec<_>>(), [r#""b""#, r#""x: 1""#]);
         assert_eq!(words[1].1.to_string(), "{0: 1, 1: 2.5}");
+    }
+
+    #[test]
+    fn shared_bytes_are_read_as_well() {
+        let all: Vec<u8> = (0..=u8::MAX).collect();
+        let shown = format!("{:?}", bytes::Bytes::from(all.clone()));
+        assert_eq!(escaped_bytes(&shown[2..shown.len() - 1]), all);
+        let nbt = bytes::Bytes::from_static(&[10, 0, 1, 1, b'a', 2, 0]);
+        assert_eq!(Tree::of(&nbt).get("a"), Some(&Tree::leaf("2 byte")));
+        assert_eq!(Tree::of(&bytes::Bytes::from_static(&[1, 2])), Tree::List(vec![Tree::leaf(1), Tree::leaf(2)]));
     }
 
     #[test]

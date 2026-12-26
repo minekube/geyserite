@@ -303,7 +303,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "ItemComponent" => ("items", sorted_by_name(list(tree, "items"))),
         "CraftingData" => {
             let sorted = sorted_recipes(list(tree, "crafting_data"));
-            tree.get_mut("crafting_data").map(|recipes| *recipes = Tree::List(sorted));
+            if let Some(recipes) = tree.get_mut("crafting_data") {
+                *recipes = Tree::List(sorted);
+            }
             ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
         }
         "ModalFormRequest" => {
@@ -324,7 +326,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "DebugDrawer" => {
             let mut shapes = list(tree, "shapes");
             for shape in &mut shapes {
-                shape.get_mut("rotation").map(|rotation| *rotation = rounded(rotation));
+                if let Some(rotation) = shape.get_mut("rotation") {
+                    *rotation = rounded(rotation);
+                }
             }
             ("shapes", shapes)
         }
@@ -342,7 +346,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
             tree.get_mut("biomes_data").map(std::mem::take);
             let Some(biomes) = tree.get_mut("biomes") else { return };
             let sorted = sorted_by_name(list(biomes, "definitions"));
-            biomes.get_mut("definitions").map(|definitions| *definitions = Tree::List(sorted));
+            if let Some(definitions) = biomes.get_mut("definitions") {
+                *definitions = Tree::List(sorted);
+            }
             return;
         }
         "CreativeContent" => {
@@ -398,7 +404,9 @@ fn sorted_variants(mut variants: Vec<Tree>) -> Vec<Tree> {
     let mut variants = sorted_by_name(variants);
     for (recipe, ids) in variants.iter_mut().zip(ids) {
         for (field, id) in IDS.into_iter().zip(ids) {
-            recipe.get_mut(field).zip(id).map(|(field, id)| *field = id);
+            if let (Some(field), Some(id)) = (recipe.get_mut(field), id) {
+                *field = id;
+            }
         }
     }
     variants
@@ -411,7 +419,9 @@ fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
             Some(Tree::Map(_, names)) => names.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>().join(" "),
             _ => String::new(),
         };
-        command.get_mut("name").map(|name| *name = Tree::Leaf(names));
+        if let Some(name) = command.get_mut("name") {
+            *name = Tree::Leaf(names);
+        }
         command.get_mut("aliases").and_then(|it| it.get_mut("name")).map(std::mem::take);
     }
     sorted_by_name(commands)
