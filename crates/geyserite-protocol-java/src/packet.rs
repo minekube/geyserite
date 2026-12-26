@@ -304,7 +304,7 @@ pub(crate) fn by_ordinal<T: Copy>(id: i32, values: &[T]) -> Option<T> {
 macro_rules! numbered {
     ($(#[$attribute:meta])* enum $name:ident: $int:ident { $($(#[$doc:meta])* $value:ident),* $(,)? }) => {
         $(#[$attribute])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         #[repr($int)]
         pub enum $name {
             $($(#[$doc])* $value),*
