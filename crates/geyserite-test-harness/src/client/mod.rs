@@ -311,6 +311,17 @@ impl Client {
         Ok(answers.len())
     }
 
+    /// Waits until the proxy got the answer to what it asked after a moment, unless the client holds it back.
+    pub async fn answered(&self, since: Moment) -> Result<()> {
+        if self.shared.holds_answers_back.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.packet::<NetworkStackLatencyPacket>(since, "the proxy asks for an answer", |it| it.needs_response).await?;
+        // The packet is seen before its answer is put into the queue, and leaves the queue before it is sent
+        tokio::time::sleep(PING + 2 * TICK).await;
+        self.until("they answered", |_| self.shared.answers.lock().is_empty()).await
+    }
+
     /// Lets the player walk from one of these places to the next until the end, without waiting for it.
     pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
         let mut route = self.shared.route.lock();
