@@ -615,18 +615,20 @@ mod tests {
         let key = TestKey::installed(&arrivals.host);
         let own = arrivals.host.mux.hosts()[0];
         let elsewhere = Target::Endpoint(SocketAddr::new(own.ip(), 1));
-        let answered = async |target, attempt| {
+        let answered_within = async |longest, target, attempt| {
             let mut prober = prober(&arrivals, &key, target, attempt).await;
             let _ = prober.sender.send(frame(PING, attempt));
-            timeout(Duration::from_millis(700), prober.received.recv()).await.is_ok_and(|echo| echo.is_some())
+            timeout(longest, prober.received.recv()).await.is_ok_and(|echo| echo.is_some())
         };
+        // An answer that never comes is waited for in vain, so only the one that has to come gets much time
+        let answered = async |target, attempt| answered_within(Duration::from_millis(700), target, attempt).await;
         assert!(!answered((Target::Endpoint(own), CANDIDATES), [1; 16]).await, "nothing is allowed yet");
         let (own, versions) = allow(&arrivals);
         let (other, assisted, old, good) = tokio::join!(
             answered((elsewhere, CANDIDATES), [2; 16]),
             answered((Target::Assisted(Family::V4), CANDIDATES), [3; 16]),
             answered((own, CANDIDATES - 1), [4; 16]),
-            answered((own, CANDIDATES), [5; 16]),
+            answered_within(SOON, (own, CANDIDATES), [5; 16]),
         );
         assert_eq!((other, assisted, old, good), (false, false, false, true));
         assert!(!answered((own, CANDIDATES), [5; 16]).await, "a check runs once");
