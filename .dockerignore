@@ -5,3 +5,4 @@
 !.cargo/config.toml
 !crates
 !resources
+!tools/function-order
