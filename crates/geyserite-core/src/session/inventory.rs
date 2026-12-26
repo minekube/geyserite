@@ -33,7 +33,7 @@ use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 use super::GeyserSession;
 use crate::entity::class::Cx;
 use crate::entity::EntityFlag;
-use crate::inventory::click::{BundleEffect, Click, PlannedClick, MAX_CLICKS_PER_TICK};
+use crate::inventory::click::{BundleEffect, Click, ClickInventory, PlannedClick, MAX_CLICKS_PER_TICK};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{
     can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
@@ -609,7 +609,9 @@ impl GeyserSession {
         plan: CreativePlan,
     ) -> Outcome {
         let written = view.written().into_values().chain(view.written_cursor());
-        ensure_nothing_is_lost(written.chain(plan.dropped.iter().cloned()))?;
+        // The server also hears of slots that nothing was written to, if an item is moved to its own place
+        let told = plan.affected.iter().map(|slot| view.item(*slot)).chain(plan.dropped.iter().cloned());
+        ensure_nothing_is_lost(written.chain(told))?;
         for item in &plan.dropped {
             self.send_creative_item(DROP_SLOT, item.to_java(item.amount()));
         }
@@ -1089,7 +1091,7 @@ mod tests {
 
         session.set_player_inventory_item(36, sword("a line that is lost").with_lost_components());
         session.set_player_inventory_item(38, sword("another line"));
-        for action in [place(0, 1), swap(0, 2), swap(2, 0), drop_first()] {
+        for action in [place(0, 1), place(0, 0), swap(0, 2), swap(2, 0), swap(0, 0), drop_first()] {
             assert_eq!(told_server(action), 0);
             assert!(session.player_inventory().read().get_item(36).has_lost_components());
         }
