@@ -3,6 +3,7 @@
 use crate::entity::class::Cx;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::repeats::keep_last_entries;
 
 pub use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
 
@@ -10,11 +11,13 @@ pub use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
 pub struct JavaSetEntityDataTranslator;
 
 impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundSetEntityDataPacket) {
+    fn translate(&self, session: &GeyserSession, mut packet: ClientboundSetEntityDataPacket) {
         let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else {
             return;
         };
         let cx = Cx::new(session, entity.as_entity());
+        // The id is a byte
+        keep_last_entries(&mut packet.metadata, 256, |metadata| metadata.id);
         for metadata in &packet.metadata {
             cx.definition().translate_metadata(cx, metadata.id, &metadata.value);
         }

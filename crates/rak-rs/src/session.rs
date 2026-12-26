@@ -26,9 +26,15 @@ use crate::split_packet::SplitPacket;
 const MAX_RECEIVE_GAP: i64 = 32_768;
 /// Charged per queued ordered message on top of its payload.
 const ORDERING_ENTRY_OVERHEAD: usize = 2048;
-pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
+/// What may wait to be sent to a peer, and what may wait to be read. Java allows 64 MiB, which many slow peers
+/// at once could fill the memory with.
+pub(crate) const MAX_QUEUED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SPLIT_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
+/// Split messages there is room for while nothing is split.
+const IDLE_SPLITS: usize = 4;
+/// A join needs far more room for datagrams than the game after it.
+const IDLE_TRANSMITS: usize = 32;
 const PING_INTERVAL: i64 = 2000;
 
 /// How soon a message is sent among those waiting.
@@ -137,7 +143,11 @@ impl Session {
 
     /// The next datagram to send.
     pub fn poll_transmit(&mut self) -> Option<Bytes> {
-        self.transmits.pop_front()
+        let datagram = self.transmits.pop_front();
+        if datagram.is_none() && self.transmits.capacity() > IDLE_TRANSMITS * 2 {
+            self.transmits.shrink_to(IDLE_TRANSMITS);
+        }
+        datagram
     }
 
     /// The next message that arrived, in order. The session's own messages are handled already.
@@ -215,7 +225,8 @@ impl Session {
         result
     }
 
-    /// Checks the limits and sends what is due. To be called every 10 ms.
+    /// Checks the limits and sends what is due. To be called every 10 ms, but only has something to do within 10 ms
+    /// of a message or datagram, and from [`Self::due`] on.
     pub fn tick(&mut self, now: i64) {
         if self.closed.is_some() {
             return;
@@ -244,6 +255,20 @@ impl Session {
             self.send_own(now, ping, Reliability::Unreliable);
         }
         self.flush(now);
+    }
+
+    /// When to tick next, right after a tick, if nothing is sent or received until then.
+    pub fn due(&self) -> i64 {
+        // Unreliable messages only take up the bandwidth of one tick, so more can go in the next one. Everything else
+        // that is queued waits for acknowledgements, and the limits only change with what comes and goes.
+        if self.outgoing.values().next().is_some_and(|frame| self.can_send(frame, self.window.transmission_bandwidth())) {
+            return 0;
+        }
+        let ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);
+        let timeout = self.last_received + SESSION_TIMEOUT.as_millis() as i64;
+        let resends = self.sent.values().map(|datagram| datagram.next_send);
+        let splits = self.splits.values().map(SplitPacket::expires);
+        resends.chain(splits).fold(ping.min(timeout), i64::min)
     }
 
     /// Tells the peer and ends the session.
@@ -356,6 +381,9 @@ impl Session {
         if message.is_some() {
             release(&mut self.split_queued_bytes, split.size());
             self.splits.remove(&part.id);
+            if self.splits.is_empty() && self.splits.capacity() > IDLE_SPLITS * 2 {
+                self.splits.shrink_to(IDLE_SPLITS);
+            }
         }
         Ok(message)
     }
@@ -507,25 +535,21 @@ impl Session {
         self.window.on_resend(self.next_datagram);
     }
 
+    /// Whether a frame that waits can go with so much bandwidth left.
+    fn can_send(&self, frame: &Frame, bandwidth: i64) -> bool {
+        // The peer would drop what is past these limits, so wait for acknowledgements
+        let is_past_limits = frame.reliability.is_reliable()
+            && (self.reliable_window.len() >= RELIABLE_WINDOW_SIZE
+                || frame.part.is_some_and(|part| must_wait(part.id, &self.splits_in_flight)));
+        bandwidth >= frame.size() as i64 && !is_past_limits
+    }
+
     fn send_queued(&mut self, now: i64) {
         let mut bandwidth = self.window.transmission_bandwidth();
         let mut datagram = Datagram::default();
-        while let Some(entry) = self.outgoing.first_entry() {
-            let frame = entry.get();
-            let size = frame.size() as i64;
-            if bandwidth < size {
-                break;
-            }
-            // The peer would drop what is past these limits, so wait for acknowledgements
-            if frame.reliability.is_reliable() {
-                if self.reliable_window.len() >= RELIABLE_WINDOW_SIZE
-                    || frame.part.is_some_and(|part| must_wait(part.id, &self.splits_in_flight))
-                {
-                    break;
-                }
-            }
-            bandwidth -= size;
-            let frame = entry.remove();
+        while self.outgoing.values().next().is_some_and(|frame| self.can_send(frame, bandwidth)) {
+            let Some((_, frame)) = self.outgoing.pop_first() else { break };
+            bandwidth -= frame.size() as i64;
             release(&mut self.queued_bytes, frame.payload.len());
             if datagram.size() + frame.size() > self.mtu - DATAGRAM_HEADER_SIZE {
                 self.send_datagram(now, std::mem::take(&mut datagram), true);

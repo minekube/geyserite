@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::address::{AddressSource, SourcedAddress};
+use super::dtls;
 use super::identity::{Claims, OperatorIdentity, TransportIdentityBinding};
 use super::mux::{local_side, UdpMux};
 use super::peer::{Joining, Peer};
@@ -40,13 +41,13 @@ pub(in crate::network) async fn connect(
     let hosts = if same_machine { vec![SocketAddr::new(server.ip(), mux.port())] } else { mux.hosts() };
     let local = local_side(&hosts, mux.port());
     let credentials = IceCreds::new();
-    let mut rtc = Rtc::builder()
+    let config = Rtc::builder()
         .clear_codecs()
         .set_dtls_version(DtlsVersion::Dtls12)
         .set_local_ice_credentials(credentials.clone())
         .set_sctp_max_message_size(MAX_ADVERTISED_MESSAGE_SIZE as u32)
-        .set_sctp_max_buffered_amount(MAX_QUEUED_BYTES * 2)
-        .build(Instant::now());
+        .set_sctp_max_buffered_amount(MAX_QUEUED_BYTES * 2);
+    let (mut rtc, unsent) = dtls::build(config, Instant::now());
     for side in &local {
         rtc.add_local_candidate(Candidate::host(*side, "udp").map_err(refused)?);
     }
@@ -104,7 +105,7 @@ pub(in crate::network) async fn connect(
         handshake_timeout: CONNECT_TIMEOUT,
         ticket: None,
     };
-    let peer = Peer::new(Link { rtc, names: None }, route, datagrams, local, joining, accepted);
+    let peer = Peer::new(Link { rtc, names: None, unsent }, route, datagrams, local, joining, accepted);
     let port = mux.port();
     let dispatch = tokio::spawn(Arc::clone(&mux).dispatch());
     tokio::spawn(async move {

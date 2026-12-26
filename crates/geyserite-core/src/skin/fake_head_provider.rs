@@ -9,6 +9,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use geyserite_protocol_java::data::component::{DataComponents, ResolvableProfile};
+use uuid::Uuid;
 
 use super::avatar::Avatar;
 use super::manager::{profile_textures, resolve_profile, send_skin_packet};
@@ -22,8 +23,19 @@ use crate::util::expiring_cache::ExpiringCache;
 const HEAD: usize = 64 * 16 * 4;
 
 /// By the skin of the player and the URL of the head
-static MERGED_SKINS: LazyLock<ExpiringCache<(String, String), SkinData>> =
-    LazyLock::new(|| ExpiringCache::with_limit(Duration::from_secs(60 * 60), 10_000));
+static MERGED_SKINS: LazyLock<ExpiringCache<(String, String), SkinData>> = LazyLock::new(|| {
+    ExpiringCache::with_limit(Duration::from_secs(60 * 60), 10_000).with_max_size(MAX_MERGED, |(skin, head), merged| {
+        // The cape and the geometry are also somewhere else
+        skin.len() + head.len() + merged.skin.texture_url.len() + merged.skin.skin_data.compressed_size()
+    })
+});
+
+/// How many bytes of repainted skins are remembered. Java only has the limit of 10,000.
+const MAX_MERGED: usize = 1024 * 1024;
+
+pub(super) fn clean_merged_skins() {
+    MERGED_SKINS.clean();
+}
 
 /// The slot of the player inventory for what is worn on the head
 pub const HELMET_SLOT: i32 = 5;
@@ -54,10 +66,10 @@ fn set_head(session: &GeyserSession, avatar: Avatar, profile: &ResolvableProfile
     let Some(session) = session.get_arc() else { return };
     let resolved = resolve_profile(profile);
     let profile = profile.clone();
-    tokio::spawn(async move {
+    tokio::spawn(super::web::for_session(session.session_id(), async move {
         let skin = profile_textures(&resolved.await).and_then(|textures| textures.skin);
         let Some(head) = skin else { return };
-        session.entity_cache().read().custom_heads().write().insert(avatar.uuid, profile);
+        remember_head(&session, avatar.uuid, profile);
         match merged_skin(&session, &avatar, to_https(&head.url)).await {
             Some(merged) => send_skin_packet(&session, &avatar, &merged),
             None => tracing::error!(
@@ -65,7 +77,18 @@ fn set_head(session: &GeyserSession, avatar: Avatar, profile: &ResolvableProfile
                 crate::privacy::runtime_detail(&avatar.username)
             ),
         }
-    });
+    }));
+}
+
+/// Whoever is gone by now doesn't come here again to have it removed. In Java it stays then, and
+/// they get no head when they come back with the same one.
+fn remember_head(session: &GeyserSession, player: Uuid, profile: ResolvableProfile) {
+    let entities = session.entity_cache().read();
+    // Locked first, as an entity is removed before its head is
+    let mut heads = entities.custom_heads().write();
+    if player == session.player_entity().base().uuid() || entities.get_entity_by_uuid(&player).is_some() {
+        heads.insert(player, profile);
+    }
 }
 
 /// Ported from: `FakeHeadProvider.restoreOriginalSkin`
@@ -94,7 +117,7 @@ async fn merged_skin(
 }
 
 fn merge(original: SkinData, head: &Skin, head_url: &str) -> SkinData {
-    let mut pixels = original.skin.skin_data().to_vec();
+    let mut pixels = original.skin.skin_data();
     for (pixel, painted) in pixels.chunks_exact_mut(4).zip(head.skin_data()[..HEAD].chunks_exact(4)) {
         pixel.copy_from_slice(if painted[3] == 0 { &[0; 4] } else { painted });
     }
@@ -129,6 +152,23 @@ mod tests {
         assert_eq!(pixels[..4], [0; 4], "transparent pixels don't show the skin below");
         assert!(pixels[4..HEAD].iter().all(|byte| *byte == 2));
         assert!(pixels[HEAD..].iter().all(|byte| *byte == 1));
+    }
+
+    #[tokio::test]
+    async fn heads_of_players_who_are_gone_are_not_kept() {
+        use crate::entity::PlayerEntity;
+
+        let session = GeyserSession::shared_for_test().await;
+        let own = session.player_entity().base().uuid();
+        let [here, gone] = [Uuid::from_u128(90), Uuid::from_u128(91)];
+        let player = Arc::new(PlayerEntity::new(90, here, Some("Alex".into()), None));
+        session.entity_cache().write().add_player_entity(player.clone());
+        player.send_player(&session);
+        for player in [own, here, gone] {
+            remember_head(&session, player, ResolvableProfile::default());
+        }
+        let has_head = |player| session.entity_cache().read().custom_heads().read().contains_key(&player);
+        assert_eq!([own, here, gone].map(has_head), [true, true, false]);
     }
 
     #[test]

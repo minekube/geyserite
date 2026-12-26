@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use bytes::{Bytes, BytesMut};
 
 use crate::error::Result;
+use crate::memory;
 
 /// Trait for Java protocol packets
 ///
@@ -79,7 +80,7 @@ impl PacketDefinition {
 
     /// Create a new packet instance from bytes
     pub fn new_instance(&self, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let packet = (self.deserialize)(buf)?;
+        let packet = memory::limited(|| (self.deserialize)(buf))?;
         // Ported from: `PacketCodec.decode`
         if !buf.is_empty() {
             return Err(crate::error::JavaProtocolError::Decoding(format!(
@@ -240,15 +241,6 @@ impl MinecraftPacketRegistryBuilder {
         self
     }
 
-    /// Skip N clientbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_clientbound(mut self, count: i32) -> Self {
-        self.next_clientbound_id += count;
-        self
-    }
-
     /// Register a serverbound packet type
     ///
     /// The packet ID is automatically assigned based on registration order.
@@ -268,15 +260,6 @@ impl MinecraftPacketRegistryBuilder {
         };
 
         self.serverbound_packets.push(def);
-        self
-    }
-
-    /// Skip N serverbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_serverbound(mut self, count: i32) -> Self {
-        self.next_serverbound_id += count;
         self
     }
 

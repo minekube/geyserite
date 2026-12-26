@@ -27,7 +27,7 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 pub use actions::EntityClick;
 pub use body::{Body, Keys, Shape};
 pub use chunk::read_nbt;
-pub use login::{Player, SKIN_SIZE};
+pub use login::{Player, Skin, SKIN_SIZE};
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 
 /// A version of the game
@@ -88,6 +88,9 @@ pub struct Options {
     pub version: Version,
     /// Whether to remember every packet, which costs memory in long runs
     pub keeps_history: bool,
+    /// Whether to remember the blocks, 108 MiB for a view distance of 8. Without it the chunks are read, counted
+    /// and forgotten.
+    pub keeps_blocks: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
 }
@@ -113,6 +116,8 @@ struct Shared {
     /// Answers to the proxy, and since when they are ready
     answers: Mutex<VecDeque<(Instant, NetworkStackLatencyPacket)>>,
     holds_answers_back: AtomicBool,
+    /// Where to go after that, again and again
+    route: Mutex<VecDeque<(f32, f32)>>,
 }
 
 pub struct Client {
@@ -147,7 +152,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps_history);
+        let mut state = ClientState::new(options.version, options.keeps_history, options.keeps_blocks);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {
@@ -168,6 +173,7 @@ impl Client {
             destination: Mutex::default(),
             answers: Mutex::default(),
             holds_answers_back: AtomicBool::new(false),
+            route: Mutex::default(),
         });
         let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
@@ -303,6 +309,13 @@ impl Client {
             self.send(answer).await?;
         }
         Ok(answers.len())
+    }
+
+    /// Lets the player walk from one of these places to the next until the end, without waiting for it.
+    pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
+        let mut route = self.shared.route.lock();
+        route.extend(places);
+        *self.shared.destination.lock() = route.front().copied();
     }
 
     /// Lets somebody else look at the client, also after it left
@@ -498,7 +511,10 @@ impl Shared {
                 } else {
                     input.delta = (dx, input.delta.1, dz);
                     (state.position.x, state.position.z) = (x, z);
-                    *destination = None;
+                    let mut route = self.route.lock();
+                    let next = 1.min(route.len());
+                    route.rotate_left(next);
+                    *destination = route.front().copied();
                 }
             }
         }

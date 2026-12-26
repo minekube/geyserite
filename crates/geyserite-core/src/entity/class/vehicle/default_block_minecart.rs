@@ -13,6 +13,8 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::{Cx, EntityClass, Field};
 use super::MinecartEntity;
 use crate::level::block::java_block::JavaBlock;
+use crate::translator::text::convert_message;
+use crate::translator::text_budget::TextBudget;
 use crate::util::{InteractionResult, InteractiveTag};
 
 const DEFAULT_OFFSET: i32 = 6;
@@ -143,7 +145,7 @@ impl CommandBlockMinecartEntity {
     }
 
     pub fn set_last_output(&self, cx: Cx, output: String) {
-        let output = crate::translator::text::convert_message(&output, &cx.session.locale());
+        let output = TextBudget::NAME.run(|| convert_message(&output, &cx.session.locale()));
         cx.put(entity_data_id::COMMAND_BLOCK_LAST_OUTPUT, EntityDataValue::String(output));
     }
 }

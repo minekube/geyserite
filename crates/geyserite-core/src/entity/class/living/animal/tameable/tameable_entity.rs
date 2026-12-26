@@ -41,7 +41,7 @@ impl TameableEntity {
             None => NO_OWNER,
             Some(uuid) if uuid == player.base().uuid() => player.geyser_id() as i64,
             Some(uuid) => {
-                let owner = cx.session.entity_cache().read().get_player_entity(&uuid);
+                let owner = cx.session.entity_cache().read().get_player(&uuid);
                 owner.map_or(UNKNOWN_OWNER, |owner| owner.geyser_id() as i64)
             }
         };

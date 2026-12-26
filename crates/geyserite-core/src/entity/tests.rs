@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
     InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
@@ -23,6 +23,7 @@ use geyserite_protocol_java::packets::{
     EquipmentSlotJava, ItemStackJava,
 };
 use nbtx::Value;
+use serde_json::json;
 
 use super::*;
 use crate::entity::class::{Cx, PlayerClass};
@@ -41,6 +42,7 @@ use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTransla
 use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
 use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslator;
 use crate::translator::protocol::java::swing_animation::JavaSwingAnimationTranslator;
+use crate::translator::text_budget::growing_text;
 use crate::translator::PacketTranslator;
 use crate::util::nbt_map::Compound;
 
@@ -295,6 +297,40 @@ async fn a_shulker_sticks_to_a_wall() {
 }
 
 #[tokio::test]
+async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
+    const ITEM: u8 = 8;
+    let session = session().await;
+    let dropped = spawn(&session, 5, EntityType::Item as i32);
+    let set = |identifier: &str, count: i32| {
+        let stack = ItemStackJava { count, ..item(&session, identifier) };
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+        let spawned = session.take_sent::<AddItemEntityPacket>().into_iter().map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
+        let sizes = session.take_sent::<EntityEventPacket>().into_iter().map(|it| (it.event_type, it.data));
+        (spawned.collect::<Vec<_>>(), sizes.collect::<Vec<_>>(), session.take_sent::<RemoveEntityPacket>().len())
+    };
+    let id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    assert!(!dropped.is_valid(), "nobody knows yet what it is");
+    assert_eq!(set("minecraft:diamond", 1), (vec![(id("minecraft:diamond"), 1)], vec![], 0));
+    assert!(dropped.is_valid());
+    assert_eq!(set("minecraft:diamond", 1), (vec![], vec![], 0));
+    assert_eq!(set("minecraft:diamond", 3), (vec![], vec![(EntityEventType::UpdateItemStackSize, 3)], 0));
+    assert_eq!(set("minecraft:emerald", 3), (vec![(id("minecraft:emerald"), 3)], vec![], 1));
+
+    // Every translation has the entries of its NBT in another order
+    for count in 1..20 {
+        let mut stack = ItemStackJava { count, ..item(&session, "minecraft:diamond_sword") };
+        let lore = (0..3).map(|line| format!(r#"{{"text":"line {line}"}}"#)).collect();
+        stack.data_components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+        stack.data_components.set_custom_name(r#"{"text":"Sword"}"#.to_string());
+        stack.data_components.set_damage(5);
+        stack.data_components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+    }
+    assert_eq!(session.take_sent::<AddItemEntityPacket>().len(), 1);
+    assert_eq!(session.take_sent::<EntityEventPacket>().len(), 18);
+}
+
+#[tokio::test]
 async fn an_item_frame_is_a_block_with_the_item_in_it() {
     const ITEM: u8 = 9;
     const ROTATION: u8 = 10;
@@ -353,7 +389,7 @@ async fn a_rocket_knows_how_it_explodes() {
         has_twinkle: false,
     };
     let fireworks = Fireworks { flight_duration: 2, explosions: vec![explosion] };
-    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
     set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
     let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
     let Some(EntityDataValue::Nbt(tag)) = sent.get(entity_data_id::DISPLAY_FIREWORK) else {
@@ -486,6 +522,134 @@ async fn text_comes_and_goes_with_its_entity() {
 
     session.remove_entity(&text);
     assert_eq!(shown(), [false]);
+}
+
+fn shown_text(session: &GeyserSession) -> usize {
+    // Our own codec doesn't read texts that are as long
+    session.sent_packets.lock().drain(..).last().unwrap().len()
+}
+
+/// Pictures that are made of text have to fit in
+#[tokio::test]
+async fn text_displays_have_limits() {
+    let session = session().await;
+    let pixels = [json!({"text": "█", "color": "#ff5555"}), json!({"text": "█", "color": "blue"})];
+    let row = json!({"text": "", "extra": std::iter::repeat_n(pixels, 64).flatten().collect::<Vec<_>>()});
+    let rows: Vec<_> = std::iter::repeat_n([row, "\n".into()], 128).flatten().collect();
+    let picture = json!({"text": "", "extra": rows}).to_string();
+    let text = growing_text(8).to_string();
+    let (mut displays, mut sizes) = (Vec::new(), Vec::new());
+    for id in 5..45 {
+        displays.push(spawn(&session, id, EntityType::TextDisplay as i32));
+        set_data(&session, id, 24, EntityMetadataValue::Int(10_000));
+        session.take_sent::<DebugDrawerPacket>();
+        set_data(&session, id, 23, EntityMetadataValue::Component(if id == 5 { picture.clone() } else { text.clone() }));
+        sizes.push(shown_text(&session));
+    }
+    // A color and a character for each pixel, and the line breaks
+    assert!((128 * 128 * 6..300_000).contains(&sizes[0]), "{}", sizes[0]);
+    assert!((100_000..600_000).contains(&sizes[1]), "{}", sizes[1]);
+    // What is kept, before the lines are wrapped
+    let kept = session.text_display_size().load(std::sync::atomic::Ordering::Relaxed);
+    assert!((7_000_000..=8 * 1024 * 1024).contains(&kept), "{kept}: {sizes:?}");
+    assert!(sizes.iter().sum::<usize>() < 12_000_000, "{sizes:?}");
+    // There is room again when others are gone
+    assert!(*sizes.last().unwrap() < 1000, "{sizes:?}");
+    session.remove_entity(&displays.remove(1));
+    let kept_now = session.text_display_size().load(std::sync::atomic::Ordering::Relaxed);
+    assert!(kept_now + 100_000 < kept, "{kept_now} of {kept}");
+    session.take_sent::<DebugDrawerPacket>();
+    set_data(&session, 44, 23, EntityMetadataValue::Component(text));
+    assert!(shown_text(&session) > 100_000);
+}
+
+#[tokio::test]
+async fn names_of_entities_cannot_become_long() {
+    const NAME: u8 = 2;
+    let session = session().await;
+    let cow = spawn(&session, 5, EntityType::Cow as i32);
+    let name = EntityMetadataValue::OptionalComponent(Some(growing_text(3).to_string()));
+    set_data(&session, 5, NAME, name);
+    let length = cow.base().nametag().len();
+    assert!((1000..5000).contains(&length), "{length}");
+}
+
+/// Entities with equal values share them, but what a player was told yet is their own.
+#[tokio::test]
+async fn all_who_see_an_entity_are_told_what_changes() {
+    const NAME: u8 = 2;
+    let mut sessions = Vec::new();
+    for _ in 0..4 {
+        let session = session().await;
+        spawn(&session, 5, EntityType::Zombie as i32);
+        sessions.push(session);
+    }
+    for name in ["One", "Two", "One"] {
+        for session in &sessions {
+            session.take_sent::<SetEntityDataPacket>();
+            set_data(session, 5, NAME, EntityMetadataValue::OptionalComponent(Some(format!("\"{name}\""))));
+            let sent = session.take_sent::<SetEntityDataPacket>();
+            let names = sent.iter().filter_map(|packet| packet.metadata.get(entity_data_id::NAME)).collect::<Vec<_>>();
+            assert_eq!(names, [&EntityDataValue::String(name.to_string())]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn many_changes_of_a_text_display_are_one_update() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::TextDisplay as i32);
+    session.take_sent::<DebugDrawerPacket>();
+    let text = "a b".repeat(5000);
+    let metadata: Vec<_> = (0..2000)
+        .map(|index| match index % 2 {
+            0 => EntityMetadataEntry { id: 23, value: EntityMetadataValue::Component(text.clone()) },
+            _ => EntityMetadataEntry { id: 24, value: EntityMetadataValue::Int(index % 4) },
+        })
+        .collect();
+    let packet = ClientboundSetEntityDataPacket { entity_id: 5, metadata };
+    let started = std::time::Instant::now();
+    JavaSetEntityDataTranslator.translate(&session, packet);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 1);
+
+    // The same again changes nothing
+    set_data(&session, 5, 23, EntityMetadataValue::Component(text));
+    set_data(&session, 5, 24, EntityMetadataValue::Int(3));
+    set_data(&session, 5, 26, EntityMetadataValue::Byte(-1));
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 0);
+    set_data(&session, 5, 26, EntityMetadataValue::Byte(7));
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 1);
+}
+
+/// Each of these entries would be a packet for the client
+#[tokio::test]
+async fn repeated_entries_count_once() {
+    use geyserite_protocol_java::packets::clientbound::{ClientboundUpdateAttributesPacket, EntityAttribute};
+
+    use crate::translator::protocol::java::update_attributes::JavaUpdateAttributesTranslator;
+
+    const SCALE: i32 = 30;
+    let session = session().await;
+    let frame = spawn(&session, 5, EntityType::ItemFrame as i32);
+    let cow = spawn(&session, 6, EntityType::Cow as i32);
+    session.sent_packets.lock().clear();
+    let metadata = (0..1001).map(|index| EntityMetadataEntry { id: 10, value: EntityMetadataValue::Int(index % 2) });
+    let packet = ClientboundSetEntityDataPacket { entity_id: 5, metadata: metadata.collect() };
+    JavaSetEntityDataTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert!(frame.is_valid());
+
+    session.sent_packets.lock().clear();
+    let attributes = (0..1001).map(|index| EntityAttribute {
+        attribute_id: SCALE,
+        value: f64::from(1 + index % 2),
+        modifiers: Vec::new(),
+    });
+    let packet = ClientboundUpdateAttributesPacket { entity_id: 6, attributes: attributes.collect() };
+    JavaUpdateAttributesTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert_eq!(cow.base().scale(), 1.0);
 }
 
 #[tokio::test]

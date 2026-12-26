@@ -74,6 +74,7 @@ impl Live {
             transport: Transport::RakNet,
             version: NEWEST,
             keeps_history: true,
+            keeps_blocks: true,
             downloads_packs: false,
         }
     }

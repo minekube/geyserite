@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::util::byte_store;
 use crate::Geyser;
 
 static TICKS: TickTimes = TickTimes::new();
@@ -53,6 +54,10 @@ pub struct ProcessStatistics {
     pub sessions: usize,
     pub pending_sessions: usize,
     pub chunks: usize,
+    /// The blocks of the chunks, each of them only once
+    pub chunk_bytes: usize,
+    /// The length of the file that has the ones which aren't read
+    pub chunk_file_bytes: u32,
     pub entities: usize,
     /// Packets that wait to be sent to the Bedrock clients
     pub queued_to_clients: usize,
@@ -66,8 +71,11 @@ pub struct ProcessStatistics {
 impl ProcessStatistics {
     pub fn now() -> Self {
         let (average_tick, slowest_tick) = TICKS.take();
+        let (chunk_bytes, chunk_file_bytes) = byte_store::statistics();
         let mut statistics = Self {
             resident_bytes: resident_bytes(),
+            chunk_bytes,
+            chunk_file_bytes,
             processor_time: processor_time(),
             average_tick,
             slowest_tick,
@@ -95,7 +103,13 @@ impl fmt::Display for ProcessStatistics {
         }
         writeln!(f, "Processor time: {:.1} s", self.processor_time.as_secs_f64())?;
         writeln!(f, "Sessions: {} ({} pending)", self.sessions, self.pending_sessions)?;
-        writeln!(f, "Cached chunks: {}", self.chunks)?;
+        writeln!(
+            f,
+            "Cached chunks: {}, {:.1} MiB in memory, {:.1} MiB in a file",
+            self.chunks,
+            self.chunk_bytes as f64 / (1024.0 * 1024.0),
+            f64::from(self.chunk_file_bytes) / (1024.0 * 1024.0)
+        )?;
         writeln!(f, "Entities: {}", self.entities)?;
         writeln!(f, "Packets waiting for clients: {}", self.queued_to_clients)?;
         writeln!(f, "Packets waiting for servers: {}", self.queued_to_servers)?;
