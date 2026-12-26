@@ -157,7 +157,8 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
     }
     if phase >= 3 {
         for response in [ResourcePackResponse::HaveAllPacks, ResourcePackResponse::Completed].into_iter().take(phase - 2) {
-            connection.send(&ResourcePackClientResponsePacket { response, pack_ids: Vec::new() }).await?;
+            // Too early without an answer to the handshake, so they can be sent away before the second one
+            let _ = connection.send(&ResourcePackClientResponsePacket { response, pack_ids: Vec::new() }).await;
         }
     }
     Ok(())
