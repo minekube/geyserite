@@ -91,6 +91,7 @@ p12-keystore = "0.4.3"
 rustix = { version = "1", features = ["system"] }
 
 [dev-dependencies]
+backtrace = "0.3"
 criterion = "0.5"
 pkcs8 = { version = "0.11", features = ["getrandom"] }
 tempfile = "3"
@@ -99,3 +100,8 @@ tokio = { workspace = true, features = ["test-util"] }
 [[bench]]
 name = "codec_bench"
 harness = false
+
+[[bench]]
+name = "nethernet_memory"
+harness = false
+required-features = ["test-utils"]
