@@ -28,7 +28,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{ensure, Result};
-use geyserite_test_harness::client::{Client, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -152,7 +152,7 @@ async fn slow_lines() -> Result<()> {
     let mut clients = Vec::new();
     for index in 0..players {
         let server = line(proxy.address, speed.clone()).await?;
-        let options = Options { server, transport: Transport::RakNet, version: NEWEST, keeps_history: false, keeps_blocks: false, downloads_packs: false };
+        let options = Options { server, transport: Transport::RakNet, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false };
         clients.push(Client::join(Player::new(&format!("{kind}{index}")), &options).await?);
     }
     sleep(Duration::from_secs(5)).await;

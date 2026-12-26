@@ -47,6 +47,8 @@ futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
+# Clients that only have a connection
+rak-rs = { path = "../rak-rs" }
 
 # Needs Docker, so only who asks for it gets it
 [[test]]
