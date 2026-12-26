@@ -469,11 +469,12 @@ impl Drop for Geyserite {
     }
 }
 
-/// Whatever else runs in the same container must not keep a binary from its memory. An image has its own limit.
+/// Whatever else runs in the same container must not keep a binary from its memory, unless whoever starts the
+/// tests sets a limit. An image has its own.
 fn own_limit(program: &Program) -> &'static [(&'static str, &'static str)] {
     match program {
-        Program::Binary(_) => &[("GEYSER_MEMORY_LIMIT", "none")],
-        Program::Image { .. } => &[],
+        Program::Binary(_) if std::env::var_os("GEYSER_MEMORY_LIMIT").is_none() => &[("GEYSER_MEMORY_LIMIT", "none")],
+        _ => &[],
     }
 }
 

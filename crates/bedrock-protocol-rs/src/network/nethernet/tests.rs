@@ -711,6 +711,60 @@ async fn what_waits_for_a_slow_client_is_limited() {
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
 }
 
+/// As the session of a player does, which only gives the transport more when little waits there
+async fn send_a_world(connection: &Connection, waits: impl Fn(&Connection) -> usize) {
+    for index in 0..289 {
+        while waits(connection) > 128 * 1024 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        connection.send_raw(vec![index as u8; 14_500].into()).await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_on_its_way_does_not_wait_anymore() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(200)).await;
+    connection.send_raw(vec![7; 20_000].into()).await.unwrap();
+    let held = || connection.nethernet_stats().unwrap().queued_to_send;
+    assert!(held() >= 20_000);
+    eventually("it is on its way", || connection.unsent_bytes() == 0).await;
+    assert!(held() >= 20_000, "the client can't have it yet");
+    eventually("the client has it", || held() == 0).await;
+    // Much more than can be on its way
+    for _ in 0..50 {
+        connection.send_raw(vec![7; 20_000].into()).await.unwrap();
+    }
+    assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+/// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "measures, and takes a while"]
+async fn a_world_from_afar() {
+    let held: fn(&Connection) -> usize = |connection| connection.nethernet_stats().unwrap().queued_to_send;
+    for delay in [25, 50, 75] {
+        for (what, waits) in [("all", held), ("unsent", Connection::unsent_bytes)] {
+            let mut times = Vec::new();
+            for _ in 0..3 {
+                let mut server = NetherNetListener::bind(config()).await.unwrap();
+                let (mut player, connection) = join_from_afar(&mut server, Duration::from_millis(delay)).await;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let started = Instant::now();
+                let receive = async {
+                    let mut left = 289;
+                    while left > 0 {
+                        left -= usize::from(player.received.recv().await.unwrap()[0] == 0);
+                    }
+                };
+                tokio::join!(send_a_world(&connection, waits), receive);
+                times.push(started.elapsed().as_secs_f32());
+            }
+            println!("{} ms there and back, waits for {what}: {times:.2?} s", delay * 2);
+        }
+    }
+}
+
 /// How long the chunks of a join take. `cargo test -p bedrock-protocol-rs --release join_takes -- --ignored --nocapture`
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "measures, and takes a while"]

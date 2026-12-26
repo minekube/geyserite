@@ -103,6 +103,30 @@ fn nothing_is_written_while_there_is_room() {
 }
 
 #[test]
+fn a_file_that_does_not_keep_up_frees_no_memory() {
+    assert!(!ByteStore::default().frees_memory());
+    let (store, disk) = store(u32::MAX);
+    assert!(store.frees_memory());
+    // Nothing was written yet
+    add(&store, 0..500);
+    assert!(!store.frees_memory());
+    store.sweep();
+    assert!(store.frees_memory());
+    disk.fails_to_write.store(true, Ordering::Relaxed);
+    add(&store, 500..1000);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
+fn a_full_file_frees_no_memory() {
+    let (store, _) = store(100_000);
+    add(&store, 0..500);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
 fn all_bytes_are_the_same_after_they_were_in_the_file() {
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..500);

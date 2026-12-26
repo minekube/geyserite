@@ -134,7 +134,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
         }
     }
-    session.disconnect(&end_message(connection.disconnect_reason()));
+    session.disconnect(&end_message(session.upstream().read().disconnect_reason()));
 }
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell

@@ -67,7 +67,7 @@ impl GeyserSession {
     /// Everything that waits for this player, their client or their server
     fn all_waiting_bytes(&self) -> usize {
         let to_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
-        self.event_loop().waiting_bytes() + self.upstream().read().unsent_bytes() + to_server
+        self.event_loop().waiting_bytes() + self.upstream().read().unsent_bytes_in_memory() + to_server
     }
 
     /// How much may wait in one direction before the other end has to wait, which is `usually` while everything fits

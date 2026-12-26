@@ -11,6 +11,7 @@ bytes.workspace = true
 hmac = "0.12"
 rand.workspace = true
 sha2.workspace = true
+small-queue = { path = "../small-queue" }
 socket2 = "0.6"
 thiserror.workspace = true
 tokio = { workspace = true }
