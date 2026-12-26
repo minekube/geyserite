@@ -107,21 +107,27 @@ impl PacketCodec {
     /// - Data: compressed or uncompressed packet data
     pub fn encode(&mut self, packet: &RawPacket) -> Result<Bytes> {
         let mut buf = BytesMut::new();
+        self.encode_to(packet, &mut buf)?;
+        Ok(buf.freeze())
+    }
 
+    /// Like [`Self::encode`], but behind what is in the buffer. An error leaves the buffer as it was.
+    pub fn encode_to(&mut self, packet: &RawPacket, buf: &mut BytesMut) -> Result<()> {
+        let start = buf.len();
         if self.is_compression_enabled() {
-            self.encode_compressed(packet, &mut buf)?;
+            self.encode_compressed(packet, buf)?;
         } else {
-            self.encode_uncompressed(packet, &mut buf)?;
+            self.encode_uncompressed(packet, buf)?;
         }
 
         if let Some(encryptor) = &mut self.encryptor {
-            encryptor.encrypt(&mut buf);
+            encryptor.encrypt(&mut buf[start..]);
         }
 
         if let Some(settings) = packet.settings_after() {
             self.apply(settings);
         }
-        Ok(buf.freeze())
+        Ok(())
     }
 
     /// Encode without compression
