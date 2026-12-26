@@ -44,6 +44,13 @@ const PLUGIN_KEYS: [&str; 5] = [
     "GEYSER_ADVANCED_JAVA_DISABLE_COMPRESSION",
 ];
 
+/// The environment variable that stands for a system property of Java, such as `GEYSER_STUN_SERVERS` for
+/// `geyserStunServers`. Not for the properties that set an option of the config.
+pub fn variable_of_property(property: &str) -> Option<&'static str> {
+    let letters = |name: &str| name.replace(['.', '_'], "").to_lowercase();
+    NON_CONFIG_KEYS.into_iter().find(|variable| letters(variable) == letters(property))
+}
+
 /// Applies `environment` and returns the variables that name no option.
 pub(super) fn apply(root: &mut Value, environment: impl Iterator<Item = (String, String)>) -> Vec<String> {
     let mut remaining: BTreeMap<String, String> = environment
