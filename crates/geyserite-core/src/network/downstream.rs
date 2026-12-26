@@ -28,7 +28,6 @@ use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
 use parking_lot::ReentrantMutex;
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::TcpStream;
 use tokio::sync::{watch, Semaphore, SemaphorePermit};
 
 use super::receive_buffers::{self, ServerBuffer};
@@ -639,7 +638,7 @@ mod tests {
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundChatCommandPacket, ServerboundKeepAlivePacket, ServerboundSelectKnownPacksPacket,
     };
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpStream};
 
     fn address(address: &str) -> SocketAddr {
         address.parse().unwrap()
