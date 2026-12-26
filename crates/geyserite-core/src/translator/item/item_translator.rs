@@ -38,6 +38,7 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::{Bytes, BytesMut};
+use serde::{Serialize, Serializer};
 use parking_lot::Mutex;
 use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
@@ -305,17 +306,9 @@ impl BedrockItemData {
         self.runtime_id == other.runtime_id
             && self.damage == other.damage
             && self.block_runtime_id == other.block_runtime_id
-            && self.has_same_nbt(other)
+            && self.nbt == other.nbt
             && self.can_place == other.can_place
             && self.can_break == other.can_break
-    }
-
-    /// The bytes of equal NBT can differ, as the entries of a compound have no order.
-    fn has_same_nbt(&self, other: &Self) -> bool {
-        let read = |nbt: &Option<Vec<u8>>| -> Option<nbtx::Value> {
-            nbtx::from_le_bytes(&mut nbt.as_ref()?.as_slice()).ok()
-        };
-        self.nbt == other.nbt || read(&self.nbt).is_some_and(|nbt| Some(nbt) == read(&other.nbt))
     }
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
@@ -718,12 +711,30 @@ fn advanced_tooltip(
     lore
 }
 
-/// The user data of a Bedrock item
+/// The user data of a Bedrock item. Equal data always has equal bytes.
 pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
-    nbtx::to_le_bytes(&tag).unwrap_or_else(|e| {
+    nbtx::to_le_bytes(&Ordered(&tag)).unwrap_or_else(|e| {
         tracing::warn!("Failed to serialize item NBT: {}", e);
         Vec::new()
     })
+}
+
+/// Writes the entries of every compound sorted by their names. Java keeps the order in which they
+/// were added, but a hash map has another order each time.
+struct Ordered<'a>(&'a nbtx::Value);
+
+impl Serialize for Ordered<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            nbtx::Value::Compound(entries) => {
+                let mut entries: Vec<_> = entries.iter().collect();
+                entries.sort_unstable_by_key(|(name, _)| *name);
+                serializer.collect_map(entries.into_iter().map(|(name, value)| (name, Ordered(value))))
+            }
+            nbtx::Value::List(values) => serializer.collect_seq(values.iter().map(Ordered)),
+            value => value.serialize(serializer),
+        }
+    }
 }
 
 /// Plugins can create books that are larger than any edition can write. The client sends the whole

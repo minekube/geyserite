@@ -1854,14 +1854,9 @@ impl GeyserSession {
 
     /// Ported from: `BedrockInventoryTransactionTranslator`, which remembers a written book that
     /// is used
-    pub fn remember_current_book(&self, held: &crate::inventory::GeyserItemStack) {
-        let written = self
-            .item_mappings()
-            .get_mapping(held.java_id())
-            .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
-        if written {
-            let book = self.item_data(held);
-            *self.current_book.lock() = Some(Box::new(book));
+    pub fn remember_current_book(&self, held: &bedrock_protocol_rs::packet::ItemData) {
+        if Some(held.runtime_id) == self.item_mappings().get_bedrock_definition("minecraft:written_book") {
+            *self.current_book.lock() = Some(Box::new(held.clone()));
         }
     }
 
@@ -1869,7 +1864,7 @@ impl GeyserSession {
     pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
         let book = self.item_data(book);
         let mut current = self.current_book.lock();
-        let opened = current.as_deref() == Some(&book);
+        let opened = current.as_ref().is_some_and(|current| looks_the_same(current, &book));
         if opened {
             *current = None;
         }
@@ -4648,6 +4643,21 @@ impl GeyserSession {
     pub fn packet_recorder(&self) -> Option<std::sync::Arc<geyserite_debug::PacketRecorder>> {
         self.packet_recorder.read().clone()
     }
+}
+
+/// Compares neither the net id nor the bytes of the NBT, as the client may write it in another order.
+///
+/// Ported from: `BaseItemData.equals`
+fn looks_the_same(one: &bedrock_protocol_rs::packet::ItemData, other: &bedrock_protocol_rs::packet::ItemData) -> bool {
+    let tag = |nbt: &[u8]| nbtx::from_le_bytes::<nbtx::Value, _>(&mut &*nbt).ok();
+    one.runtime_id == other.runtime_id
+        && one.count == other.count
+        && one.damage == other.damage
+        && one.blocking_ticks == other.blocking_ticks
+        && one.can_place == other.can_place
+        && one.can_break == other.can_break
+        && (one.nbt_data == other.nbt_data
+            || tag(&one.nbt_data).is_some_and(|nbt| Some(nbt) == tag(&other.nbt_data)))
 }
 
 /// Pure logic backing [`GeyserSession::debug_session_state_label`], split out so it's testable
