@@ -398,32 +398,38 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.sendDownstreamGamePacket`
     pub fn send_java(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        match self.java_state() {
+        self.in_java_state(|state| match state {
             Some(ProtocolState::Game) => self.send_java_in_any_state(packet_id, encode),
             Some(_) => {
                 tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
             }
             None => {}
-        }
+        });
     }
 
     /// Sends a packet with the id it has in the state of the connection. Not every state has every packet.
     ///
     /// Ported from: `GeyserSession.sendDownstreamPacket`
     pub fn send_java_packet<P: MinecraftPacket + 'static>(&self, packet: &P) {
-        let send = |state| {
+        self.in_java_state(|state| {
+            let Some(state) = state else {
+                tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
+                return;
+            };
             if let Some(packet) = self.write_java_packet(state, packet) {
                 self.send_raw_java(packet);
             }
-        };
+        });
+    }
+
+    /// Runs something with the state of the connection to the Java server, which no other thread can change
+    /// meanwhile. There is none without a connection.
+    pub(crate) fn in_java_state<T>(&self, run: impl FnOnce(Option<ProtocolState>) -> T) -> T {
         // Not locked meanwhile, as sending needs it too
         let downstream = self.downstream().read().clone();
-        match (downstream, self.java_state()) {
-            (Some(downstream), _) => downstream.in_state(send),
-            (None, Some(state)) => send(state),
-            (None, None) => {
-                tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
-            }
+        match downstream {
+            Some(downstream) => downstream.in_state(|state| run(Some(state))),
+            None => run(self.java_state()),
         }
     }
 

@@ -23,16 +23,12 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         // The next server may not have Erosion
         session.erosion().reset();
         session.forget_chunk_batches();
-        let acknowledge = || session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
-        // Not locked meanwhile, as sending needs it too
-        let downstream = session.downstream().read().clone();
-        match downstream {
-            Some(downstream) => downstream.in_state(|_| {
-                acknowledge();
+        session.in_java_state(|_| {
+            session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
+            if let Some(downstream) = session.downstream().read().as_ref() {
                 downstream.set_state_sync(ProtocolState::Configuration);
-            }),
-            None => acknowledge(),
-        }
+            }
+        });
 
         // Reset code of conduct being accepted
         session.set_accepted_code_of_conduct(false);
@@ -52,7 +48,9 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
 mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundChatCommandSignedPacket, ServerboundKeepAlivePacket, ServerboundPunchPacket,
+    };
     use geyserite_protocol_java::registry::MinecraftPacket;
 
     use super::*;
@@ -70,6 +68,8 @@ mod tests {
                 scope.spawn(|| {
                     while !done.load(Ordering::Relaxed) {
                         session.send_java_packet(&ServerboundKeepAlivePacket::new(1));
+                        session.send_arm_swing();
+                        session.send_command_packet("spawn");
                     }
                 });
                 std::thread::yield_now();
@@ -79,7 +79,12 @@ mod tests {
             let sent: Vec<_> = take().iter().map(|packet| packet.id).collect();
             let acknowledged = |id: &i32| *id == ServerboundConfigurationAcknowledgedPacket::PACKET_ID;
             let last_of_game = sent.iter().position(acknowledged).unwrap();
-            assert!(sent[..last_of_game].iter().all(|id| *id == ServerboundKeepAlivePacket::PACKET_ID));
+            let of_game = [
+                ServerboundKeepAlivePacket::PACKET_ID,
+                ServerboundPunchPacket::PACKET_ID,
+                ServerboundChatCommandSignedPacket::PACKET_ID,
+            ];
+            assert!(sent[..last_of_game].iter().all(|id| of_game.contains(id)));
             assert!(sent[last_of_game + 1..].iter().all(|id| *id == 4), "{:?}", &sent[last_of_game..]);
         }
     }

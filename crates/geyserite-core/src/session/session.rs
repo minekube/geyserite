@@ -3278,8 +3278,10 @@ impl GeyserSession {
     /// Sends a command to the Java server, even if Geyser has one with the same name.
     pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
-        let command_packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
-        let sent = command_packet.is_some_and(|packet| self.send_raw_java(packet));
+        let sent = self.in_java_state(|_| {
+            let packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
+            packet.is_some_and(|packet| self.send_raw_java(packet))
+        });
         // Without a server, tests see it with the other packets
         #[cfg(test)]
         if !sent {
