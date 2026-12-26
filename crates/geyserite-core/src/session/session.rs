@@ -2182,7 +2182,7 @@ impl GeyserSession {
         // Custom definitions and their full property schema are registered in
         // the startup lifecycle before sessions are accepted. Send their NBT
         // definitions after the vanilla resource payload, as Java's
-        // `Registries.BEDROCK_entity_properties` iteration does.
+        // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
         match Geyser::current_entity_definitions()
             .entity_property_data()
         {
