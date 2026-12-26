@@ -81,13 +81,18 @@ export const VARIANTS: ReadonlyArray<Variant> = [
   ...Object.entries(COLLECTORS).flatMap(([name, collector]) =>
     [25, 50, 75].map((share) => java(`java-${name}-${share}`, `Geyser, ${name}, ${share} % heap`, [collector, COMPACT, heap(share)])))
 ]
-/** Only the best share of the heap in an earlier search and those next to it, instead of all from 15 to 85 % */
+/**
+ * Only the best share of the heap in an earlier search and those next to it, instead of all from 15 to 85 %. The group it was
+ * in comes first, then the same shares in the other ones, as an earlier search with one round may have been lucky.
+ */
 export const near = ({ limits }: Variant, best: ReadonlyArray<string>): Variant["limits"] => {
   const share = (flags: ReadonlyArray<string>) => Number(flags.join(" ").match(/MaxRAMPercentage=(\d+)/)?.[1] ?? 0)
   const others = (flags: ReadonlyArray<string>) => flags.filter((flag) => !flag.includes("MaxRAMPercentage")).join(" ")
   const distance = (flags: ReadonlyArray<string>) => Math.abs(share(flags) - share(best))
-  const found = limits.flat().filter((flags) => others(flags) === others(best) && distance(flags) <= 10)
-  return found.some((flags) => distance(flags) === 0) ? [found.sort((a, b) => distance(a) - distance(b))] : limits
+  const isIts = (group: Variant["limits"][number]) => group.some((flags) => others(flags) === others(best) && distance(flags) === 0)
+  if (!limits.some(isIts)) return limits
+  return [...limits].sort((a, b) => Number(isIts(b)) - Number(isIts(a)))
+    .map((group) => group.filter((flags) => distance(flags) <= 10).sort((a, b) => distance(a) - distance(b)))
 }
 
 /** All of these, for results/tries */

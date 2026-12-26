@@ -3,7 +3,7 @@
 import { Effect } from "effect"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
-import { folder, read, rounded, whyTrial, type Summary } from "./results.ts"
+import { folder, isMeasured, read, rounded, whyTrial, type Summary } from "./results.ts"
 
 const file = process.argv[2] ?? join(folder, readdirSync(folder).filter((name) => name.endsWith(".json")).sort().at(-1) ?? "none")
 const results = await Effect.runPromise(read(file))
@@ -19,9 +19,11 @@ const TITLES: Record<Summary["metric"], string> = {
 const scenes = runs.filter((run) => run.kind === "scene")
 /** Everything but the limits, starts and sizes is from the scenes that all players reached the end of */
 const lost = ({ metric, players, runs, system, transport }: Summary) => {
-  if (metric === "smallest_limit" || players === undefined) return ""
+  // A single one looks like the median of three
+  const alone = isMeasured(metric) && runs === 1 ? ", 1 run" : ""
+  if (metric === "smallest_limit" || players === undefined) return alone
   const all = scenes.filter((run) => run.system === system && run.scene.transport === transport && (players ? run.scene.players.includes(players) : !run.scene.after.length))
-  return all.length > runs ? `, ${runs} of ${all.length} runs` : ""
+  return all.length > runs ? `, ${runs} of ${all.length} runs` : alone
 }
 const shown = (it: Summary) => `${it.median} ${it.unit}${it.min === it.max ? "" : ` (${it.min} - ${it.max})`}${lost(it)}`
 const where = ({ transport, players, start }: Summary) =>

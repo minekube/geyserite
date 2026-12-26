@@ -5,7 +5,7 @@ measured from outside. One command runs all of it:
 
 ```bash
 cd benchmarks && bun install
-bun run.ts                       # builds everything from this checkout, then measures for about 2.5 hours, see below
+bun run.ts                       # builds everything from this checkout, then measures for 2.5 to 3.5 hours, see below
 bun run.ts scene --rounds 1      # one part: scene, start or limits
 bun run.ts --geyserite <image or Linux binary> --commit <hash>     # other sources of Geyserite
 bun show.ts                      # the newest results as a table
@@ -20,8 +20,9 @@ does the same for a file that somebody who waits touches every few seconds. Ever
 **It goes on after an interruption.** Every run is written at once, and the same command with the same file (`--out`) only measures what is
 missing. A file takes no runs with another machine, limit, image, command or harness.
 
-**What it measures by default**, in this order: how fast they start (3 times), the smallest memory limit for 20 and for 100 players (3 times), memory
-and processor time with 20 and 100 players (3 times), all in the ordinary scene, and the heavy scene once with 100 players. More players, rounds,
+**What it measures by default**, the most important first: the smallest memory limit for 100 and for 20 players (3 times), memory and processor
+time with 20 and 100 players (3 times), how fast they start (3 times), all in the ordinary scene, and the heavy scene once with 100 players,
+without `java`. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
 transports or minutes are options. The first search for the limits takes one to two hours alone, as each of them is tried with many sizes of
 the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it:
 
@@ -97,12 +98,13 @@ the disk again and again, and a JVM collects garbage all the time. Both still ru
 3. The median of the round trips is at most twice the one of the same short run with 2048 MB, plus 20 ms.
 4. The system didn't end anything.
 
-This has to be true in all three rounds with the same flags, and all flags are tried before a limit counts as too small.
+This has to be true in all three rounds with the same flags, and all flags are tried before a limit counts as too small. With `--limits-from`,
+these are only the size of the heap that was best in the earlier file and those next to it, both with and without the AOT cache.
 Every try is in `runs`.
 
 **The heap of Java decides much of its number.** A JVM takes the heap that it is allowed to have before it cleans up properly, so
 `memory_playing` of `java` says more about `-Xms1024M` than about what Geyser needs. That is why there is `java-tuned`, and why the smallest limit
-is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10, then also without the AOT cache, which is a large file, and the best of
+is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10 (the earlier file has that search), then also without the AOT cache, which is a large file, and the best of
 them counts (`flags`). The heap of `java` is 1024 MiB whatever the limit is, so its limit is mostly this flag as well. Its other parts (classes, compiled code) hardly depend on flags.
 
 **The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
@@ -119,8 +121,9 @@ also stand alone as `kernel_mb`. The smallest limits are too good by about this 
 
 `runs` has every single run with its time and the load of the machine, also those that failed. **Only publish numbers of a file with `"status": "final"`.**
 A `trial` is one with too few runs or a busy machine.
-`--final` is only a wish: the status becomes `final` if the commits of everything are known and clean, everything has at least three runs, and the load was never higher than the machine has
-processors. With it, `run.ts` waits for a quiet machine and repeats a run in which it was busy. `run.ts` and `show.ts` list what is missing.
+`--final` is only a wish: the status becomes `final` if the commits of everything are known and clean, everything has at least three runs (one in the heavy scene), and the load was never higher than the machine has
+processors. With it, `run.ts` waits for a quiet machine and repeats a run in which it was busy. After the third time it ends, and the same command goes on
+later. `run.ts` and `show.ts` list what is missing.
 
 ## What belongs beside each number
 

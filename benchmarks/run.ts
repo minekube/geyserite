@@ -4,7 +4,7 @@ import { Console, Effect, Schedule } from "effect"
 import { existsSync } from "node:fs"
 import { cpus, loadavg, platform, release, totalmem } from "node:os"
 import { parseArgs } from "node:util"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { alone, isWanted } from "./alone.ts"
 import { docker } from "./docker.ts"
 import { folder, isBusy, mixes, read, rounded, SceneName, smallestLimit, whyTrial, write, type LimitRun, type Machine, type Results, type Run, type Scene, type System, type Transport } from "./results.ts"
@@ -19,7 +19,7 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --commit <hash>        what it was built from
   --harness <image>      an image of images/harness.Dockerfile, instead of building this checkout
   --harness-commit <hash>
-  --systems <a,b>        ${DEFAULT.join(", ")}, or "tries" for all candidates of java-tuned:
+  --systems <a,b>        ${DEFAULT.join(", ")} (default: all, in the heavy scene without java), or "tries" for all candidates of java-tuned:
                          ${TRIES.join(", ")}
   --scenes <a,b>         ordinary, heavy (default: both, each has its own file). Starts and limits are only in the first one.
   --transports <a,b>     raknet, nethernet (default: raknet)
@@ -33,7 +33,7 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --memory <MB>          2048, the limit for scenes and starts
   --cpus <n>             4
   --final                these numbers are meant to be published. They stay a trial if something speaks against it.
-                         Waits for a quiet machine, and repeats runs in which it was busy
+                         Waits for a quiet machine, and repeats a run in which it was busy, three times at most
   --note <text>          belongs next to the numbers, can be used more than once
   --out <file>           results/<date>-<machine>.json, with -heavy for that scene. An existing file is continued:
                          only what it doesn't have yet is measured. After midnight, name it here.
@@ -49,7 +49,7 @@ const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     help: { type: "boolean" }, geyserite: { type: "string" }, commit: { type: "string" }, harness: { type: "string" }, "harness-commit": { type: "string" },
-    systems: { type: "string", default: DEFAULT.join(",") }, transports: { type: "string", default: "raknet" },
+    systems: { type: "string" }, transports: { type: "string", default: "raknet" },
     players: { type: "string" }, rounds: { type: "string" }, seconds: { type: "string", default: "30" }, "limits-from": { type: "string" },
     scenes: { type: "string", default: SceneName.literals.join(",") }, "warm-up": { type: "string", default: "5" },
     mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "4" }, final: { type: "boolean", default: false },
@@ -71,11 +71,14 @@ const names = options.scenes.split(",").map((name) => {
   return found
 })
 if (options.out && names.length > 1) throw new Error("--out is one file, and each scene has its own. Choose one with --scenes.")
-const variants = (options.systems === "tries" ? TRIES : options.systems.split(",")).map((id) => {
+const variants = (options.systems === "tries" ? TRIES : options.systems?.split(",") ?? DEFAULT).map((id) => {
   const variant = VARIANTS.find((variant) => variant.id === id)
   if (!variant) throw new Error(`There is no system ${id}`)
   return variant
 })
+
+/** The documented command is slower than the tuned one, and the heavy scene is only an extra */
+const variantsOf = (name: Scene["name"]) => variants.filter(({ id }) => options.systems || name !== "heavy" || id !== "java")
 
 /** In MB. Finer steps would be within what differs from run to run. */
 const LIMITS = [32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128, 144, 160, 176, 192, 224, 256, 288, 320, 352, 384, 448, 512, 576, 640, 704, 768, 832, 896, 960, 1024, 1152, 1280, 1408, 1536, 1792, 2048]
@@ -156,13 +159,23 @@ const isQuiet = !options["not-with"] && !options["stops-for"] && !options["yield
   yield* Effect.sleep("6 seconds")
   return yield* seemsQuiet
 })
-const untilQuiet = isQuiet.pipe(Effect.repeat({ until: (quiet) => quiet, schedule: Schedule.spaced("2 seconds") }))
+const untilQuiet = Effect.gen(function*() {
+  if (yield* isQuiet) return
+  yield* Console.log(`${new Date().toLocaleTimeString("sv")} waiting for others, the load is ${Math.round(loadavg()[0]!)}`)
+  yield* quiet
+})
+const quiet = isQuiet.pipe(Effect.repeat({ until: (quiet) => quiet, schedule: Schedule.spaced("2 seconds") }))
+/** The run itself may be the reason, so it makes no sense to go on forever */
+const BUSY_RUNS = 3
 const undisturbed = Effect.fn("undisturbed")(function*<A extends { readonly runs: ReadonlyArray<Run> }, E>(run: Effect.Effect<A, E>) {
-  while (true) {
+  for (let tries = 1; ; tries++) {
     const result = yield* alone(run, { mayStart: isQuiet, mustStop, onStop: Console.log("  stopped, as somebody else measures. It is repeated.") })
     // One of them would make the whole file a trial
     const load = Math.max(0, ...result.runs.map(({ load }) => load))
     if (!options.final || !isBusy(load, { cores: cpus().length })) return result
+    if (tries === BUSY_RUNS) {
+      return yield* Effect.fail(new Error(`The machine was busy ${tries} times in a row, the last time with a load of ${load}. The same command goes on from here when it is quiet.`))
+    }
     yield* Console.log(`  the machine was busy, with a load of ${load}. It is repeated.`)
   }
 })
@@ -206,15 +219,16 @@ const main = Effect.scoped(Effect.gen(function*() {
 
   const now = () => new Date().toLocaleTimeString("sv")
   /** Somebody who continues a file has some of them already */
-  const inRounds = <E>(name: string, rounds: number, isDone: (variant: Variant, transport: Transport, round: number) => boolean, each: (variant: Variant, transport: Transport, round: number) => Effect.Effect<unknown, E>) =>
+  const inRounds = <E>(name: Scene["name"], what: string, rounds: number, isDone: (variant: Variant, transport: Transport, round: number) => boolean, each: (variant: Variant, transport: Transport, round: number) => Effect.Effect<unknown, E>) =>
     Effect.gen(function*() {
       for (let round = 1; round <= rounds; round++) {
         for (const transport of transports) {
-          for (let i = 0; i < variants.length; i++) {
-            const variant = variants[(i + round - 1) % variants.length]!
+          const systems = variantsOf(name)
+          for (let i = 0; i < systems.length; i++) {
+            const variant = systems[(i + round - 1) % systems.length]!
             if (isDone(variant, transport, round)) continue
             yield* untilQuiet
-            yield* Console.log(`${now()} ${name} ${round}/${rounds}: ${variant.name}, ${transport}`)
+            yield* Console.log(`${now()} ${what} ${round}/${rounds}: ${variant.name}, ${transport}`)
             yield* each(variant, transport, round)
           }
         }
@@ -226,17 +240,21 @@ const main = Effect.scoped(Effect.gen(function*() {
     const file = options.out ?? join(folder, `${new Date().toLocaleDateString("sv")}-${here.name}${name === "heavy" ? "-heavy" : ""}.json`)
     const known: Results | undefined = (yield* Effect.promise(() => Bun.file(file).exists())) ? yield* read(file) : undefined
     if (known) {
-      const reasons = mixes(known, { harness, machine: here, systems, scenes: transports.flatMap((transport) => scenesOf(name, transport)), limit: limitScene(name, "raknet", 1, 0) })
+      const reasons = mixes(known, { harness, machine: here, systems: systems.filter(({ id }) => variantsOf(name).some((variant) => variant.id === id)), scenes: transports.flatMap((transport) => scenesOf(name, transport)), limit: limitScene(name, "raknet", 1, 0) })
       if (reasons.length) return yield* Effect.fail(new Error(`${file} has numbers that can't be compared with these. Choose another file with --out.\n${reasons.join("\n")}`))
     }
-    const notes = [...known?.notes ?? [], ...variants.flatMap(({ notes }) => notes), ...options.note]
+    const own = systems.filter(({ id }) => variantsOf(name).some((variant) => variant.id === id))
+    const earlier = options["limits-from"]
+    const short = earlier && name === names[0] && parts.includes("limits")
+      ? [`The search for the smallest limits started with those of ${basename(earlier)}, which was a search over all sizes of the heap. Here only the best size of it was tried and those next to it.`] : []
+    const notes = [...known?.notes ?? [], ...variantsOf(name).flatMap(({ notes }) => notes), ...short, ...options.note]
     const start: Results = {
       schema: 1,
       status: options.final ? "final" : "trial",
       date: known?.date ?? new Date().toISOString(),
       machine: known?.machine ?? here,
       harness,
-      systems: [...(known?.systems.filter(({ id }) => !systems.some((system) => system.id === id)) ?? []), ...systems],
+      systems: [...(known?.systems.filter(({ id }) => !own.some((system) => system.id === id)) ?? []), ...own],
       summary: [],
       // A run on a busy machine spoils only itself
       runs: (known?.runs ?? []).filter(({ load }) => !options.final || !isBusy(load, here)),
@@ -248,7 +266,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   const starts = (book: Book, name: Scene["name"]) => {
     const missing = (variant: Variant, transport: Transport, round: number) => (["first", "later"] as const).filter((start) =>
       !book.results.runs.some((run) => run.kind === "start" && run.system === variant.id && run.transport === transport && run.round === round && run.start === start))
-    return inRounds("start", roundsOf(name), (...of) => !missing(...of).length, (variant, transport, round) =>
+    return inRounds(name, "start", roundsOf(name), (...of) => !missing(...of).length, (variant, transport, round) =>
       Effect.gen(function*() {
         for (const start of missing(variant, transport, round)) {
           // The later start has the files of the first one in memory, as after a restart
@@ -264,7 +282,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   }
 
   const scenes = (book: Book, name: Scene["name"]) =>
-    inRounds(name, roundsOf(name), (variant, transport, round) =>
+    inRounds(name, name, roundsOf(name), (variant, transport, round) =>
       scenesOf(name, transport).every(({ players }) => book.results.runs.some((run) =>
         run.kind === "scene" && run.system === variant.id && run.scene.transport === transport && run.round === round && `${run.scene.players}` === `${players}`)), (variant, transport, round) =>
       Effect.gen(function*() {
@@ -287,8 +305,9 @@ const main = Effect.scoped(Effect.gen(function*() {
       const of = (runs: ReadonlyArray<Run>, variant: Variant, transport: Transport, count: number) =>
         runs.filter((run) => run.kind === "limit").filter(({ scene, system }) => system === variant.id && scene.transport === transport && scene.players[0] === count)
       for (const transport of transports) {
-        for (const count of playersOf(name)) {
-          for (const variant of variants.filter(({ limits }) => limits.length)) {
+        // The most players first, as this is the number to talk about
+        for (const count of playersOf(name).reverse()) {
+          for (const variant of variantsOf(name).filter(({ limits }) => limits.length)) {
             yield* Console.log(`${now()} limit for ${count} players: ${variant.name}, ${transport}, ${name}`)
             const attempt = Effect.fn("attempt")(function*(memory_mb: number, flags: ReadonlyArray<string>, round: number, usual: number | undefined) {
               const done = of(book.results.runs, variant, transport, count).find((run) =>
@@ -337,10 +356,11 @@ const main = Effect.scoped(Effect.gen(function*() {
   // Both before anything runs, as an old file that doesn't fit should be known now
   const books = yield* Effect.forEach(names, (name) => Effect.map(open(name), (book) => ({ name, book })))
   for (const { book, name } of books) {
-    // Nobody else plays during a start, so it is the same in both scenes. The limits take long, so one scene has to do.
-    if (parts.includes("start") && name === names[0]) yield* starts(book, name)
+    // The most important first, so that a stop leaves something that can be used. The limits take long, so one scene has to
+    // do. Nobody else plays during a start, so it is the same in both.
     if (parts.includes("limits") && name === names[0]) yield* limits(book, name)
     if (parts.includes("scene")) yield* scenes(book, name)
+    if (parts.includes("start") && name === names[0]) yield* starts(book, name)
     const reasons = whyTrial(book.results)
     yield* Console.log(`${book.file}${reasons.length ? `\nNot to be published, as\n${reasons.map((it) => `- ${it}`).join("\n")}` : ""}`)
   }

@@ -228,6 +228,9 @@ export const median = (values: ReadonlyArray<number>) => {
 
 export const rounded = (value: number, digits = 1) => Number(value.toFixed(digits))
 
+/** The sizes are the same each time */
+export const isMeasured = (metric: Summary["metric"]) => !["image", "image_download", "program"].includes(metric)
+
 type Key = Omit<Summary, "median" | "min" | "max" | "runs">
 
 export const summarize = (systems: ReadonlyArray<System>, runs: ReadonlyArray<Run>): Array<Summary> => {
@@ -304,10 +307,10 @@ export const whyTrial = ({ harness, machine, runs, systems }: Pick<Results, "har
   const busy = runs.filter(({ load }) => isBusy(load, machine))
   if (busy.length) reasons.push(`the machine was busy in ${busy.length} of ${runs.length} runs, with a load of up to ${Math.max(...busy.map(({ load }) => load))}`)
   const transports = new Set(runs.map((run) => run.kind === "start" ? run.transport : run.scene.transport))
-  // The heavy scene is an extra, once and without starts and limits
+  // The heavy scene is an extra, once and without starts and limits. Starts come last and are only missing if some are there.
   const isHeavy = runs.some((run) => run.kind !== "start" && run.scene.name === "heavy")
   const rounds = isHeavy ? 1 : ROUNDS
-  const starts = isHeavy ? [] : ["first", "later"]
+  const starts = isHeavy || !runs.some(({ kind }) => kind === "start") ? [] : ["first", "later"]
   const players = new Set(runs.flatMap((run) => run.kind === "scene" ? run.scene.players : []))
   if (!players.size) reasons.push("there are no scenes")
   const most = Math.max(...runs.flatMap((run) => run.kind === "scene" ? run.scene.memory_mb : []))

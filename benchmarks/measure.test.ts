@@ -128,6 +128,8 @@ test("numbers are only final with a known source, a quiet machine and three runs
   expect(whyTrial({ ...whole, harness: "" })).toEqual(["the harness is unknown"])
   const { commit: _, ...unknown } = system
   expect(whyTrial({ ...whole, systems: [unknown] })).toEqual(["the source of geyserite is unknown"])
+  // Whoever stops before the starts has no numbers of them, but the others are complete
+  expect(whyTrial({ ...whole, runs: whole.runs.filter(({ kind }) => kind !== "start") })).toEqual([])
   expect(whyTrial({ ...whole, runs: [{ ...whole.runs[0]!, load: 60 }, ...whole.runs.slice(1)] })).toEqual(["the machine was busy in 1 of 12 runs, with a load of up to 60"])
   for (let i = 0; i < whole.runs.length; i++) expect(whyTrial({ ...whole, runs: whole.runs.toSpliced(i, 1) }).length).toBe(1)
 })

@@ -16,7 +16,7 @@
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
-//! to four times as much memory as those, as they can't be packed, and they come without light.
+//! to four times as much memory as those, as they can't be packed, and only those of a real server come with light.
 //!
 //! `--walk yes` lets the players start one after the other, `--walk together` all in the same moment. Results from before
 //! `together` existed compare with it, even if they say `yes`.
