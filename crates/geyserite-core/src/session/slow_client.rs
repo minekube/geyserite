@@ -79,11 +79,11 @@ impl GeyserSession {
     }
 
     /// Waits while too much waits for the client, but not forever. `caught_up` is when nothing waited at
-    /// the server. Returns whether it had to wait.
-    pub(super) async fn wait_for_client(&self, caught_up: Instant) -> bool {
+    /// the server.
+    pub(super) async fn wait_for_client(&self, caught_up: Instant) {
         // With Erosion a task may wait for the next packet of the server
         if self.erosion().is_active() {
-            return false;
+            return;
         }
         let mut waits = false;
         let has_to_wait = |waits, behind| {
@@ -96,7 +96,6 @@ impl GeyserSession {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
-        waits
     }
 
     /// The next server knows nothing of the batches of this one
@@ -226,6 +225,7 @@ mod tests {
         // When the server hears that there is room for another piece
         let mut room: VecDeque<_> = (0..window / PIECE).map(|_| start).collect();
         let mut caught_up = CaughtUp::new(start);
+        caught_up.begin(start);
         let (mut unsent, mut left, mut waits, mut latest) = (0, chunks, false, Duration::ZERO);
         for step in 0..24_000 {
             let now = start + STEP * step;
@@ -240,27 +240,25 @@ mod tests {
                 room.pop_front();
                 arriving.push_back((now + round_trip / 2, waiting.pop_front().unwrap()));
             }
-            let mut listened = STEP;
+            if !waits {
+                caught_up.stop(now);
+            }
             loop {
-                let waited = waits;
                 waits = reading_waits(waits, unsent, MAX_UNSENT_TO_READ, now - caught_up.last());
-                if waited || waits {
-                    caught_up.start_over();
-                }
                 if waits || arriving.front().is_none_or(|(at, _)| *at > now) {
                     break;
                 }
                 let (_, (sent, is_keep_alive)) = arriving.pop_front().unwrap();
                 room.push_back(now + round_trip / 2);
                 let size = if is_keep_alive { 10 } else { PIECE };
-                caught_up.received(size, std::mem::take(&mut listened), now);
+                caught_up.received(size, now);
                 unsent += size;
                 if is_keep_alive {
                     latest = latest.max(now - sent);
                 }
             }
             if !waits {
-                caught_up.received(0, listened, now);
+                caught_up.begin(now);
             }
             unsent = unsent.saturating_sub(client / 200);
         }
@@ -299,7 +297,7 @@ mod tests {
         let reading = async { while client.recv().await.is_some() {} };
         tokio::select! {
             () = reading => panic!("disconnected"),
-            waited = session.wait_for_client(Instant::now()) => assert!(waited),
+            () = session.wait_for_client(Instant::now()) => {}
         }
         assert!(session.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ / 2);
     }

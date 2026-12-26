@@ -214,8 +214,8 @@ impl UpstreamSession {
 
     /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
     /// has more of it than their share. Nobody waits for others who are slow, and nobody longer than this: what
-    /// waits at the server can be a packet that it wants an answer to. Returns whether it had to wait.
-    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = bool> + Send + 'static {
+    /// waits at the server can be a packet that it wants an answer to.
+    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = ()> + Send + 'static {
         /// A chunk is compressed in a few milliseconds
         const CHECK_INTERVAL: Duration = Duration::from_millis(2);
 
@@ -225,12 +225,9 @@ impl UpstreamSession {
             // While the transport is full, what waits is compressed and stored without the client. Only the
             // last batch stays as it is until there is room.
             let least = || if connection.unsent_bytes() > MAX_IN_TRANSPORT { MOST_NOT_STORED } else { 0 };
-            let mut waited = false;
             while outbox.has_more_than_share(least()) && !closed.load(Ordering::Acquire) && Instant::now() < end {
-                waited = true;
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
-            waited
         }
     }
 

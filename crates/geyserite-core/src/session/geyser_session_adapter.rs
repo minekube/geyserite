@@ -6,7 +6,7 @@
 
 use std::io;
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
@@ -372,9 +372,7 @@ async fn receive(
             _ => {
                 // With Erosion a task may wait for the next packet
                 let is_large = packet.data.len() > LARGE_PACKET && !session.erosion().is_active();
-                let waits_since = Instant::now();
                 let in_work = if is_large { LARGE_IN_WORK.acquire().await.ok() } else { None };
-                reader.caught_up().paused(waits_since.elapsed());
                 // An extension wants to see each packet before the next one
                 let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
                 let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, reader) };
@@ -401,17 +399,11 @@ async fn receive(
                     let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
                     drop(in_work);
                     // As long as `slow_client` makes a server wait at most
-                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
-                    let waits_since = Instant::now();
+                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().elapsed());
                     let share = session.upstream().read().wait_for_share(longest);
-                    if share.await {
-                        reader.caught_up().paused(waits_since.elapsed());
-                    }
+                    share.await;
                 }
-                let waits_since = Instant::now();
-                if session.wait_for_client(reader.caught_up().last()).await {
-                    reader.caught_up().paused(waits_since.elapsed());
-                }
+                session.wait_for_client(reader.caught_up()).await;
             }
         }
     }
