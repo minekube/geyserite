@@ -26,9 +26,12 @@ impl BlockEntityTranslator for JigsawBlockBlockEntityTranslator {
             if vertical { "rollable" } else { "aligned" }
         });
         bedrock.insert("joint".into(), Value::String(joint.into()));
-        for key in ["name", "target_pool", "final_state", "target"] {
+        for key in ["name", "final_state", "target"] {
             bedrock.insert(key.into(), Value::String(java.string(key).into()));
         }
+        // Java Geyser reads `target_pool` here, which no server sends. So the client doesn't know the
+        // pool, and it is gone when somebody saves the block.
+        bedrock.insert("target_pool".into(), Value::String(java.string("pool").into()));
     }
 
     fn requires_block_state(&self) -> bool {
@@ -43,10 +46,11 @@ mod tests {
     #[tokio::test]
     async fn the_joint_may_follow_from_the_orientation() {
         for (orientation, joint) in [("up_north", "rollable"), ("west_up", "aligned")] {
-            let java = map([("name", string("a:b"))]);
+            let java = map([("name", string("a:b")), ("pool", string("a:c"))]);
             let tag = translate("jigsaw", &[("orientation", orientation)], Some(java)).await;
             assert_eq!(tag["joint"], string(joint));
             assert_eq!(tag["name"], string("a:b"));
+            assert_eq!(tag["target_pool"], string("a:c"));
             assert_eq!(tag["target"], string(""));
         }
         let java = map([("joint", string("rollable"))]);
