@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::hash_map::RandomState;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bedrock_protocol_rs::packet::{
     AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag,
@@ -260,7 +260,7 @@ impl ServerCommands {
                 continue;
             }
 
-            let limit = room.for_parameters().min(work_left);
+            let limit = room.for_parameters().min(work_left / 16);
             context.bytes_left.set(limit);
             let overloads = overloads(context, node, nodes).unwrap_or_else(|TooComplex| {
                 all.without_parameters += 1;
@@ -360,8 +360,9 @@ const MAX_DEPTH: usize = 200;
 /// ends with an `OutOfMemoryError` that only loses the packet, and here with the whole process.
 /// Vanilla needs 0.6 MiB of it, and a server with 2,000 more commands of plugins 1.7 MiB.
 const MAX_BYTES: usize = 8 << 20;
-/// Parameters that are removed again took time, too
-const MAX_WORK: usize = 4 * MAX_BYTES;
+/// Parameters that are removed again took time, too. A command only gets a part of what is left of it, so that
+/// a few endless ones don't take the parameters of all others.
+const MAX_WORK: usize = 8 * MAX_BYTES;
 /// A command or parameter with its place in the lists
 const BYTES_PER_PARAMETER: usize = 128;
 /// The enum of a literal
@@ -410,7 +411,8 @@ struct CommandBuilderContext<'a> {
     /// What an argument type is shown as, with the registry of those that name one
     kinds: RefCell<HashMap<(CommandParser, String), ParamKind>>,
     /// Literals with the same values, by their hash
-    literals: RefCell<HashMap<u64, Arc<CommandEnumData>>>,
+    /// Those of commands that lost their parameters are not needed anymore
+    literals: RefCell<HashMap<u64, Weak<CommandEnumData>>>,
     hasher: RandomState,
     bytes_left: Cell<usize>,
 }
@@ -449,9 +451,12 @@ impl<'a> CommandBuilderContext<'a> {
     fn share(&self, values: &mut Arc<CommandEnumData>) {
         let hash = values.content_hash(&self.hasher);
         let mut literals = self.literals.borrow_mut();
-        let known = literals.entry(hash).or_insert_with(|| values.clone());
-        if known == values {
-            *values = known.clone();
+        match literals.get(&hash).and_then(Weak::upgrade) {
+            Some(known) if known == *values => *values = known,
+            Some(_) => {}
+            None => {
+                literals.insert(hash, Arc::downgrade(values));
+            }
         }
     }
 
@@ -948,24 +953,26 @@ mod tests {
             // The names make sure that no two commands are the same
             nodes.extend((0..arguments(command)).map(|index| argument(&format!("{command:04}-{index:02}"), CommandParser::Integer, &[])));
         }
-        // One that contains itself, and one with more ways to use it than anybody can count
+        // One that contains itself, and some with more ways to use them than anybody can count
         let endless = nodes.len() as i32;
         nodes[0].child_indices.push(endless);
         nodes.push(literal("endless", &[endless + 1]));
         nodes.push(literal("a", &[endless + 2]));
         nodes.push(literal("b", &[endless + 1]));
-        let ways = nodes.len() as i32;
-        nodes[0].child_indices.push(ways);
-        nodes.push(literal("ways", &[ways + 1, ways + 2]));
-        for level in 0..40 {
-            let next = ways + 1 + 2 * (level + 1);
-            let next: &[i32] = if level < 39 { &[next, next + 1] } else { &[] };
-            nodes.extend(["a", "b"].map(|name| argument(name, CommandParser::Integer, next)));
+        for name in ["ways1", "ways2", "ways3", "ways4", "ways5"] {
+            let ways = nodes.len() as i32;
+            nodes[0].child_indices.push(ways);
+            nodes.push(literal(name, &[ways + 1, ways + 2]));
+            for level in 0..40 {
+                let next = ways + 1 + 2 * (level + 1);
+                let next: &[i32] = if level < 39 { &[next, next + 1] } else { &[] };
+                nodes.extend(["a", "b"].map(|name| argument(name, CommandParser::Integer, next)));
+            }
         }
 
         let check = |nodes: &[CommandNode]| {
             let all = ServerCommands::new(&CommandBuilderContext::new(None), &nodes[0], nodes, |_| String::new());
-            assert_eq!((all.names.len(), all.left_out), (COMMANDS + 2, 0));
+            assert_eq!((all.names.len(), all.left_out), (COMMANDS + 6, 0));
             let mut shown = [0; 101];
             let mut without = Vec::new();
             for command in &all.commands.list {
@@ -975,7 +982,8 @@ mod tests {
                 }
             }
             assert_eq!(all.without_parameters, without.len());
-            assert!(without.iter().any(|name| *name == "endless") && without.iter().any(|name| *name == "ways"));
+            let bad = without.iter().filter(|name| **name == "endless" || name.starts_with("ways"));
+            assert_eq!(bad.count(), 6);
             // Up to some size all are there, and above it none
             let largest = shown.iter().rposition(|&count| count > 0).unwrap();
             assert!((50..90).contains(&largest), "{largest}");
@@ -1006,6 +1014,12 @@ mod tests {
         assert_eq!(commands.list.iter().map(|command| command.names.join(" ")).collect::<Vec<_>>(), ["time plugin:time", "a"]);
         assert_eq!(values(&commands.list[0].overloads[0].parameters[0]), ["day", "night"]);
         assert_eq!(values(&commands.list[1].overloads[0].parameters[0]), ["day"]);
+
+        // Commands that lose their parameters don't keep them in memory
+        let in_memory = || context.literals.borrow().values().filter(|it| it.strong_count() > 0).count();
+        assert_eq!(in_memory(), 2);
+        drop(commands);
+        assert_eq!(in_memory(), 0);
     }
 
     #[test]
