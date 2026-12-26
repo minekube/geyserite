@@ -307,7 +307,6 @@ dependencies = [
  "if-addrs",
  "indexmap",
  "nbtx",
- "once_cell",
  "p12-keystore",
  "p384 0.13.1",
  "pkcs8 0.11.0",

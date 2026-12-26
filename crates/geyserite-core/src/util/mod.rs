@@ -48,6 +48,7 @@ pub mod geyser_integrated_pack_util;
 pub mod version_check_utils;
 pub mod web;
 pub mod web_utils;
+pub(crate) mod written_packets;
 
 pub(crate) use geyserite_protocol_java::interner;
 

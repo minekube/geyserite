@@ -926,7 +926,7 @@ impl Clone for MadePackets {
 }
 
 /// A packet with its id, as it is sent
-fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
+pub(crate) fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
     let mut bytes = BytesMut::new();
     bytes.write_unsigned_var_int(P::packet_id());
     let result = packet.serialize(&mut bytes, codec);

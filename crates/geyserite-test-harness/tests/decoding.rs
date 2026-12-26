@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
-use bedrock_protocol_rs::codec::CODECS;
+use bedrock_protocol_rs::codec::codecs;
 use bytes::{Bytes, BytesMut};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::ProtocolState;
@@ -126,7 +126,7 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
 #[test]
 fn packets_of_bedrock_clients() {
     let mut problems = Vec::new();
-    for codec in CODECS.iter() {
+    for codec in codecs() {
         for definition in codec.definitions() {
             problems.extend(fuzz(&format!("{} {}", codec.protocol_version, definition.name), |input| {
                 if let Ok(packet) = codec.try_decode(input, definition.id) {

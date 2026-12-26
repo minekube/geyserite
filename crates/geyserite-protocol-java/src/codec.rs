@@ -7,13 +7,13 @@ use aes::Aes128;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use cfb8::cipher::KeyIvInit;
 use cfb8::{Decryptor, Encryptor};
-use flate2::bufread::ZlibDecoder;
 use flate2::read::ZlibEncoder;
 use flate2::Compression;
 use std::io::Read;
 
 use crate::crypt::{ConnectionSettings, Encryption};
 use crate::error::{JavaProtocolError, Result};
+use crate::inflate::inflate;
 use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
 
 /// Type aliases for AES-128/CFB8 ciphers
@@ -107,21 +107,27 @@ impl PacketCodec {
     /// - Data: compressed or uncompressed packet data
     pub fn encode(&mut self, packet: &RawPacket) -> Result<Bytes> {
         let mut buf = BytesMut::new();
+        self.encode_to(packet, &mut buf)?;
+        Ok(buf.freeze())
+    }
 
+    /// Like [`Self::encode`], but behind what is in the buffer. An error leaves the buffer as it was.
+    pub fn encode_to(&mut self, packet: &RawPacket, buf: &mut BytesMut) -> Result<()> {
+        let start = buf.len();
         if self.is_compression_enabled() {
-            self.encode_compressed(packet, &mut buf)?;
+            self.encode_compressed(packet, buf)?;
         } else {
-            self.encode_uncompressed(packet, &mut buf)?;
+            self.encode_uncompressed(packet, buf)?;
         }
 
         if let Some(encryptor) = &mut self.encryptor {
-            encryptor.encrypt(&mut buf);
+            encryptor.encrypt(&mut buf[start..]);
         }
 
         if let Some(settings) = packet.settings_after() {
             self.apply(settings);
         }
-        Ok(buf.freeze())
+        Ok(())
     }
 
     /// Encode without compression
@@ -280,10 +286,7 @@ fn decompress(mut frame: Bytes) -> Result<Bytes> {
         .ok_or_else(|| JavaProtocolError::Decoding(format!("Compressed packet claims {claimed} bytes")))?;
 
     // Never more than it claims, no matter how much is in it
-    let mut data = Vec::with_capacity(size);
-    ZlibDecoder::new(frame.as_ref())
-        .take(size as u64)
-        .read_to_end(&mut data)
+    let data = inflate(&frame, size)
         .map_err(|e| JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}")))?;
     if data.len() != size {
         return Err(JavaProtocolError::Decoding(format!(
