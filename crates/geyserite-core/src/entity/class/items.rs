@@ -213,9 +213,7 @@ impl Cx<'_> {
 
     /// How Bedrock gets the item. Only those in an inventory have a net id.
     pub fn item_data(self, item: &GeyserItemStack) -> ItemData {
-        let mut item = ItemTranslator::translate_to_bedrock(self.session, item);
-        item.net_id = 0;
-        item.to_item_data()
+        ItemTranslator::translate_to_bedrock(self.session, item).to_item_data()
     }
 
     pub fn main_hand(self) -> GeyserItemStack {
