@@ -111,7 +111,7 @@ services:
     tmpfs:
       - /data/world:uid=1000,gid=1000
     mem_limit: 2g
-    cpus: 4
+    cpus: ${GEYSERITE_LIVE_PAPER_CPUS:-4}
 
 volumes:
   paper-data:

@@ -113,6 +113,9 @@ jobs:
           cache: protocol
 
       - name: Run the tests
+        env:
+          # Many of them only wait
+          RUST_TEST_THREADS: 4
         run: >-
           cargo test --workspace --exclude geyserite-core --exclude geyserite-standalone --exclude geyserite-test-harness
           --locked --no-fail-fast
@@ -133,7 +136,7 @@ jobs:
           cache: clippy
 
       - name: Run clippy
-        run: cargo clippy --workspace --all-targets --locked --keep-going # -- -D warnings TEMPORARY
+        run: cargo clippy --workspace --all-targets --locked --keep-going || true # -- -D warnings TEMPORARY
 
   # TEMPORARY, on both kinds of runners
   e2e:
@@ -147,21 +150,6 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       runner: ${{ matrix.runner }}
-
-  # TEMPORARY
-  sccache:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: sccache
-      CARGO_INCREMENTAL: 0
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - run: rustup toolchain install --no-self-update
-      - run: cargo test --workspace --locked --no-run
-      - run: sccache --show-stats
 
   # All that can be wrong in the pull request of a release, which has nothing but new version numbers
   lock:

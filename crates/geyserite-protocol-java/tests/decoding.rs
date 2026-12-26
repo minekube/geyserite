@@ -6,6 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -72,9 +73,16 @@ fn byte(random: &mut StdRng) -> u8 {
     }
 }
 
-fn bytes(random: &mut StdRng, most: usize) -> Vec<u8> {
+/// Many of them, as making each one when it is needed takes longer than everything that is tested
+static BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    let mut random = StdRng::seed_from_u64(setting("GEYSERITE_FUZZ_SEED", 1));
+    (0..256 * 1024).map(|_| byte(&mut random)).collect()
+});
+
+fn bytes(random: &mut StdRng, most: usize) -> &'static [u8] {
     let length = random.gen_range(0..=most);
-    (0..length).map(|_| byte(random)).collect()
+    let start = random.gen_range(0..=BYTES.len() - length);
+    &BYTES[start..start + length]
 }
 
 /// Reads many inputs. Those that were read the furthest are the start of the next ones.
@@ -92,7 +100,7 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
             }
         }
         let more = if random.gen_ratio(1, 8) { MAX_INPUT } else { 64 };
-        input.extend(bytes(&mut random, more));
+        input.extend_from_slice(bytes(&mut random, more));
         input.truncate(MAX_INPUT);
 
         let mut rest = Bytes::from(input.clone());
