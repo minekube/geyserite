@@ -22,8 +22,7 @@ use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, Handsha
 use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
-use tokio::sync::{Semaphore, SemaphorePermit};
-use tokio::task::JoinHandle;
+use tokio::sync::Semaphore;
 
 use super::event_loop::{self, AnswersFrom};
 use super::GeyserSession;
@@ -286,6 +285,10 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
 static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
 const PLACES: usize = 16;
 
+/// With many small chunks one player would have the places of all others. With only one of them the next chunk could
+/// not be translated while the one before is compressed.
+const PLACES_OF_A_PLAYER: usize = 2;
+
 /// Whether a packet with so many bytes needs one of these places. The largest don't, as only one player at a time has
 /// one anyway, and everybody else with such a packet would wait as well.
 fn needs_place(size: usize) -> bool {
@@ -295,7 +298,7 @@ fn needs_place(size: usize) -> bool {
 
 /// Gives the place back once everything is translated and compressed that waits now, or if that takes too long, as
 /// something else must hold it up then
-fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'static>) -> JoinHandle<()> {
+fn give_back_when_done(session: Arc<GeyserSession>, place: impl Send + 'static) {
     tokio::spawn(async move {
         let is_done = async {
             session.wait_for_event_loop().await;
@@ -304,7 +307,7 @@ fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'stat
         };
         let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
         drop(place);
-    })
+    });
 }
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
@@ -317,7 +320,7 @@ async fn receive(
     let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
-    let mut place_before = None;
+    let own_places = Arc::new(Semaphore::new(PLACES_OF_A_PLAYER));
     loop {
         // The packet before is done, or its task waits for an answer. Either way the others don't wait for us.
         reader.let_others_go_on();
@@ -388,21 +391,20 @@ async fn receive(
                 session.wait_until_done(AnswersFrom::Server).await;
             }
             (_, packet) => {
-                receive_game_packet(session, &game, packet, by_extension, &mut reader, &mut place_before).await;
+                receive_game_packet(session, &game, packet, by_extension, &mut reader, &own_places).await;
             }
         }
     }
 }
 
-/// Handles a packet of the game with what arrived together with it, and waits until the next one may be read. The place
-/// is the one that the large packets before have.
+/// Handles a packet of the game with what arrived together with it, and waits until the next one may be read
 async fn receive_game_packet(
     session: &Arc<GeyserSession>,
     game: &Arc<JavaPacketHandler>,
     packet: ReceivedPacket,
     by_extension: bool,
     reader: &mut DownstreamReader,
-    place_before: &mut Option<JoinHandle<()>>,
+    own_places: &Arc<Semaphore>,
 ) {
     // An extension wants to see each packet before the next one
     let is_alone = by_extension || session.network().has_packet_handlers();
@@ -414,14 +416,11 @@ async fn receive_game_packet(
     let is_large = packets.iter().any(|packet| needs_place(packet.decompressed_size()));
     // With Erosion a task may wait for the next packet
     let place = if is_large && !session.erosion().is_active() {
-        // With many small chunks one player would have the places of all others
-        if let Some(before) = place_before.take() {
-            let _ = before.await;
-        }
+        let own = own_places.clone().acquire_owned().await.ok();
         let waits_since = Instant::now();
         let place = LARGE_IN_WORK.acquire().await.ok();
         reader.caught_up().paused(waits_since.elapsed());
-        place
+        Some((own, place))
     } else {
         None
     };
@@ -429,7 +428,7 @@ async fn receive_game_packet(
         session.translate_in_event_loop(game, packets);
     }
     if let Some(place) = place {
-        *place_before = Some(give_back_when_done(session.clone(), place));
+        give_back_when_done(session.clone(), place);
     }
     match last {
         Some(packet) => handle_game_packet(session, game, packet).await,
@@ -1070,11 +1069,14 @@ mod tests {
     async fn who_is_busy_is_not_behind_the_server() {
         let (session, game, mut reader, mut server) = receiving().await;
         let small = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 10].into())).unwrap();
+        let places = Arc::new(Semaphore::new(PLACES_OF_A_PLAYER));
         let start = reader.caught_up().last();
         while start.elapsed() < Duration::from_millis(2500) {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            server.write_all(&small).await.unwrap();
-            let packet = reader.read().await.unwrap();
+            let sending = async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                server.write_all(&small).await.unwrap();
+            };
+            let (packet, ()) = tokio::join!(reader.read(), sending);
             // So much waits that nothing is read until it is done
             let is_done = Arc::new(AtomicBool::new(false));
             let done = is_done.clone();
@@ -1082,25 +1084,27 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
                 done.store(true, Ordering::Relaxed);
             });
-            receive_game_packet(&session, &game, packet, false, &mut reader, &mut None).await;
+            receive_game_packet(&session, &game, packet.unwrap(), false, &mut reader, &places).await;
             assert!(is_done.load(Ordering::Relaxed), "it reads on");
         }
         assert!(reader.caught_up().last() > start);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-    async fn nobody_has_two_places() {
+    async fn nobody_has_many_places() {
         let (session, game, mut reader, _server) = receiving().await;
         let (free, stuck) = std::sync::mpsc::channel::<()>();
         session.execute_in_event_loop(move |_| _ = stuck.recv());
-        let mut place = None;
+        let places = Arc::new(Semaphore::new(PLACES_OF_A_PLAYER));
         let mut large = async || {
             let packet = RawPacket::new(5000, vec![0; 5000].into()).into();
-            let receive = receive_game_packet(&session, &game, packet, false, &mut reader, &mut place);
+            let receive = receive_game_packet(&session, &game, packet, false, &mut reader, &places);
             tokio::time::timeout(LONGEST_IN_WORK / 2, receive).await.is_ok()
         };
-        assert!(large().await);
-        assert!(!large().await, "it has one already");
+        for _ in 0..PLACES_OF_A_PLAYER {
+            assert!(large().await);
+        }
+        assert!(!large().await, "it has enough already");
         drop(free);
         assert!(large().await);
     }
