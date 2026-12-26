@@ -7,7 +7,7 @@
 use std::future::Future;
 use std::io;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
@@ -364,15 +364,9 @@ async fn receive(
             _ => {
                 // With Erosion a task may wait for the next packet
                 let is_large = packet.data.len() > LARGE_PACKET && !session.erosion().is_active();
-                let mut waited = false;
-                let mut in_work = None;
-                if is_large {
-                    in_work = LARGE_IN_WORK.try_acquire().ok();
-                    if in_work.is_none() {
-                        waited = true;
-                        in_work = LARGE_IN_WORK.acquire().await.ok();
-                    }
-                }
+                let waits_since = Instant::now();
+                let in_work = if is_large { LARGE_IN_WORK.acquire().await.ok() } else { None };
+                reader.caught_up().paused(waits_since.elapsed());
                 // An extension wants to see each packet before the next one
                 let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
                 let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, &mut reader) };
@@ -400,14 +394,15 @@ async fn receive(
                     drop(in_work);
                     // As long as `slow_client` makes a server wait at most
                     let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
+                    let waits_since = Instant::now();
                     let share = session.upstream().read().wait_for_share(longest);
-                    waited |= share.await;
-                    if waited {
-                        reader.caught_up().start_over();
+                    if share.await {
+                        reader.caught_up().paused(waits_since.elapsed());
                     }
                 }
+                let waits_since = Instant::now();
                 if session.wait_for_client(reader.caught_up().last()).await {
-                    reader.caught_up().start_over();
+                    reader.caught_up().paused(waits_since.elapsed());
                 }
             }
         }
