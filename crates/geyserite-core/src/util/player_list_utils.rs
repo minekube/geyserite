@@ -188,9 +188,14 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
 mod tests {
     use super::*;
     use crate::auth::{AuthChainData, AuthPayloadKind, IdentityData};
+    use crate::skin::provider::determine_fallback_skin_data;
 
-    fn entry(session: &GeyserSession, uuid: Uuid) -> PlayerListEntry {
-        build_entry_manually(session, uuid, "Alex", 7, PlayerListSkin::default(), LIGHT_GRAY_ARGB)
+    fn skin(session: &GeyserSession) -> SharedSkin {
+        SharedSkin::new(session, determine_fallback_skin_data(Uuid::nil()))
+    }
+
+    fn entry(session: &GeyserSession, uuid: Uuid) -> SharedEntry {
+        build_entry_manually(session, uuid, "Alex", 7, skin(session))
     }
 
     fn sent(session: &GeyserSession) -> Vec<PlayerListAction> {
@@ -256,7 +261,7 @@ mod tests {
     async fn a_skin_without_a_player_leaves_the_list_again() {
         let session = GeyserSession::for_test().await;
         let uuid = Uuid::from_u128(5);
-        let head = for_skull_player_entity(uuid, "", 7, PlayerListSkin::default());
+        let head = for_skull_player_entity(uuid, "", 7, skin(&session));
         for persistent in [true, false] {
             send_skin_using_player_list(&session, head.clone(), uuid, persistent);
             let mut sent = sent(&session).into_iter();

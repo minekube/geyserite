@@ -93,7 +93,7 @@ mod tests {
     }
 
     /// Plugins refresh skins like that
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_late_skin_does_not_unlist_a_player_who_came_back() {
         let session = GeyserSession::shared_for_test().await;
         let uuid = Uuid::from_u128(82);

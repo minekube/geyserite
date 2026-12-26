@@ -257,7 +257,7 @@ mod tests {
     async fn below_the_world_only_entities_stop_a_fall() {
         let session = standing_player().await;
         let player = session.player_entity();
-        let bottom = (session.bedrock_dimension_type().min_y - VOID_DEPTH) as f32;
+        let bottom = (session.bedrock_dimension_type().min_y - 5) as f32;
         let fall_to = |y: f32| {
             player.set_position(&session, Vec3f::new(8.5, bottom + 0.5, 8.5));
             let mut packet = standing(&session, &[]);

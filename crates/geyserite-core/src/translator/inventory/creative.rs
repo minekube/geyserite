@@ -338,6 +338,8 @@ mod tests {
         assert_eq!(player.send(actions), (true, vec![(-1, player.id("minecraft:stone"), 5)]));
     }
 
+    /// Where an item was already placed ("too late"), it stays in the inventory in Java, although the client
+    /// hears that nothing happened. Here nothing really happens.
     #[tokio::test]
     async fn the_steps_out_of_the_menu_have_an_order() {
         let player = Player::new().await;
