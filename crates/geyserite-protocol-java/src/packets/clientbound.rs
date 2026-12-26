@@ -24,7 +24,8 @@ use crate::packet::{
 use crate::registry::MinecraftPacket;
 use super::serverbound::Hand;
 use super::wire::{
-    fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt, Weighted, Wire,
+    angle_to_byte, fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt,
+    Weighted, Wire,
 };
 
 /// Read a text component as its JSON text.
@@ -1266,9 +1267,9 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         buf.put_f64(self.y);
         buf.put_f64(self.z);
         write_lp_vec3(buf, self.velocity_x, self.velocity_y, self.velocity_z);
-        buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
-        buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
-        buf.put_i8((self.head_yaw * 256.0 / 360.0) as i8);
+        buf.put_i8(angle_to_byte(self.pitch));
+        buf.put_i8(angle_to_byte(self.yaw));
+        buf.put_i8(angle_to_byte(self.head_yaw));
 
         write_varint(buf, self.data.value());
     }
@@ -6807,11 +6808,10 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
             buf.put_f64(step.mov_x);
             buf.put_f64(step.mov_y);
             buf.put_f64(step.mov_z);
-            // Convert float rotation to byte (0-255 range)
-            let y_rot = (step.y_rot * 256.0 / 360.0) as i8;
-            let x_rot = (step.x_rot * 256.0 / 360.0) as i8;
-            buf.put_i8(y_rot);
-            buf.put_i8(x_rot);
+            // Only this packet rounds down
+            let angle = |degrees: f32| (degrees * 256.0 / 360.0).floor() as i32 as i8;
+            buf.put_i8(angle(step.y_rot));
+            buf.put_i8(angle(step.x_rot));
             buf.put_f32(step.weight);
         }
     }
