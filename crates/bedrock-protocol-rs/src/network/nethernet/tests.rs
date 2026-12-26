@@ -30,7 +30,6 @@ use tokio::time::timeout;
 use super::identity::tests::{claims_of, player_offer};
 use super::names::LongNames;
 use super::sdp::{endpoint_of, Offer};
-use super::transport::Link;
 use super::{
     AddressSource, AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ResponseHeaders, ServerStatus,
     StunServers, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL,
@@ -191,7 +190,7 @@ impl Dialer {
 
         let (messages, received) = mpsc::unbounded_channel();
         let (sender, to_send) = mpsc::unbounded_channel();
-        tokio::spawn(play(Link { rtc, names }, socket, reliable, messages, to_send));
+        tokio::spawn(play(rtc, names, socket, reliable, messages, to_send));
         Player { address, answer: answer.to_owned(), received, sender }
     }
 }
@@ -239,7 +238,8 @@ impl Dialer {
 }
 
 async fn play(
-    Link { mut rtc, names }: Link,
+    mut rtc: Rtc,
+    names: Option<LongNames>,
     socket: UdpSocket,
     reliable: ChannelId,
     messages: mpsc::UnboundedSender<Vec<u8>>,
