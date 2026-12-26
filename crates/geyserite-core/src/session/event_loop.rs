@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
@@ -55,7 +55,7 @@ thread_local! {
 #[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
-    tasks: OnceLock<mpsc::UnboundedSender<Task>>,
+    tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
     waiting_bytes: Arc<AtomicUsize>,
     /// Missing for [`ALL`]
@@ -173,7 +173,7 @@ impl GeyserSession {
     /// once.
     pub fn start_event_loop(self: &Arc<Self>) {
         self.event_loop.tasks.get_or_init(|| {
-            let (sender, tasks) = mpsc::unbounded_channel();
+            let (sender, tasks) = small_queue::unbounded();
             tokio::spawn(run_tasks(Arc::downgrade(self), tasks));
             sender
         });
@@ -267,7 +267,7 @@ impl GeyserSession {
     }
 }
 
-async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedReceiver<Task>) {
+async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receiver<Task>) {
     let mut turn_started = Instant::now();
     while let Some(task) = next_task(&mut tasks, &mut turn_started).await {
         let Some(session) = session.upgrade() else { return };
@@ -294,7 +294,7 @@ fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     );
 }
 
-async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+async fn next_task(tasks: &mut small_queue::Receiver<Task>, turn_started: &mut Instant) -> Option<Task> {
     if turn_started.elapsed() > MAX_TURN {
         tokio::task::yield_now().await;
         *turn_started = Instant::now();
