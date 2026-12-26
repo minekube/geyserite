@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::hash::{Hash, Hasher};
 
 use serde::de::{EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
@@ -402,52 +401,6 @@ impl PartialEq<&[i64]> for &mut Value {
     #[inline]
     fn eq(&self, rhs: &&[i64]) -> bool {
         self.as_long_array().is_some_and(|lhs| lhs == rhs)
-    }
-}
-
-impl Hash for Value {
-    fn hash<H>(&self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        match self {
-            Value::Byte(v) => state.write_i8(*v),
-            Value::Short(v) => state.write_i16(*v),
-            Value::Int(v) => state.write_i32(*v),
-            Value::Long(v) => state.write_i64(*v),
-            Value::String(v) => state.write(v.as_bytes()),
-            Value::Float(v) => {
-                // f32 does not implement Hash, so simply hash the byte representation
-                // IEEE floats have + 0 and - 0, which are the same value but have different byte representations
-                let bytes = if *v == (-0_f32) {
-                    0_f32.to_le_bytes()
-                } else {
-                    v.to_le_bytes()
-                };
-                state.write(&bytes);
-            }
-            Value::Double(v) => {
-                // f64 does not implement Hash, so simply hash the byte representation
-                // IEEE floats have + 0 and - 0, which are the same value but have different byte representations
-                let bytes = if *v == (-0_f64) {
-                    0_f64.to_le_bytes()
-                } else {
-                    v.to_le_bytes()
-                };
-                state.write(&bytes);
-            }
-            Value::Compound(map) => {
-                for (k, v) in map {
-                    state.write(k.as_bytes());
-                    v.hash(state);
-                }
-            }
-            Value::List(v) => Self::hash_slice(v, state),
-            Value::EmptyList(_) => Self::hash_slice(&[], state),
-            Value::ByteArray(v) => u8::hash_slice(v, state),
-            Value::IntArray(v) => i32::hash_slice(v, state),
-            Value::LongArray(v) => i64::hash_slice(v, state),
-        }
     }
 }
 
