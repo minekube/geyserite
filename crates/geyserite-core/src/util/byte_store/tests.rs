@@ -533,7 +533,9 @@ fn sizes_tell_whose_bytes_are_where() {
     // Two have the first one, but it is only there once
     assert_eq!(store.add(&bytes(0)), numbers[0]);
     let file = store.file.get().unwrap();
-    [1, 2, 4].map(|index| file.move_one(&store.table, numbers[index]));
+    for index in [1, 2, 4] {
+        file.move_one(&store.table, numbers[index]);
+    }
     store.table.lock().lose(numbers[2]);
     store.remove_owner(numbers[5]);
 
