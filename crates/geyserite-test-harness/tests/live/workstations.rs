@@ -31,6 +31,8 @@ pub async fn anvil(live: &Live) -> Result<()> {
     ensure!(shown_name(&steve, own(0)).contains("Excalibur"), "the client sees the name {:?}", shown_name(&steve, own(0)));
     steve.move_stack(own(0), ANVIL).await?;
     steve.close_container().await?;
+    // Whoever clicks with something else in the hand than the proxy knows has their click ignored, as in Java
+    steve.until("they have the sword again", |state| state.has(own(0)).1 > 0).await?;
     live.has(&steve, 0, "components:{\"minecraft:custom_name\":\"Excalibur\"}").await?;
     ensure!(levels(&steve.state()) == 9.0, "a name that stays costs something");
 
