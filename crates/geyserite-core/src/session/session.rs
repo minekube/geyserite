@@ -127,8 +127,8 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
-/// The client wants this before the start of the game. Java's jigsaws aren't sent, so all
-/// the lists are empty.
+/// Clients since 26.50 need this before the start of the game. Java's jigsaws aren't sent, so all the
+/// lists are empty.
 fn no_jigsaw_structures() -> Vec<u8> {
     use valence_nbt::{Compound, List, Value};
 
