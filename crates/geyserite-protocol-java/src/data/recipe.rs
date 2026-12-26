@@ -415,7 +415,7 @@ mod tests {
         );
 
         // A pattern in place: "a", the text "b", decal
-        read(&[4, 8, 0, 0, 0, 1, b'a', 8, 0, 1, b'b', 1, 0, 0, 0, 0]).unwrap();
+        read(&[4, 8, 0, 0, 0, 3, b'm', b':', b'a', 8, 0, 1, b'b', 1, 0, 0, 0, 0]).unwrap();
     }
 
     #[test]
