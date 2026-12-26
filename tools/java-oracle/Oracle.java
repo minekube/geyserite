@@ -972,6 +972,8 @@ public class Oracle {
 
     static Object value(DataComponentType<Object> type) throws Exception {
         if (type == (Object) DataComponentTypes.CUSTOM_NAME || type == (Object) DataComponentTypes.ITEM_NAME) return Vectors.rich(1);
+        // Java servers refuse all others, and the damage of an item is a short
+        if (type == (Object) DataComponentTypes.OMINOUS_BOTTLE_AMPLIFIER) return Vectors.random.nextInt(5);
         if (type == (Object) DataComponentTypes.LORE) return java.util.stream.IntStream.range(0, Vectors.random.nextInt(4)).mapToObj(it -> Vectors.rich(2)).toList();
         return Vectors.make(Vectors.COMPONENTS.get(type), Map.of(), 0);
     }
