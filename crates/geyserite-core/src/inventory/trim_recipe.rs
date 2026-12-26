@@ -12,8 +12,7 @@ use crate::inventory::{GeyserItemStack, GeyserSmithingRecipe};
 use crate::registry::java::reader::Context;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::text::chat_color;
-use crate::translator::text::color_to_code;
+use crate::translator::text::{convert_message, RESET};
 use crate::util::nbt_map::NbtMapExt;
 use crate::util::with_namespace;
 
@@ -36,13 +35,21 @@ pub fn read_trim_pattern(context: &Context) -> Result<TrimPattern, String> {
     })
 }
 
-/// The legacy color of a description. The client uses it when the mouse is over the item.
-fn legacy_color(description: &str) -> String {
-    let description: Json = component_from_json(description).unwrap_or_default();
-    match description["color"].as_str().and_then(color_to_code) {
-        Some(code) => format!("{}{code}", chat_color::ESCAPE),
-        None => chat_color::WHITE.to_string(),
+/// The legacy codes for the style of a description, which can also be bold and so on. The client uses
+/// them when the mouse is over the item.
+fn legacy_style(description: &str) -> String {
+    const STYLE: [&str; 6] = ["color", "bold", "italic", "obfuscated", "strikethrough", "underlined"];
+    let mut description: Json = component_from_json(description).unwrap_or_default();
+    // A list is its first component, with the others behind it
+    while let Json::Array(parts) = description {
+        description = parts.into_iter().next().unwrap_or_default();
     }
+    let mut space = serde_json::Map::from_iter([("text".to_string(), " ".into())]);
+    if let Json::Object(description) = description {
+        space.extend(description.into_iter().filter(|(name, _)| STYLE.contains(&name.as_str())));
+    }
+    let legacy = convert_message(&Json::Object(space).to_string(), "en_us");
+    legacy.strip_prefix(RESET).unwrap_or(&legacy).trim().to_string()
 }
 
 /// All trims of the server
@@ -65,7 +72,7 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
         let item = providers.iter().rev().find(|(holder, _)| provides(holder));
         // Custom materials may have no item
         let item = item.map_or(AIR, |(_, identifier)| identifier.as_str());
-        let color = legacy_color(&material.description);
+        let color = legacy_style(&material.description);
         bedrock::TrimMaterial::new(minimal_key(key), color, item.to_string())
     });
     let patterns = registries.registry(JavaRegistries::TRIM_PATTERN).entries();
@@ -205,12 +212,28 @@ mod tests {
             materials[1..3],
             [("redstone", "§m", "minecraft:redstone"), ("quartz", "§h", "minecraft:quartz")]
         );
-        assert_eq!(materials[11..], [("other:frost", "§f", AIR)]);
+        assert_eq!(materials[11..], [("other:frost", "", AIR)]);
         let patterns: Vec<_> =
             data.patterns.iter().map(|it| (it.item_name.as_str(), it.pattern_id.as_str())).collect();
         assert_eq!(
             patterns,
             [("minecraft:coast_armor_trim_smithing_template", "coast"), (AIR, "other:lines")]
         );
+    }
+
+    /// What `TrimRecipes.translateJavaTrimMaterial` makes of them. Vanilla only has colors.
+    #[test]
+    fn a_trim_has_the_whole_style_of_its_description() {
+        for (description, expected) in [
+            (r#"{"text":"A","color":"light_purple"}"#, "§d"),
+            (r#"{"text":"A","color":"light_purple","bold":true}"#, "§d§l"),
+            (r#"{"text":"A","bold":true}"#, "§l"),
+            (r#"{"translate":"a","color":"#971607","with":["b"],"extra":["c"]}"#, "§m"),
+            (r#"[{"text":"A","color":"red"},{"text":"B","color":"blue"}]"#, "§c"),
+            (r#"{"text":"A","underlined":true}"#, ""),
+            (r#""A""#, ""),
+        ] {
+            assert_eq!(legacy_style(description), expected, "{description}");
+        }
     }
 }
