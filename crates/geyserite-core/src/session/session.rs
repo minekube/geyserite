@@ -4818,7 +4818,7 @@ mod connect_tests {
             session.connect();
             assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), 1, "v{version}");
             assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
-            let properties = session.take_sent::<bedrock_protocol_rs::packet::SyncEntityPropertyPacket>();
+            let properties = session.take_sent::<SyncEntityPropertyPacket>();
             let mut entities: Vec<_> = properties
                 .iter()
                 .map(|packet| {
