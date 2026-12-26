@@ -7,10 +7,9 @@
 //! Ported from: org/geysermc/geyser/registry/java/RegistryEntryData.java
 //! Ported from: org/geysermc/geyser/registry/java/RegistryUnit.java
 
-use std::collections::hash_map::Entry;
-use std::collections::HashMap;
+use std::borrow::Cow;
 use std::ops::Deref;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use crate::util::minecraft_key::with_namespace;
 
@@ -22,29 +21,34 @@ pub struct RegistryUnit;
 #[derive(Debug, Default)]
 pub struct Keys {
     /// Has gaps if a mod chose the ids
-    keys: Vec<Option<Arc<str>>>,
-    ids: HashMap<Arc<str>, i32>,
+    keys: Vec<Option<Cow<'static, str>>>,
+    /// The ids in the order of the texts, to find one by its key
+    by_key: Vec<u32>,
 }
 
 impl Keys {
-    fn insert(&mut self, id: usize, key: &str) {
-        let key: Arc<str> = with_namespace(key).into();
+    fn insert(&mut self, id: usize, key: impl Into<Cow<'static, str>>) {
+        let key = with_namespace(key);
+        match self.find(&key) {
+            Err(place) => self.by_key.insert(place, id as u32),
+            // It keeps its place, because the entries after it have the ids that the server means
+            Ok(_) => tracing::error!("A registry has {key} twice"),
+        }
         if id >= self.keys.len() {
             self.keys.resize(id + 1, None);
         }
-        self.keys[id] = Some(key.clone());
-        match self.ids.entry(key) {
-            Entry::Vacant(entry) => {
-                entry.insert(id as i32);
-            }
-            // It keeps its place, because the entries after it have the ids that the server means
-            Entry::Occupied(entry) => tracing::error!("A registry has {} twice", entry.key()),
-        }
+        self.keys[id] = Some(key);
+    }
+
+    /// Where a key is in `by_key`, or where it belongs
+    fn find(&self, key: &str) -> Result<usize, usize> {
+        self.by_key.binary_search_by_key(&Some(key), |id| self.keys[*id as usize].as_deref())
     }
 
     /// The id of an entry. The key may lack the namespace if it is `minecraft`.
     pub fn id(&self, key: &str) -> Option<i32> {
-        self.ids.get(&*with_namespace(key)).copied()
+        let place = self.find(&with_namespace(key)).ok()?;
+        Some(self.by_key[place] as i32)
     }
 
     pub fn key(&self, id: i32) -> Option<&str> {
@@ -89,15 +93,22 @@ impl<T> Deref for JavaRegistry<T> {
 }
 
 impl<T> JavaRegistry<T> {
+    /// Gives back what the lists have to spare, once nothing is added anymore
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.keys.keys.shrink_to_fit();
+        self.keys.by_key.shrink_to_fit();
+        self.values.shrink_to_fit();
+    }
+
     /// Adds an entry whose value is not known yet. The values are read once all registries have
     /// their entries, because an entry can mention those of other registries.
-    pub(super) fn register(&mut self, key: &str) {
+    pub(super) fn register(&mut self, key: impl Into<Cow<'static, str>>) {
         self.keys.insert(self.values.len(), key);
         self.values.push(OnceLock::new());
     }
 
     /// Adds an entry with the id that a mod chose for it. Entries that are there already stay.
-    pub(super) fn insert(&mut self, id: i32, key: &str, value: T) {
+    pub(super) fn insert(&mut self, id: i32, key: impl Into<Cow<'static, str>>, value: T) {
         let Ok(index) = usize::try_from(id) else { return };
         if self.keys.key(id).is_some() {
             return;
@@ -128,13 +139,14 @@ impl<T> JavaRegistry<T> {
     }
 }
 
-impl<'a, T> FromIterator<(&'a str, T)> for JavaRegistry<T> {
-    fn from_iter<I: IntoIterator<Item = (&'a str, T)>>(entries: I) -> Self {
+impl<T> FromIterator<(&'static str, T)> for JavaRegistry<T> {
+    fn from_iter<I: IntoIterator<Item = (&'static str, T)>>(entries: I) -> Self {
         let mut registry = Self::default();
         for (id, (key, value)) in entries.into_iter().enumerate() {
             registry.register(key);
             registry.bind(id, value);
         }
+        registry.shrink_to_fit();
         registry
     }
 }

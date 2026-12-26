@@ -91,7 +91,10 @@ macro_rules! networked_registries {
             /// Adds the keys of entries that are read later
             pub fn register(&mut self, registry: &str, entries: &[RegistryEntry]) {
                 match registry {
-                    $($key => entries.iter().for_each(|entry| self.$field.register(&entry.id)),)*
+                    $($key => {
+                        entries.iter().for_each(|entry| self.$field.register(entry.id.clone()));
+                        self.$field.shrink_to_fit();
+                    })*
                     _ => {}
                 }
             }
