@@ -6,6 +6,11 @@ on:
   # Whatever branch it goes into
   pull_request:
   workflow_dispatch:
+    inputs:
+      e2e:
+        description: Also the players on a real server
+        type: boolean
+        default: true
 
 # A newer push makes the older run pointless
 concurrency:
@@ -117,7 +122,7 @@ jobs:
   e2e:
     name: End to end
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e)
     uses: ./.github/workflows/e2e.yml
 
   port-analyzer:
