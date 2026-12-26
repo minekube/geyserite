@@ -231,6 +231,12 @@ impl Client {
         let used: Vec<_> = {
             let state = self.state();
             let slots = request.actions.iter().filter_map(|action| match action {
+                // A villager gets the next payment out of the inventory at once
+                ItemStackRequestAction::Consume { source, .. }
+                    if matches!(source.container, ContainerSlotType::Trade2Ingredient1 | ContainerSlotType::Trade2Ingredient2) =>
+                {
+                    None
+                }
                 ItemStackRequestAction::Consume { source, .. } => Some(state.place_of((source.container, source.slot))),
                 _ => None,
             });
