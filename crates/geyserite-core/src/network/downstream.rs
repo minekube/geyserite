@@ -40,8 +40,9 @@ const BUFFER: usize = 4096;
 /// What waits at the server follows within a second, whatever the distance, and it is more than that
 const QUIET_TIME: Duration = Duration::from_secs(1);
 const QUIET_BYTES: usize = 64 * 1024;
-/// For how long nothing may be read meanwhile
-const QUIET_PAUSES: Duration = Duration::from_millis(100);
+/// After a pause of this length, what came before tells nothing. Shorter ones don't matter, however many there are. What
+/// waits at the server is read right after them, so it counts, and time in which we listen only passes without data.
+const LONG_PAUSE: Duration = Duration::from_millis(500);
 
 /// How many packets, and how many bytes, may wait for the server before whoever makes us send more has to wait
 const MAX_QUEUED: usize = 4096;
@@ -272,23 +273,20 @@ pub(crate) struct CaughtUp {
     /// For how long we listened, and what came, since the last time we looked
     listened: Duration,
     received: usize,
-    /// For how long we didn't listen
-    paused: Duration,
 }
 
 impl CaughtUp {
     pub(crate) fn new(now: Instant) -> Self {
-        Self { last: now, since: now, listened: Duration::ZERO, received: 0, paused: Duration::ZERO }
+        Self { last: now, since: now, listened: Duration::ZERO, received: 0 }
     }
 
-    /// We listen from now on. Many short pauses before that must not start this over each time, or who has them
+    /// We listen from now on. Many short pauses must not start this over, or who is busy for a moment in every tick
     /// would never be known to have caught up.
     pub(crate) fn begin(&mut self, now: Instant) {
-        self.paused += now - self.since;
-        self.since = now;
-        if self.paused >= QUIET_PAUSES {
+        if now - self.since >= LONG_PAUSE {
             self.start_over();
         }
+        self.since = now;
     }
 
     /// We don't listen anymore
@@ -308,11 +306,9 @@ impl CaughtUp {
         self.received += bytes;
     }
 
-    /// Nothing was read for a while, so what came before tells nothing
     fn start_over(&mut self) {
         self.listened = Duration::ZERO;
         self.received = 0;
-        self.paused = Duration::ZERO;
     }
 
     /// When nothing waited at the server, the last time
@@ -770,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn who_only_pauses_for_a_moment_can_catch_up() {
+    fn who_only_pauses_for_moments_can_catch_up() {
         let start = Instant::now();
         let caught_up = |pause: Duration, bytes: usize| {
             let mut caught_up = CaughtUp::new(start);
@@ -784,10 +780,13 @@ mod tests {
             }
             caught_up.last() > start
         };
-        assert!(caught_up(Duration::from_millis(1), 100));
-        // As much as is read then can have waited at the server
-        assert!(!caught_up(Duration::from_millis(1), QUIET_BYTES / 5));
-        assert!(!caught_up(QUIET_PAUSES / 5, 100));
+        // However much time they take together
+        for pause in [Duration::from_millis(1), QUIET_TIME / 10, LONG_PAUSE - Duration::from_millis(1)] {
+            assert!(caught_up(pause, 100), "{pause:?}");
+            // As much as is read then can have waited at the server
+            assert!(!caught_up(pause, QUIET_BYTES / 5), "{pause:?}");
+        }
+        assert!(!caught_up(LONG_PAUSE, 100));
     }
 
     #[tokio::test]
