@@ -128,16 +128,18 @@ impl ContentHash {
     }
 }
 
-/// The hash of what bytes were made from
+/// The hash of what bytes were made from. As long as the other one, or a server could search for a
+/// chunk that players of another server get instead of theirs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SourceHash(u64);
+pub struct SourceHash([u64; 2]);
 
 impl SourceHash {
     /// Stands for no source
-    const NONE: Self = Self(0);
+    const NONE: Self = Self([0; 2]);
 
     pub fn of(parts: &[&[u8]]) -> Self {
-        Self(sha256(parts)[0].max(1))
+        let [first, second, ..] = sha256(parts);
+        Self([first.max(1), second])
     }
 }
 
