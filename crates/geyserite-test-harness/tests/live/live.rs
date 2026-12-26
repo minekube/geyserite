@@ -104,6 +104,9 @@ impl Live {
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
+        for attribute in ["max_health", "attack_damage", "attack_speed", "knockback_resistance"] {
+            self.command(&format!("attribute {name} minecraft:{attribute} base reset")).await?;
+        }
         let health = format!("data get entity {name} Health");
         if !self.command(&health).await?.ends_with(": 20.0f") {
             self.command(&format!("effect give {name} minecraft:instant_health 1 10 true")).await?;
