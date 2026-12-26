@@ -790,7 +790,7 @@ mod tests {
         let mut random = StdRng::seed_from_u64(1);
         let (mut sent, mut arrived, mut dropped_of_stored) = (0, 0, 0);
         for round in 0..60 {
-            // Several batches, as the last one is never stored
+            // Several batches, as chunks are also dropped out of those that are full
             let outbox = outbox(100_000);
             let mut all = vec![];
             for index in 0..80u64 {
@@ -833,7 +833,7 @@ mod tests {
 
     #[tokio::test]
     async fn what_is_dropped_needs_nothing_anymore() {
-        // Several batches, as the last one is never stored
+        // Several batches, as chunks are also dropped out of those that are full
         let outbox = outbox(100_000);
         for x in 0..50 {
             outbox.push(Packet::Owned(chunk(x, 0, noise(x as u64, 10_000))));
