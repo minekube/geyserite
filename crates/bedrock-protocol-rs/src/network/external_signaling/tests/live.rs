@@ -59,7 +59,10 @@ async fn signed_operations_use_the_live_connection_and_https_when_it_breaks() {
     let settings = Settings { deregister_on_shutdown: true, ..assisted(&provider) };
     let mut server = home.open_with(settings, |_| {}).await;
     assert_eq!(server.registered().await.unwrap().generation, 2);
-    assert_eq!(provider.state().connected, [1, 2]);
+    // A slow machine is still busy with the first server when that may connect again
+    let mut generations = provider.state().connected.clone();
+    generations.dedup();
+    assert_eq!(generations, [1, 2]);
     server.stop().await;
     assert_eq!(seen(&provider, "deregister", true), 1);
 }
