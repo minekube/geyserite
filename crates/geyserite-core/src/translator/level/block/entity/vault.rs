@@ -1,6 +1,6 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/VaultBlockEntityTranslator.java
 
-use nbtx::Value;
+use nbtx::{FieldType, Value};
 
 use super::{BlockEntityTranslator, BlockEntityType, Position};
 use crate::item::parser::java_item_stack_to_bedrock;
@@ -50,7 +50,7 @@ impl BlockEntityTranslator for VaultBlockEntityTranslator {
             };
             Some(Value::Long(id as i64))
         });
-        bedrock.insert("connected_players".into(), Value::List(players.collect()));
+        bedrock.insert("connected_players".into(), Value::list(FieldType::Long, players.collect()));
 
         // Fill this in, since as of Java 1.21, Bedrock always seems to include it, but Java
         // assumes the default if it is not sent over the network

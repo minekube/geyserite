@@ -1498,7 +1498,7 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
 ///
 /// Ported from: `MinecraftTypes.writeAnyTag`
 pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
-    buf.put_u8(nbt_type(value));
+    buf.put_u8(value.discriminant());
     write_nbt_payload(buf, value);
 }
 
@@ -1508,24 +1508,7 @@ pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
         "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
         "a compound", "an int array", "a long array",
     ];
-    NAMES[usize::from(nbt_type(value))]
-}
-
-fn nbt_type(value: &nbtx::Value) -> u8 {
-    match value {
-        nbtx::Value::Byte(_) => 1,
-        nbtx::Value::Short(_) => 2,
-        nbtx::Value::Int(_) => 3,
-        nbtx::Value::Long(_) => 4,
-        nbtx::Value::Float(_) => 5,
-        nbtx::Value::Double(_) => 6,
-        nbtx::Value::ByteArray(_) => 7,
-        nbtx::Value::String(_) => 8,
-        nbtx::Value::List(_) => 9,
-        nbtx::Value::Compound(_) => 10,
-        nbtx::Value::IntArray(_) => 11,
-        nbtx::Value::LongArray(_) => 12,
-    }
+    NAMES[usize::from(value.discriminant())]
 }
 
 fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
@@ -1546,16 +1529,20 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
         }
         nbtx::Value::String(string) => write_string(buf, &to_modified_utf8(string)),
         nbtx::Value::List(list) => {
-            buf.put_u8(list.first().map_or(0, nbt_type));
+            buf.put_u8(list.first().map_or(0, nbtx::Value::discriminant));
             buf.put_i32(list.len() as i32);
             list.iter().for_each(|value| write_nbt_payload(buf, value));
+        }
+        nbtx::Value::EmptyList(entries) => {
+            buf.put_u8(*entries as u8);
+            buf.put_i32(0);
         }
         nbtx::Value::Compound(map) => {
             // The same data has the same bytes this way
             let mut entries: Vec<_> = map.iter().map(|(name, value)| (to_modified_utf8(name), value)).collect();
             entries.sort_unstable_by(|(one, _), (other, _)| one.cmp(other));
             for (name, value) in entries {
-                buf.put_u8(nbt_type(value));
+                buf.put_u8(value.discriminant());
                 write_string(buf, &name);
                 write_nbt_payload(buf, value);
             }

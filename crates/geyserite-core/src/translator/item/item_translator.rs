@@ -494,7 +494,7 @@ fn build_bedrock_nbt(
         Some(DataComponentValue::Bool(true))
     ) && !GLINT_PRESENT.contains(&java_identifier);
     if glint_override {
-        add_glint(&mut tag);
+        tag.entry("ench".to_string()).or_insert(nbtx::Value::List(Vec::new()));
     }
 
     if is_armor(java_identifier) {
@@ -582,7 +582,7 @@ fn translate_enchantments(
                 ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
             ])));
         } else {
-            add_glint(tag);
+            tag.insert("ench".to_string(), nbtx::Value::EmptyList(nbtx::FieldType::Compound));
             if shown {
                 java_only_lines.push(lore_line(enchantment_name(entry, enchantment, tags.curses.contains(&entry.id)), locale));
             }
@@ -592,11 +592,6 @@ fn translate_enchantments(
         tag.insert("ench".to_string(), nbtx::Value::List(bedrock_enchantments));
     }
     lore.splice(0..0, java_only_lines);
-}
-
-/// An empty list makes Bedrock show the glint
-fn add_glint(tag: &mut Compound) {
-    tag.entry("ench".to_string()).or_insert_with(|| nbtx::Value::List(Vec::new()));
 }
 
 /// The name has the level, unless there is only one
@@ -776,7 +771,7 @@ fn apply_book_components_to_bedrock_nbt(
     } else {
         return;
     };
-    tag.insert("pages".to_string(), nbtx::Value::List(pages));
+    tag.insert("pages".to_string(), nbtx::Value::list(nbtx::FieldType::Compound, pages));
 }
 
 /// The line that Java shows below an unbreakable item.
