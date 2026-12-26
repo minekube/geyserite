@@ -127,7 +127,7 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
-/// Since 26.50 the client wants this before the start of the game. Java's jigsaws aren't sent, so all
+/// The client wants this before the start of the game. Java's jigsaws aren't sent, so all
 /// the lists are empty.
 fn no_jigsaw_structures() -> Vec<u8> {
     use valence_nbt::{Compound, List, Value};
@@ -217,9 +217,9 @@ pub struct GeyserSession {
     flying: AtomicBool,
     /// Whether in creative mode (instant break)
     instabuild: AtomicBool,
-    /// Flying speed (default 0.05)
+    /// Flying speed, 0 until the server tells it
     fly_speed: RwLock<f32>,
-    /// Walking speed (default 0.1)
+    /// Walking speed, 0 until the server tells it
     walk_speed: RwLock<f32>,
     /// Game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
     game_mode: AtomicU32,
@@ -633,8 +633,8 @@ impl GeyserSession {
             can_fly: AtomicBool::new(false),
             flying: AtomicBool::new(false),
             instabuild: AtomicBool::new(false),
-            fly_speed: RwLock::new(0.05),
-            walk_speed: RwLock::new(0.1),
+            fly_speed: RwLock::default(),
+            walk_speed: RwLock::default(),
             game_mode: AtomicU32::new(0), // Survival
             op_permission_level: AtomicI32::new(0),
             sent_spawn_packet: AtomicBool::new(false),
@@ -2001,9 +2001,7 @@ impl GeyserSession {
 
         self.extend_overworld();
 
-        if self.protocol_version() >= 2193 {
-            self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
-        }
+        self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
         self.send_packet(&VoxelShapesPacket::default());
 
         let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
@@ -4693,7 +4691,7 @@ mod session_state_label_tests {
 mod connect_tests {
     use bedrock_protocol_rs::packet::{
         GameRuleValue, GameRulesChangedPacket, JigsawStructureDataPacket, SetCommandsEnabledPacket, StartGamePacket,
-        UpdateAbilitiesPacket, UpdateAttributesPacket, VoxelShapesPacket,
+        SyncEntityPropertyPacket, UpdateAbilitiesPacket, UpdateAttributesPacket, VoxelShapesPacket,
     };
 
     use super::*;
@@ -4814,15 +4812,28 @@ mod connect_tests {
         assert_eq!((session.ticks(), TICKED.load(Ordering::Relaxed)), (ticks + 2, 2));
     }
 
+    fn entity_type(properties: &[u8]) -> String {
+        match nbtx::from_net_bytes(&mut &*properties).unwrap() {
+            nbtx::Value::Compound(tag) => match &tag["type"] {
+                nbtx::Value::String(name) => name.clone(),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+
     #[tokio::test]
     async fn the_game_starts_with_what_the_version_needs() {
         crate::Geyser::init(crate::config::GeyserConfig::default(), None);
         crate::registry::Registries::load();
-        for (version, jigsaws, data_driven_blocks) in [(2169, 0, 0), (2193, 1, 98), (2225, 1, 98), (2259, 1, 125)] {
+        for (version, data_driven_blocks) in [(2168, 0), (2169, 0), (2193, 98), (2225, 98), (2259, 125)] {
             let session = GeyserSession::for_test().await;
             session.upstream().write().set_protocol_version(version);
             session.connect();
-            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), jigsaws, "v{version}");
+            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), 1, "v{version}");
+            let properties: Vec<_> = session.take_sent::<SyncEntityPropertyPacket>().into_iter().map(|it| it.data).collect();
+            let different: std::collections::HashSet<_> = properties.iter().map(|data| entity_type(data)).collect();
+            assert_eq!((properties.len(), different.len()), (13, 13), "each entity type once in v{version}");
             assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));

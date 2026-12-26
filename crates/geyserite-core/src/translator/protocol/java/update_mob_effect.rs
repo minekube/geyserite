@@ -6,6 +6,7 @@ use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPac
 
 use crate::entity::vehicle::effect_from_java;
 use crate::entity::GeyserAttributeType;
+use crate::level::effect_type::EffectType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -33,7 +34,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
         session.send_packet(&MobEffectPacket {
             runtime_entity_id: entity.geyser_id(),
             event,
-            effect_id: packet.effect.to_bedrock_id(),
+            effect_id: EffectType::from_java_effect(packet.effect).bedrock_id(),
             amplifier: packet.amplifier,
             particles: packet.show_particles,
             duration: packet.duration,
@@ -82,6 +83,8 @@ mod tests {
         let packet = update(&session, Effect::Haste, 1);
         assert_eq!((packet.event, packet.effect_id, packet.duration), (MobEffectEvent::Add, 3, 200));
         assert!(packet.ambient && packet.particles);
+        // The newest one, which isn't the next number on Bedrock
+        assert_eq!(update(&session, Effect::Freezing, 1).effect_id, 38);
         assert_eq!(update(&session, Effect::Haste, 2).event, MobEffectEvent::Modify);
         assert_eq!(session.effect_cache().read().haste(), 3);
 

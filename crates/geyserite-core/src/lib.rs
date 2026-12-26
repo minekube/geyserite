@@ -31,6 +31,8 @@ pub mod memory;
 #[cfg(test)]
 mod memory_tests;
 pub mod network;
+#[cfg(test)]
+mod oracle;
 pub mod pack;
 mod panic_output;
 pub mod permissions;

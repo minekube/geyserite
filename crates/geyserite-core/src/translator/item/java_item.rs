@@ -257,9 +257,10 @@ mod tests {
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();
         // Java misses the cocoa beans as well: its mapping has a damage value, the creative item
-        // has none
+        // has none. And the second empty map is only an item of its own on Bedrock.
         let cocoa_beans = mappings.get_by_identifier("minecraft:cocoa_beans").unwrap();
-        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0)]);
+        let map = mappings.get_bedrock_definition("minecraft:empty_map").unwrap();
+        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0), (map, 2)]);
     }
 
     #[test]

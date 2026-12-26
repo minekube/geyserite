@@ -138,7 +138,6 @@ struct JsonBiome {
     scale: f32,
     map_water_color: JsonColor,
     rain: bool,
-    tags: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -161,7 +160,8 @@ impl From<JsonBiome> for BiomeDefinitionData {
             scale: biome.scale,
             map_water_color: u32::from_be_bytes([a, r, g, b]),
             rain: biome.rain,
-            tags: biome.tags.map(|tags| tags.into_iter().map(Into::into).collect()),
+            // The file has some, but Cloudburst's field is transient, so Gson leaves it empty
+            tags: None,
             chunk_gen_data: None,
         }
     }
@@ -240,6 +240,6 @@ mod tests {
         assert_eq!(ocean.name, "minecraft:deep_ocean".into());
         assert_eq!(ocean.definition.depth, -1.8);
         assert_eq!(ocean.definition.map_water_color, 0xA5_17_87_D4);
-        assert_eq!(ocean.definition.tags.as_ref().unwrap()[0], "deep".into());
+        assert_eq!(ocean.definition.tags, None);
     }
 }

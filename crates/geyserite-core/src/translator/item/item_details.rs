@@ -290,7 +290,8 @@ fn stack(template: &ItemStackTemplate) -> GeyserItemStack {
 /// Ported from: `BedrockItemBuilder.createItemNbt(ItemData)`
 pub(crate) fn translated_item_nbt(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
     let item = ItemTranslator::translate_to_bedrock(session, item);
-    let mut nbt = item_nbt(&item.identifier, i32::from(item.count), item.damage);
+    let identifier = if item.identifier.is_empty() { "minecraft:air" } else { item.identifier.as_str() };
+    let mut nbt = item_nbt(identifier, i32::from(item.count), item.damage);
     if let Some(Ok(user_data)) = item.nbt.map(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice())) {
         nbt.insert("tag".into(), user_data);
     }

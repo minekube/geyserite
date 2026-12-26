@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::base::short_id;
 use crate::entity::class::Cx;
+use crate::entity::player::PLAYER_GEYSER_ID;
 use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::session::GeyserSession;
 
@@ -185,8 +186,8 @@ impl EntityCache {
             entities: RwLock::default(),
             players: RwLock::default(),
             dirty_entities: Mutex::default(),
-            // Start at 2 - 1 is reserved for the session player
-            next_geyser_id: AtomicU64::new(2),
+            // The session player has the one before
+            next_geyser_id: AtomicU64::new(PLAYER_GEYSER_ID + 1),
             custom_heads: RwLock::default(),
             delayed_leash_holders: Mutex::default(),
         }

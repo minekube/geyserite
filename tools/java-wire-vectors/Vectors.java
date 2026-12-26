@@ -16,6 +16,7 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.math.BigInteger;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyFactory;
@@ -75,7 +76,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.*;
  *
  * Usage, with the classes of the pinned MCProtocolLib and its dependencies in LIB:
  *   javac -cp LIB -d out Vectors.java
- *   java -cp out:LIB Vectors MCPROTOCOLLIB_CLASSES crates/geyserite-protocol-java/tests/data/java_26.4.1.txt [COUNT]
+ *   java -cp out:LIB Vectors MCPROTOCOLLIB_CLASSES_OR_JAR crates/geyserite-protocol-java/tests/data/java_26.4.1.txt [COUNT]
  */
 public class Vectors {
     static int perType = 3;
@@ -91,18 +92,7 @@ public class Vectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 2) perType = Integer.parseInt(args[2]);
-        Path root = Path.of(args[0]);
-        try (var files = Files.walk(root)) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
-                String name = root.relativize(file).toString().replace('/', '.').replace(".class", "");
-                if (name.contains(".protocol.data.") && !name.contains("package-info")) {
-                    CLASSES.add(Class.forName(name));
-                }
-            }
-        }
-        fields(DataComponentTypes.class, DataComponentType.class, COMPONENTS);
-        fields(MetadataTypes.class, MetadataType.class, METADATA);
-
+        load(Path.of(args[0]));
         try (PrintWriter out = new PrintWriter(args[1])) {
             for (var entry : COMPONENTS.entrySet()) {
                 DataComponentType<Object> type = (DataComponentType<Object>) entry.getKey();
@@ -138,6 +128,31 @@ public class Vectors {
         }
     }
 
+    /** The same numbers for the same name each time, and others with -Dseed */
+    static Random random(String name) {
+        return new Random(name.hashCode() + Long.getLong("seed", 0) * 1_000_003);
+    }
+
+    /** The classes of MCProtocolLib, in a directory or a jar */
+    static void load(Path classes) throws Exception {
+        if (Files.isRegularFile(classes)) {
+            try (var jar = FileSystems.newFileSystem(classes)) {
+                load(jar.getPath("/"));
+            }
+            return;
+        }
+        try (var files = Files.walk(classes.resolve("org/geysermc/mcprotocollib"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
+                String name = classes.relativize(file).toString().replace('/', '.').replace(".class", "");
+                if (name.contains(".protocol.data.") && !name.contains("package-info")) {
+                    CLASSES.add(Class.forName(name));
+                }
+            }
+        }
+        fields(DataComponentTypes.class, DataComponentType.class, COMPONENTS);
+        fields(MetadataTypes.class, MetadataType.class, METADATA);
+    }
+
     static void fields(Class<?> holder, Class<?> kind, Map types) throws Exception {
         for (Field field : holder.getFields()) {
             if (!kind.isAssignableFrom(field.getType())) continue;
@@ -155,7 +170,7 @@ public class Vectors {
 
     static void vectors(PrintWriter out, String name, Maker maker, Writer writer, Reader reader) {
         // Every name has its own numbers, so a change elsewhere does not move them
-        random = new Random(name.substring(name.lastIndexOf(' ')).hashCode());
+        random = random(name.substring(name.lastIndexOf(' ')));
         Set<String> found = new LinkedHashSet<>();
         Throwable last = null;
         for (int attempt = 0; attempt < 3000 && found.size() < perType; attempt++) {
@@ -184,10 +199,10 @@ public class Vectors {
 
     /** The tag of a component, then what Gson makes of it after it was read again */
     static void texts(PrintWriter out) {
-        random = new Random(1);
+        random = random("texts");
         var nbt = DefaultComponentSerializer.nbt();
         var gson = DefaultComponentSerializer.get();
-        for (int i = 0; i < 150; i++) {
+        for (int i = 0; i < 50 * perType; i++) {
             Component component = rich(0);
             ByteBuf buf = Unpooled.buffer();
             MinecraftTypes.writeComponent(buf, component);
@@ -237,7 +252,9 @@ public class Vectors {
         if (type.isEnum()) return pick(type.getEnumConstants());
         Constructor<?>[] all = java.util.Arrays.stream(type.getDeclaredConstructors())
             .filter(c -> !(c.getParameterCount() == 1 && c.getParameterTypes()[0] == ByteBuf.class))
-            .filter(c -> !c.isSynthetic()).toArray(Constructor[]::new);
+            .filter(c -> !c.isSynthetic())
+            // Java has them in no order
+            .sorted(java.util.Comparator.comparing(Constructor::toString)).toArray(Constructor[]::new);
         if (all.length == 0) {
             // Values without a public way to make them, like singletons
             for (Field field : type.getDeclaredFields()) {
@@ -320,8 +337,8 @@ public class Vectors {
         if (raw == short.class || raw == Short.class) return (short) number();
         if (raw == byte.class || raw == Byte.class) return (byte) number();
         if (raw == boolean.class || raw == Boolean.class) return random.nextBoolean();
-        if (raw == float.class || raw == Float.class) return (random.nextInt(2000) - 1000) / 8f;
-        if (raw == double.class || raw == Double.class) return (random.nextInt(2000) - 1000) / 8d;
+        if (raw == float.class || raw == Float.class) return (random.nextInt(32000) - 16000) / 128f;
+        if (raw == double.class || raw == Double.class) return (random.nextInt(32000) - 16000) / 128d;
         if (raw == String.class) return text();
         if (raw == Key.class) return Key.key("minecraft", (String) pick(new String[] {"stone", "a/b", "overworld"}));
         if (raw == Component.class) return component();

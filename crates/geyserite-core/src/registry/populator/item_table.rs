@@ -223,12 +223,8 @@ impl ItemMappingsBuilder {
         let mut blocks = Vec::new();
 
         for item_json in &file.items {
-            // JAVA_ONLY_ITEM_FILTER (Java): the damage=2 `empty_map` variant is Bedrock-only
-            // and has no Java equivalent.
-            if item_json.id == "minecraft:empty_map" && item_json.damage == 2 {
-                continue;
-            }
-
+            // Java's JAVA_ONLY_ITEM_FILTER wants to leave out the `empty_map` with a damage of 2, but it
+            // is asked before the damage is read and never matches. So players of Geyser see both.
             let Some(&bedrock_runtime_id) = self.bedrock_name_to_id.get(&item_json.id) else {
                 panic!("Unknown item definition with identifier {} in the creative items", item_json.id);
             };

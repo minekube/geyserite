@@ -194,8 +194,9 @@ pub fn item_tag(item: &BedrockItemData) -> Option<Compound> {
 ///
 /// Ported from: `BedrockItemBuilder.createItemNbt`
 pub fn item_nbt(item: &BedrockItemData) -> Compound {
+    let name = if item.identifier.is_empty() { "minecraft:air" } else { item.identifier.as_str() };
     let mut nbt = Compound::from([
-        ("Name".to_string(), nbtx::Value::String(item.identifier.clone())),
+        ("Name".to_string(), nbtx::Value::String(name.to_string())),
         ("Count".to_string(), nbtx::Value::Byte(item.count as i8)),
         ("Damage".to_string(), nbtx::Value::Short(item.damage)),
     ]);
@@ -210,9 +211,11 @@ impl Cx<'_> {
         self.class().equipment(self, slot)
     }
 
-    /// How Bedrock gets the item
+    /// How Bedrock gets the item. Only those in an inventory have a net id.
     pub fn item_data(self, item: &GeyserItemStack) -> ItemData {
-        ItemTranslator::translate_to_bedrock(self.session, item).to_item_data()
+        let mut item = ItemTranslator::translate_to_bedrock(self.session, item);
+        item.net_id = 0;
+        item.to_item_data()
     }
 
     pub fn main_hand(self) -> GeyserItemStack {

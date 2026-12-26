@@ -189,6 +189,7 @@ impl ItemTranslator {
             Some(mapping) if mappings.get_bedrock_definition(&data.identifier).is_some() => {
                 mapping.bedrock_identifier.to_string()
             }
+            _ if data.identifier.is_empty() => "minecraft:air".to_string(),
             _ => data.identifier,
         };
         let mut tag = Compound::from([

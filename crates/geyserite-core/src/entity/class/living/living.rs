@@ -481,9 +481,7 @@ fn vehicle_attribute(attribute: JavaAttributeType) -> Option<VehicleAttribute> {
 
 impl Cx<'_> {
     pub fn set_scale(self, scale: f32) {
-        if scale != self.base().scale() {
-            self.base().set_scale(scale);
-        }
+        self.base().set_scale(scale);
     }
 
     /// Sets how large the entity is, for the client and for where the passengers sit.

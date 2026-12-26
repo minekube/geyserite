@@ -1,0 +1,11 @@
+{
+  "name": "java-oracle",
+  "version": "1.0.0",
+  "description": "Compares Geyserite with the classes of the Java Geyser",
+  "private": true,
+  "type": "module",
+  "scripts": { "oracle": "bun run oracle.ts", "typecheck": "bun run tsc --noEmit" },
+  "dependencies": { "effect": "4.2.2" },
+  "devDependencies": { "@types/bun": "latest" },
+  "peerDependencies": { "typescript": "^5" }
+}
