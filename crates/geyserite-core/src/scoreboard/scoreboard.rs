@@ -204,6 +204,10 @@ impl Scoreboard {
     }
 
     fn team_of(&self, entity: &dyn Entity) -> Option<Arc<Team>> {
+        // Most servers have no teams, and the identifier of a mob is a text that has to be made
+        if self.player_to_team.is_empty() {
+            return None;
+        }
         self.team_for(&entity.team_identifier()?).cloned()
     }
 

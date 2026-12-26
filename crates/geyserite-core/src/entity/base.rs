@@ -934,7 +934,8 @@ impl EntityBase {
 
     /// Everything about the entity, for a packet after which the client knows all of it.
     pub fn take_entity_data(&self) -> EntityDataMap {
-        self.take_changed_entity_data();
+        self.extra_entity_data.mark_sent();
+        self.flags_dirty.store(false, Ordering::Release);
         self.build_entity_data()
     }
 
