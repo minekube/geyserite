@@ -39,7 +39,7 @@ fn execute(context: &CommandContext, folder: &Path) {
     }
     match context.subcommand {
         Some("stats") => statistics().lines().for_each(|line| source.send_message(line)),
-        Some("heap") => run(folder, |folder| Ok(vec![save(folder, "heap", "svg", &heap::flamegraph(folder)?)?])),
+        Some("heap") => run(folder, |folder| Ok(save(folder, "heap", &heap::profile(folder)?)?)),
         Some("cpu") => {
             let seconds = if context.argument.is_empty() { Ok(DEFAULT_SECONDS) } else { context.argument.parse() };
             let Some(seconds) = seconds.ok().filter(|seconds| (1..=MAXIMUM_SECONDS).contains(seconds)) else {
@@ -47,23 +47,19 @@ fn execute(context: &CommandContext, folder: &Path) {
                 return;
             };
             source.send_message(&format!("Recording for {seconds} seconds"));
-            run(folder, move |folder| {
-                let profile = cpu::record(Duration::from_secs(seconds))?;
-                Ok(vec![save(folder, "cpu", "svg", &profile.flamegraph)?, save(folder, "cpu", "pb", &profile.pprof)?])
-            });
+            run(folder, move |folder| Ok(save(folder, "cpu", &cpu::record(Duration::from_secs(seconds))?)?));
         }
         _ => source.send_message("Usage: geyser profile <stats | heap | cpu [seconds]>"),
     }
 }
 
 /// Works on a thread of its own, so that the console can be used in the meantime
-fn run(folder: &Path, work: impl FnOnce(&Path) -> anyhow::Result<Vec<PathBuf>> + Send + 'static) {
+fn run(folder: &Path, work: impl FnOnce(&Path) -> anyhow::Result<PathBuf> + Send + 'static) {
     let folder = folder.to_owned();
     std::thread::spawn(move || match work(&folder) {
-        Ok(files) => {
-            for file in files {
-                console().send_message(&format!("Saved {}", file.display()));
-            }
+        Ok(file) => {
+            console().send_message(&format!("Saved {}", file.display()));
+            console().send_message(&format!("With Go, this shows it as a flame graph: go tool pprof -http=: {}", file.display()));
         }
         Err(error) => console().send_message(&format!("The profile failed: {error}")),
     });

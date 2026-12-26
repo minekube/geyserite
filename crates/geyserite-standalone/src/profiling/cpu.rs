@@ -30,20 +30,11 @@ static RECORDING: Mutex<()> = Mutex::new(());
 /// The signal handler can interrupt whoever holds the lock, so nobody ever waits for it
 static SAMPLES: Mutex<Samples> = Mutex::new(Samples { stacks: Vec::new(), no_callers: Vec::new() });
 
-pub struct CpuProfile {
-    /// An SVG
-    pub flamegraph: Vec<u8>,
-    /// For the pprof tool, not compressed
-    pub pprof: Vec<u8>,
-}
-
-/// Blocks for this long
-pub fn record(duration: Duration) -> anyhow::Result<CpuProfile> {
+/// What runs, for the pprof tool. Blocks for this long.
+pub fn record(duration: Duration) -> anyhow::Result<Vec<u8>> {
     let report = sample(duration)?;
     anyhow::ensure!(!report.data.is_empty(), "Nothing ran in this time");
-    let mut flamegraph = Vec::new();
-    report.flamegraph(&mut flamegraph)?;
-    Ok(CpuProfile { flamegraph, pprof: report.pprof()?.encode_to_vec() })
+    Ok(report.pprof()?.encode_to_vec())
 }
 
 /// The functions that run the most as text. Blocks.
@@ -305,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_both_formats() {
+    fn writes_the_format_of_the_pprof_tool() {
         let _alone = ONE_AT_A_TIME.lock();
         let stop = AtomicBool::new(false);
         let profile = std::thread::scope(|scope| {
@@ -313,9 +304,8 @@ mod tests {
             scope.spawn(|| keep_the_processor_busy(&stop));
             until_enough(|| record(Duration::from_millis(100)).inspect_err(|error| eprintln!("{error}")).ok())
         });
-        assert!(String::from_utf8(profile.flamegraph).unwrap().contains("<svg"));
-        let pprof = pprof::protos::Profile::decode(profile.pprof.as_slice()).unwrap();
-        assert!(!pprof.sample.is_empty());
-        assert_eq!(pprof.period, 1_000_000_000 / FREQUENCY as i64);
+        let profile = pprof::protos::Profile::decode(profile.as_slice()).unwrap();
+        assert!(!profile.sample.is_empty());
+        assert_eq!(profile.period, 1_000_000_000 / FREQUENCY as i64);
     }
 }

@@ -13,8 +13,6 @@ unmaintained = "workspace"
 unsound = "all"
 unused-ignored-advisory = "deny"
 ignore = [
-    { id = "RUSTSEC-2026-0194", reason = "quick-xml only writes the flame graphs of pprof and never reads any XML" },
-    { id = "RUSTSEC-2026-0195", reason = "quick-xml only writes the flame graphs of pprof and never reads any XML" },
     # Neither of the two names a bug
     { id = "RUSTSEC-2024-0436", reason = "paste is finished rather than broken, and only runs while nbtx compiles" },
     { id = "RUSTSEC-2026-0543", reason = "chrono writes and reads the times of logs, dumps, the Microsoft login and signaling" },
@@ -34,12 +32,7 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
-exceptions = [
-    # Its own files stay under the CDDL, and who gets the program has to be told where to find them
-    { crate = "inferno", allow = ["CDDL-1.0"] },
-]
 unused-allowed-license = "deny"
-unused-license-exception = "deny"
 
 [bans]
 wildcards = "deny"
@@ -55,7 +48,7 @@ skip = [
     { crate = "crypto-common@0.1", reason = "digest 0.10" },
     { crate = "digest@0.10", reason = "md-5, sha1 0.10 of tungstenite and sha2 0.10 of pprof" },
     { crate = "getrandom@0.2", reason = "ring and rand 0.8" },
-    { crate = "getrandom@0.3", reason = "ahash, tempfile and uuid" },
+    { crate = "getrandom@0.3", reason = "rand 0.9, tempfile and uuid" },
     { crate = "hashbrown@0.14", reason = "dashmap" },
     { crate = "miniz_oxide@0.8", reason = "png" },
     { crate = "nix@0.26", reason = "pprof" },

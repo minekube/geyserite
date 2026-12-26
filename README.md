@@ -156,15 +156,15 @@ The running binary can tell where its processor time and its memory go, without 
 | Command | Result |
 | --- | --- |
 | `geyser profile stats` | Memory, processor time, sessions, cached chunks, entities, waiting packets and the duration of the ticks |
-| `geyser profile heap` | What is allocated right now, as a flamegraph |
-| `geyser profile cpu 30` | What ran in the next 30 seconds, as a flamegraph and for the `pprof` tool |
+| `geyser profile heap` | What is allocated right now, as a file for the `pprof` tool |
+| `geyser profile cpu 30` | What ran in the next 30 seconds, as a file for the `pprof` tool |
 
-The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
+The files are written to the folder `profiles` where Geyserite is started. Players can not run the command. To see one as a flame graph, copy it to a computer with [Go](https://go.dev/dl/) and run `go tool pprof -http=: cpu-1790000000.pb`. It opens the browser, and the flame graph is in the menu View.
 
 The published programs for Linux and the image come without the names of the functions. Put the `.debug` file of the same release next to
 the program, or profiles only show addresses.
 
-With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap.txt` and `/cpu.txt?seconds=30` with the functions as text, and `/heap.pb` and `/cpu.pb?seconds=30` for `pprof`. It can also fetch them itself: `go tool pprof -http=: http://127.0.0.1:6060/heap.pb`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 

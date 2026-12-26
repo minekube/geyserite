@@ -5,6 +5,8 @@
 use std::ffi::CString;
 use std::path::Path;
 
+use pprof::protos::{Message, ValueType};
+
 use super::symbols;
 
 pub fn allocated_bytes() -> Option<usize> {
@@ -31,14 +33,24 @@ pub fn functions(folder: &Path) -> anyhow::Result<String> {
     Ok(symbols::describe(&report(folder)?))
 }
 
-/// An SVG in which the width is the number of bytes
-pub fn flamegraph(folder: &Path) -> anyhow::Result<Vec<u8>> {
-    let mut options = pprof::flamegraph::Options::default();
-    options.title = "Allocated memory".into();
-    options.count_name = "bytes".into();
-    let mut svg = Vec::new();
-    report(folder)?.flamegraph_with_options(&mut svg, &mut options)?;
-    Ok(svg)
+/// What is allocated, for the pprof tool
+pub fn profile(folder: &Path) -> anyhow::Result<Vec<u8>> {
+    let mut report = report(folder)?;
+    report.timing.start_time = std::time::SystemTime::now();
+    // Without a frequency it would divide by zero
+    report.timing.frequency = 1;
+    let mut profile = report.pprof()?;
+
+    // It counts samples and the time they stand for, but these are bytes
+    let kind = profile.string_table.len() as i64;
+    profile.string_table.extend(["inuse_space".to_owned(), "bytes".to_owned()]);
+    let bytes = ValueType { ty: kind, unit: kind + 1 };
+    profile.sample_type = vec![bytes.clone()];
+    profile.period_type = Some(bytes);
+    for sample in &mut profile.sample {
+        sample.value.truncate(1);
+    }
+    Ok(profile.encode_to_vec())
 }
 
 /// The stacks of a dump of jemalloc, and an estimate of the bytes that each of them holds
@@ -104,8 +116,13 @@ mod tests {
         assert!(allocated_bytes().unwrap() >= 16 * 1024 * 1024);
 
         let folder = tempfile::tempdir().unwrap();
-        let svg = String::from_utf8(flamegraph(folder.path()).unwrap()).unwrap();
-        assert!(svg.contains("allocate_for_the_heap_profile"));
+        let profile = pprof::protos::Profile::decode(profile(folder.path()).unwrap().as_slice()).unwrap();
+        let text = |index: i64| profile.string_table[index as usize].as_str();
+        assert_eq!(profile.sample_type.iter().map(|it| (text(it.ty), text(it.unit))).collect::<Vec<_>>(), [("inuse_space", "bytes")]);
+        let function = profile.function.iter().find(|it| text(it.name).contains("allocate_for_the_heap_profile")).unwrap();
+        let there = profile.sample.iter().filter(|it| it.location_id.contains(&function.id));
+        let bytes: i64 = there.map(|it| it.value[0]).sum();
+        assert!((8..32).contains(&(bytes / 1024 / 1024)), "{bytes} bytes");
         assert_eq!(folder.path().read_dir().unwrap().count(), 0, "the dump is gone");
         drop(kept);
     }
