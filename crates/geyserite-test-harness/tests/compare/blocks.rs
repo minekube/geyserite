@@ -44,6 +44,7 @@ async fn enter(stage: &Stage<'_>) -> Result<Client> {
         stage.paper.run(&command).await?;
     }
     let steve = stage.arrive("Steve", YARD, 0).await?;
+    stage.protect(&steve).await?;
     stage.step(&steve, "an empty yard", &empty()).await?;
     Ok(steve)
 }

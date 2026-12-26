@@ -58,6 +58,10 @@ impl<'a> Stage<'a> {
         let client = self.join_over(self.proxy, name).await?;
         self.joined.lock().unwrap_or_else(PoisonError::into_inner).push(client.watch());
         self.settle(&client).await?;
+        // Whoever died in a scenario that failed is still dead, and gets no chunks
+        if client.state().attributes.get("minecraft:health") == Some(&0.0) {
+            client.respawn().await?;
+        }
         self.all_chunks(&client).await;
         self.end_step(&client, "join").await?;
         Ok(client)
@@ -89,6 +93,14 @@ impl<'a> Stage<'a> {
         self.settle(&client).await?;
         self.recording().steps.clear();
         Ok(client)
+    }
+
+    /// Lets nobody die of what happens around them.
+    pub async fn protect(&self, client: &Client) -> Result<()> {
+        for effect in ["resistance", "fire_resistance"] {
+            self.command(&format!("effect give {} minecraft:{effect} infinite 4 true", client.name())).await?;
+        }
+        Ok(())
     }
 
     /// Teleports somebody and records what they see there.

@@ -121,6 +121,8 @@ const YARD: i32 = 400;
 /// What a player hears and sees of blocks that they or the server change
 pub async fn actions(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", YARD, 0).await?;
+    // The lava at the end reaches them
+    stage.protect(&steve).await?;
     // Of an earlier run
     stage.command(&format!("fill {} {GROUND} -6 {} {} 6 minecraft:air strict", YARD - 6, YARD + 6, GROUND + 4)).await?;
     stage.end_step(&steve, "an empty yard").await?;
