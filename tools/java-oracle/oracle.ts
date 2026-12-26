@@ -11,7 +11,7 @@ import geyser from "./geyser.json";
 
 const USAGE = `Usage: bun run oracle [topic...] [options]
 
-Topics: ${["texts", "items", "blocks", "entities", "effects", "packets", "bedrock-codec", "java-codec"].join(", ")}
+Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "bedrock-codec", "java-codec"].join(", ")}
 
   --many <n>    Ask n times as many random questions (default 1)
   --seed <n>    Ask other random questions (default 0)
@@ -31,7 +31,9 @@ const ROOT = join(import.meta.dir, "../..");
 const WORK = join(ROOT, "target/oracle");
 const ANSWERS = join(WORK, "answers");
 const CLASSES = join(WORK, "classes");
+const AGENT = join(WORK, "covered.jar");
 const JAR = join(WORK, "geyser.jar");
+const COVERAGE = join(ROOT, "tools/port-analyzer/data/oracle.json");
 const CORE = join(ROOT, "crates/geyserite-core/tests/oracle");
 const BEDROCK = join(ROOT, "crates/bedrock-protocol-rs/tests/fixtures/cloudburst.tsv");
 const JAVA = join(ROOT, `crates/geyserite-protocol-java/tests/data/java_${geyser.java}.txt`);
@@ -79,10 +81,13 @@ const compile = Effect.gen(function* () {
   const sources = [...readdirSync(import.meta.dir).filter((it) => it.endsWith(".java")).map((it) => join(import.meta.dir, it)),
     join(vectors, "Vectors.java"), join(vectors, "BedrockVectors.java")];
   yield* mustRun("javac", ["javac", "-nowarn", "-cp", JAR, "-d", CLASSES, ...sources], WORK);
+  const manifest = join(WORK, "manifest");
+  yield* attempt("manifest", () => Bun.write(manifest, "Premain-Class: Covered\n"));
+  yield* mustRun("jar", ["jar", "--create", "--file", AGENT, "--manifest", manifest], WORK);
 });
 
 const java = (name: string, main: string, ...parameters: string[]) =>
-  mustRun(`java-${name}`, ["java", "-Xmx2g", "--enable-native-access=ALL-UNNAMED", "--enable-final-field-mutation=ALL-UNNAMED",
+  mustRun(`java-${name}`, ["java", ...(main === "Oracle" ? [`-javaagent:${AGENT}`] : []), "-Xmx2g", "--enable-native-access=ALL-UNNAMED", "--enable-final-field-mutation=ALL-UNNAMED",
     // For its random numbers
     "--add-opens=java.base/java.lang=ALL-UNNAMED",
     `-Dmany=${options.many}`, `-Dseed=${options.seed}`, "-cp", `${CLASSES}:${JAR}`, main, ...parameters], join(WORK, "run", name));
@@ -92,12 +97,12 @@ const cargo = (crate: string, test: string[], env: Record<string, string>) =>
 
 interface Topic { ask: Effect.Effect<unknown, OracleError>; store: Effect.Effect<unknown, OracleError>; compare: ReturnType<typeof cargo> }
 
-/** Questions for the translators of the core, one file each */
-const core = (name: string): Topic => ({
+/** Questions for the translators of the core, one file each. Some answers are too large to store all of them. */
+const core = (name: string, isStored: (line: string) => boolean = () => true): Topic => ({
   ask: java(name, "Oracle", JAR, ANSWERS, name),
   store: attempt("store", async () => {
     for (const file of ["registries", name]) {
-      const answers = await Bun.file(join(ANSWERS, `${file}.tsv`)).bytes();
+      const answers = (await Bun.file(join(ANSWERS, `${file}.tsv`)).text()).split("\n").filter(isStored).join("\n");
       await Bun.write(join(CORE, `${file}.tsv.gz`), Bun.gzipSync(answers, { level: 9 }));
     }
     await Bun.write(join(CORE, "geyser-commit"), `${geyser.commit}\n`);
@@ -118,7 +123,9 @@ const codec = (name: string, fixture: string, ask: (file: string, count: number)
 const TOPICS: Record<string, Topic> = {
   texts: core("texts"),
   items: core("items"),
-  blocks: core("blocks"),
+  // The numbers of the blocks are as good as random, so they do not get small
+  blocks: core("blocks", (line) => !/^\d/.test(line) || line.startsWith(`${geyser.bedrock.at(-1)}\t`)),
+  slots: core("slots"),
   entities: core("entities"),
   effects: core("effects"),
   packets: core("packets"),
@@ -127,6 +134,28 @@ const TOPICS: Record<string, Topic> = {
   "java-codec": codec("java-codec", JAVA, (file, count) => java("java-codec", "Vectors", JAR, file, String(count)),
     "geyserite-protocol-java", ["--lib", "java_vectors"], "JAVA_VECTORS"),
 };
+
+/**
+ * The classes whose methods ran in Java while it answered, in the format of `coverage.json` of the port analyzer.
+ * A class counts as `partly` if one of its methods did not run, or if a topic that it is part of differs.
+ */
+const writeCoverage = (equal: Map<string, boolean>) => attempt("coverage", async () => {
+  const classes: Record<string, { ran: number; all: number; equal: boolean }> = {};
+  for (const [topic, isEqual] of equal) {
+    const file = Bun.file(join(ANSWERS, `${topic}.covered`));
+    if (!(await file.exists())) continue;
+    for (const line of (await file.text()).split("\n").filter(Boolean)) {
+      const [name, ran, all] = line.split("\t") as [string, string, string];
+      const known = classes[name] ?? { ran: 0, all: 0, equal: true };
+      // Nobody knows if two topics ran the same methods, so the better one counts
+      classes[name] = { ran: Math.max(known.ran, Number(ran)), all: Number(all), equal: known.equal && isEqual };
+    }
+  }
+  const lines = Object.entries(classes).sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, it]) => `  ${JSON.stringify(name)}: ["compared${it.ran === it.all && it.equal ? "" : ", partly"}"]`);
+  await Bun.write(COVERAGE, `{\n${lines.join(",\n")}\n}\n`);
+  return lines.length;
+});
 
 const main = Effect.gen(function* () {
   const unknown = positionals.filter((it) => !TOPICS[it]);
@@ -139,19 +168,21 @@ const main = Effect.gen(function* () {
   if (options.store) yield* Effect.all(names.map((it) => TOPICS[it]!.store), { concurrency: 2 });
   yield* Console.log(`Java ${geyser.commit.slice(0, 7)} has answered: ${names.join(", ")}`);
   if (options["java-only"]) return true;
-  let equal = true;
+  const equal = new Map<string, boolean>();
   for (const name of names) {
     // One after the other, as they share the build
     const { code, output, errors } = yield* TOPICS[name]!.compare;
+    equal.set(name, code === 0);
     if (code === 0) {
       yield* Console.log(`${name}: the same`);
       continue;
     }
-    equal = false;
     const start = output.indexOf("panicked at");
     yield* Console.log(`${name}: differs\n${(start < 0 ? errors.slice(-3000) : output.slice(start, start + 6000))}`);
   }
-  return equal;
+  // Only all of them together say what is covered
+  if (positionals.length === 0) yield* Console.log(`${yield* writeCoverage(equal)} Java classes are in tools/port-analyzer/data/oracle.json`);
+  return [...equal.values()].every(Boolean);
 });
 
 if (options.help) console.log(USAGE);

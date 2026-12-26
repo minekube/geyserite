@@ -1,0 +1,421 @@
+//! Compares our answers with those of the Java Geyser's own classes
+//!
+//! `tools/java-oracle` asks Java, and its README tells how to do that again. Each line of a file has a question and
+//! what Java says. Without `ORACLE_ANSWERS`, which names a directory with new answers, the stored ones are read.
+//! `ORACLE_REPORT` names a directory that gets a file with everything that differs.
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bedrock_protocol_rs::codec::packet_name;
+use bedrock_protocol_rs::types::{ContainerSlotType, VarIntRead};
+use bytes::Bytes;
+use geyserite_protocol_java::data::read_data_component_patch;
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::clientbound::{read_component, ContainerType};
+use nbtx::Value;
+use bedrock_protocol_rs::Connection;
+
+use crate::inventory::GeyserItemStack;
+use crate::level::block::block_state_values::is_waterlogged;
+use crate::level::block::BlockState;
+use crate::level::physics::BoundingBox;
+use crate::network::java_handler::JavaPacketHandler;
+use crate::registry::java::JavaRegistries;
+use crate::registry::BlockRegistries;
+use crate::session::GeyserSession;
+use crate::translator::inventory::init_registry;
+use crate::translator::item::ItemTranslator;
+use crate::translator::text;
+
+fn read(topic: &str) -> String {
+    if let Some(directory) = std::env::var_os("ORACLE_ANSWERS") {
+        return std::fs::read_to_string(PathBuf::from(directory).join(topic).with_extension("tsv")).unwrap();
+    }
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle").join(topic).with_extension("tsv.gz");
+    let mut answers = String::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut answers).unwrap();
+    answers
+}
+
+fn hex(text: &str) -> Bytes {
+    (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap()).collect()
+}
+
+/// Collects what differs. The shortest question of each group says the most.
+struct Report {
+    topic: &'static str,
+    compared: usize,
+    groups: BTreeMap<String, (usize, String)>,
+}
+
+impl Report {
+    fn new(topic: &'static str) -> Self {
+        Self { topic, compared: 0, groups: BTreeMap::new() }
+    }
+
+    fn compare(&mut self, group: impl Into<String>, question: &str, java: &str, rust: &str) {
+        self.compared += 1;
+        if java != rust {
+            self.differs(group.into(), format!("{question}\n    Java {java}\n    Rust {rust}"));
+        }
+    }
+
+    fn differs(&mut self, group: String, example: String) {
+        let (count, shortest) = self.groups.entry(group).or_insert_with(|| (0, example.clone()));
+        *count += 1;
+        if example.len() < shortest.len() {
+            *shortest = example;
+        }
+    }
+
+    #[track_caller]
+    fn finish(self) {
+        let differences: Vec<_> =
+            self.groups.iter().map(|(group, (count, example))| format!("{group} x{count}: {example}\n")).collect();
+        let summary = format!("{}: {} compared, {} kinds of differences\n", self.topic, self.compared, differences.len());
+        if let Some(directory) = std::env::var_os("ORACLE_REPORT") {
+            let report = summary.clone() + &differences.concat();
+            std::fs::write(PathBuf::from(directory).join(self.topic).with_extension("txt"), report).unwrap();
+        }
+        assert!(self.compared > 0, "{} has no questions", self.topic);
+        assert!(differences.is_empty(), "{summary}{}", differences.concat());
+    }
+}
+
+/// A panic is an answer, too
+fn answer(question: impl FnOnce() -> String) -> String {
+    catch_unwind(AssertUnwindSafe(question)).unwrap_or_else(|_| "panics".to_string())
+}
+
+fn quote(text: &str) -> String {
+    let escaped = text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\t', "\\t");
+    format!("\"{}\"", escaped.replace('\r', "\\r"))
+}
+
+/// A tag as `Oracle.nbt` writes it
+fn nbt(tag: &Value) -> String {
+    fn list<T: ToString>(kind: &str, numbers: &[T]) -> String {
+        format!("{kind}[{}]", numbers.iter().map(T::to_string).collect::<Vec<_>>().join(","))
+    }
+    match tag {
+        Value::Byte(number) => format!("{number}b"),
+        Value::Short(number) => format!("{number}s"),
+        Value::Int(number) => format!("{number}i"),
+        Value::Long(number) => format!("{number}l"),
+        Value::Float(number) => format!("{:x}f", number.to_bits()),
+        Value::Double(number) => format!("{:x}d", number.to_bits()),
+        Value::String(text) => quote(text),
+        Value::ByteArray(numbers) => list("B", &numbers.iter().map(|it| *it as i8).collect::<Vec<_>>()),
+        Value::IntArray(numbers) => list("I", numbers),
+        Value::LongArray(numbers) => list("L", numbers),
+        Value::List(tags) => format!("[{}]", tags.iter().map(nbt).collect::<Vec<_>>().join(",")),
+        Value::Compound(tags) => {
+            let sorted: BTreeMap<_, _> = tags.iter().collect();
+            let tags: Vec<_> = sorted.iter().map(|(key, tag)| match key.as_str() {
+                // The same item has another hash after each start of Java
+                "GeyserHash" => "\"GeyserHash\":hash".to_string(),
+                key => format!("{}:{}", quote(key), nbt(tag)),
+            }).collect();
+            format!("{{{}}}", tags.join(","))
+        }
+    }
+}
+
+/// A session that is in the game, with the registries as Java has them
+async fn session(protocol: i32) -> Arc<GeyserSession> {
+    crate::registry::Registries::load();
+    crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
+    let session = Arc::new(GeyserSession::new(Connection::for_test().await, protocol, Arc::new(init_registry())));
+    session.set_self_ref(&session);
+    let registries = read("registries");
+    let registries: Vec<(&str, Vec<_>)> = registries
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(registry, _)| JavaRegistries::NETWORKED.contains(registry))
+        .map(|(registry, keys)| (registry, keys.split(' ').map(|key| (key, None)).collect()))
+        .collect();
+    let registries: Vec<_> = registries.iter().map(|(registry, entries)| (*registry, entries.as_slice())).collect();
+    session.java_registry_cache().set_for_test(&registries);
+    session.component_cache().write().resolve_components(&session.java_registries());
+    session.set_spawned(true);
+    session.sent_packets.lock().clear();
+    session
+}
+
+#[tokio::test]
+async fn texts() {
+    let _session = session(crate::network::DEFAULT_BEDROCK_PROTOCOL).await;
+    let mut report = Report::new("texts");
+    for line in read("texts").lines() {
+        let [question, input, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
+        if java.starts_with("throws") {
+            continue;
+        }
+        let mut input = hex(input);
+        let (rust, shown) = match question {
+            "message" | "raw" | "no-color" | "plain" => {
+                let json = read_component(&mut input).unwrap();
+                let convert: fn(&str, &str) -> String = match question {
+                    "message" => text::convert_message,
+                    "raw" => text::convert_message_raw,
+                    "no-color" => text::convert_no_color_message,
+                    _ => text::convert_component_to_plain_text,
+                };
+                (answer(|| quote(&convert(&json, "en_us"))), json)
+            }
+            _ => {
+                let text = String::from_utf8(input.to_vec()).unwrap();
+                let rust = answer(|| match question {
+                    "legacy" => quote(&text::convert_legacy_message(&text)),
+                    "incoming" => quote(&text::convert_incoming_to_plain_text(&text)),
+                    "lenient" => quote(&text::convert_to_plain_text_lenient(&text, "en_us")),
+                    "space" => quote(&text::normalize_space(&text)),
+                    "blank" => text::is_java_blank(&text).to_string(),
+                    wrap => quote(&text::wrap_lines(&text, wrap.strip_prefix("wrap-").unwrap().parse().unwrap())),
+                });
+                (rust, quote(&text))
+            }
+        };
+        let group = question.split('-').next().unwrap();
+        report.compare(if group == "no" { question } else { group }, &shown, java, &rust);
+    }
+    report.finish();
+}
+
+#[tokio::test]
+async fn items() {
+    let mut report = Report::new("items");
+    let answers = read("items");
+    let mut current: Option<(&str, Arc<GeyserSession>)> = None;
+    for line in answers.lines() {
+        let [version, tooltips, item, count, patch, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
+        if current.as_ref().is_none_or(|(before, _)| *before != version) {
+            current = Some((version, session(version.parse().unwrap()).await));
+        }
+        if java.starts_with("throws") {
+            continue;
+        }
+        let session = &current.as_ref().unwrap().1;
+        session.set_advanced_tooltips(tooltips == "advanced");
+        let components = read_data_component_patch(&mut hex(patch)).unwrap();
+        let shown = format!("{version} {tooltips} item {item} x{count} {components:?}");
+        let mut first = components.iter().map(|(component, _)| format!("{component:?}")).collect::<Vec<_>>();
+        first.sort();
+        let stack = if patch == "0000" {
+            GeyserItemStack::new(item.parse().unwrap(), count.parse().unwrap())
+        } else {
+            GeyserItemStack::with_data_components(item.parse().unwrap(), count.parse().unwrap(), components)
+        };
+        let rust = answer(|| {
+            let translated = ItemTranslator::translate_to_bedrock(session, &stack);
+            let data = translated.to_item_data();
+            let tag = match data.nbt_data.as_slice() {
+                [] => "-".to_string(),
+                mut bytes => nbt(&nbtx::from_le_bytes(&mut bytes).unwrap()),
+            };
+            let blocks = |names: &[String]| format!("[{}]", names.join(","));
+            // The numbers of Geyser's own items change with each start of Java
+            let id = match translated.identifier.as_str() {
+                "" => "minecraft:air#0".to_string(),
+                id if id.starts_with("minecraft:") => format!("{id}#{}", data.runtime_id),
+                id => id.to_string(),
+            };
+            let (count, damage, block) = (data.count, data.damage, data.block_runtime_id);
+            format!("{id} {count} {damage} {block} {} {} {tag}", blocks(&data.can_place), blocks(&data.can_break))
+        });
+        report.compare(if first.is_empty() { "plain".into() } else { first.join("+") }, &shown, java, &rust);
+    }
+    report.finish();
+}
+
+/// Java writes the entries of these in the order of a hash map
+const UNORDERED: [&str; 12] = [
+    "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
+    "InventoryContentPacket", "InventorySlotPacket", "MobEquipmentPacket", "MobArmorEquipmentPacket", "UpdateAttributesPacket",
+    "UpdateEquipPacket",
+];
+
+/// The bytes without the hash of an item, which is another one after each start of Java
+fn without_hash(packet: &[u8]) -> Vec<u8> {
+    const NAME: &[u8] = b"GeyserHash";
+    let mut bytes = packet.to_vec();
+    for at in 0..packet.len().saturating_sub(NAME.len() + 3) {
+        if packet[at..].starts_with(NAME) {
+            bytes[at + NAME.len()..][..4].fill(0);
+        }
+    }
+    bytes
+}
+
+/// Java has dots instead of numbers that are random
+fn same(name: &str, java: &str, rust: &[u8]) -> bool {
+    if java == "?" {
+        return true;
+    }
+    let rust = without_hash(rust);
+    if java.contains('.') {
+        let digits = rust.iter().flat_map(|byte| format!("{byte:02x}").into_bytes());
+        return java.len() == rust.len() * 2 && java.bytes().zip(digits).all(|(java, rust)| java == b'.' || java == rust);
+    }
+    let java = hex(java);
+    let sorted = |bytes: &[u8]| {
+        let mut bytes = bytes.to_vec();
+        bytes.sort_unstable();
+        bytes
+    };
+    *java == *rust || UNORDERED.contains(&name) && sorted(&java) == sorted(&rust)
+}
+
+/// Gives a session the packets of the Java server, and compares what it sends because of each.
+async fn scenes(topic: &'static str) {
+    let mut report = Report::new(topic);
+    let answers = read(topic);
+    let mut lines = answers.lines().peekable();
+    let (mut current, mut scene, mut version) = (None, "", 0);
+    let mut before = 0;
+    while let Some(line) = lines.next() {
+        let fields: Vec<_> = line.split('\t').collect();
+        if let ["scene", number, name] = fields[..] {
+            (scene, version) = (name, number.parse().unwrap());
+            current = Some(session(version).await);
+            before = 0;
+            continue;
+        }
+        let [">", id, name, bytes] = fields[..] else { panic!("{line}") };
+        let session: &Arc<GeyserSession> = current.as_ref().unwrap();
+        let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
+        let result = answer(|| {
+            JavaPacketHandler::new(session.clone()).handle_packet(&packet);
+            String::new()
+        });
+        let mut java = Vec::new();
+        let mut fails = false;
+        while let Some(line) = lines.next_if(|line| line.starts_with(['<', '!'])) {
+            let fields: Vec<_> = line.split('\t').collect();
+            fails |= fields[0] == "!";
+            java.push((fields[1].parse::<i64>().unwrap(), fields[2], fields[3]));
+        }
+        let rust: Vec<_> = std::mem::take(&mut *session.sent_packets.lock())
+            .into_iter()
+            .map(|mut packet| (packet.read_unsigned_var_int().unwrap(), packet))
+            .collect();
+        before += 1;
+        if fails {
+            continue;
+        }
+        report.compared += 1;
+        let equal = result.is_empty()
+            && java.len() == rust.len()
+            && java.iter().zip(&rust).all(|((id, name, java), (other, rust))| *id == i64::from(*other) && same(name, java, rust));
+        if equal {
+            continue;
+        }
+        let codec = bedrock_protocol_rs::codec::codec(version).unwrap();
+        let show = |id: u32, bytes: &Bytes| match codec.try_decode(&mut bytes.clone(), id) {
+            Ok(packet) => format!("\n      {packet:?}"),
+            Err(error) => format!("\n      {} {bytes:02x?} {error}", packet_name(id).unwrap_or("?")),
+        };
+        let java: String = java.iter().map(|(id, _, bytes)| show(*id as u32, &hex(&bytes.replace('?', "").replace('.', "0")))).collect();
+        let rust: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
+        let kind = if topic == "entities" { format!("{scene} {}", describe(&packet)) } else { scene.to_string() };
+        report.differs(kind, format!("{version} after {} packets {name} {bytes} {}\n    Java {java}\n    Rust {rust}{result}", before - 1, describe(&packet)));
+    }
+    report.finish();
+}
+
+/// Which value of an entity a packet changes
+fn describe(packet: &RawPacket) -> String {
+    use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
+    use geyserite_protocol_java::packets::clientbound::ClientboundEntityEventPacket;
+    use geyserite_protocol_java::state::ProtocolState;
+    let registry = geyserite_protocol_java::MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+    let data = &mut packet.data.clone();
+    if registry.get_clientbound_id::<ClientboundSetEntityDataPacket>() == Some(packet.id) {
+        let packet = ClientboundSetEntityDataPacket::deserialize(data).unwrap();
+        return packet.metadata.first().map(|entry| format!("value {}", entry.id)).unwrap_or_default();
+    }
+    if registry.get_clientbound_id::<ClientboundEntityEventPacket>() == Some(packet.id) {
+        return format!("event {}", packet.data[4]);
+    }
+    String::new()
+}
+
+#[tokio::test]
+async fn entities() {
+    scenes("entities").await;
+}
+
+#[tokio::test]
+async fn packets() {
+    scenes("packets").await;
+}
+
+#[tokio::test]
+async fn effects() {
+    scenes("effects").await;
+}
+
+#[tokio::test]
+async fn blocks() {
+    crate::registry::Registries::load();
+    let boxes = |boxes: &[BoundingBox]| {
+        let numbers = |it: &BoundingBox| {
+            let numbers = [it.middle_x(), it.middle_y(), it.middle_z(), it.size_x(), it.size_y(), it.size_z()];
+            numbers.map(|number| format!("{:x}", number.to_bits())).join(",")
+        };
+        boxes.iter().map(numbers).collect::<Vec<_>>().join(" ")
+    };
+    let name = |state: i32| BlockState::from_java_id(state).identifier().unwrap_or("?");
+    let mut report = Report::new("blocks");
+    for line in read("blocks").lines() {
+        let [question, state, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
+        let state = state.parse().unwrap();
+        let rust = match question {
+            "collision" => BlockRegistries::get_collision(state).map_or_else(|| "none".to_string(), |it| boxes(it.bounding_boxes())),
+            "outline" => boxes(&BlockRegistries::shapes().get().unwrap()[state as usize]),
+            "waterlogged" => is_waterlogged(state).to_string(),
+            "interactive" => {
+                let [always, may_build] = [BlockRegistries::interactive(), BlockRegistries::interactive_may_build()];
+                format!("{} {}", always.get().unwrap().contains(&state), may_build.get().unwrap().contains(&state))
+            }
+            version => BlockRegistries::get_mappings(version.parse().unwrap()).unwrap().get_bedrock_block_id(state).to_string(),
+        };
+        report.compare(format!("{question} {}", name(state)), &format!("state {state}"), java, &rust);
+    }
+    report.finish();
+}
+
+#[tokio::test]
+async fn slots() {
+    // `ShulkerBox` and `SHULKER_BOX` are the same name
+    let plain = |name: &str| name.replace('_', "").to_uppercase();
+    let translators = init_registry();
+    let mut report = Report::new("slots");
+    for line in read("slots").lines() {
+        let [side, window, container, slot, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
+        if java.starts_with("throws") {
+            continue;
+        }
+        let kind = ContainerType::VALUES.iter().find(|it| {
+            let name = plain(&format!("{it:?}"));
+            name == plain(window) || format!("{name}TABLE") == plain(window)
+        });
+        let translator = kind.and_then(|kind| translators.get(*kind)).unwrap_or_else(|| panic!("no translator for {window}"));
+        let slot: i32 = slot.parse().unwrap();
+        let rust = if side == "java" {
+            let bedrock = translator.java_slot_to_bedrock_container(slot);
+            let (container, kind) = (format!("{:?}", bedrock.container), format!("{:?}", translator.slot_type(slot)));
+            format!("{} {} {} {}", translator.java_slot_to_bedrock(slot), plain(&container), bedrock.slot, plain(&kind))
+        } else {
+            let container = ContainerSlotType::ALL.iter().find(|it| plain(&format!("{it:?}")) == plain(container));
+            let container = *container.unwrap_or_else(|| panic!("no container {line}"));
+            translator.bedrock_slot_to_java(container, slot).to_string()
+        };
+        report.compare(format!("{side} {window} {container}"), &format!("slot {slot}"), &plain(java), &rust);
+    }
+    report.finish();
+}

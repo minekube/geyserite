@@ -21,7 +21,10 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
 import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec_v3;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.math.vector.Vector3d;
@@ -44,6 +47,7 @@ import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.text.GeyserLocale;
+import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.network.codec.PacketDefinition;
@@ -65,6 +69,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.*;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.RegistryEntry;
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.*;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundRegistryDataPacket;
@@ -88,12 +93,15 @@ public class Oracle {
         Vectors.load(Path.of(args[0]));
         start();
         registries();
+        Covered.begin();
         if (wanted(only, "texts")) texts();
         if (wanted(only, "items")) items();
         if (wanted(only, "entities")) entities();
         if (wanted(only, "packets")) packets();
         if (wanted(only, "effects")) effects();
         if (wanted(only, "blocks")) blocks();
+        if (wanted(only, "slots")) slots();
+        Covered.write(directory.resolve(String.join("-", only) + ".covered"));
         System.out.print(NOTES);
         System.exit(0);
     }
@@ -240,6 +248,11 @@ public class Oracle {
             }
             return common.toString();
         }
+
+        /** The hash of an item, which is another one after each start of Java: "GeyserHash" and an int */
+        static String withoutHash(String bytes) {
+            return bytes.replaceAll("(?<=47657973657248617368)[0-9a-f]{8}", "00000000");
+        }
     }
 
     /** Somebody who gets the packets */
@@ -268,7 +281,7 @@ public class Oracle {
             try {
                 ByteBuf bytes = Unpooled.buffer();
                 definition.getSerializer().serialize(bytes, session.getUpstream().getCodecHelper(), packet);
-                sent.add(new Scene.Sent(definition.getId(), name, ByteBufUtil.hexDump(bytes)));
+                sent.add(new Scene.Sent(definition.getId(), name, Scene.withoutHash(ByteBufUtil.hexDump(bytes))));
             } catch (Throwable error) {
                 sent.add(new Scene.Sent(-1, name, error.getClass().getSimpleName()));
             }
@@ -626,6 +639,30 @@ public class Oracle {
                 line(out, "outline", String.valueOf(state), boxes(BlockRegistries.SHAPES.get(state)));
                 line(out, "waterlogged", String.valueOf(state), String.valueOf(BlockRegistries.WATERLOGGED.get().get(state)));
                 line(out, "interactive", String.valueOf(state), BlockRegistries.INTERACTIVE.get().get(state) + " " + BlockRegistries.INTERACTIVE_MAY_BUILD.get().get(state));
+            }
+        }
+    }
+
+    /** Every slot of every kind of window, in both directions */
+    static void slots() throws Exception {
+        try (PrintWriter out = file("slots")) {
+            for (ContainerType type : ContainerType.values()) {
+                var translator = InventoryTranslator.inventoryTranslator(type);
+                if (translator == null) continue;
+                int slots = translator.size + InventoryTranslator.PLAYER_INVENTORY_SIZE;
+                for (int slot = 0; slot < slots; slot++) {
+                    int java = slot;
+                    line(out, "java", type.name(), "-", String.valueOf(slot), answer(() -> {
+                        var bedrock = translator.javaSlotToBedrockContainer(java, null);
+                        return String.join(" ", String.valueOf(translator.javaSlotToBedrock(java)), bedrock.container().name(), String.valueOf(bedrock.slot()), translator.getSlotType(java).name());
+                    }));
+                }
+                for (ContainerSlotType container : ContainerSlotType.values()) {
+                    for (int slot = 0; slot < 54; slot++) {
+                        var bedrock = new ItemStackRequestSlotData(container, slot, 0, new FullContainerName(container, null));
+                        line(out, "bedrock", type.name(), container.name(), String.valueOf(slot), answer(() -> String.valueOf(translator.bedrockSlotToJava(bedrock))));
+                    }
+                }
             }
         }
     }

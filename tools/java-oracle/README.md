@@ -1,0 +1,47 @@
+# Java oracle
+
+Runs the original Java classes and our Rust code with the same input and compares what comes out.
+
+```bash
+cd tools/java-oracle
+bun install
+bun run oracle                  # everything
+bun run oracle items --many 10  # one topic, with ten times as many random questions
+bun run oracle packets --seed 7 # other random questions
+```
+
+It needs Java 25 or newer and Rust. The first run downloads the build of Geyser named in `geyser.json` and checks its
+checksum. Nothing is started: no server, no network, no Mojang files. The registries of Geyser are loaded and one session
+per Bedrock version is made, whose packets are kept instead of sent.
+
+| Topic | Question | Answer |
+| --- | --- | --- |
+| `texts` | random text components, texts with formatting codes | what `MessageTranslator` makes of them |
+| `items` | every item, and every data component with random values, for each Bedrock version | the Bedrock item of `ItemTranslator` |
+| `blocks` | every state of every Java block | its number in each Bedrock version, collision, outline, water, interaction |
+| `entities` | every entity with random values of all its metadata, and all entity events | the Bedrock packets |
+| `effects` | every sound, every particle, every level event | the Bedrock packets |
+| `packets` | every packet of the game with random values, next to a few entities | the Bedrock packets |
+| `bedrock-codec` | random packets of every Bedrock version, written by Cloudburst | our codec reads them and writes the same bytes |
+| `java-codec` | random packets, components and metadata, written by MCProtocolLib | the same for our Java codec |
+
+## Without Java
+
+`--store` keeps the answers in the repository, so `cargo test` compares them everywhere. They are in
+`crates/geyserite-core/tests/oracle/`, `crates/bedrock-protocol-rs/tests/fixtures/cloudburst.tsv` and
+`crates/geyserite-protocol-java/tests/data/`. All values are made up. Nothing in them is from a player or from Mojang.
+
+## After the pin moves
+
+1. Put the new build into `geyser.json`: its `git.properties` must name the commit of the pin.
+2. `bun run oracle --store`. Where it does not compile, Java has renamed something in `Oracle.java`.
+3. What differs now is what is left to port.
+
+## When something differs
+
+A failing test groups what is alike and shows the shortest example of each group. The whole list is in
+`target/oracle/<topic>.txt`. Java is right, unless the difference is meant and listed with its reason in `KNOWN` in
+`crates/geyserite-core/src/oracle.rs`.
+
+Not compared: questions that Java answers with an exception, and numbers that Java makes up. Each scene runs four times in Java, and
+a number that changes has dots instead of digits.
