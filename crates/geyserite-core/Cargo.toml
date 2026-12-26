@@ -87,6 +87,7 @@ hickory-resolver = { version = "0.26.4", default-features = false, features = ["
 
 # What the system knows about the process
 libc = "0.2"
+socket2 = "0.6"
 
 # For the file with what nobody reads right now
 tempfile = "3.24"

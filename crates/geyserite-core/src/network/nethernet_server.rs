@@ -29,7 +29,7 @@ use tracing::{debug, error, info, warn};
 
 use super::external_signaling::ExternalSignaling;
 use super::server::own_port;
-use super::{bedrock_ping_handler, raknet_server, secret_value, trusted_proxies};
+use super::{bedrock_ping_handler, raknet_server, receive_buffers, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
@@ -174,7 +174,9 @@ pub(super) fn signaling_address(bedrock: SocketAddr, property: impl Fn(&str) -> 
 /// Takes the port of NetherNet connections, for when built-in signaling has not.
 pub(super) async fn bind_webrtc(config: &GeyserConfig, plan: &Plan) -> anyhow::Result<Arc<WebRtcPort>> {
     let relays = trusted_proxies::parse(&config.advanced.bedrock.webrtc_proxy_protocol_relays).await;
-    Ok(Arc::new(WebRtcPort::bind(plan.webrtc, relays)?))
+    let port = Arc::new(WebRtcPort::bind(plan.webrtc, relays)?);
+    limit_receive_buffer(&port);
+    Ok(port)
 }
 
 /// Starts built-in signaling as the config says.
@@ -264,6 +266,9 @@ async fn listen(
     })
     .await
     .context(could_not_start(config))?;
+    if let Some(port) = listener.port() {
+        limit_receive_buffer(&port);
+    }
 
     let signaling = listener.signaling_address();
     if listener.webrtc_port() == signaling.port() {
@@ -276,6 +281,12 @@ async fn listen(
     }
     let info = BuiltinInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
+}
+
+fn limit_receive_buffer(port: &WebRtcPort) {
+    if let Some(size) = receive_buffers::for_clients() {
+        port.set_receive_buffer(size);
+    }
 }
 
 /// Joins that an address with too many was refused.

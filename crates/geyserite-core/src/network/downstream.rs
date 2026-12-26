@@ -28,8 +28,10 @@ use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
 use parking_lot::ReentrantMutex;
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::{TcpSocket, TcpStream};
+use tokio::net::TcpStream;
 use tokio::sync::{watch, Semaphore, SemaphorePermit};
+
+use super::receive_buffers::{self, ServerBuffer};
 
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -123,25 +125,6 @@ fn lifecycle_event_after_write(
     (write_succeeded && diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand).then_some(
         crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandWritten,
     )
-}
-
-/// How much the kernel may keep for us of what the server sent, if that isn't up to the kernel. It starts with 128 KiB
-/// and gets up to 6 MiB for a connection that was read fast, as when a player joins. That counts for the limit of a
-/// container as long as we don't read. Linux takes twice of what it is told, so this is 256 KiB there.
-///
-/// A smaller buffer makes a server that is far away slower: these are about 5 MB a second if there and back takes
-/// 50 ms. So everybody without such a limit keeps what the kernel does, as in Java.
-fn receive_buffer(memory_limit: Option<u64>) -> Option<u32> {
-    const SMALL: u64 = 512 * 1024 * 1024;
-    memory_limit.filter(|limit| *limit <= SMALL).map(|_| 128 * 1024)
-}
-
-async fn open(address: SocketAddr, receive_buffer: Option<u32>) -> io::Result<TcpStream> {
-    let Some(size) = receive_buffer else { return TcpStream::connect(address).await };
-    let socket = if address.is_ipv4() { TcpSocket::new_v4()? } else { TcpSocket::new_v6()? };
-    // Has to be known before the connection is made, as both sides agree on the scale of the window then
-    socket.set_recv_buffer_size(size)?;
-    socket.connect(address).await
 }
 
 /// Packets are written together until they have this many bytes
@@ -336,6 +319,8 @@ pub struct DownstreamReader {
     codec: PacketCodec,
     /// Without any room as long as nothing comes
     buffer: BytesMut,
+    /// What the kernel has for this connection, if that isn't up to the kernel
+    kernel_buffer: Option<ServerBuffer>,
     connected: watch::Receiver<bool>,
     /// Reading can be cancelled
     listens_since: Option<Instant>,
@@ -397,6 +382,9 @@ impl DownstreamReader {
                 Ok(Ok(size)) => {
                     let now = Instant::now();
                     self.caught_up.received(size, now - listens_since, now);
+                    if let Some(buffer) = &mut self.kernel_buffer {
+                        buffer.received(size, now, self.reader.as_ref());
+                    }
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
                 }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
@@ -465,14 +453,14 @@ impl DownstreamSession {
     /// Connects to a Java server. The preamble is written before any packet.
     pub async fn connect(address: SocketAddr, preamble: Option<Vec<u8>>) -> io::Result<(Self, DownstreamReader)> {
         let connecting = async {
-            let mut stream = open(address, receive_buffer(crate::memory::limit())).await?;
+            let (mut stream, buffer) = receive_buffers::connect(address, crate::memory::limit()).await?;
             stream.set_nodelay(true)?;
             if let Some(preamble) = preamble {
                 stream.write_all(&preamble).await?;
             }
-            Ok::<_, io::Error>(stream)
+            Ok::<_, io::Error>((stream, buffer))
         };
-        let stream = tokio::time::timeout(TIMEOUT, connecting)
+        let (stream, kernel_buffer) = tokio::time::timeout(TIMEOUT, connecting)
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let (reader, writer) = stream.into_split();
@@ -483,6 +471,7 @@ impl DownstreamSession {
             reader,
             codec: reading_codec(std::env::var(VALIDATE_DECOMPRESSION).ok()),
             buffer: BytesMut::new(),
+            kernel_buffer,
             large_packet: None,
             broken: None,
             connected,
@@ -1021,37 +1010,6 @@ mod tests {
             other.send_packet(&packet(1, b"")).unwrap();
         }
         assert!(other.is_behind());
-    }
-
-    #[tokio::test]
-    async fn the_kernel_keeps_less_of_a_server_if_the_memory_is_limited() {
-        const GIB: u64 = 1024 * 1024 * 1024;
-        assert_eq!(receive_buffer(None), None);
-        assert_eq!(receive_buffer(Some(2 * GIB)), None);
-        let small = receive_buffer(Some(GIB / 16));
-        assert_eq!(small, Some(128 * 1024));
-
-        #[cfg(target_os = "linux")]
-        for host in ["127.0.0.1:0", "[::1]:0"] {
-            use std::os::fd::AsRawFd;
-
-            let listener = TcpListener::bind(host).await.unwrap();
-            let mut stream = open(listener.local_addr().unwrap(), small).await.unwrap();
-            let (mut server, _) = listener.accept().await.unwrap();
-            let sending = tokio::spawn(async move { while server.write_all(&[7; 64 * 1024]).await.is_ok() {} });
-            // The kernel would take more and more while it is read fast
-            let mut bytes = vec![0; 1024 * 1024];
-            let mut read = 0;
-            while read < 200 * 1024 * 1024 {
-                read += stream.read(&mut bytes).await.unwrap();
-            }
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            let mut unread: libc::c_int = 0;
-            // SAFETY: the socket is open, and this only writes the number
-            assert_eq!(unsafe { libc::ioctl(stream.as_raw_fd(), libc::FIONREAD, &mut unread) }, 0);
-            assert!((1..=256 * 1024).contains(&unread), "{unread} bytes");
-            sending.abort();
-        }
     }
 
     #[tokio::test]

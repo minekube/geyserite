@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use rak_rs::proxy_protocol;
-use socket2::{Domain, Protocol, Socket, Type};
+use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use str0m::ice::StunMessage;
 use tokio::net::UdpSocket;
 use tokio::sync::oneshot;
@@ -101,6 +101,13 @@ impl UdpMux {
             routes: Mutex::default(),
             unclaimed: OnceLock::new(),
         }))
+    }
+
+    /// How many bytes the system keeps until they are read. What doesn't fit is lost, and clients send it again.
+    pub fn set_receive_buffer(&self, size: usize) {
+        if let Err(error) = SockRef::from(&self.socket).set_recv_buffer_size(size) {
+            debug!("Could not change the buffer of the NetherNet socket: {error}");
+        }
     }
 
     /// Hands checks that name no registered connection to this from now on. Only once.
