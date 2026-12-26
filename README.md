@@ -112,7 +112,7 @@ It has to be more than what the parent has, and Kubernetes gives containers up t
 
 ### Little memory
 
-If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+If there is a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
 than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
 
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
