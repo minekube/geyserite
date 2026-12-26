@@ -199,13 +199,7 @@ impl LodestoneCache {
         }
 
         // Fall back to active lodestones
-        for pos in self.active_lodestones.values() {
-            if pos.id == id {
-                return Some(pos);
-            }
-        }
-
-        None
+        self.active_lodestones.values().find(|pos| pos.id == id)
     }
 
     /// Clear all cached lodestone data

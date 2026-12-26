@@ -10,18 +10,13 @@ use super::ProjectileEntity;
 use crate::entity::{base, EntityFlag, Vec3f};
 use crate::level::block::{get_slipperiness, get_water_level};
 
+#[derive(Default)]
 pub struct ItemEntity {
     parent: ProjectileEntity,
     /// It is only translated when it is sent
     item: Field<Option<ItemStackJava>>,
     /// -1 is no water
     water_level: Field<Option<i32>>,
-}
-
-impl Default for ItemEntity {
-    fn default() -> Self {
-        Self { parent: ProjectileEntity::default(), item: Field::default(), water_level: Field::default() }
-    }
 }
 
 impl EntityClass for ItemEntity {

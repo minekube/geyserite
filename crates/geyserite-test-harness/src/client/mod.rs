@@ -348,7 +348,9 @@ impl LostClient {
 impl Drop for LostClient {
     fn drop(&mut self) {
         // Dropping the connection first would say goodbye
-        self.runtime.take().map(tokio::runtime::Runtime::shutdown_background);
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
     }
 }
 

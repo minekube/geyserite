@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/api/entity/definition/GeyserEntityDefinition.java
 //! - org/geysermc/geyser/api/entity/definition/JavaEntityType.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/definition
 
 use std::sync::Arc;

@@ -1542,7 +1542,7 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
         nbtx::Value::Double(value) => buf.put_f64(*value),
         nbtx::Value::ByteArray(array) => {
             buf.put_i32(array.len() as i32);
-            array.iter().for_each(|value| buf.put_u8(*value as u8));
+            array.iter().for_each(|value| buf.put_u8(*value));
         }
         nbtx::Value::String(string) => write_string(buf, &to_modified_utf8(string)),
         nbtx::Value::List(list) => {

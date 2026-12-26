@@ -360,8 +360,8 @@ mod tests {
             // No book means no hasBook/page/totalPages/book fields at all (matches Java: the
             // `else` branch just returns the constant tag, unlike the old pre-fix behavior
             // which always emitted hasBook=0).
-            assert!(compound.get("hasBook").is_none());
-            assert!(compound.get("book").is_none());
+            assert!(!compound.contains_key("hasBook"));
+            assert!(!compound.contains_key("book"));
         } else {
             panic!("Expected compound tag");
         }
@@ -384,7 +384,7 @@ mod tests {
                 other => panic!("Expected book compound, got {:?}", other),
             }
             // The fix commit removed the standalone `isMovable` field lecterns used to add.
-            assert!(compound.get("isMovable").is_none());
+            assert!(!compound.contains_key("isMovable"));
         } else {
             panic!("Expected compound tag");
         }

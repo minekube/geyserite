@@ -141,7 +141,7 @@ impl BitArrayVersion {
         if self.entries_per_word() == 0 {
             return 0;
         }
-        (size + self.entries_per_word() as usize - 1) / self.entries_per_word() as usize
+        size.div_ceil(self.entries_per_word() as usize)
     }
 
     /// Create a new bit array with the given size

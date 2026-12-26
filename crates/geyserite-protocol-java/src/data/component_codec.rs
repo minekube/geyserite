@@ -276,7 +276,7 @@ mod text {
         Ok(json)
     }
 
-    pub fn write(json: &String, buf: &mut BytesMut) {
+    pub fn write(json: &str, buf: &mut BytesMut) {
         write_nbt(buf, &NbtComponentSerializer::json_component_to_tag(json));
     }
 }

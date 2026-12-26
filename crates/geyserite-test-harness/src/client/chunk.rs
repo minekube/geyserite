@@ -113,8 +113,8 @@ fn read_storage(data: &mut Bytes, biomes: bool) -> Result<Box<[u32]>> {
     }
     ensure!(matches!(bits, 0..=6 | 8 | 16), "{bits} bits per block");
     let mut words = Vec::new();
-    if bits > 0 {
-        let count = BLOCKS.div_ceil(32 / bits);
+    if let Some(in_word) = 32_usize.checked_div(bits) {
+        let count = BLOCKS.div_ceil(in_word);
         ensure!(data.remaining() >= count * 4, "too short for the indices");
         words.extend((0..count).map(|_| data.get_u32_le()));
     }

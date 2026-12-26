@@ -487,7 +487,7 @@ fn offered(offer: &str, family: Family) -> Option<Claimed> {
         && lines.iter().filter(|line| **line == "a=end-of-candidates").count() == 1;
     let ufrag = one("a=ice-ufrag:")?;
     let fields: Vec<&str> = one("a=candidate:")?.split(' ').collect();
-    if !valid || !(8..=20).contains(&fields.len()) || fields.len() % 2 != 0 {
+    if !valid || !(8..=20).contains(&fields.len()) || !fields.len().is_multiple_of(2) {
         return None;
     }
     let host = fields[7] == "host";

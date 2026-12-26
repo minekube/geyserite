@@ -74,20 +74,6 @@ impl JavaGeyserProcess {
     }
 }
 
-#[cfg(test)]
-mod java_capture_policy_tests {
-    use super::JavaGeyserProcess;
-
-    #[tokio::test]
-    async fn java_capture_process_fails_before_startup() {
-        let error = match JavaGeyserProcess::start(19132, 25565).await {
-            Ok(_) => panic!("legacy raw capture must be disabled"),
-            Err(error) => error,
-        };
-        assert!(error.to_string().contains("CAPTURE_ARTIFACT_POLICY.md"));
-    }
-}
-
 impl Drop for JavaGeyserProcess {
     fn drop(&mut self) {
         let _ = self.process.kill();
@@ -428,4 +414,18 @@ fn free_port() -> Result<u16> {
         }
     }
     bail!("there is no free port")
+}
+
+#[cfg(test)]
+mod java_capture_policy_tests {
+    use super::JavaGeyserProcess;
+
+    #[tokio::test]
+    async fn java_capture_process_fails_before_startup() {
+        let error = match JavaGeyserProcess::start(19132, 25565).await {
+            Ok(_) => panic!("legacy raw capture must be disabled"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("CAPTURE_ARTIFACT_POLICY.md"));
+    }
 }

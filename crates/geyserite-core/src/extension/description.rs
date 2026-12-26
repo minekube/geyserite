@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/api/extension/ExtensionDescription.java
 //! - org/geysermc/geyser/extension/GeyserExtensionDescription.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionDescription.java
 
 use regex::Regex;

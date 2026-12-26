@@ -268,10 +268,10 @@ async fn helps_a_player_only_while_the_provider_may_ask() {
     let key = TestKey::new("T001");
     let login = OperatorIdentity::generate("player").public_key();
     let ask = |dialer: &mut Dialer, id: &str, generation: u64| {
-        let side = key.credentials(&server.host, "whoever", login.clone(), 14_000);
+        let side = key.credentials(&server.host, "whoever", login, 14_000);
         let expires_at = super::super::unix_millis() + 14_000;
         let (id, offer) = (id.repeat(16), dialer.offer("typ host"));
-        let mut join = assisted_join(&server.host, &id, &offer, Some(login.clone()), &side, expires_at);
+        let mut join = assisted_join(&server.host, &id, &offer, Some(login), &side, expires_at);
         join["instanceId"] = INSTANCE.into();
         join["generation"] = generation.into();
         join["keyId"] = profile["admissionKeyId"].clone();

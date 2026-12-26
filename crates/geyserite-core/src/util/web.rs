@@ -143,7 +143,7 @@ pub struct SrvRecord {
 
 impl SrvRecord {
     /// Parse from a space-separated string
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         let parts: Vec<&str> = s.split_whitespace().collect();
         if parts.len() >= 4 {
             Some(Self {
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn test_srv_record() {
-        let record = SrvRecord::from_str("10 5 25565 mc.example.com.").unwrap();
+        let record = SrvRecord::parse("10 5 25565 mc.example.com.").unwrap();
         assert_eq!(record.priority, 10);
         assert_eq!(record.weight, 5);
         assert_eq!(record.port, 25565);

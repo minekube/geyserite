@@ -115,7 +115,7 @@ impl From<&CaptureEntry> for PacketSummary {
 }
 
 /// Comparison configuration
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CompareConfig {
     /// Whether to compare packet order strictly
     pub strict_order: bool,
@@ -127,18 +127,6 @@ pub struct CompareConfig {
     pub direction_filter: Option<Direction>,
     /// Maximum divergences before stopping
     pub max_divergences: Option<usize>,
-}
-
-impl Default for CompareConfig {
-    fn default() -> Self {
-        Self {
-            strict_order: false,
-            compare_data: false,
-            ignore_packets: HashSet::new(),
-            direction_filter: None,
-            max_divergences: None,
-        }
-    }
 }
 
 impl CompareConfig {

@@ -4,6 +4,7 @@
 //! - org/geysermc/geyser/api/entity/data/GeyserEntityDataType.java
 //! - org/geysermc/geyser/api/entity/data/GeyserListEntityDataType.java
 //! - org/geysermc/geyser/api/entity/data/GeyserEntityDataTypes.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/data
 
 use std::{fmt, marker::PhantomData, ops::Deref};

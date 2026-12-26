@@ -14,7 +14,7 @@ macro_rules! packets {
     ($($id:literal $packet:ident $recipient:ident $since:literal .. $($until:literal)?;)*) => {
         pub(super) fn definitions(version: i32) -> Vec<PacketDefinition> {
             let mut packets = Vec::new();
-            $(if version >= $since $(&& version < $until)? {
+            $(if ($since..$($until)?).contains(&version) {
                 packets.push(PacketDefinition::new::<$packet>($id, stringify!($packet), $recipient));
             })*
             packets

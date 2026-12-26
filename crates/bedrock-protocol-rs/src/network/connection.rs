@@ -147,7 +147,7 @@ impl Connection {
     pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
         let connection = rak_rs::Client::default().connect(server).await;
         let connection = connection.map_err(|error| ConnectionError::RakNet(error.to_string()))?;
-        Ok(Self::from_rak(connection).to_server().await)
+        Ok(Self::from_rak(connection).as_server().await)
     }
 
     /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
@@ -157,11 +157,11 @@ impl Connection {
         key: &p384::ecdsa::SigningKey,
         claims: &super::nethernet::Claims,
     ) -> Result<Self, ConnectionError> {
-        Ok(super::nethernet::client::connect(server, key, claims).await?.to_server().await)
+        Ok(super::nethernet::client::connect(server, key, claims).await?.as_server().await)
     }
 
     #[cfg(feature = "test-utils")]
-    async fn to_server(self) -> Self {
+    async fn as_server(self) -> Self {
         lock(&self.codec).expect_server_batches();
         self
     }

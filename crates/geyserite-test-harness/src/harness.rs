@@ -174,36 +174,29 @@ advanced:
 
         while start.elapsed() < max_wait {
             // Try a UDP socket to see if port is reachable
-            match tokio::net::UdpSocket::bind("0.0.0.0:0").await {
-                Ok(sock) => {
-                    // Send a RakNet ping packet (UnconnectedPing = 0x01)
-                    // Format: [0x01, time (8 bytes), magic (16 bytes), client_guid (8 bytes)]
-                    let mut ping = Vec::with_capacity(33);
-                    ping.push(0x01); // UnconnectedPing
-                    ping.extend_from_slice(&0i64.to_be_bytes()); // time
-                    ping.extend_from_slice(&[0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78]); // magic
-                    ping.extend_from_slice(&12345u64.to_be_bytes()); // client_guid
+            if let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+                // Send a RakNet ping packet (UnconnectedPing = 0x01)
+                // Format: [0x01, time (8 bytes), magic (16 bytes), client_guid (8 bytes)]
+                let mut ping = Vec::with_capacity(33);
+                ping.push(0x01); // UnconnectedPing
+                ping.extend_from_slice(&0i64.to_be_bytes()); // time
+                ping.extend_from_slice(&[0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78]); // magic
+                ping.extend_from_slice(&12345u64.to_be_bytes()); // client_guid
 
-                    if sock.send_to(&ping, addr).await.is_ok() {
-                        // Wait briefly for response
-                        let mut buf = [0u8; 1024];
-                        match tokio::time::timeout(
-                            Duration::from_millis(500),
-                            sock.recv_from(&mut buf)
-                        ).await {
-                            Ok(Ok((len, _))) if len > 0 && buf[0] == 0x1c => {
-                                // Got UnconnectedPong (0x1c) - server is ready!
-                                ready = true;
-                                tracing::info!("Geyserite is ready (responded to ping after {:?})", start.elapsed());
-                                break;
-                            }
-                            _ => {
-                                // No response yet, keep waiting
-                            }
-                        }
+                if sock.send_to(&ping, addr).await.is_ok() {
+                    // Wait briefly for response
+                    let mut buf = [0u8; 1024];
+                    let answer = tokio::time::timeout(
+                        Duration::from_millis(500),
+                        sock.recv_from(&mut buf)
+                    ).await;
+                    if matches!(answer, Ok(Ok((len, _))) if len > 0 && buf[0] == 0x1c) {
+                        // Got UnconnectedPong (0x1c) - server is ready!
+                        ready = true;
+                        tracing::info!("Geyserite is ready (responded to ping after {:?})", start.elapsed());
+                        break;
                     }
                 }
-                Err(_) => {}
             }
 
             sleep(Duration::from_millis(500)).await;
@@ -343,17 +336,15 @@ advanced:
                     // Collect all pending responses (PlayStatus, ResourcePacksInfo, etc.)
                     eprintln!("[HARNESS] Collecting responses after Login...");
                     let mut login_responses = 0;
-                    loop {
-                        match timeout(Duration::from_millis(200), mock_bedrock.receive_packet()).await {
-                            Ok(Ok(response)) => {
-                                login_responses += 1;
-                                received_count += 1;
-                                eprintln!("[HARNESS] Post-login response {}: {} (ID {})",
-                                    login_responses, response.packet_name, response.packet_id);
-                                self.bedrock_received.push(response);
-                            }
-                            _ => break, // Timeout or error, move on
-                        }
+                    // A timeout or an error ends it
+                    while let Ok(Ok(response)) =
+                        timeout(Duration::from_millis(200), mock_bedrock.receive_packet()).await
+                    {
+                        login_responses += 1;
+                        received_count += 1;
+                        eprintln!("[HARNESS] Post-login response {}: {} (ID {})",
+                            login_responses, response.packet_name, response.packet_id);
+                        self.bedrock_received.push(response);
                     }
                     eprintln!("[HARNESS] Collected {} post-login responses", login_responses);
                 }
@@ -527,7 +518,7 @@ advanced:
 
             // Log progress periodically
             let elapsed = collection_start.elapsed().as_secs();
-            if elapsed > 0 && elapsed % 10 == 0 {
+            if elapsed > 0 && elapsed.is_multiple_of(10) {
                 let queued = mock_java.pending_response_count();
                 eprintln!("[HARNESS] Progress: {} received, {} Java packets remaining, {:?} elapsed",
                     received_count, queued, collection_start.elapsed());
@@ -592,7 +583,7 @@ advanced:
             // Try to read stdout/stderr for debugging - get LAST 100 lines
             if let Some(stdout) = process.stdout.take() {
                 let all_lines: Vec<_> = std::io::BufRead::lines(std::io::BufReader::new(stdout))
-                    .filter_map(|l| l.ok())
+                    .map_while(Result::ok)
                     .collect();
                 let skip = all_lines.len().saturating_sub(100);
                 let output: Vec<_> = all_lines.into_iter().skip(skip).collect();
@@ -605,7 +596,7 @@ advanced:
             }
             if let Some(stderr) = process.stderr.take() {
                 let all_lines: Vec<_> = std::io::BufRead::lines(std::io::BufReader::new(stderr))
-                    .filter_map(|l| l.ok())
+                    .map_while(Result::ok)
                     .collect();
                 let skip = all_lines.len().saturating_sub(100);
                 let output: Vec<_> = all_lines.into_iter().skip(skip).collect();

@@ -128,12 +128,8 @@ pub(crate) fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
 fn sanitize_lp_vec3_component(d: f64) -> f64 {
     if d.is_nan() {
         0.0
-    } else if d < -1.717_986_918_3E10 {
-        -1.717_986_918_3E10
-    } else if d > 1.717_986_918_3E10 {
-        1.717_986_918_3E10
     } else {
-        d
+        d.clamp(-1.717_986_918_3E10, 1.717_986_918_3E10)
     }
 }
 
@@ -4411,7 +4407,7 @@ pub enum ChatTypeHolder {
     /// Reference to a registry entry by ID
     Id(i32),
     /// Custom inline chat type definition
-    Custom(ChatTypeData),
+    Custom(Box<ChatTypeData>),
 }
 
 /// Chat type decoration data
@@ -4613,10 +4609,10 @@ fn read_chat_type_holder(buf: &mut Bytes) -> Result<ChatTypeHolder> {
     if id != 0 {
         return Ok(ChatTypeHolder::Id(id - 1));
     }
-    Ok(ChatTypeHolder::Custom(ChatTypeData {
+    Ok(ChatTypeHolder::Custom(Box::new(ChatTypeData {
         chat: read_chat_type_decoration(buf)?,
         narration: read_chat_type_decoration(buf)?,
-    }))
+    })))
 }
 
 fn write_chat_type_holder(buf: &mut BytesMut, holder: &ChatTypeHolder) {
@@ -8645,10 +8641,10 @@ mod recipe_book_add_tests {
         };
         let packet = ClientboundDisguisedChatPacket {
             message: r#""hi""#.to_string(),
-            chat_type: ChatTypeHolder::Custom(ChatTypeData {
+            chat_type: ChatTypeHolder::Custom(Box::new(ChatTypeData {
                 chat: decoration("a"),
                 narration: decoration("b"),
-            }),
+            })),
             sender_name: r#""Steve""#.to_string(),
             target_name: Some(r#""Alex""#.to_string()),
         };

@@ -373,6 +373,7 @@ fn write_varint(buf: &mut Vec<u8>, value: i32) {
 /// Format depends on whether compression is enabled:
 /// - No compression header (before NetworkSettings): [varint length][packet_id][payload]
 /// - With compression header (after NetworkSettings): [header byte][data]
+///
 /// Parse all packets from a game packet batch.
 ///
 /// Bedrock protocol batches multiple packets into a single frame:

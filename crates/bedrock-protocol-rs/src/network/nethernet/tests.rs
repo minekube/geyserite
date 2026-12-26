@@ -9,6 +9,7 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/test/java/org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -441,12 +442,12 @@ impl Relay {
                 if silent.load(Ordering::Relaxed) {
                     continue;
                 }
-                if !sockets.contains_key(&client) {
+                if let Entry::Vacant(socket) = sockets.entry(client) {
                     let flow = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
                     let server = server.lock().unwrap().unwrap();
                     flow.connect(server).await.unwrap();
                     flows.lock().unwrap().insert(client, flow.local_addr().unwrap());
-                    sockets.insert(client, flow.clone());
+                    socket.insert(flow.clone());
                     let (front, silent) = (front.clone(), silent.clone());
                     tokio::spawn(async move {
                         let mut buffer = [0; 2048];

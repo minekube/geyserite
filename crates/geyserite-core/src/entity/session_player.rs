@@ -161,6 +161,7 @@ impl SessionPlayerEntity {
     /// Moves the player, on the client too
     ///
     /// Ported from: `PlayerEntity.moveAbsoluteRaw`
+    #[allow(clippy::too_many_arguments, reason = "the ones of Java")]
     pub fn move_absolute(
         &self,
         session: &GeyserSession,

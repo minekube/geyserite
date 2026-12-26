@@ -5,6 +5,7 @@
 mod action;
 mod built_in;
 mod button;
+#[allow(clippy::module_inception, reason = "the class of Java has the same name as its package")]
 mod dialog;
 mod holder;
 mod input;

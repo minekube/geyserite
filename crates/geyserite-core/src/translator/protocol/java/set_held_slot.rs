@@ -21,7 +21,7 @@ pub struct JavaSetHeldSlotTranslator;
 impl PacketTranslator<ClientboundSetHeldSlotPacket> for JavaSetHeldSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetHeldSlotPacket) {
         let hotbar_packet = PlayerHotbarPacket {
-            selected_hotbar_slot: packet.slot as i32,
+            selected_hotbar_slot: packet.slot,
             container_id: 0,
             select_hotbar_slot: true,
         };

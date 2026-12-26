@@ -105,7 +105,7 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
     let last_pos = session.last_chunk_position();
 
     // Only send update if chunk position changed
-    if last_pos.map_or(true, |pos| pos != new_chunk_pos) {
+    if last_pos != Some(new_chunk_pos) {
         use bedrock_protocol_rs::packet::{BlockPos, NetworkChunkPublisherUpdatePacket};
 
         // Calculate radius in blocks (render distance in chunks * 16 blocks per chunk)
@@ -158,9 +158,7 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 
                 // Write empty sub-chunk markers for remaining sub-chunks
                 // The marker 255 (0xFF) = (127 << 1) | 1 carries previous biome forward
-                for _ in 1..bedrock_sub_chunk_count {
-                    payload.push(0xFF);
-                }
+                payload.extend((1..bedrock_sub_chunk_count).map(|_| 0xFF));
 
                 // Write border blocks count (0 for non-edu edition)
                 payload.push(0);

@@ -203,7 +203,7 @@ impl Capture {
 
         // Check if we should use a gzipped version
         let gz_path = path.with_extension("jsonl.gz");
-        let (actual_path, is_gzipped) = if path.extension().map_or(false, |e| e == "gz") {
+        let (actual_path, is_gzipped) = if path.extension().is_some_and(|e| e == "gz") {
             // Explicit .gz path
             (path.to_path_buf(), true)
         } else if !path.exists() && gz_path.exists() {

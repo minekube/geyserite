@@ -148,7 +148,7 @@ macro_rules! own_format {
             type Value = Self;
 
             fn read(buf: &mut Bytes) -> Result<Self> {
-                Ok($name::read(buf)?)
+                $name::read(buf)
             }
 
             fn write(buf: &mut BytesMut, value: &Self) {

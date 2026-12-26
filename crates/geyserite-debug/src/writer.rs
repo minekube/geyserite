@@ -173,7 +173,7 @@ async fn writer_task(
                         packet_count += 1;
 
                         // Flush periodically (every 100 packets) instead of every packet
-                        if packet_count % 100 == 0 {
+                        if packet_count.is_multiple_of(100) {
                             if let Err(e) = writer.flush().await {
                                 error!("Failed to flush after {} packets: {}", packet_count, e);
                             }

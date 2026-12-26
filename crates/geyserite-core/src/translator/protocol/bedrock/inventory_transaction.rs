@@ -130,7 +130,7 @@ fn use_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
 
 fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacket, item: &str) {
     let block = &packet.block_position;
-    let clicked: BlockPos = (block.x, block.y as i32, block.z);
+    let clicked: BlockPos = (block.x, block.y, block.z);
     let (x, y, z) = clicked;
     let face = block_utils::Direction::from_ordinal(packet.block_face)
         .unwrap_or(block_utils::Direction::Down);
@@ -233,7 +233,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         && session.op_permission_level() >= 2
         && session.game_mode() == GameMode::Creative.id() as u32
     {
-        let editor = match &*bedrock_block {
+        let editor = match bedrock_block {
             "minecraft:jigsaw" => Some(ContainerType::JigsawEditor),
             "minecraft:structure_block" => Some(ContainerType::StructureEditor),
             _ => None,

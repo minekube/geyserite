@@ -482,7 +482,7 @@ impl MockJavaSession {
         let use_compression_format = self.compression.lock().client_compresses();
 
         // Read packet length (varint)
-        let packet_len = self.read_varint(&mut *stream).await?;
+        let packet_len = self.read_varint(&mut stream).await?;
         if packet_len == 0 {
             return Err(HarnessError::ConnectionFailed("Empty packet".to_string()));
         }
@@ -589,7 +589,7 @@ impl MockJavaSession {
     /// Call `flush()` after sending a batch of packets.
     pub async fn send_raw(&self, data: &[u8]) -> HarnessResult<()> {
         let mut stream = self.stream.lock().await;
-        self.send_raw_inner(&mut *stream, data).await
+        self.send_raw_inner(&mut stream, data).await
     }
 
     /// Internal send without acquiring lock (caller holds lock)

@@ -165,7 +165,7 @@ fn translate_chunk(
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
     let dimension = session.dimension_type();
     let custom_biomes = session.custom_biome_cache().bedrock_ids();
-    let translator = BiomeTranslator::new(&biomes, &custom_biomes, dimension.as_deref());
+    let translator = BiomeTranslator::new(biomes, &custom_biomes, dimension.as_deref());
     // Most sections have the same biomes as the one below
     let mut last: Option<(&DataPalette, BlockStorage)> = None;
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
@@ -534,7 +534,7 @@ mod tests {
         )]);
         let custom_biomes = custom_biomes(&[("test:biome", "test:bedrock_biome")]);
         let registries = session.java_registries();
-        assert!(session.custom_biome_cache().update(&custom_biomes, &registries.registry(JavaRegistries::BIOME)));
+        assert!(session.custom_biome_cache().update(&custom_biomes, registries.registry(JavaRegistries::BIOME)));
 
         let packet = chunk(vec![0; 8], vec![]);
         let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
