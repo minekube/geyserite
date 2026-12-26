@@ -58,6 +58,7 @@ use crate::registry::{ItemMappings, ItemRegistries};
 use crate::scoreboard::Scoreboard;
 use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use super::waiting_budget::Share;
 use crate::util::byte_store::StoredBytes;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
@@ -600,6 +601,7 @@ impl GeyserSession {
         let gameplay = crate::geyser::Geyser::try_instance()
             .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
+        let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
@@ -613,7 +615,7 @@ impl GeyserSession {
             language: RwLock::new(None),
             language_loading: Default::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
-            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
+            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version, share.clone())),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
                 crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
@@ -721,7 +723,7 @@ impl GeyserSession {
             world: RwLock::default(),
             item_mappings: Default::default(),
             erosion: Erosion::default(),
-            event_loop: Default::default(),
+            event_loop: super::event_loop::EventLoop::new(share),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),

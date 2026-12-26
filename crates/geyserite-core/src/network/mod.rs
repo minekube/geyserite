@@ -58,6 +58,7 @@ pub mod nethernet_connection_stats;
 mod nesting_tests;
 mod nethernet_server;
 pub(crate) mod outbox;
+pub(crate) mod place;
 pub mod protocol;
 mod raknet_server;
 mod resource_packs;

@@ -431,6 +431,11 @@ impl DownstreamReader {
         self.large_packet = None;
     }
 
+    /// Whether nobody else can have a large packet right now
+    pub(crate) fn has_large_packet(&self) -> bool {
+        self.large_packet.is_some()
+    }
+
     /// Tells whether the connection is encrypted and compressed
     pub fn codec(&self) -> &PacketCodec {
         &self.codec

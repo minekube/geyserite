@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use super::game_outcome_reporter::PlayerOutcome;
 use super::outbox::{Outbox, Packet};
 use super::protocol::is_supported;
+use crate::session::waiting_budget::Share;
 
 /// How long a client has to leave after it was told to. Like in Cloudburst's `BedrockPeer`.
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,6 +34,9 @@ const MAX_IN_TRANSPORT: usize = 128 * 1024;
 /// What may be left uncompressed while a client is behind: a batch that still gets more, and a packet that was too
 /// large for it
 const MOST_NOT_STORED: usize = 256 * 1024;
+
+/// With many players a share would get smaller than a chunk
+const LEAST_SHARE: usize = 64 * 1024;
 
 /// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
 const MAX_WAITING: usize = 16 * 1024 * 1024;
@@ -139,11 +143,12 @@ pub struct UpstreamSession {
 }
 
 impl UpstreamSession {
-    pub fn new(connection: Connection, protocol_version: i32) -> Self {
+    /// The share is the part of the player of what may wait for all players
+    pub(crate) fn new(connection: Connection, protocol_version: i32, share: Arc<Share>) -> Self {
         let address = connection.address();
         let connection = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
-        let outbox = Arc::new(Outbox::new(connection.max_batch_size()));
+        let outbox = Arc::new(Outbox::new(connection.max_batch_size(), share));
         let is_too_slow = Arc::new(AtomicBool::new(false));
         tokio::spawn(send_packets(outbox.clone(), connection.clone(), closed.clone(), is_too_slow.clone()));
         Self {
@@ -191,7 +196,7 @@ impl UpstreamSession {
 
     /// Whether so much has to be compressed for all players that nobody may translate ahead
     pub fn is_full(&self) -> bool {
-        self.outbox.is_full()
+        self.outbox.share().is_full()
     }
 
     /// Waits until everything is compressed that was sent, but not for a slow client or for anything unusual
@@ -224,9 +229,9 @@ impl UpstreamSession {
         async move {
             // While the transport is full, what waits is compressed and stored without the client. Only the
             // last batch stays as it is until there is room.
-            let least = || if connection.unsent_bytes() > MAX_IN_TRANSPORT { MOST_NOT_STORED } else { 0 };
+            let least = || if connection.unsent_bytes() > MAX_IN_TRANSPORT { MOST_NOT_STORED } else { LEAST_SHARE };
             let mut waited = false;
-            while outbox.has_more_than_share(least()) && !closed.load(Ordering::Acquire) && Instant::now() < end {
+            while outbox.share().has_too_much(least()) && !closed.load(Ordering::Acquire) && Instant::now() < end {
                 waited = true;
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
@@ -381,7 +386,7 @@ mod tests {
 
     use bedrock_protocol_rs::network::{Listener, PacketCodec};
 
-    use super::super::outbox::noise as noise_of;
+    use super::super::outbox::{noise as noise_of, share_for_test};
     use super::*;
 
     /// More than the transport should have
@@ -422,7 +427,7 @@ mod tests {
 
     /// Nobody answers, so the transport has more than it should
     async fn stuck_client() -> UpstreamSession {
-        let upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
         assert!(upstream.send(noise(0)));
         sent(&upstream).await;
         upstream
@@ -512,7 +517,7 @@ mod tests {
         let mut listener = crate::session::listener_for_test().await;
         let client = rak_rs::Client { mtu_sizes: vec![mtu], ..Default::default() };
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
-        (listener, client.unwrap(), UpstreamSession::new(connection.unwrap(), 0))
+        (listener, client.unwrap(), UpstreamSession::new(connection.unwrap(), 0, share_for_test()))
     }
 
     /// The packets of the next batch, which is neither compressed nor encrypted
@@ -551,7 +556,7 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_is_sent_after_it_was_closed() {
-        let upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
         assert!(upstream.send(Bytes::from_static(b"\x05")));
         assert!(upstream.close());
         assert!(upstream.is_closed());
@@ -567,7 +572,7 @@ mod tests {
             let connection = Connection::for_test();
             let game_version = game_version.to_owned();
             async move {
-                let mut upstream = UpstreamSession::new(connection.await, protocol);
+                let mut upstream = UpstreamSession::new(connection.await, protocol, share_for_test());
                 upstream.update_codec(&game_version);
                 assert_eq!(upstream.protocol_version(), protocol);
                 let mut data = bytes::BytesMut::new();
@@ -584,7 +589,7 @@ mod tests {
 
     #[tokio::test]
     async fn packets_wait_for_the_game_only_once() {
-        let mut upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        let mut upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
         let (first, second) = (Bytes::from_static(b"\x05"), Bytes::from_static(b"\x06"));
         assert_eq!(upstream.queue_post_start_game_packet(first.clone()), None);
         assert_eq!(upstream.next_post_start_game_packet(), Some(first));

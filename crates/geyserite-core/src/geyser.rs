@@ -485,6 +485,11 @@ impl Geyser {
     }
 
     /// Uploads the skins of Bedrock players for Java players, if the server has Floodgate
+    /// Whether no skin of a player who logs in now can be uploaded. Players can already log in while this starts.
+    pub fn uploads_no_skins(&self) -> bool {
+        self.running.lock().as_ref().is_some_and(|running| running.skin_uploader.is_none())
+    }
+
     pub fn skin_uploader(&self) -> Option<Arc<FloodgateSkinUploader>> {
         self.running.lock().as_ref()?.skin_uploader.clone()
     }

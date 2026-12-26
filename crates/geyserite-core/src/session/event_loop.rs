@@ -82,13 +82,12 @@ enum Place {
 /// Unwinds the stack if somebody else has the place. It is no panic, like [`ErosionCancellation`].
 struct PlaceRefused;
 
-#[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
     tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
     /// The part of the budget for what waits, which `network` uses as well
-    share: OnceLock<Arc<Share>>,
+    share: Arc<Share>,
     /// Missing for [`PLACE_OF_ALL`]
     place: OnceLock<&'static Semaphore>,
     /// Whether a task waits for an answer, and who reads that
@@ -157,6 +156,17 @@ impl Drop for WaitingBytes {
 }
 
 impl EventLoop {
+    pub(super) fn new(share: Arc<Share>) -> Self {
+        Self {
+            tasks: OnceLock::new(),
+            waiting: AtomicUsize::new(0),
+            share,
+            place: OnceLock::new(),
+            looks_up: watch::Sender::default(),
+            scheduled: Mutex::default(),
+        }
+    }
+
     /// The bytes of the packets that wait for their turn, and of the one whose turn it is
     pub(crate) fn waiting_bytes(&self) -> usize {
         self.share().bytes(Waits::Reading)
@@ -164,7 +174,7 @@ impl EventLoop {
 
     /// What this player has of the budget for everything that waits
     pub(crate) fn share(&self) -> &Arc<Share> {
-        self.share.get_or_init(|| Arc::new(Share::of_all()))
+        &self.share
     }
 
     fn place(&self) -> &'static Semaphore {
@@ -518,8 +528,10 @@ mod tests {
 
     /// Other tests don't count, as they run at the same time
     async fn session_among(budget: &'static Budget, place: &'static Semaphore) -> Arc<GeyserSession> {
-        let session = GeyserSession::shared_for_test().await;
-        session.event_loop.share.set(Arc::new(budget.share())).ok().unwrap();
+        let mut session = GeyserSession::for_test().await;
+        session.event_loop.share = Arc::new(budget.share());
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
         session.event_loop.place.set(place).ok().unwrap();
         session.start_event_loop();
         session

@@ -14,7 +14,7 @@ use bedrock_protocol_rs::network::{Connection, ConnectionError, DisconnectReason
 use bytes::Bytes;
 use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use super::api::define_network_channels;
@@ -22,6 +22,7 @@ use super::DownstreamSession;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::login_packet_handler::LoginPacketHandler;
+use super::place::in_place;
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
@@ -106,28 +107,13 @@ enum Received {
 const LARGE_BATCH: usize = 4 * 1024;
 
 /// How many large batches of clients, which are logins nearly always, are read at the same time. A login has a
-/// skin in it, and needs several times as much as it had on its way.
+/// skin in it, and needs several times as much as it had on its way. Whoever waits for the keys of Mojang
+/// doesn't keep it.
 static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
 const PLACES: usize = 4;
 
-/// Whoever isn't done after this time gives the place to the next one. They wait for something else then, like for
-/// the keys of Mojang.
-const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
-
 /// Whoever waited for so long goes on without a place
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
-
-/// Does the work, and gives the place back once that is done or takes too long
-async fn in_place<T>(place: Option<SemaphorePermit<'_>>, work: impl Future<Output = T>) -> T {
-    let mut work = pin!(work);
-    if place.is_some() {
-        if let Ok(done) = timeout(LONGEST_IN_WORK, work.as_mut()).await {
-            return done;
-        }
-        drop(place);
-    }
-    work.await
-}
 
 /// Handles the packets of a client until its connection is closed. That ends the session, too.
 async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>) {
@@ -331,21 +317,6 @@ mod tests {
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
         assert!(!session.is_closed());
         assert!(handled.load(Ordering::Acquire));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_large_batch_keeps_its_place_only_for_a_while() {
-        let places = Semaphore::new(1);
-        let (started, place) = (tokio::time::Instant::now(), || places.try_acquire().ok());
-        assert_eq!(in_place(place(), async { places.available_permits() }).await, 0);
-        assert_eq!(places.available_permits(), 1);
-
-        let slow = async {
-            let _next = places.acquire().await.unwrap();
-            started.elapsed()
-        };
-        assert_eq!(in_place(place(), slow).await, LONGEST_IN_WORK);
-        assert_eq!(places.available_permits(), 1);
     }
 
     #[tokio::test]

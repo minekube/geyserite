@@ -303,8 +303,14 @@ mod tests {
         let share = session.event_loop().share().clone();
         assert_eq!(session.count_what_waits(), 0);
         assert!(session.upstream().read().send(noise(1, 2000)));
+        // The processor still has to do something with it, which isn't up to the client
+        assert!(share.bytes(Place::Uncompressed) >= 2000);
+        assert_eq!(session.count_what_waits(), 0);
+        while session.upstream().read().queued() > 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
         let waiting = session.count_what_waits();
-        assert!(waiting >= 2000);
+        assert!(waiting >= 2000 && share.bytes(Place::Uncompressed) == 0);
         assert_eq!(share.bytes(Place::Stored) + share.bytes(Place::Transport), waiting);
         // Even with a small share the server only waits as long as its keep alive packets can
         assert!(!reading_waits(false, 2 * MIB, 4 * MIB, Duration::ZERO));

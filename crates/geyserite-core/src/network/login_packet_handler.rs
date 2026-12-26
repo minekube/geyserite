@@ -179,7 +179,7 @@ impl LoginPacketHandler {
     async fn start_session(&mut self, login: LoginIdentity) -> Result<Option<PacketHandler>, LoginError> {
         let session = &self.session;
         let LoginIdentity { mut chain, client_data, public_key } = login;
-        if Geyser::try_instance().is_none_or(|geyser| geyser.skin_uploader().is_none()) {
+        if Geyser::try_instance().is_none_or(|geyser| geyser.uploads_no_skins()) {
             // It is as large as the skin, and nobody else needs it
             chain.client_data_jwt = String::new();
         }
