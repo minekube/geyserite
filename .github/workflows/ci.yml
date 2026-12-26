@@ -27,7 +27,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  # What has to run. A change of the documentation compiles nothing
+  # What has to run. A change of the documentation or of the digest of an image compiles nothing
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -38,6 +38,7 @@ jobs:
     outputs:
       # The pull request of a release only has new version numbers, the code was tested on main
       rust: ${{ !startsWith(github.ref_name, 'release-please--') && (steps.filter.outputs.rust == 'true' || steps.filter.outputs.ci == 'true') }}
+      e2e: ${{ steps.filter.outputs.e2e == 'true' }}
       analyzer: ${{ steps.filter.outputs.analyzer == 'true' || steps.filter.outputs.ci == 'true' }}
 
     steps:
@@ -57,7 +58,11 @@ jobs:
               - '!.agents/**'
               - '!.github/**'
               - '!tools/**'
-              - '!renovate.json'
+              - '!e2e/**'
+              - '!{Dockerfile,.dockerignore,renovate.json}'
+            e2e:
+              - 'e2e/**'
+              - '!**/*.md'
             analyzer:
               - 'tools/port-analyzer/**'
             ci:
@@ -117,12 +122,14 @@ jobs:
           cache: clippy
 
       - name: Run clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
 
   e2e:
     name: End to end
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e)
+    if: >-
+      (needs.changes.outputs.rust == 'true' || needs.changes.outputs.e2e == 'true')
+      && (github.event_name != 'workflow_dispatch' || inputs.e2e)
     uses: ./.github/workflows/e2e.yml
 
   port-analyzer:
