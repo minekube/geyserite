@@ -17,7 +17,7 @@ use bytes::Bytes;
 use geyserite_protocol_java::data::read_data_component_patch;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
-use geyserite_protocol_java::packets::clientbound::{ClientboundEntityEventPacket, ClientboundSetEntityDataPacket, ClientboundSystemChatPacket, ContainerType};
+use geyserite_protocol_java::packets::clientbound::{ClientboundEntityEventPacket, ClientboundLevelEventPacket, ClientboundSetEntityDataPacket, ClientboundSystemChatPacket, ContainerType};
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use nbtx::Value;
@@ -271,7 +271,8 @@ async fn items() {
 }
 
 /// Java writes the entries of these in the order of a hash map
-const UNORDERED: [&str; 20] = [
+const UNORDERED: [&str; 22] = [
+    "AvailableEntityIdentifiersPacket", "CreativeContentPacket",
     "StructureTemplateDataResponsePacket",
     "ItemComponentPacket", "JigsawStructureDataPacket", "SetHudPacket", "StartGamePacket", "SyncEntityPropertyPacket", "VoxelShapesPacket",
     "ItemStackResponsePacket", "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
@@ -291,22 +292,48 @@ fn without_hash(packet: &[u8]) -> Vec<u8> {
     bytes
 }
 
+/// Where the block entities of a chunk begin. They are at its end, and only the order in them is left to a hash map.
+fn block_entities(chunk: &[u8]) -> usize {
+    // A compound without a name, and the type and name of its first entry
+    let starts = |rest: &[u8]| match rest {
+        [10, 0, 3, 1, b'x' | b'y' | b'z', ..] => true,
+        [10, 0, 1..=10, length @ 2..=30, name @ ..] => name.iter().take(*length as usize).all(u8::is_ascii_alphabetic),
+        _ => false,
+    };
+    (0..chunk.len()).find(|&at| starts(&chunk[at..])).unwrap_or(chunk.len())
+}
+
+fn sorted(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    bytes.sort_unstable();
+    bytes
+}
+
 /// Java has dots instead of numbers that are random
 fn same(name: &str, java: &str, rust: &[u8]) -> bool {
     if java == "?" {
         return true;
     }
+    // It has a random color, which can be the same in all runs of Java
+    const GLOW: &[u8] = b"glow_particle";
+    if name == "SpawnParticleEffectPacket" && java.contains(&to_hex(GLOW)) {
+        return rust.windows(GLOW.len()).any(|bytes| bytes == GLOW);
+    }
     let rust = without_hash(rust);
     if java.contains('.') {
-        let digits = rust.iter().flat_map(|byte| format!("{byte:02x}").into_bytes());
-        return java.len() == rust.len() * 2 && java.bytes().zip(digits).all(|(java, rust)| java == b'.' || java == rust);
+        let known = java.as_bytes().chunks(2).zip(&rust).filter(|(java, _)| !java.contains(&b'.'));
+        let (java_known, rust_known): (Vec<_>, Vec<_>) = known.map(|(java, rust)| (java.to_vec(), to_hex(&[*rust]).into_bytes())).unzip();
+        let (mut java_sorted, mut rust_sorted) = (java_known.clone(), rust_known.clone());
+        java_sorted.sort();
+        rust_sorted.sort();
+        return java.len() == rust.len() * 2
+            && (java_known == rust_known || UNORDERED.contains(&name) && java_sorted == rust_sorted);
     }
     let java = hex(java);
-    let sorted = |bytes: &[u8]| {
-        let mut bytes = bytes.to_vec();
-        bytes.sort_unstable();
-        bytes
-    };
+    if name == "LevelChunkPacket" {
+        let ((java, java_end), (rust, rust_end)) = (java.split_at(block_entities(&java)), rust.split_at(block_entities(&rust)));
+        return java == rust && sorted(java_end) == sorted(rust_end);
+    }
     *java == *rust || UNORDERED.contains(&name) && sorted(&java) == sorted(&rust)
 }
 
@@ -372,8 +399,24 @@ async fn scenes(topic: &'static str) {
         report.compared += 1;
         // One for each entity, in the order of a hash map
         const SYNC_ENTITY_PROPERTY: i32 = 165;
-        java.sort_by_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then_some(*bytes));
-        rust.sort_by_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| bytes.clone()));
+        java.sort_by_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| sorted(&hex(bytes))));
+        rust.sort_by_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| sorted(bytes)));
+        // Java sends some block entities twice, for example that of a flower pot
+        const BLOCK_ENTITY_DATA: i32 = 56;
+        let is_first = |seen: &mut Vec<Vec<u8>>, bytes: &[u8]| {
+            let bytes = sorted(bytes);
+            let is_first = !seen.contains(&bytes);
+            seen.push(bytes);
+            is_first
+        };
+        java.reverse();
+        rust.reverse();
+        let mut seen = Vec::new();
+        java.retain(|(id, _, bytes)| *id != BLOCK_ENTITY_DATA || is_first(&mut seen, bytes.as_bytes()));
+        let mut seen = Vec::new();
+        rust.retain(|(id, bytes)| *id != BLOCK_ENTITY_DATA || is_first(&mut seen, bytes));
+        java.reverse();
+        rust.reverse();
         let equal = |java: &[(i32, &str, &str)], rust: &[(i32, Bytes)]| {
             java.len() == rust.len()
                 && java.iter().zip(rust).all(|((id, name, java), (other, rust))| id == other && same(name, java, rust))
@@ -391,7 +434,7 @@ async fn scenes(topic: &'static str) {
         let mut rust_shown: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
         rust_shown.extend(rust_to_server.iter().map(|(id, bytes)| format!("\n      {id} {}", to_hex(bytes))));
         let kind = match topic {
-            "entities" => format!("{scene} {}", describe(way, &packet)),
+            "entities" | "effects" => format!("{scene} {}", describe(way, &packet)),
             "world" | "client" => format!("{scene} {name}"),
             _ => scene.to_string(),
         };
@@ -413,6 +456,9 @@ fn describe(way: &str, packet: &RawPacket) -> String {
     }
     if registry.get_clientbound_id::<ClientboundEntityEventPacket>() == Some(packet.id) {
         return format!("event {}", packet.data[4]);
+    }
+    if registry.get_clientbound_id::<ClientboundLevelEventPacket>() == Some(packet.id) {
+        return format!("event {}", ClientboundLevelEventPacket::deserialize(data).unwrap().event_id);
     }
     String::new()
 }
