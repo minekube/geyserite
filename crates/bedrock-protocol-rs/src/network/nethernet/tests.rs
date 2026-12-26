@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use futures::future::join_all;
 use p384::ecdsa::SigningKey;
 use p384::elliptic_curve::Generate;
 use rak_rs::Throttle;
@@ -792,6 +793,28 @@ async fn what_is_on_its_way_does_not_wait_anymore() {
         connection.send_raw(vec![7; 20_000].into()).await.unwrap();
     }
     assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_sent_after_a_quiet_moment_is_not_lost_at_once() {
+    const MESSAGES: u64 = 8;
+    let players = (0..4).map(|_| async {
+        let mut server = NetherNetListener::bind(config()).await.unwrap();
+        let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(50)).await;
+        // As often as the statistics are updated
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = connection.nethernet_stats().unwrap().bytes_sent;
+        for _ in 0..MESSAGES {
+            connection.send_raw(vec![7; 1000].into()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(850)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        connection.nethernet_stats().unwrap().bytes_sent - before
+    });
+    let sent: u64 = join_all(players).await.into_iter().sum();
+    // A few can really be late on a busy machine
+    let once = 4 * MESSAGES * 1000;
+    assert!(sent >= once && sent < once * 3 / 2, "{sent} bytes for {once}");
 }
 
 /// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`

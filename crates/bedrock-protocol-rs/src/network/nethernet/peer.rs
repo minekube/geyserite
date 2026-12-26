@@ -550,6 +550,9 @@ impl Peer {
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
                     Some(Command::Send(message)) => {
+                        // The transport only knows the time of its last input. After a quiet moment what it sends now
+                        // would be late already, count as lost, and make everything after it slow.
+                        self.input(Input::Timeout(Instant::now()))?;
                         self.shared.waiting.fetch_add(message.len(), Ordering::AcqRel);
                         self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
                         self.waiting.push(message);
