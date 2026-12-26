@@ -105,7 +105,7 @@ impl Translations {
             let mut places = [0; PLACES_AT_ONCE * PLACE];
             let places = &mut places[..count * PLACE];
             self.content.read(u64::from(self.table) + u64::from(place) * PLACE as u64, places)?;
-            for place in places.chunks_exact(PLACE) {
+            for place in places.as_chunks::<PLACE>().0 {
                 match (number(place), number(&place[4..])) {
                     (_, 0) => break 'places,
                     (its_hash, text) if its_hash == hash => found.push(text - 1),

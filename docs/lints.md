@@ -33,6 +33,7 @@ The numbers are from December 2026, for the whole workspace and without tests, b
 | --- | --- | --- | --- |
 | `missing_docs` | 7881 | 7871 | A name often says it all. A comment that repeats it has to be kept right as well |
 | `as_conversions` | 2912 | 2151 | Protocols convert numbers all the time, `cast_*` below are the same places |
+| `as_underscore` | 15 | 8 | Nearly all turn a struct into a trait object, whose long type is known anyway |
 | `unused_results` | 2654 | 1668 | Every `insert` returns something. What must not be ignored is marked `must_use` |
 | `must_use_candidate`, `return_self_not_must_use` | 2430 | 2426 | An attribute on every getter |
 | `doc_markdown` | 2135 | 2087 | Takes names like GeyserMC for code |

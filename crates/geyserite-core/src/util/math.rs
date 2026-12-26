@@ -199,7 +199,7 @@ mod tests {
         assert!((wrap_degrees(-360.0) - 0.0).abs() < 0.001);
         assert!((wrap_degrees(90.0) - 90.0).abs() < 0.001);
         // As exact as Java, and not more: -261.069626 is a float with fewer digits after the point
-        assert_eq!(wrap_degrees(-261.069626) as f32, -261.069626f32 + 360.0);
+        assert_eq!(wrap_degrees(-261.069626) as f32, -261.069_64_f32 + 360.0);
         assert!((wrap_degrees(-90.0) - (-90.0)).abs() < 0.001);
     }
 

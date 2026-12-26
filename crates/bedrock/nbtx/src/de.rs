@@ -53,7 +53,7 @@ macro_rules! forward_unsupported {
 pub struct Deserializer<'re, 'de, F, R>
 where
     R: ReadBytesExt,
-    F: EndiannessImpl + 'de,
+    F: EndiannessImpl,
 {
     input: &'re mut R,
     next_ty: FieldType,
@@ -138,7 +138,7 @@ where
 ///
 /// On success, the deserialized object and number of bytes read from the buffer are returned.
 #[inline]
-pub fn from_bytes<'de, 're, F, T>(reader: &'re mut impl ReadBytesExt) -> Result<T, NbtError>
+pub fn from_bytes<'de, F, T>(reader: &mut impl ReadBytesExt) -> Result<T, NbtError>
 where
     T: Deserialize<'de>,
     F: EndiannessImpl + 'de,
@@ -613,7 +613,7 @@ where
 /// Sequences are in this case: [`ByteArray`](FieldType::ByteArray), [`IntArray`](FieldType::IntArray)
 /// [`LongArray`](FieldType::LongArray) and [`List`](FieldType::List).
 #[derive(Debug)]
-struct SeqDeserializer<'a, 're, 'de: 'a, F, R>
+struct SeqDeserializer<'a, 're, 'de, F, R>
 where
     R: ReadBytesExt,
     F: EndiannessImpl,
@@ -672,7 +672,7 @@ where
 }
 
 /// Tells [`crate::Value`] by the number of the type which array it gets
-struct ArrayAccess<'a, 're, 'de: 'a, F, R>
+struct ArrayAccess<'a, 're, 'de, F, R>
 where
     R: ReadBytesExt,
     F: EndiannessImpl,
@@ -732,7 +732,7 @@ where
 
 /// Deserialises NBT compounds.
 #[derive(Debug)]
-struct MapDeserializer<'a, 're, 'de: 'a, F, R>
+struct MapDeserializer<'a, 're, 'de, F, R>
 where
     R: ReadBytesExt,
     F: EndiannessImpl,

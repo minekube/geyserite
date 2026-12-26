@@ -140,7 +140,7 @@ impl Settings {
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
-        let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
+        let value = |name: &str| args.as_chunks::<2>().0.iter().find(|pair| pair[0] == name).map(|pair| pair[1].clone());
         let number = |name: &str, default: u32| {
             value(name).map_or(Ok(default), |value| value.parse().with_context(|| format!("{name} takes a number")))
         };
