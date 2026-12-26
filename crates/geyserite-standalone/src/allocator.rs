@@ -22,10 +22,14 @@ pub static OPTIONS: &[u8] =
 
 /// On Linux jemalloc can also do it in a thread of its own. Without it, the memory of players who left
 /// stays until somebody allocates again, which was 90 MiB after ten of them.
+///
+/// And it asks for small pages only. Where the system joins them to larger ones by itself, a part that is given
+/// back is still counted for the container until the whole page is free. With pages of 16 KiB that was 25 MB for
+/// 100 players, which the statistics of the process don't show.
 #[cfg(target_os = "linux")]
 #[export_name = "_rjem_malloc_conf"]
 pub static OPTIONS: &[u8] =
-    b"prof:true,prof_active:true,lg_prof_sample:19,narenas:2,tcache_max:4096,dirty_decay_ms:100,muzzy_decay_ms:0,background_thread:true\0";
+    b"prof:true,prof_active:true,lg_prof_sample:19,narenas:2,tcache_max:4096,dirty_decay_ms:100,muzzy_decay_ms:0,background_thread:true,thp:never\0";
 
 /// Gives all freed memory back to the system right away.
 ///
@@ -60,9 +64,14 @@ mod tests {
         assert_eq!(read(b"opt.tcache_max\0"), 4096);
         assert_eq!(read(b"opt.dirty_decay_ms\0"), 100);
         assert_eq!(read(b"opt.lg_prof_sample\0"), 19);
-        // On ARM it only has these because the build asks for them
         #[cfg(target_os = "linux")]
-        assert_eq!(read(b"arenas.page\0"), 4096);
+        {
+            // On ARM it only has these because the build asks for them
+            assert_eq!(read(b"arenas.page\0"), 4096);
+            // SAFETY: a text that is always there
+            let huge_pages = unsafe { tikv_jemalloc_ctl::raw::read_str(b"opt.thp\0") }.unwrap();
+            assert_eq!(huge_pages, c"never");
+        }
     }
 
     #[test]
