@@ -6,6 +6,7 @@
 //! This is one of the largest files in Geyser (~3000 lines). The Rust version
 //! uses composition and splits functionality across multiple modules.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
@@ -4671,15 +4672,37 @@ fn write_packet(
 ) -> Option<bytes::Bytes> {
     use bedrock_protocol_rs::types::VarIntWrite;
 
-    let mut buf = bytes::BytesMut::with_capacity(size);
-    buf.write_unsigned_var_int(packet_id);
-    if let Err(e) = body(&mut buf) {
-        tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
-        return None;
+    /// Larger buffers go with their packet and are not kept
+    const MAX_SCRATCH: usize = 16 * 1024;
+    thread_local! {
+        /// Most packets are small, there are a lot of them, and nobody knows their size before. Each of them
+        /// would grow a buffer of its own several times and keep the room that is left.
+        static SCRATCH: Cell<bytes::BytesMut> = Cell::default();
     }
-    let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-    tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
-    Some(buf.freeze())
+
+    let is_small = size <= MAX_SCRATCH;
+    let mut buf = if is_small { SCRATCH.take() } else { bytes::BytesMut::with_capacity(size) };
+    buf.write_unsigned_var_int(packet_id);
+    let written = body(&mut buf);
+    let data = match written {
+        Ok(()) => {
+            let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
+            tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
+            if !is_small || buf.capacity() > MAX_SCRATCH {
+                return Some(buf.freeze());
+            }
+            Some(bytes::Bytes::copy_from_slice(&buf))
+        }
+        Err(e) => {
+            tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
+            None
+        }
+    };
+    if buf.capacity() <= MAX_SCRATCH {
+        buf.clear();
+        SCRATCH.set(buf);
+    }
+    data
 }
 
 #[cfg(feature = "packet-capture")]
@@ -5020,5 +5043,51 @@ mod ping_tests {
         assert!((60..1000).contains(&session.ping()), "{}", session.ping());
         session.upstream().write().close();
         assert_eq!(session.ping(), 0, "gone");
+    }
+}
+
+#[cfg(test)]
+mod write_packet_tests {
+    use bedrock_protocol_rs::types::ProtocolError;
+    use bytes::BufMut;
+
+    use super::write_packet;
+    use crate::test_allocator::allocations;
+
+    #[test]
+    fn packets_share_a_buffer_but_nothing_that_is_in_it() {
+        let write = |byte: u8, count: usize| {
+            write_packet(5, 0, |buf| {
+                buf.put_bytes(byte, count);
+                Ok(())
+            })
+            .unwrap()
+        };
+        let expected = |byte: u8, count: usize| [&[5], &vec![byte; count][..]].concat();
+        let first = write(1, 100);
+        let failed = write_packet(5, 0, |buf| {
+            buf.put_bytes(9, 50);
+            Err(ProtocolError::SerializeError("half of a packet".to_string()))
+        });
+        assert!(failed.is_none());
+        let second = write(2, 10);
+        let large = write(3, 100_000);
+        let third = write(4, 20);
+        assert_eq!(first, expected(1, 100));
+        assert_eq!(second, expected(2, 10));
+        assert_eq!(large, expected(3, 100_000));
+        assert_eq!(third, expected(4, 20));
+
+        // A packet can be written while another one is
+        let outer = write_packet(5, 0, |buf| {
+            buf.put_u8(7);
+            assert_eq!(write(8, 3), expected(8, 3));
+            Ok(())
+        });
+        assert_eq!(outer.unwrap(), expected(7, 1));
+
+        // Only what the packet itself needs, without room for more
+        write(1, 1000);
+        assert_eq!(allocations(|| drop(write(1, 1000))), 1);
     }
 }
