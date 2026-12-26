@@ -5,6 +5,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
 
 use std::io;
+use std::pin::pin;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -375,7 +376,8 @@ async fn receive(
                 let waits_since = Instant::now();
                 let in_work = if is_large { LARGE_IN_WORK.acquire().await.ok() } else { None };
                 reader.caught_up().paused(waits_since.elapsed());
-                let work = async {
+                // Pinned here, as the task has room for it once more in each function that it is moved to
+                in_place(in_work, pin!(async {
                     // An extension wants to see each packet before the next one
                     let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
                     let last =
@@ -402,8 +404,8 @@ async fn receive(
                         }
                     };
                     let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
-                };
-                in_place(in_work, work).await;
+                }))
+                .await;
                 // The server gets no answer for its chunks either, as nobody reads the end of the batch
                 if !session.erosion().is_active() {
                     // As long as `slow_client` makes a server wait at most
