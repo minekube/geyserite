@@ -109,6 +109,12 @@ pub struct ClientState {
     pub body: Option<Body>,
     /// The unique id of what the player rides
     pub vehicle: Option<i64>,
+    /// How often the server has put the player somewhere
+    pub teleports: u64,
+    /// How many inputs the client has made
+    pub ticks: u64,
+    /// When it made the last one
+    pub last_tick: Option<std::time::Instant>,
     pub game_type: i32,
     pub screen: Screen,
     pub attributes: HashMap<String, f32>,
@@ -334,6 +340,7 @@ impl ClientState {
                     body.velocity = Vector3f::default();
                     body.pitch = p.rotation.x;
                 }
+                self.teleports += 1;
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);
                 entity.yaw = p.rotation.y;
