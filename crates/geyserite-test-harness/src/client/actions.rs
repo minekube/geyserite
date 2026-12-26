@@ -19,7 +19,9 @@ impl Client {
         let packet = {
             let mut state = self.state();
             state.hotbar_slot = slot;
-            let item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
+            let mut item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
+            // The original only wants the slot, but it can't skip the number of the item
+            item.using_net_id &= !state.is_original;
             MobEquipmentPacket::new(state.runtime_id, item).with_inventory_slot(slot).with_hotbar_slot(slot)
         };
         self.send(&packet).await
@@ -39,6 +41,27 @@ impl Client {
                 player_position: state.position,
                 click_position: Vector3f::new(0.5, 1.0, 0.5),
                 block_runtime_id: state.block_id(x, y, z).context("the block is not loaded")?,
+                client_interact_prediction: PredictedResult::Success,
+                ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
+            }
+        };
+        self.send(&click).await?;
+        tokio::time::sleep(BETWEEN_CLICKS).await;
+        Ok(())
+    }
+
+    /// Uses what is in the hand without clicking on anything.
+    pub async fn use_item(&self) -> Result<()> {
+        let click = {
+            let mut state = self.state();
+            state.take_back_hook();
+            InventoryTransactionPacket {
+                action_type: 1,
+                trigger_type: TriggerType::PlayerInput,
+                block_face: -1,
+                hotbar_slot: state.hotbar_slot.into(),
+                item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
+                player_position: state.position,
                 client_interact_prediction: PredictedResult::Success,
                 ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
             }

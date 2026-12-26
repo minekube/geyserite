@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue, ItemData, Vector3f};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, ItemData, Vector3f};
 use bedrock_protocol_rs::BedrockPacket;
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
@@ -118,6 +118,7 @@ pub struct ClientState {
     /// Everything received, without the chunks. Empty if nobody wants to look at it.
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
     pub keeps_history: bool,
+    pub(super) is_original: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
     pub ended: Option<String>,
@@ -126,8 +127,21 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps_history: bool) -> Self {
-        Self { version, keeps_history, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps_history: bool, is_original: bool) -> Self {
+        Self { version, keeps_history, is_original, last_request: 1, ..Self::default() }
+    }
+
+    /// The client removes its own hook as soon as it uses the rod again.
+    pub(super) fn take_back_hook(&mut self) {
+        let is_own = |entity: &SeenEntity| {
+            entity.identifier == "minecraft:fishing_hook"
+                && entity.metadata.entries.get(&entity_data_id::OWNER_EID) == Some(&EntityDataValue::Long(self.unique_id))
+        };
+        let hooks: Vec<u64> = self.entities.iter().filter(|(_, it)| is_own(it)).map(|(id, _)| *id).collect();
+        for id in hooks {
+            self.entities.remove(&id);
+            self.gone.insert(id, ("hook of their own".to_owned(), Instant::now()));
+        }
     }
 
     fn problem(&mut self, problem: String) {

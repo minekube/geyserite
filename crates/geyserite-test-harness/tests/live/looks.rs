@@ -65,6 +65,7 @@ pub async fn every_entity(live: &Live) -> Result<()> {
     result?;
     if records {
         std::fs::write(FILE, write(&file, &cases))?;
+        steve.leave().await;
         return Ok(());
     }
     for line in live.proxy.log_since(log_start).iter().filter(|line| line.contains(" WARN] ")) {
@@ -85,7 +86,8 @@ async fn look_at(live: &Live, steve: &Client, cases: &mut [Case], records: bool,
         let (entity, data) = case.summoned.split_once(' ').context("there is no data")?;
         let data = data.strip_prefix('{').context("the data has no {")?;
         let comma = if data == "}" { "" } else { "," };
-        let command = format!("summon minecraft:{entity} {x}.5 {HEIGHT} {z}.5 {{NoAI:1b,NoGravity:1b{comma}{data}");
+        let (x, z) = (x as f32 + 0.5, z as f32 + 0.5);
+        let command = format!("summon minecraft:{entity} {x} {HEIGHT} {z} {{NoAI:1b,NoGravity:1b{comma}{data}");
         let answer = live.command(&command).await?;
         ensure!(answer.contains("Summoned"), "line {}: {answer}", case.line);
     }
@@ -244,7 +246,9 @@ fn describe(state: &ClientState, entity: &SeenEntity, (x, z): (f32, f32)) -> Str
     };
     let off = [entity.position.x - x, entity.position.y - HEIGHT as f32, entity.position.z - z];
     if off.iter().any(|it| it.abs() > 0.005) {
-        say(format!("at {} {} {}", short(off[0]), short(off[1]), short(off[2])));
+        // Fireworks still fly
+        let height = if off[1] > ROW as f32 { "up".to_owned() } else { short(off[1]) };
+        say(format!("at {} {height} {}", short(off[0]), short(off[2])));
     }
     if entity.yaw.abs() > 0.5 {
         say(format!("yaw {}", entity.yaw.round()));
@@ -254,7 +258,12 @@ fn describe(state: &ClientState, entity: &SeenEntity, (x, z): (f32, f32)) -> Str
     }
     let metadata = &entity.metadata;
     for (&id, value) in &metadata.entries {
-            say(format!("{}={}", metadata_name(id), show(state, value)));
+        let value = match (id, value) {
+            // Those count down
+            (id::AIR_SUPPLY, EntityDataValue::Short(1..300)) | (id::FUSE_TIME, _) => "some".to_owned(),
+            _ => show(state, value),
+        };
+        say(format!("{}={value}", metadata_name(id)));
     }
     for flag in (0..EntityFlag::COUNT).filter_map(EntityFlag::from_bit_index) {
         if metadata.has_flag(flag) != USUAL.contains(&flag) {

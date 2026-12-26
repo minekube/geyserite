@@ -154,7 +154,7 @@ zoglin {}
 zombie {}
 zombie_horse {}
 zombie_nautilus {}
-zombie_villager {}
+zombie_villager {VillagerData:{profession:"none",level:1,type:"savanna"}}
 zombified_piglin {}
 # Babies
 armadillo {Age:-24000}
@@ -200,7 +200,7 @@ husk {IsBaby:1b}
 piglin {IsBaby:1b}
 zoglin {IsBaby:1b}
 zombie {IsBaby:1b}
-zombie_villager {IsBaby:1b}
+zombie_villager {IsBaby:1b,VillagerData:{profession:"none",level:1,type:"taiga"}}
 zombified_piglin {IsBaby:1b}
 sulfur_cube {Size:1,age:-24000}
 armor_stand {Small:1b}
@@ -582,7 +582,7 @@ zombie_villager {VillagerData:{profession:"mason",level:2,type:"plains"}}
 zombie_villager {VillagerData:{profession:"mason",level:3,type:"plains"}}
 zombie_villager {VillagerData:{profession:"mason",level:4,type:"plains"}}
 zombie_villager {VillagerData:{profession:"mason",level:5,type:"plains"}}
-zombie_villager {ConversionTime:100000}
+zombie_villager {ConversionTime:100000,VillagerData:{profession:"none",level:1,type:"jungle"}}
 zombie_villager {IsBaby:1b,VillagerData:{profession:"none",level:1,type:"snow"}}
 villager {Age:-24000,VillagerData:{profession:"none",level:1,type:"swamp"}}
 # Sizes and states of monsters
@@ -678,7 +678,7 @@ cow {CustomName:{text:"Rot",color:"red",bold:true}}
 cow {Glowing:1b}
 cow {HasVisualFire:1b}
 cow {Silent:1b}
-cow {TicksFrozen:200}
+cow {TicksFrozen:100000}
 cow {Health:3f}
 cow {attributes:[{id:"minecraft:scale",base:0.0625}]}
 cow {attributes:[{id:"minecraft:scale",base:0.5}]}

@@ -45,6 +45,7 @@ impl Hostile {
             transport: Transport::RakNet,
             version: NEWEST,
             keeps_history: true,
+            is_original: false,
             downloads_packs: false,
         }
     }

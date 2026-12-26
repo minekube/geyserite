@@ -280,7 +280,9 @@ impl Story {
             };
             UpdateAttributesPacket => |p| {
                 let name = self.name(p.runtime_entity_id);
-                let attributes = p.attributes.iter().filter(|it| p.runtime_entity_id != state.runtime_id || it.name != "minecraft:health");
+                // Those of the player change at any time, as they get hungry when they heal
+                let is_always_there = |name: &str| matches!(name, "minecraft:health" | "minecraft:player.hunger" | "minecraft:player.saturation" | "minecraft:player.exhaustion");
+                let attributes = p.attributes.iter().filter(|it| p.runtime_entity_id != state.runtime_id || !is_always_there(&it.name));
                 attributes.map(|it| format!("{name} {}={}/{}", it.name, it.value, it.maximum)).collect()
             };
         }

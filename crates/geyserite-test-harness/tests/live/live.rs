@@ -18,16 +18,17 @@ pub struct Live {
     pub proxy: Geyserite,
     /// Where everybody joins, which is the proxy if nobody wants to know what another one does
     server: SocketAddr,
+    is_original: bool,
     joined: Mutex<Vec<Watch>>,
 }
 
 impl Live {
     pub async fn new(paper: Paper, proxy: Geyserite) -> Result<Self> {
-        let server = match std::env::var("GEYSERITE_LIVE_SERVER") {
-            Ok(server) => server.parse().context("GEYSERITE_LIVE_SERVER is not an address")?,
-            Err(_) => proxy.address,
+        let (server, is_original) = match std::env::var("GEYSERITE_LIVE_SERVER") {
+            Ok(server) => (server.parse().context("GEYSERITE_LIVE_SERVER is not an address")?, true),
+            Err(_) => (proxy.address, false),
         };
-        let live = Self { paper, proxy, server, joined: Mutex::default() };
+        let live = Self { paper, proxy, server, is_original, joined: Mutex::default() };
         // Only what a scenario does may change the world
         for command in [
             "gamerule minecraft:spawn_mobs false",
@@ -81,6 +82,7 @@ impl Live {
             version: NEWEST,
             keeps_history: true,
             downloads_packs: false,
+            is_original: self.is_original,
         }
     }
 

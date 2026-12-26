@@ -84,6 +84,8 @@ pub struct Options {
     pub keeps_history: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
+    /// Whether the server is the original Geyser. It reads the item somebody holds as before 26.40.
+    pub is_original: bool,
 }
 
 /// A point in the history of a client
@@ -143,7 +145,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps_history);
+        let mut state = ClientState::new(options.version, options.keeps_history, options.is_original);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {

@@ -3,6 +3,7 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod adventures;
 mod entities;
 mod events;
 mod join;
@@ -64,6 +65,11 @@ async fn main() -> Result<ExitCode> {
         entities::villager,
         looks::every_entity,
         events::every_event,
+        adventures::end_portal,
+        adventures::fishing,
+        adventures::dragon,
+        adventures::spectator,
+        adventures::interaction,
         talk::chat,
         talk::commands,
         talk::dialogs,
@@ -105,6 +111,8 @@ async fn main() -> Result<ExitCode> {
                 Some("load") => LONGEST + load::duration()?,
                 // They look at a thousand entities
                 Some("looks" | "events") => LONGEST * 10,
+                // The dragon takes its time to fly and to die
+                Some("adventures") => LONGEST * 3,
                 _ => LONGEST,
             };
             let problems = live.check(*scenario, longest).await;
