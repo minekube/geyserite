@@ -24,7 +24,7 @@ use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
-use tokio::sync::{mpsc, watch, Semaphore, SemaphorePermit};
+use tokio::sync::{watch, Semaphore, SemaphorePermit};
 
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -155,7 +155,7 @@ enum Outgoing {
 /// Writes the packets until the connection is closed, which happens after the last one was written.
 /// A server that reads nothing anymore can't keep it open.
 async fn write_until_closed(
-    outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    outgoing: small_queue::Receiver<Outgoing>,
     mut writer: OwnedWriteHalf,
     queued: Arc<Queued>,
     mut connected: watch::Receiver<bool>,
@@ -172,7 +172,7 @@ async fn write_until_closed(
 }
 
 async fn write_packets(
-    mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    mut outgoing: small_queue::Receiver<Outgoing>,
     writer: &mut OwnedWriteHalf,
     queued: Arc<Queued>,
 ) {
@@ -367,7 +367,7 @@ impl DownstreamReader {
 /// Ported from: `DownstreamSession`
 #[derive(Clone)]
 pub struct DownstreamSession {
-    outgoing: mpsc::UnboundedSender<Outgoing>,
+    outgoing: small_queue::Sender<Outgoing>,
     queued: Arc<Queued>,
     connected: Arc<watch::Sender<bool>>,
     state: Arc<AtomicU8>,
@@ -391,7 +391,7 @@ impl DownstreamSession {
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let (reader, writer) = stream.into_split();
-        let (outgoing, packets) = mpsc::unbounded_channel();
+        let (outgoing, packets) = small_queue::unbounded();
         let (session, connected) = Self::new(outgoing);
         tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
@@ -407,7 +407,7 @@ impl DownstreamSession {
         Ok((session, reader))
     }
 
-    fn new(outgoing: mpsc::UnboundedSender<Outgoing>) -> (Self, watch::Receiver<bool>) {
+    fn new(outgoing: small_queue::Sender<Outgoing>) -> (Self, watch::Receiver<bool>) {
         let (connected, receiver) = watch::channel(true);
         let session = Self {
             outgoing,
@@ -520,7 +520,7 @@ impl DownstreamSession {
     pub(crate) async fn with_queue() -> (Self, DownstreamReader, impl FnMut() -> Vec<RawPacket>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let (_, mut reader) = Self::connect(listener.local_addr().unwrap(), None).await.unwrap();
-        let (outgoing, mut queue) = mpsc::unbounded_channel();
+        let (outgoing, mut queue) = small_queue::unbounded();
         let (session, connected) = Self::new(outgoing);
         reader.connected = connected;
         let take = move || {
@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn a_packet_has_the_id_of_the_current_state() {
-        let (outgoing, mut queue) = mpsc::unbounded_channel();
+        let (outgoing, mut queue) = small_queue::unbounded();
         let (downstream, _connected) = DownstreamSession::new(outgoing);
         let packet = ServerboundKeepAlivePacket::new(7);
         for (state, id) in [(ProtocolState::Configuration, 4), (ProtocolState::Game, ServerboundKeepAlivePacket::PACKET_ID)] {

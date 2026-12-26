@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use str0m::config::{DtlsCert, DtlsVersion, Fingerprint};
 use str0m::net::{Protocol, Receive, Transmit};
 use str0m::{Candidate, IceCreds, Input, Rtc, RtcError};
-use tokio::sync::mpsc;
 
 use super::mux::{Datagram, Route};
 use super::names::LongNames;
@@ -37,13 +36,13 @@ pub(in crate::network) struct Wire {
     pub rtc: Rtc,
     names: Option<LongNames>,
     pub route: Route,
-    pub datagrams: mpsc::Receiver<Datagram>,
+    pub datagrams: small_queue::Receiver<Datagram>,
     /// This side of each address family, see [`super::mux::local_side`].
     local: Vec<SocketAddr>,
 }
 
 impl Wire {
-    pub fn new(link: Link, route: Route, datagrams: mpsc::Receiver<Datagram>, local: Vec<SocketAddr>) -> Self {
+    pub fn new(link: Link, route: Route, datagrams: small_queue::Receiver<Datagram>, local: Vec<SocketAddr>) -> Self {
         Self { rtc: link.rtc, names: link.names, route, datagrams, local }
     }
 

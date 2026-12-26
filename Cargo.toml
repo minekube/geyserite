@@ -14,6 +14,7 @@ members = [
     "crates/bedrock-protocol-macros",
     # RakNet - our maintained fork of rak-rs
     "crates/rak-rs",
+    "crates/small-queue",
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
