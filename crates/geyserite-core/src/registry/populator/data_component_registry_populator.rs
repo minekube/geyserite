@@ -46,27 +46,35 @@ impl DataComponentRegistryPopulator {
     }
 }
 
-/// The components of an item of vanilla that are the same on every server. Most items never appear, so
-/// they are only read once somebody asks for them.
+/// The components of the items of vanilla that are the same on every server, by the ID of the Java item. Most
+/// items never appear, so they are only read once somebody asks for them.
 ///
 /// Ported from: `DataComponentRegistryPopulator.load`
-fn vanilla_components(java_id: usize) -> Option<&'static DataComponents> {
-    static ITEMS: LazyLock<Vec<OnceLock<DataComponents>>> =
-        LazyLock::new(|| JAVA_ITEM_ID_ORDER.iter().map(|_| OnceLock::new()).collect());
+struct VanillaComponents(Vec<OnceLock<DataComponents>>);
 
-    let components = ITEMS.get(java_id)?.get_or_init(|| {
-        let values = TABLE.parts(part::ITEMS).numbers::<2>(java_id);
-        read_values(values.iter().map(|number| TABLE.parts(part::VALUES).at(number)))
-    });
-    Some(components)
-}
+static VANILLA_COMPONENTS: LazyLock<VanillaComponents> = LazyLock::new(VanillaComponents::new);
 
-/// Whether an item of vanilla has this component, without reading the others
-fn has_vanilla_component(java_id: usize, component: DataComponentType) -> bool {
-    TABLE.parts(part::ITEMS).numbers::<2>(java_id).iter().any(|number| {
-        let mut value = TABLE.parts(part::VALUES).at(number);
-        read_varint(&mut value).is_ok_and(|id| id == component as i32)
-    })
+impl VanillaComponents {
+    fn new() -> Self {
+        Self(JAVA_ITEM_ID_ORDER.iter().map(|_| OnceLock::new()).collect())
+    }
+
+    fn of(&self, java_id: usize) -> Option<&DataComponents> {
+        let components = self.0.get(java_id)?.get_or_init(|| {
+            let values = TABLE.parts(part::ITEMS).numbers::<2>(java_id);
+            read_values(values.iter().map(|number| TABLE.parts(part::VALUES).at(number)))
+        });
+        Some(components)
+    }
+
+    /// Doesn't read an item without this component
+    fn component(&self, java_id: usize, component: DataComponentType) -> Option<&DataComponentValue> {
+        let has_it = TABLE.parts(part::ITEMS).numbers::<2>(java_id).iter().any(|number| {
+            let mut value = TABLE.parts(part::VALUES).at(number);
+            read_varint(&mut value).is_ok_and(|id| id == component as i32)
+        });
+        if has_it { self.of(java_id)?.get(component) } else { None }
+    }
 }
 
 /// Reads the values of an item, each with its type in front. All of them at once, so that no room is
@@ -107,7 +115,7 @@ pub fn resolvable_components(java_id: i32) -> &'static [ResolvableComponent] {
 
 pub fn default_components_for_item(java_identifier: &str) -> Option<&'static DataComponents> {
     match vanilla_id(java_identifier) {
-        Some(java_id) => vanilla_components(java_id),
+        Some(java_id) => VANILLA_COMPONENTS.of(java_id),
         None => Some(&NonVanillaItem::by_identifier(java_identifier)?.components),
     }
 }
@@ -118,12 +126,10 @@ pub fn default_component_for_item(
     java_identifier: &str,
     component: DataComponentType,
 ) -> Option<&'static DataComponentValue> {
-    let components = match vanilla_id(java_identifier) {
-        Some(java_id) if has_vanilla_component(java_id, component) => vanilla_components(java_id)?,
-        Some(_) => return None,
-        None => &NonVanillaItem::by_identifier(java_identifier)?.components,
-    };
-    components.get(component)
+    match vanilla_id(java_identifier) {
+        Some(java_id) => VANILLA_COMPONENTS.component(java_id, component),
+        None => NonVanillaItem::by_identifier(java_identifier)?.components.get(component),
+    }
 }
 
 /// The Java ID of an item of vanilla
@@ -135,7 +141,8 @@ fn vanilla_id(java_identifier: &str) -> Option<usize> {
 
 /// See [`default_components_for_item`]
 pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
-    vanilla_components(usize::try_from(java_id).ok()?)
+    VANILLA_COMPONENTS
+        .of(usize::try_from(java_id).ok()?)
         .or_else(|| Some(&NonVanillaItem::by_id(java_id)?.components))
 }
 
@@ -202,12 +209,14 @@ mod tests {
 
     #[test]
     fn asking_all_items_for_a_component_only_keeps_those_that_have_it() {
+        // Not the ones that other tests may have read already
+        let items = VanillaComponents::new();
         let component = DataComponentType::ProvidesTrimMaterial;
-        let has_it = |identifier: &&str| default_component_for_item(identifier, component).is_some();
+        let has_it = |java_id: &usize| items.component(*java_id, component).is_some();
         let mut count = 0;
-        let bytes = kept(|| count = JAVA_ITEM_ID_ORDER.iter().filter(|identifier| has_it(identifier)).count());
-        // With all of them it is about 1.9 MB on Linux
-        assert!(count == 11 && bytes < 200_000, "{count} items, {bytes} bytes");
+        let bytes = kept(|| count = (0..JAVA_ITEM_ID_ORDER.len()).filter(has_it).count());
+        let all = kept(|| (0..JAVA_ITEM_ID_ORDER.len()).for_each(|java_id| assert!(items.of(java_id).is_some())));
+        assert!(count == 11 && bytes < 50_000 && all > 1_000_000, "{count} items with {bytes} bytes, all others {all}");
     }
 
     #[test]
