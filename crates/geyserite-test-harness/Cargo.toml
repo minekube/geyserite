@@ -48,7 +48,7 @@ geyserite-protocol-java = { workspace = true }
 [dev-dependencies]
 tempfile = "3"
 # Of the benchmark, whose packets the memory test sends
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["png"] }
 libc = "0.2"
 md-5 = { workspace = true }
 futures = { workspace = true }
