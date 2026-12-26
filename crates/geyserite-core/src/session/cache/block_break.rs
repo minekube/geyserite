@@ -616,7 +616,6 @@ impl BlockBreakHandler {
     }
 
     /// Ported from: `BlockBreakHandler.handleContinueDestroy`.
-    #[allow(clippy::too_many_arguments)]
     fn handle_continue_destroy(
         &self,
         session: &GeyserSession,

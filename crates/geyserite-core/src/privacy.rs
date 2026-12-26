@@ -771,6 +771,7 @@ pub(crate) mod tests {
     /// Whoever started the program may be gone
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::exit, reason = "another process runs this part")]
     fn a_panic_without_a_reader_does_not_end_the_program() {
         if std::env::var_os("GEYSERITE_PANIC_WITHOUT_READER").is_some() {
             install_panic_hook(Arc::new(PrivacyPolicy::new(true)));

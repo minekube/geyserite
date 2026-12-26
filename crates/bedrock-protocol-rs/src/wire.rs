@@ -7,6 +7,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/BaseBedrockCodecHelper.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/BaseBedrockCodecHelper.java
 
+#![expect(trivial_numeric_casts, reason = "the macros are for all numbers, also for the biggest")]
+
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::marker::PhantomData;
 
@@ -484,7 +486,6 @@ impl<T: VersionedPacket> Codec<T> for Packet {
 pub(crate) mod prelude {
     pub(crate) use super::wire_enum;
     pub use super::Wire;
-    #[allow(unused_imports)]
     pub use crate::types::{Vector2f, Vector3f, Vector3i};
     pub use bedrock_protocol_macros::{BedrockPacket, Wire};
 }

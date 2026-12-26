@@ -6,7 +6,6 @@ mod fireball;
 mod firework;
 mod fishing_hook;
 mod item;
-#[allow(clippy::module_inception)]
 mod projectile;
 mod thrown_potion;
 mod throwable_egg;

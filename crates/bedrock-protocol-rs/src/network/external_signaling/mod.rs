@@ -27,7 +27,7 @@ mod host;
 mod host_identity;
 #[cfg(any(test, feature = "test-utils"))]
 // Tests of other crates only need a part of it
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(not(test), expect(dead_code))]
 mod issuing;
 mod log;
 mod operator;

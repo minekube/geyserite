@@ -3393,7 +3393,7 @@ impl GeyserSession {
     /// Use an item on a block (place block, interact with block)
     ///
     /// Based on Java's sending of ServerboundUseItemOnPacket.
-    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn use_item_on(
         &self,
         hand: Hand,
@@ -4117,7 +4117,7 @@ impl GeyserSession {
     /// Send a command block update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandBlockPacket.
-    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_command_block(
         &self,
         x: i32,
@@ -4192,7 +4192,7 @@ impl GeyserSession {
     ///
     /// Used when a Bedrock client configures a jigsaw block.
     /// Based on Java's ServerboundSetJigsawBlockPacket.
-    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_jigsaw_block(
         &self,
         x: i32,

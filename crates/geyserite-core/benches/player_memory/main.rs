@@ -7,7 +7,7 @@
 //! second process, see `session_load`.
 
 #[path = "../session_load/peer.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;
 
 use std::alloc::{GlobalAlloc, Layout, System};

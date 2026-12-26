@@ -303,6 +303,7 @@ impl Host {
         let handshake_over = Instant::now() + remaining.min(MAX_HANDSHAKE);
         tokio::spawn(async move {
             let is_authorized = || place.host.is_authorized(&admission, &purpose, &is_current);
+            #[expect(clippy::large_futures, reason = "nothing waits for it but the task, which is on the heap")]
             let result = check.run(handshake_over, is_authorized).await;
             debug!("A check of the external signaling provider ({attempt}) ended: {result}");
         });

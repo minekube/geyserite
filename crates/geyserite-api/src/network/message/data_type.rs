@@ -19,7 +19,7 @@ macro_rules! data_types {
     ($($(#[$doc:meta])* $name:ident: $value:ty, $read:ident, $write:ident $(, $deref:tt)?;)*) => {$(
         $(#[$doc])*
         #[derive(Debug, Clone, Copy)]
-        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms, reason = "the names are those of Java")]
         pub struct $name;
 
         impl DataType for $name {

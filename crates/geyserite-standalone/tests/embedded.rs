@@ -3,7 +3,6 @@
 #![cfg(unix)]
 
 #[path = "../../geyserite-test-harness/tests/hostile/server.rs"]
-#[allow(dead_code)]
 mod server;
 
 use std::net::{SocketAddr, UdpSocket};

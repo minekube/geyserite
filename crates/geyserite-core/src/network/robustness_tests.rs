@@ -88,6 +88,7 @@ fn readable(random: &mut StdRng, count: u64, read: impl Fn(&mut Bytes) -> bool) 
 }
 
 /// Handles the packets of all types mixed. Returns where that panicked or took too long.
+#[expect(clippy::print_stdout, reason = "it is a test")]
 async fn handle_all(
     packets: Vec<(String, Bytes, i32)>,
     random: &mut StdRng,

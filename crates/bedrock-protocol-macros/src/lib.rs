@@ -24,6 +24,8 @@
 //! A version that shares nothing with the ones before gets its own
 //! module: `#[serializer_override(since = 898, module = "text_v898")]`.
 
+#![expect(clippy::needless_continue, reason = "darling writes them")]
+
 use darling::{ast, FromDeriveInput};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
@@ -184,13 +186,13 @@ impl WireInput {
         Ok(quote! {
             impl crate::wire::Wire for #name {
                 fn write(&self, buf: &mut ::bytes::BytesMut, wire_version: i32) -> crate::types::ProtocolResult<()> {
-                    #[allow(unused_imports)]
+                    #[allow(unused_imports, reason = "not every packet needs them")]
                     use crate::wire::*;
                     #write
                 }
 
                 fn read(buf: &mut ::bytes::Bytes, wire_version: i32) -> crate::types::ProtocolResult<Self> {
-                    #[allow(unused_imports)]
+                    #[allow(unused_imports, reason = "not every packet needs them")]
                     use crate::wire::*;
                     #read
                 }
@@ -244,14 +246,14 @@ impl PacketInput {
                 fn packet_id() -> u32 { #id }
 
                 fn serialize(&self, buf: &mut ::bytes::BytesMut, wire_version: i32) -> #krate::types::ProtocolResult<()> {
-                    #[allow(unused_imports)]
+                    #[allow(unused_imports, reason = "not every packet needs them")]
                     use #krate::wire::*;
                     #(#write_overrides)*
                     #write
                 }
 
                 fn deserialize(buf: &mut ::bytes::Bytes, wire_version: i32) -> #krate::types::ProtocolResult<Self> {
-                    #[allow(unused_imports)]
+                    #[allow(unused_imports, reason = "not every packet needs them")]
                     use #krate::wire::*;
                     #(#read_overrides)*
                     #read

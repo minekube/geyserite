@@ -563,7 +563,6 @@ fn particle_type_map(version: i32) -> &'static [ParticleType] {
 /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data/SoundEvent.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-#[allow(non_camel_case_types)]
 pub enum SoundEvent {
     ItemUseOn,
     Hit,

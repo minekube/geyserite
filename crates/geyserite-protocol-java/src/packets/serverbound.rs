@@ -920,7 +920,6 @@ pub struct ServerboundUseItemOnPacket {
 impl ServerboundUseItemOnPacket {
     pub const PACKET_ID: i32 = 0x42; // ID 66 in game state registry
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         hand: Hand,
         x: i32,
@@ -1316,7 +1315,6 @@ impl ServerboundSetCommandBlockPacket {
     const FLAG_CONDITIONAL: u8 = 0x02;
     const FLAG_AUTOMATIC: u8 = 0x04;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -1604,7 +1602,6 @@ pub struct ServerboundSetJigsawBlockPacket {
 impl ServerboundSetJigsawBlockPacket {
     pub const PACKET_ID: i32 = 0x3B;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -1780,7 +1777,6 @@ impl ServerboundSetStructureBlockPacket {
     const FLAG_SHOW_BOUNDING_BOX: u8 = 0x04;
     const FLAG_STRICT: u8 = 0x08;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,

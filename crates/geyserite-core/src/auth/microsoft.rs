@@ -402,7 +402,7 @@ struct XblUserInfo {
 struct XstsErrorResponse {
     #[serde(rename = "XErr")]
     x_err: u64,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "whoever debugs it sees it")]
     message: String,
 }
 

@@ -134,6 +134,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_waits_for_the_one_before() {
+        #[expect(clippy::disallowed_methods, reason = "only for tests")]
         let (done, mut finished) = tokio::sync::mpsc::unbounded_channel();
         let run = one_after_another(move |line| {
             if line == "geyser dump" {

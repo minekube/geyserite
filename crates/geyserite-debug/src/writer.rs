@@ -34,6 +34,7 @@ impl PacketWriter {
     ///
     /// Spawns a background task that writes packets to the file asynchronously
     pub fn new(file_path: PathBuf) -> CaptureResult<Self> {
+        #[expect(clippy::disallowed_methods, reason = "only for whoever looks for a fault, and nothing may be missing")]
         let (sender, receiver) = unbounded_channel();
 
         tracing::info!("[WRITER] Creating metadata-only packet writer");

@@ -139,7 +139,7 @@ async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
     let preamble = haproxy.then(|| proxy_protocol_header(session.address(), address));
-    #[allow(unused_mut)]
+    #[cfg_attr(not(feature = "packet-capture"), expect(unused_mut, reason = "only the capture changes it"))]
     let (mut downstream, reader) = DownstreamSession::connect(address, preamble).await?;
     #[cfg(feature = "packet-capture")]
     if let Some(session) = session.get_arc() {

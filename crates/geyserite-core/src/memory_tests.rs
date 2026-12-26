@@ -386,6 +386,7 @@ async fn the_object_of_an_entity_and_its_place_are_small() {
     let network = size_of::<NetworkEntity>() + 16;
     // The first one who asks loads all definitions, which must not count
     let zombie = ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap();
+    #[expect(clippy::mem_forget, reason = "so that it is still there afterwards")]
     let class = kept(|| std::mem::forget((zombie.class)()));
     println!("a zombie: {network} bytes and {class} for its class");
     // The next smaller size of the allocator is 224, which needs the shared entity data

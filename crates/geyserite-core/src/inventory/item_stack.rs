@@ -368,7 +368,6 @@ impl GeyserItemStack {
     /// `RecipeUtil.translateToInput`, which does handle it). A [`SlotDisplay::WithRemainder`]
     /// here falls through to Java's `default` arm (log a warning, return `EMPTY`), matched
     /// below rather than being unwrapped to its `input`.
-    #[allow(clippy::only_used_in_recursion, reason = "Java gets the session, of which both are a part")]
     pub fn from_slot_display(
         registries: &JavaRegistryProvider,
         slot_display: &SlotDisplay,

@@ -167,7 +167,6 @@ impl Scoreboard {
     }
 
     /// Returns whether the team is new. Java ignores teams that already exist.
-    #[allow(clippy::too_many_arguments)]
     pub fn register_new_team(
         &mut self,
         session: &GeyserSession,

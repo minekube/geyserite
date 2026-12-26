@@ -76,7 +76,6 @@ pub fn calculate_offset(
 }
 
 /// Changes, loads or saves the structure block on the server
-#[allow(clippy::too_many_arguments)]
 pub fn send_java_structure_packet(
     session: &GeyserSession,
     position: Vector3i,

@@ -64,7 +64,7 @@ pub struct WaterdogIdentity {
 /// Operating system of the client device
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(i32)]
-#[allow(non_camel_case_types)]
+#[expect(non_camel_case_types, reason = "the names are those of Java")]
 pub enum DeviceOS {
     #[default]
     Unknown = 0,

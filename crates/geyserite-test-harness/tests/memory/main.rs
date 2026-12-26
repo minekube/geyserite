@@ -38,19 +38,19 @@
 //! that came before.
 
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod login;
 mod distance;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;
 #[path = "../hostile/server.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod server;
 #[path = "../../../geyserite-core/benches/session_load/traffic.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod traffic;
 
 use std::collections::HashMap;

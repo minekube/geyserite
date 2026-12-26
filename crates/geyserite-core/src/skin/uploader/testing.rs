@@ -66,7 +66,7 @@ impl MockApi {
 
     pub async fn websocket(&self) -> MockSocket {
         let mut user_agent = None;
-        #[allow(clippy::result_large_err)]
+        #[expect(clippy::result_large_err, reason = "tungstenite wants this type")]
         let remember = |request: &Request, response: Response| {
             let header = request.headers().get("user-agent");
             user_agent = header.map(|value| value.to_str().unwrap().to_string());

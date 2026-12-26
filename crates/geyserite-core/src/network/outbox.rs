@@ -187,7 +187,7 @@ pub(super) struct Batch {
     /// Whether what should be in it can't be read anymore. It must not be skipped.
     pub is_lost: bool,
     /// Held as long as there is a large packet
-    #[allow(dead_code, reason = "nobody has to look at it")]
+    #[cfg_attr(not(test), expect(dead_code, reason = "nobody has to look at it"))]
     pub large: Option<SemaphorePermit<'static>>,
 }
 

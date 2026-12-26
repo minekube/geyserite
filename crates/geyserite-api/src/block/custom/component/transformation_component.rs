@@ -44,7 +44,7 @@ impl TransformationComponent {
     /// - `tx`: Translation on the x axis
     /// - `ty`: Translation on the y axis
     /// - `tz`: Translation on the z axis
-    #[allow(clippy::too_many_arguments, reason = "the constructor of Java")]
+    #[expect(clippy::too_many_arguments, reason = "the constructor of Java")]
     pub fn new(
         rx: i32,
         ry: i32,

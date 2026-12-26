@@ -273,7 +273,7 @@ pub fn accepts_as_input(
 /// to the item currently in it (matches Java's `IntFunction<GeyserItemStack> inventoryGetter`,
 /// which in practice is `holder.inventory()::getItem`). Takes `&RecipeCache`/`&JavaRegistryProvider` instead
 /// of `&GeyserSession` for the same testability reason as [`accepts_as_input`].
-#[allow(clippy::too_many_arguments, reason = "the ones of Java")]
+#[expect(clippy::too_many_arguments, reason = "the ones of Java")]
 pub fn get_valid_recipe(
     recipe_cache: &RecipeCache,
     registries: &JavaRegistryProvider,
@@ -384,7 +384,7 @@ pub fn get_valid_recipe(
 /// the corresponding crafting-grid slot.
 ///
 /// Ported from: `InventoryUtils.testShapedRecipe`.
-#[allow(clippy::too_many_arguments, reason = "the ones of Java")]
+#[expect(clippy::too_many_arguments, reason = "the ones of Java")]
 fn test_shaped_recipe(
     registries: &JavaRegistryProvider,
     ingredients: &[SlotDisplay],

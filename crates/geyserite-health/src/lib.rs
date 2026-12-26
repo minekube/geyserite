@@ -66,6 +66,7 @@ pub fn announce(folder: &Path, probe: Option<Probe>) -> io::Result<()> {
 }
 
 /// The whole program: [`check`] with an exit code and the reason on stderr.
+#[expect(clippy::print_stderr, reason = "Docker shows it")]
 pub fn run(folder: &Path) -> ExitCode {
     match check(folder) {
         Ok(()) => ExitCode::SUCCESS,

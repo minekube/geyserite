@@ -135,7 +135,7 @@ impl Values {
 struct Entries {
     small: Vec<Entry>,
     /// Vectors, texts and NBT with something in it. Most entities have none, so an empty list has to be as small as possible.
-    #[allow(clippy::box_collection)]
+    #[expect(clippy::box_collection, reason = "nothing takes 8 bytes instead of 24")]
     large: Option<Box<Vec<LargeEntry>>>,
 }
 

@@ -119,7 +119,6 @@ impl FloodgateCipher {
     ///
     /// The last two fields let Floodgate subscribe to the skins we upload, and are `-1` and
     /// `null` without `subscriber`. No linked player is known here, which is `null` and `0`.
-    #[allow(clippy::too_many_arguments)]
     pub fn hostname_suffix(
         &self,
         hostname: &str,

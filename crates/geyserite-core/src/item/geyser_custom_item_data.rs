@@ -40,7 +40,6 @@ pub struct GeyserCustomItemData {
 
 impl GeyserCustomItemData {
     /// Create new custom item data
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         name: String,
         custom_item_options: Box<dyn CustomItemOptions>,

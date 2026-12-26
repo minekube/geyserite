@@ -357,7 +357,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
 impl Runner {
     /// Not an `async fn`, as that has room for what it is called with and for the variable that goes to. There would
     /// be two sessions for as long as the connection stays.
-    #[allow(clippy::manual_async_fn)]
+    #[expect(clippy::manual_async_fn, reason = "it would be larger")]
     pub fn run(mut self) -> impl Future<Output = ()> + Send {
         async move { self.run_until_closed().await }
     }

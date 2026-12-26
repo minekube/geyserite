@@ -93,7 +93,7 @@ pub struct IdentityData {
 /// `xname`/`xid`/`cpk` claims. The parser never chooses a family by shape alone.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "all claims of a login are named here")]
 struct JwtPayload {
     /// Extra data containing identity info (legacy chain shape)
     #[serde(default)]
@@ -122,7 +122,7 @@ struct JwtPayload {
 /// Extra data in JWT containing player identity
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "all claims of a login are named here")]
 struct ExtraData {
     /// Xbox User ID
     #[serde(default, rename = "XUID")]
@@ -502,7 +502,7 @@ pub fn create_encryption_handshake(
 
 /// JWT header structure
 #[derive(Debug, Deserialize)]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "all claims of a login are named here")]
 struct JwtHeader {
     /// Algorithm (should be "ES384" for ECDSA P-384)
     #[serde(default)]

@@ -219,7 +219,7 @@ impl Mul for Fraction {
 impl Div for Fraction {
     type Output = Self;
 
-    #[allow(clippy::suspicious_arithmetic_impl, reason = "dividing is multiplying with the reciprocal")]
+    #[expect(clippy::suspicious_arithmetic_impl, reason = "dividing is multiplying with the reciprocal")]
     fn div(self, other: Self) -> Self {
         self * other.invert()
     }
