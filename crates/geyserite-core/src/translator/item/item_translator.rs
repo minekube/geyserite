@@ -23,7 +23,6 @@ use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
-use crate::session::cache::tags::EnchantmentTag;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
@@ -31,9 +30,15 @@ use crate::translator::text::{convert_legacy_message, convert_message, parse_com
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
+use crate::registry::populator::get_bedrock_item_definitions;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
-use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
+use bedrock_protocol_rs::packet::{
+    CreativeContentPacket, ItemComponentPacket, ItemDefinition, ItemVersion, VersionedPacket, BLOCKING_ITEM_IDENTIFIER,
+};
+use bedrock_protocol_rs::types::VarIntWrite;
+use bytes::{Bytes, BytesMut};
+use parking_lot::Mutex;
 use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, Enchantment, HolderSet, ItemEnchantments,
@@ -162,7 +167,9 @@ impl ItemTranslator {
         };
         let components =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        components.contains(DataComponentType::Tool)
+        // Java still has the components that the server removed in its map, without a value
+        let removed = item.component_patch().is_some_and(|patch| patch.is_removed(DataComponentType::Tool));
+        (removed || components.contains(DataComponentType::Tool))
             && CustomItemTranslator::get_custom_item(session, item, &components, mapping).is_some()
     }
 
@@ -298,9 +305,17 @@ impl BedrockItemData {
         self.runtime_id == other.runtime_id
             && self.damage == other.damage
             && self.block_runtime_id == other.block_runtime_id
-            && self.nbt == other.nbt
+            && self.has_same_nbt(other)
             && self.can_place == other.can_place
             && self.can_break == other.can_break
+    }
+
+    /// The bytes of equal NBT can differ, as the entries of a compound have no order.
+    fn has_same_nbt(&self, other: &Self) -> bool {
+        let read = |nbt: &Option<Vec<u8>>| -> Option<nbtx::Value> {
+            nbtx::from_le_bytes(&mut nbt.as_ref()?.as_slice()).ok()
+        };
+        self.nbt == other.nbt || read(&self.nbt).is_some_and(|nbt| Some(nbt) == read(&other.nbt))
     }
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
@@ -468,7 +483,7 @@ fn build_bedrock_nbt(
     }
     lore.extend(unbreakable_lore(data_components, tooltip, &locale));
     if session.advanced_tooltips() && !tooltip_options::hide_tooltip(data_components) {
-        lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
+        lore.extend(advanced_tooltip(java_identifier, data_components, patch, &locale));
     }
 
     let mut display: HashMap<String, nbtx::Value> = HashMap::new();
@@ -564,22 +579,24 @@ fn translate_enchantments(
     tag: &mut Compound,
     lore: &mut Vec<String>,
 ) {
-    let mut sorted: Vec<_> = enchantments.iter().collect();
-    if sorted.len() > 1 {
+    let mut sorted = Vec::new();
+    for entry in enchantments {
+        match registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) {
+            Some(enchantment) => sorted.push((entry, enchantment)),
+            None => tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id),
+        }
+    }
+    let tags = registries.enchantment_tags();
+    if enchantments.len() > 1 {
         // Those in the tag come first, in its order
-        let order = registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER);
-        let position = |id: i32| order.iter().position(|other| *other == id);
-        sorted.retain(|entry| entry.level > 0 || position(entry.id).is_none());
-        sorted.sort_by_key(|entry| position(entry.id).unwrap_or(usize::MAX));
+        let place = |id| tags.tooltip_order.get(&id);
+        sorted.retain(|(entry, _)| entry.level > 0 || place(entry.id).is_none());
+        sorted.sort_by_key(|(entry, _)| place(entry.id).copied().unwrap_or(usize::MAX));
     }
 
     let mut bedrock_enchantments = Vec::new();
     let mut java_only_lines = Vec::new();
-    for entry in sorted {
-        let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
-            tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
-            continue;
-        };
+    for (entry, enchantment) in sorted {
         if let Some(bedrock) = enchantment.bedrock_enchantment {
             bedrock_enchantments.push(nbtx::Value::Compound(HashMap::from([
                 ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
@@ -588,7 +605,7 @@ fn translate_enchantments(
         } else {
             add_glint(tag);
             if shown {
-                java_only_lines.push(lore_line(enchantment_name(registries, entry, enchantment), locale));
+                java_only_lines.push(lore_line(enchantment_name(entry, enchantment, tags.curses.contains(&entry.id)), locale));
             }
         }
     }
@@ -607,11 +624,11 @@ fn add_glint(tag: &mut Compound) {
 ///
 /// Ported from: `Item.enchantmentName`
 fn enchantment_name(
-    registries: &JavaRegistryProvider,
-    Enchantment { id, level }: &Enchantment,
+    Enchantment { level, .. }: &Enchantment,
     enchantment: &crate::item::Enchantment,
+    is_curse: bool,
 ) -> serde_json::Value {
-    let color = if registries.is(&EnchantmentTag::CURSE, *id) { "red" } else { "gray" };
+    let color = if is_curse { "red" } else { "gray" };
     let description = parse_component(enchantment.description.as_deref().unwrap_or_default());
     let mut name = with_fallback_style(description, &[("color", color.into())]);
     if *level != 1 || enchantment.max_level != 1 {
@@ -672,6 +689,7 @@ fn insert_item_state(
 fn advanced_tooltip(
     java_identifier: &str,
     components: &DataComponents,
+    patch: Option<&DataComponents>,
     locale: &str,
 ) -> Vec<String> {
     let mut lore = Vec::new();
@@ -689,10 +707,11 @@ fn advanced_tooltip(
         ));
     }
     lore.push(format!("§r§8{java_identifier}"));
+    // Java also counts those that the server removed
+    let count = components.component_types().count() + patch.map_or(0, |it| it.removed_types().count());
     lore.push(convert_message(
         &format!(
-            r#"{{"translate":"item.components","color":"dark_gray","with":["{}"]}}"#,
-            components.component_types().count()
+            r#"{{"translate":"item.components","color":"dark_gray","with":["{count}"]}}"#
         ),
         locale,
     ));
@@ -884,6 +903,38 @@ const VARYING_DAMAGE: [&str; 8] = [
     "minecraft:suspicious_stew",
 ];
 
+/// The packets with all items of a version, which are the same for every player that has it
+#[derive(Debug, Clone)]
+pub struct ItemPackets {
+    protocol: i32,
+    codec: i32,
+    /// `ItemComponentPacket`
+    pub definitions: Option<Bytes>,
+    /// `CreativeContentPacket`
+    pub creative_content: Option<Bytes>,
+}
+
+/// The packets that were needed since the start. A copy of the mappings makes its own ones, as it is
+/// only made to change something.
+#[derive(Debug, Default)]
+struct MadePackets(Mutex<Vec<ItemPackets>>);
+
+impl Clone for MadePackets {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// A packet with its id, as it is sent
+fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
+    let mut bytes = BytesMut::new();
+    bytes.write_unsigned_var_int(P::packet_id());
+    let result = packet.serialize(&mut bytes, codec);
+    result.inspect_err(|error| tracing::error!("Failed to serialize packet {}: {error}", P::packet_id())).ok()?;
+    // Without the space it grew into, as it is kept
+    Some(Bytes::copy_from_slice(&bytes))
+}
+
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
@@ -910,6 +961,7 @@ pub struct ItemMappings {
     custom_items: HashMap<i32, CustomItems>,
     /// The items that vanilla Java doesn't have, by the ids the Java server has for them
     non_vanilla_items: HashMap<i32, Arc<dyn NonVanillaCustomItemDefinition>>,
+    packets: MadePackets,
 }
 
 impl ItemMappings {
@@ -924,6 +976,7 @@ impl ItemMappings {
             custom_block_items: CustomBlockItems::default(),
             custom_items: HashMap::new(),
             non_vanilla_items: HashMap::new(),
+            packets: MadePackets::default(),
         }
     }
 
@@ -987,6 +1040,36 @@ impl ItemMappings {
         });
         let contexts = contexts.chain(non_vanilla);
         contexts.filter_map(Result::ok).map(|context| context.item_definition())
+    }
+
+    /// All items that a client with this protocol version has to know
+    ///
+    /// Ported from: `ItemMappings.getItemDefinitions`
+    pub fn item_definitions(&self, protocol: i32) -> impl Iterator<Item = ItemDefinition> + '_ {
+        let vanilla = get_bedrock_item_definitions(protocol).iter().map(|state| ItemDefinition {
+            identifier: state.name.clone(),
+            runtime_id: state.id as i16,
+            component_based: state.component_based,
+            version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
+            component_data: state.components.clone(),
+        });
+        let block_items = self.custom_block_items.items.values().map(|item| item.definition.clone());
+        vanilla.chain(self.custom_item_definitions(protocol)).chain(block_items)
+    }
+
+    /// The packets with all items for a protocol version that has these ones. The first player who needs
+    /// them makes them, for all others they are ready.
+    pub fn packets(&self, protocol: i32, codec: i32) -> ItemPackets {
+        let mut packets = self.packets.0.lock();
+        if let Some(packets) = packets.iter().find(|it| (it.protocol, it.codec) == (protocol, codec)) {
+            return packets.clone();
+        }
+        let definitions = ItemComponentPacket { items: self.item_definitions(protocol).collect() };
+        let definitions = write_packet(&definitions, codec);
+        let (groups, items) = (self.creative_item_groups.clone(), self.creative_items.clone());
+        let creative_content = write_packet(&CreativeContentPacket::with_groups(groups, items), codec);
+        packets.push(ItemPackets { protocol, codec, definitions, creative_content });
+        packets.last().expect("it was just added").clone()
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.
@@ -1330,14 +1413,48 @@ mod tests {
         let mut hidden = enchanted(&[(1, 2)]);
         hidden.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(geyserite_protocol_java::data::TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(geyserite_protocol_java::data::TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Enchantments],
-            }),
+            })),
         );
         let (lines, tag) = lore_and_tag(&registries, &hidden);
         assert!(lines.is_empty() && tag.contains_key("ench"));
+    }
+
+    /// A server can send as many as it wants, also those that don't exist. This took more than a
+    /// minute when each of them was searched for in the tags.
+    #[test]
+    fn many_enchantments_are_sorted_quickly() {
+        use crate::session::cache::registry::TagCache;
+        use geyserite_protocol_java::data::ResourceKey;
+        const KNOWN: i32 = 6;
+        const MANY: i32 = 100_000;
+        let order: Vec<_> = (0..MANY).rev().collect();
+        let curses = (KNOWN..MANY).collect();
+        let tags = HashMap::from([
+            (ResourceKey::minecraft("tooltip_order"), order),
+            (ResourceKey::minecraft("curse"), curses),
+        ]);
+        let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
+        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags).into());
+        let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
+        let components = enchanted(&entries);
+
+        let started = std::time::Instant::now();
+        let (lore, tag) = lore_and_tag(&registries, &components);
+        // Items with few enchantments don't go through the whole tags either
+        let usual = enchanted(&[(1, 1), (3, 1)]);
+        for _ in 0..500 {
+            assert_eq!(lore_and_tag(&registries, &usual).0.len(), 2);
+        }
+        let seconds = started.elapsed().as_secs_f32();
+
+        assert!(seconds < 5.0, "{seconds} s");
+        assert_eq!(lore.len(), 5);
+        assert!(lore[0].contains("Untagged") && lore[4].contains("Unused"), "{lore:?}");
+        assert!(matches!(&tag["ench"], nbtx::Value::List(list) if list.len() == 1));
     }
 
     #[test]
@@ -1419,11 +1536,11 @@ mod tests {
         let mut hidden_data = DataComponents::new();
         hidden_data.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable],
-            }),
+            })),
         );
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
@@ -1510,11 +1627,11 @@ mod tests {
 
         patch.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::PotionContents],
                 split_lines: true,
-            }),
+            })),
         );
         assert_eq!(translate(&patch), None, "Bedrock has the right name");
     }

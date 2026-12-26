@@ -7,34 +7,29 @@
 //! Ported from: org/geysermc/geyser/inventory/recipe/GeyserStonecutterData.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/recipe
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-
 use bedrock_protocol_rs::packet::{
     CraftingDataType, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
 use geyserite_protocol_java::data::ItemStackTemplate;
+pub use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::clientbound::SlotDisplayData as SlotDisplay;
-use parking_lot::RwLock;
 use uuid::Uuid;
 
-use super::recipe_util;
+use super::recipe_util::{self, RecipeBudget};
 use super::GeyserItemStack;
 use crate::registry::java::JavaRegistryProvider;
 use crate::session::GeyserSession;
 use crate::util::inventory_utils::accepts_as_input;
 
+/// What the client calls a recipe: the number of the recipe on the server, which can be made up for one that
+/// was learned from its result, and which of its recipes for Bedrock it is.
+pub fn bedrock_recipe_id(java_id: i32, index: usize) -> String {
+    format!("{java_id}_{index}")
+}
+
 /// A crafting recipe where the place of each ingredient matters
 #[derive(Debug, Clone)]
 pub struct GeyserShapedRecipe {
-    /// Recipe book / synthesized-recipe ID (Java `id`). Used only as the Bedrock recipe-id
-    /// string prefix in [`Self::as_recipe_data`]; unrelated to the [`RecipeCache`] hashmap key
-    /// (that's the Bedrock net ID, tracked separately - see `net_id`).
-    pub id: i32,
-    /// The first Bedrock network ID assigned to this recipe (Java `netId`). If
-    /// [`Self::as_recipe_data`] expands into multiple combos, combo `i` gets `net_id + i`.
-    pub net_id: i32,
     /// Recipe grid width (1-3)
     pub width: i32,
     /// Recipe grid height (1-3)
@@ -48,16 +43,12 @@ pub struct GeyserShapedRecipe {
 impl GeyserShapedRecipe {
     /// Create a new shaped recipe
     pub fn new(
-        id: i32,
-        net_id: i32,
         width: i32,
         height: i32,
         ingredients: Vec<SlotDisplay>,
         output: SlotDisplay,
     ) -> Self {
         Self {
-            id,
-            net_id,
             width,
             height,
             ingredients,
@@ -69,8 +60,14 @@ impl GeyserShapedRecipe {
     /// more concrete recipes (see [`recipe_util::combinations`]).
     ///
     /// Ported from: `GeyserShapedRecipe.asRecipeData(GeyserSession)`.
-    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<BedrockRecipeData> {
-        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients, budget) else {
             return Vec::new();
         };
 
@@ -80,10 +77,10 @@ impl GeyserShapedRecipe {
             .map(|(i, inputs)| {
                 let mut recipe =
                     BedrockRecipeData::shaped(self.width, self.height, inputs, vec![output.clone()], Uuid::new_v4());
-                recipe.recipe_id = format!("{}_{}", self.id, i);
+                recipe.recipe_id = bedrock_recipe_id(id, i);
                 recipe.tag = "crafting_table".to_string();
                 recipe.priority = 0;
-                recipe.net_id = (self.net_id + i as i32) as u32;
+                recipe.net_id = (net_id + i as i32) as u32;
                 // Java matches shaped recipes against the mirrored pattern as well.
                 recipe.assume_symmetry = true;
                 recipe.requirement = RecipeUnlockingRequirement::invalid();
@@ -97,40 +94,32 @@ impl GeyserShapedRecipe {
 /// as well.
 #[derive(Debug, Clone)]
 pub struct GeyserShapelessRecipe {
-    /// Recipe book / synthesized-recipe ID (Java `id`). See [`GeyserShapedRecipe::id`].
-    pub id: i32,
-    /// The first Bedrock network ID assigned to this recipe. See [`GeyserShapedRecipe::net_id`].
-    pub net_id: i32,
     /// Required ingredients (any position)
     pub ingredients: Vec<SlotDisplay>,
     /// Recipe output
     pub output: SlotDisplay,
     /// Bedrock crafting station tag.
-    pub tag: String,
+    pub tag: &'static str,
 }
 
 impl GeyserShapelessRecipe {
     /// Create a new shapeless recipe
-    pub fn new(id: i32, net_id: i32, ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
-        Self::new_with_tag(id, net_id, ingredients, output, "crafting_table")
+    pub fn new(ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
+        Self::new_with_tag(ingredients, output, "crafting_table")
     }
 
     /// Create a shapeless recipe for a specific Bedrock crafting station.
     ///
     /// Ported from the 26.2 `GeyserShapelessRecipe` furnace constructor/tag field.
     pub fn new_with_tag(
-        id: i32,
-        net_id: i32,
         ingredients: Vec<SlotDisplay>,
         output: SlotDisplay,
-        tag: impl Into<String>,
+        tag: &'static str,
     ) -> Self {
         Self {
-            id,
-            net_id,
             ingredients,
             output,
-            tag: tag.into(),
+            tag,
         }
     }
 
@@ -138,8 +127,14 @@ impl GeyserShapelessRecipe {
     /// more concrete recipes (see [`recipe_util::combinations`]).
     ///
     /// Ported from: `GeyserShapelessRecipe.asRecipeData(GeyserSession)`.
-    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<BedrockRecipeData> {
-        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients, budget) else {
             return Vec::new();
         };
 
@@ -148,10 +143,10 @@ impl GeyserShapelessRecipe {
             .enumerate()
             .map(|(i, inputs)| {
                 let mut recipe = BedrockRecipeData::shapeless(inputs, vec![output.clone()], Uuid::new_v4());
-                recipe.recipe_id = format!("{}_{}", self.id, i);
-                recipe.tag = self.tag.clone();
+                recipe.recipe_id = bedrock_recipe_id(id, i);
+                recipe.tag = self.tag.to_string();
                 recipe.priority = 0;
-                recipe.net_id = (self.net_id + i as i32) as u32;
+                recipe.net_id = (net_id + i as i32) as u32;
                 recipe.requirement = RecipeUnlockingRequirement::invalid();
                 recipe
             })
@@ -194,10 +189,6 @@ impl FurnaceRecipeType {
 /// Ported from: `GeyserSmithingRecipe.Transform` and `GeyserSmithingRecipe.Trim`
 #[derive(Debug, Clone)]
 pub struct GeyserSmithingRecipe {
-    /// The id on Java, or a random one for a recipe that was learned from its result
-    pub id: i32,
-    /// The first Bedrock network ID assigned to this recipe. See [`GeyserShapedRecipe::net_id`].
-    pub net_id: i32,
     pub template: SlotDisplay,
     /// For example diamond armor
     pub base: SlotDisplay,
@@ -208,6 +199,13 @@ pub struct GeyserSmithingRecipe {
 }
 
 impl GeyserSmithingRecipe {
+    /// Ported from: `TrimRecipes.addSmithingRecipe`
+    pub fn from_display(display: RecipeDisplayData) -> Option<Self> {
+        let RecipeDisplayData::Smithing { template, base, addition, result, .. } = display else { return None };
+        let is_trim = matches!(result, SlotDisplay::SmithingTrim { .. });
+        Some(Self { template, base, addition, output: (!is_trim).then_some(result) })
+    }
+
     pub fn is_trim(&self) -> bool {
         self.output.is_none()
     }
@@ -230,34 +228,57 @@ impl GeyserSmithingRecipe {
     /// The recipes that Bedrock gets for this one: one for every combination of the items.
     ///
     /// Ported from: `GeyserSmithingRecipe.asRecipeData`
-    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<BedrockRecipeData> {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
         let (recipe_type, outputs) = match &self.output {
             None => (CraftingDataType::SmithingTrim, Vec::new()),
             Some(output) => {
+                if !budget.translate_item() {
+                    return Vec::new();
+                }
                 let Some((_, output)) = recipe_util::translate_to_output(session, output) else {
                     return Vec::new();
                 };
                 (CraftingDataType::SmithingTransform, vec![output.to_item_data()])
             }
         };
-        let translate = |display| recipe_util::translate_to_input(session, display);
+        let mut translate = |display| {
+            let mut items = recipe_util::translate_to_input(session, display, budget)?;
+            recipe_util::remove_repeated(&mut items);
+            Some(items)
+        };
         let (Some(bases), Some(templates), Some(additions)) =
             (translate(&self.base), translate(&self.template), translate(&self.addition))
         else {
             return Vec::new();
         };
 
+        // Java has no limit here. The rest would look as if the client knew it, so this one is high: vanilla
+        // has up to 30 pieces of armor, but one template and one material.
+        let max = RecipeBudget::combinations(3, &outputs);
+        let combinations = templates.len().saturating_mul(bases.len()).saturating_mul(additions.len());
+        if combinations > max {
+            tracing::debug!("Leaving out {} of {combinations} combinations of a smithing recipe", combinations - max);
+        }
         let mut recipe_data = Vec::new();
         for template in &templates {
             for base in &bases {
                 for addition in &additions {
-                    let i = recipe_data.len() as i32;
+                    if recipe_data.len() == max {
+                        return recipe_data;
+                    }
+                    let i = recipe_data.len();
                     // Note: vanilla inputs use aux value of Short.MAX_VALUE
                     recipe_data.push(BedrockRecipeData {
                         recipe_type,
-                        recipe_id: format!("{}_{}", self.id, i),
+                        recipe_id: bedrock_recipe_id(id, i),
                         tag: "smithing_table".to_string(),
-                        net_id: (self.net_id + i) as u32,
+                        net_id: (net_id + i as i32) as u32,
                         inputs: vec![template.clone(), base.clone(), addition.clone()],
                         outputs: outputs.clone(),
                         priority: 0,
@@ -287,12 +308,21 @@ pub enum RecipeData {
 }
 
 impl RecipeData {
-    /// The first Bedrock network ID of the recipe
-    pub fn net_id(&self) -> i32 {
-        match self {
-            RecipeData::Shaped(r) => r.net_id,
-            RecipeData::Shapeless(r) => r.net_id,
-        }
+    /// `None` for a recipe that isn't crafted. The client crashes when there are no furnace recipes,
+    /// which have to be shapeless.
+    pub fn from_display(display: RecipeDisplayData, furnace: FurnaceRecipeType) -> Option<Self> {
+        Some(match display {
+            RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
+                Self::Shaped(GeyserShapedRecipe::new(width, height, ingredients, result))
+            }
+            RecipeDisplayData::Shapeless { ingredients, result, .. } => {
+                Self::Shapeless(GeyserShapelessRecipe::new(ingredients, result))
+            }
+            RecipeDisplayData::Furnace { ingredient, result, .. } => {
+                Self::Shapeless(GeyserShapelessRecipe::new_with_tag(vec![ingredient], result, furnace.tag()))
+            }
+            RecipeDisplayData::Smithing { .. } | RecipeDisplayData::Stonecutter { .. } => return None,
+        })
     }
 
     pub fn result(&self) -> &SlotDisplay {
@@ -303,174 +333,17 @@ impl RecipeData {
     }
 
     /// The recipes that Bedrock gets for this one
-    pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<BedrockRecipeData> {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
         match self {
-            RecipeData::Shaped(recipe) => recipe.as_recipe_data(session),
-            RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session),
+            RecipeData::Shaped(recipe) => recipe.as_recipe_data(session, id, net_id, budget),
+            RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session, id, net_id, budget),
         }
-    }
-}
-
-/// Recipe cache for a session
-///
-/// Stores all recipes known to this player session, mapping between
-/// Java and Bedrock recipe identifiers.
-pub struct RecipeCache {
-    /// Mapping from Java recipe network ID to Bedrock recipe IDs
-    /// One Java recipe can map to multiple Bedrock recipes (due to ingredient expansion)
-    java_to_bedrock_ids: RwLock<HashMap<i32, Vec<String>>>,
-
-    /// Crafting recipes by Bedrock network ID
-    crafting_recipes: RwLock<HashMap<i32, Arc<RecipeData>>>,
-
-    /// Stonecutter recipes by Bedrock network ID
-    stonecutter_recipes: RwLock<HashMap<i32, GeyserStonecutterData>>,
-
-    /// Smithing recipes (stored as list, not by ID)
-    smithing_recipes: RwLock<Vec<GeyserSmithingRecipe>>,
-
-    /// Whether `JavaUpdateRecipesTranslator` has run at least once this connection.
-    ///
-    /// Ported from Java's `session.getStonecutterRecipes() != null` null-check
-    /// (`JavaFinishConfigurationTranslator`): Java's `stonecutterRecipes` field starts as
-    /// `null` and is only set once `JavaUpdateRecipesTranslator` runs, so checking `!= null`
-    /// distinguishes "recipes were never received yet" (e.g. auth-screen edge case, see
-    /// upstream TODO) from "recipes were received and are just empty". `stonecutter_recipes`
-    /// being empty doesn't carry that distinction for us, hence this explicit flag.
-    has_received_recipes: AtomicBool,
-
-    /// Whether the next Java update-recipes packet must first rebuild the Bedrock client's base
-    /// recipe set. This starts true, is cleared by finish-configuration's base packet, and is
-    /// set true after every update because its dynamic recipe contents may differ.
-    clean_recipes_required: AtomicBool,
-}
-
-impl RecipeCache {
-    /// Create a new recipe cache
-    pub fn new() -> Self {
-        Self {
-            java_to_bedrock_ids: RwLock::new(HashMap::new()),
-            crafting_recipes: RwLock::new(HashMap::new()),
-            stonecutter_recipes: RwLock::new(HashMap::new()),
-            smithing_recipes: RwLock::new(Vec::new()),
-            has_received_recipes: AtomicBool::new(false),
-            clean_recipes_required: AtomicBool::new(true),
-        }
-    }
-
-    /// Replace the complete Bedrock ID list for a Java recipe, including an empty list.
-    ///
-    /// Java's `javaToBedrockRecipeIds.put(...)` records furnace recipes even when their slot
-    /// displays cannot be expanded. Preserving an empty entry is important for deduplication.
-    pub fn set_java_to_bedrock_mapping(&self, java_id: i32, bedrock_ids: Vec<String>) {
-        self.java_to_bedrock_ids
-            .write()
-            .insert(java_id, bedrock_ids);
-    }
-
-    /// Whether a Java recipe ID has already been registered, including recipes whose translated
-    /// Bedrock ID list is empty.
-    ///
-    /// Ported from: `JavaRecipeBookAddTranslator`'s `javaToBedrockRecipeIds.containsKey(contents.id())`
-    /// dedup check (upstream commit ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix stonecutter
-    /// recipes being registered multiple times (#6150)"). Without this, a `ClientboundRecipeBookAddPacket`
-    /// resent for a recipe we already translated (e.g. after a dimension-change reconfigure)
-    /// would register duplicate Bedrock recipe entries.
-    pub fn has_java_recipe(&self, java_id: i32) -> bool {
-        self.java_to_bedrock_ids.read().contains_key(&java_id)
-    }
-
-    /// Get Bedrock recipe IDs for a Java recipe ID
-    pub fn get_bedrock_ids(&self, java_id: i32) -> Vec<String> {
-        self.java_to_bedrock_ids
-            .read()
-            .get(&java_id)
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// Add a crafting recipe
-    pub fn add_crafting_recipe(&self, net_id: i32, recipe: impl Into<Arc<RecipeData>>) {
-        self.crafting_recipes.write().insert(net_id, recipe.into());
-    }
-
-    /// Get a crafting recipe by network ID
-    pub fn get_crafting_recipe(&self, net_id: i32) -> Option<Arc<RecipeData>> {
-        self.crafting_recipes.read().get(&net_id).cloned()
-    }
-
-    /// Get a snapshot of all currently-known crafting recipes.
-    ///
-    /// Ported from: `session.getCraftingRecipes().values()`, iterated by
-    /// `InventoryUtils.getValidRecipe` to find a recipe matching the player's current
-    /// crafting-grid contents.
-    pub fn crafting_recipes(&self) -> Vec<Arc<RecipeData>> {
-        self.crafting_recipes.read().values().cloned().collect()
-    }
-
-    /// Replaces the stonecutter recipes with those of a new recipe update
-    pub fn set_stonecutter_recipes(&self, recipes: HashMap<i32, GeyserStonecutterData>) {
-        *self.stonecutter_recipes.write() = recipes;
-        self.has_received_recipes.store(true, Ordering::Release);
-    }
-
-    /// Get a stonecutter recipe by network ID
-    pub fn get_stonecutter_recipe(&self, net_id: i32) -> Option<GeyserStonecutterData> {
-        self.stonecutter_recipes.read().get(&net_id).cloned()
-    }
-
-    /// Add a smithing recipe
-    pub fn add_smithing_recipe(&self, recipe: GeyserSmithingRecipe) {
-        self.smithing_recipes.write().push(recipe);
-    }
-
-    /// Get all smithing recipes
-    pub fn smithing_recipes(&self) -> Vec<GeyserSmithingRecipe> {
-        self.smithing_recipes.read().clone()
-    }
-
-    /// Whether recipes have ever been received this connection.
-    ///
-    /// Ported from Java's `session.getStonecutterRecipes() != null` check.
-    pub fn has_received_recipes(&self) -> bool {
-        self.has_received_recipes.load(Ordering::Acquire)
-    }
-
-    pub fn clean_recipes_required(&self) -> bool {
-        self.clean_recipes_required.load(Ordering::Acquire)
-    }
-
-    pub fn set_clean_recipes_required(&self, required: bool) {
-        self.clean_recipes_required.store(required, Ordering::Release);
-    }
-
-    /// Forgets the recipes that Java sends again with its recipe book after a recipe update, where
-    /// the same recipe may have another id than before.
-    pub fn clear_recipe_book(&self) {
-        self.java_to_bedrock_ids.write().clear();
-        self.crafting_recipes.write().clear();
-        self.smithing_recipes.write().clear();
-    }
-
-    /// Clear only the crafting/stonecutter/smithing/recipe-id caches, matching
-    /// `JavaFinishConfigurationTranslator`'s reconfigure branch (`getCraftingRecipes().clear();
-    /// getJavaToBedrockRecipeIds().clear(); getSmithingRecipes().clear();
-    /// getStonecutterRecipes().clear();`). Unlike `clear()`, this does not reset
-    /// `has_received_recipes` (Java's field stays non-null, just becomes an empty map) or the
-    /// recipe net ID counter (that is handled separately by the caller, matching Java resetting
-    /// `session.getLastRecipeNetId()` directly rather than through this cache).
-    pub fn clear_registered_recipes(&self) {
-        self.java_to_bedrock_ids.write().clear();
-        self.crafting_recipes.write().clear();
-        self.stonecutter_recipes.write().clear();
-        self.smithing_recipes.write().clear();
-    }
-
-}
-
-impl Default for RecipeCache {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -479,20 +352,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn clean_recipe_state_matches_java_session_lifecycle() {
-        let cache = RecipeCache::new();
-        assert!(cache.clean_recipes_required());
-        cache.set_clean_recipes_required(false);
-        assert!(!cache.clean_recipes_required());
-        cache.set_clean_recipes_required(true);
-        assert!(cache.clean_recipes_required());
-    }
-
-    #[test]
     fn test_shapeless_recipe_uses_custom_station_tag() {
         let recipe = GeyserShapelessRecipe::new_with_tag(
-            0,
-            0,
             vec![SlotDisplay::Item(1)],
             SlotDisplay::Item(2),
             "blast_furnace",
@@ -524,58 +385,5 @@ mod tests {
         assert_eq!(FurnaceRecipeType::Furnace.tag(), "furnace");
         assert_eq!(FurnaceRecipeType::BlastFurnace.tag(), "blast_furnace");
         assert_eq!(FurnaceRecipeType::Smoker.tag(), "smoker");
-    }
-
-    #[test]
-    fn crafting_recipes_are_found_by_their_network_id() {
-        let cache = RecipeCache::new();
-        let recipe = GeyserShapelessRecipe::new(0, 1, vec![SlotDisplay::Item(1)], SlotDisplay::Item(2));
-        cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
-        assert!(cache.get_crafting_recipe(1).is_some());
-        assert!(cache.get_crafting_recipe(2).is_none());
-    }
-
-    /// Regression test for upstream commit ba8eabb91e4efecbf8055b9570ed86ff71c893e8, "Fix
-    /// stonecutter recipes being registered multiple times (#6150)": once a Java recipe ID has
-    /// been registered, `has_java_recipe` must report it so `JavaRecipeBookAddTranslator` can
-    /// skip re-registering it if the server resends `ClientboundRecipeBookAddPacket`.
-    #[test]
-    fn test_has_java_recipe_dedup() {
-        let cache = RecipeCache::new();
-        assert!(!cache.has_java_recipe(42));
-
-        cache.set_java_to_bedrock_mapping(42, vec!["recipe_42_0".to_string()]);
-        assert!(cache.has_java_recipe(42));
-        assert!(!cache.has_java_recipe(43));
-
-        cache.set_java_to_bedrock_mapping(44, Vec::new());
-        assert!(cache.has_java_recipe(44));
-        assert!(cache.get_bedrock_ids(44).is_empty());
-    }
-
-    /// Regression test for `JavaFinishConfigurationTranslator`'s reconfigure branch (same
-    /// upstream commit): recipes must only be cleared once they've actually been received
-    /// (Java's `getStonecutterRecipes() != null` guard), and `clear_registered_recipes` must not
-    /// disturb `has_received_recipes` itself (Java's field stays non-null, just becomes empty).
-    #[test]
-    fn test_clear_registered_recipes_preserves_received_flag() {
-        let cache = RecipeCache::new();
-        assert!(!cache.has_received_recipes());
-
-        cache.set_java_to_bedrock_mapping(1, vec!["recipe_1_0".to_string()]);
-        let output = ItemStackTemplate {
-            item_id: 1,
-            count: 1,
-            data_components: Default::default(),
-        };
-        let recipe = GeyserStonecutterData { button_id: 0, output };
-        cache.set_stonecutter_recipes(HashMap::from([(5, recipe)]));
-        assert!(cache.has_received_recipes());
-
-        cache.clear_registered_recipes();
-        assert!(!cache.has_java_recipe(1));
-        assert!(cache.get_stonecutter_recipe(5).is_none());
-        // Still "received" - just empty, matching Java's null-vs-empty-map distinction.
-        assert!(cache.has_received_recipes());
     }
 }

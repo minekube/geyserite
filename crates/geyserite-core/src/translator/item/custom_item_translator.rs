@@ -239,7 +239,7 @@ mod tests {
         let mut components = DataComponents::new();
         let data = CustomModelData { floats, ..Default::default() };
         components
-            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(data));
+            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(Box::new(data)));
         components
     }
 
@@ -283,6 +283,42 @@ mod tests {
         let mut unbreakable = DataComponents::new();
         unbreakable.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
         assert_eq!(sword(&unbreakable), "geyser_custom:new_sword");
+    }
+
+    /// Java keeps a removed component without a value, which counts in some places
+    #[tokio::test]
+    async fn components_that_the_server_removed_count() {
+        let pickaxe = "minecraft:iron_pickaxe";
+        let file = json!({
+            "format_version": 1,
+            "items": { pickaxe: [{ "name": "drill", "custom_model_data": 1 }] }
+        });
+        let session = session_with(&[file]).await;
+        let translations = r#"{"item.components": "%s component(s)"}"#;
+        crate::text::MinecraftLocale::load_locale_from_string("xx_components", translations).unwrap();
+        session.set_language_for_test("xx_components");
+        session.set_advanced_tooltips(true);
+        let item = |removed: &[DataComponentType]| {
+            let mut components = model_data(vec![1.0]);
+            removed.iter().for_each(|component| components.mark_removed(*component));
+            stack(&session, pickaxe, components)
+        };
+        assert!(ItemTranslator::has_custom_tool(&session, &item(&[])));
+        assert!(ItemTranslator::has_custom_tool(&session, &item(&[DataComponentType::Tool])));
+
+        let count = |removed: &[DataComponentType]| {
+            let nbt = ItemTranslator::translate_to_bedrock(&session, &item(removed)).nbt.unwrap();
+            let nbtx::Value::Compound(tag) = nbtx::from_le_bytes(&mut nbt.as_slice()).unwrap() else {
+                panic!("no compound")
+            };
+            let Some(nbtx::Value::List(lore)) = tag.compound("display").unwrap().get("Lore") else {
+                panic!("no lore: {tag:?}")
+            };
+            let line = format!("{:?}", lore.last().unwrap());
+            line.chars().filter(char::is_ascii_digit).collect::<String>()
+        };
+        assert_eq!(count(&[]), count(&[DataComponentType::Tool]));
+        assert_ne!(count(&[]), count(&[DataComponentType::Glider]), "it had none");
     }
 
     /// As in the documentation of the second format

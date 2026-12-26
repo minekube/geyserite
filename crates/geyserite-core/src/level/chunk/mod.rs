@@ -7,7 +7,10 @@
 
 pub mod bitarray;
 mod block_storage;
+mod packed_chunk;
+mod packed_section;
 mod section;
 
 pub use block_storage::{BlockStorage, SIZE as BLOCK_STORAGE_SIZE};
+pub use packed_chunk::{index_in_chunk, PackedChunk, UnpackedSection};
 pub use section::{GeyserChunkSection, CHUNK_SECTION_VERSION};

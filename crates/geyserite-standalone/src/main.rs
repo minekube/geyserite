@@ -8,8 +8,10 @@ mod bootstrap;
 mod console;
 mod geyser_standalone_logger;
 mod log_file;
+mod printing;
 mod profiling;
 
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -47,7 +49,13 @@ fn main() -> ExitCode {
         return check_health(&arguments);
     }
     let folder = bootstrap::folder(&arguments.config);
-    let logger = GeyserStandaloneLogger::install(&folder);
+    let logger = match GeyserStandaloneLogger::install(&folder) {
+        Ok(logger) => logger,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     GeyserLocale::init(&folder.join("languages"));
 
     let terminal = TerminalState::save();
@@ -55,13 +63,17 @@ fn main() -> ExitCode {
         Ok(runtime) => runtime,
         Err(error) => {
             error!("Could not start: {error}");
+            logger.finish();
             return ExitCode::FAILURE;
         }
     };
-    let result = runtime.block_on(run(&arguments, logger));
+    // After a panic, the runtime would wait for tasks that never end
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| runtime.block_on(run(&arguments, logger.clone()))))
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("Geyserite ended, as it panicked.")));
     if let Err(error) = &result {
         error!("{error:#}");
     }
+    logger.finish();
     terminal.restore();
     // Without waiting for tasks, such as one that still downloads something
     std::process::exit(result.is_err().into())
@@ -96,12 +108,13 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
     let profiles = bootstrap.config_folder().join("profiles");
     let geyser = Geyser::load(Box::new(bootstrap), config);
 
-    let signals = stop.clone();
+    let (signals, log) = (stop.clone(), logger.clone());
     tokio::spawn(async move {
         // The first one stops Geyser, another one doesn't wait for that
         let mut stopping = false;
         while signal().await.is_ok() {
             if stopping {
+                log.finish();
                 std::process::exit(1);
             }
             stopping = true;
@@ -124,7 +137,9 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
         stop.notified().await;
     }
     geyser.shutdown().await;
-    started
+    started?;
+    anyhow::ensure!(!geyser.has_lost_a_listener(), "Geyserite ended, as nobody could join anymore. Please start it again.");
+    Ok(())
 }
 
 /// Waits until somebody asks the program to stop.

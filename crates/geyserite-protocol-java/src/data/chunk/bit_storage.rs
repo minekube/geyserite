@@ -32,6 +32,14 @@ impl BitStorage {
         Self { data: data.into(), size, bits_per_entry }
     }
 
+    /// Creates a storage with these values, which have to fit
+    pub fn from_values(bits_per_entry: u8, values: &[u16]) -> Self {
+        let cells = values.chunks(64 / usize::from(bits_per_entry)).map(|values| {
+            values.iter().rev().fold(0, |cell, value| cell << bits_per_entry | i64::from(*value))
+        });
+        Self::with_data(bits_per_entry, values.len(), cells.collect())
+    }
+
     /// Get value at index
     pub fn get(&self, index: usize) -> i32 {
         let (cell, bit) = self.position(index);
@@ -102,6 +110,8 @@ mod tests {
             assert!((0..4096).all(|index| storage.get(index) == value(index)), "{bits} bits");
             let mut values = vec![0; 4096];
             storage.copy_to(&mut values);
+            let numbers: Vec<_> = values.iter().map(|value| *value as u16).collect();
+            assert!(bits > 16 || BitStorage::from_values(bits, &numbers) == storage, "{bits} bits");
             assert!(values.into_iter().eq((0..4096).map(value)), "{bits} bits");
         }
     }

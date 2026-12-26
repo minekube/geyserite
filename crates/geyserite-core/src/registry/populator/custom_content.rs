@@ -439,7 +439,7 @@ mod tests {
             ..Default::default()
         };
         let mut components = DataComponents::new();
-        components.put(DataComponentType::Profile, DataComponentValue::Profile(profile));
+        components.put(DataComponentType::Profile, DataComponentValue::Profile(Box::new(profile)));
         components
     }
 
@@ -580,6 +580,8 @@ mod tests {
 
         let mut session = GeyserSession::for_test().await;
         session.set_item_mappings(mappings);
+        // Sessions with the same registries share the components, and others were here before the mod
+        session.java_registry_cache().set_for_test(&[("minecraft:jukebox_song", &[("mymod:song", None)])]);
         session.component_cache().write().resolve_components(&session.java_registries());
 
         // To the client and back
