@@ -16,7 +16,7 @@ use crate::translator::PacketTranslator;
 pub struct JavaChunkBatchFinishedTranslator;
 
 impl PacketTranslator<ClientboundChunkBatchFinishedPacket> for JavaChunkBatchFinishedTranslator {
-    fn translate(&self, session: &GeyserSession, _packet: ClientboundChunkBatchFinishedPacket) {
-        session.chunk_batch_finished();
+    fn translate(&self, session: &GeyserSession, packet: ClientboundChunkBatchFinishedPacket) {
+        session.chunk_batch_finished(usize::try_from(packet.batch_size).unwrap_or(0));
     }
 }

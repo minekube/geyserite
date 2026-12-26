@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -182,6 +182,8 @@ pub(super) struct Outbox {
     /// How many bytes the packets of a batch may have with their lengths, if there is more than one
     max_batch_size: usize,
     packets: AtomicUsize,
+    /// How many went on to the transport already
+    gone: AtomicU64,
     bytes: AtomicUsize,
     /// The part of the bytes that is stored
     stored: AtomicUsize,
@@ -199,6 +201,7 @@ impl Outbox {
             arrived: Notify::new(),
             max_batch_size: max_batch_size.min(MAX_BATCH_SIZE),
             packets: AtomicUsize::new(0),
+            gone: AtomicU64::new(0),
             bytes: AtomicUsize::new(0),
             stored: AtomicUsize::new(0),
             waits_for_client: AtomicUsize::new(0),
@@ -208,6 +211,10 @@ impl Outbox {
     /// How many packets wait to be sent, with those that are sent right now
     pub fn packets(&self) -> usize {
         self.packets.load(Ordering::Relaxed)
+    }
+
+    pub fn gone(&self) -> u64 {
+        self.gone.load(Ordering::Relaxed)
     }
 
     /// How many bytes they have, without the large packets that aren't written yet
@@ -344,6 +351,7 @@ impl Outbox {
     /// To be called once a batch is on its way
     pub fn sent(&self, batch: &Batch) {
         self.packets.fetch_sub(batch.taken, Ordering::Relaxed);
+        self.gone.fetch_add(batch.taken as u64, Ordering::Relaxed);
         self.bytes.fetch_sub(batch.taken_bytes, Ordering::Relaxed);
         self.tell_all();
     }

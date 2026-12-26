@@ -210,6 +210,16 @@ impl UpstreamSession {
         self.outbox.packets()
     }
 
+    /// The number of the packet that was sent last. Large ones count when they are queued, too.
+    pub fn last_packet(&self) -> u64 {
+        self.outbox.gone() + self.outbox.packets() as u64
+    }
+
+    /// The number of the last packet that the transport has
+    pub fn last_packet_gone(&self) -> u64 {
+        self.outbox.gone()
+    }
+
     /// How many bytes wait to be sent, here and in the transport
     pub fn unsent_bytes(&self) -> usize {
         self.outbox.bytes() + self.connection.unsent_bytes()
