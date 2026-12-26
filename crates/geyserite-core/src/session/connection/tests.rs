@@ -192,6 +192,10 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
     let (session, connection) = connected().await;
     session.start_event_loop();
     session.chunk_cache().write().add_empty_chunk(0, 0);
+    session.java_registry_cache().set_for_test(&[("minecraft:trim_material", &[("minecraft:redstone", None)])]);
+    session.component_cache().write().resolve_components(&session.java_registries());
+    let has_components = || session.component_cache().read().get_resolved_components("minecraft:redstone").is_some();
+    assert!(has_components());
     let forms = |title: &str| {
         let connection = connection.clone();
         Form::simple(title).on_button(move |_, _| connection.close_form())
@@ -219,6 +223,7 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
     connection.disconnect("bye");
     session.wait_for_event_loop().await;
     assert!(session.chunk_cache().read().is_empty() && !session.network().has_packet_handlers());
+    assert!(!has_components(), "they keep the registries of the server");
     assert!(!connection.has_form_open() && connection.network().registered_channels().is_empty());
 
     // Extensions don't notice right away that the player is gone

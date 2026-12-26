@@ -208,6 +208,13 @@ pub enum SlotDisplayData {
 }
 
 impl SlotDisplayData {
+    /// How many bytes it has in a packet
+    pub fn written_len(&self) -> usize {
+        let mut buf = BytesMut::new();
+        self.write(&mut buf);
+        buf.len()
+    }
+
     /// Ported from: `MinecraftTypes.readSlotDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let _level = nesting::enter()?;

@@ -31,9 +31,10 @@ use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
     AdvancementData, AdvancementDisplayDataProto, ClientboundPlayerInfoRemovePacket,
     ClientboundPlayerInfoUpdatePacket, ClientboundSetDisplayObjectivePacket, ClientboundSetObjectivePacket,
-    ClientboundSetPlayerTeamPacket, ClientboundSetScorePacket, ClientboundUpdateAdvancementsPacket, CollisionRule,
+    ClientboundSetPlayerTeamPacket, ClientboundSetScorePacket, ClientboundTrackedWaypointPacket,
+    ClientboundUpdateAdvancementsPacket, CollisionRule,
     CriterionProgress, NameTagVisibility, ObjectiveAction, PlayerListEntry, PlayerListEntryAction, ScoreType,
-    ScoreboardPosition, TeamAction,
+    ScoreboardPosition, TeamAction, WaypointData, WaypointIcon, WaypointOperation,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use uuid::Uuid;
@@ -221,6 +222,23 @@ async fn run(player_count: usize) {
     };
     drop((0..63).map(|player| Picture::new(&noise(player))).collect::<Vec<_>>());
     measurement.print("63 pictures of 500 KB nobody has anymore").await;
+
+    // Everybody sees where the others are, as on every vanilla server
+    let waypoint = |index: usize| {
+        packet(ClientboundTrackedWaypointPacket {
+            operation: WaypointOperation::Track,
+            uuid: Some(uuid(index)),
+            id: None,
+            icon: WaypointIcon { style: "minecraft:default".into(), color: None },
+            data: WaypointData::Azimuth { angle: index as f32 / 20.0 },
+        })
+    };
+    for count in [100, 1000] {
+        let waypoints: Vec<_> = (0..count).map(waypoint).collect();
+        let measurement = Measurement::start();
+        waypoints.iter().for_each(one);
+        measurement.print(&format!("waypoints of {count} players")).await;
+    }
 
     // As plugins do it that sort the player list or show ranks
     let team = |index: usize| {

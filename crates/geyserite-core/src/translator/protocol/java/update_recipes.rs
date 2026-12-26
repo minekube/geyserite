@@ -98,8 +98,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
 
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
-        let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
+        // Each output with its size, because it is kept once for every input.
+        let mut raw_stonecutter_data: IndexMap<i32, Vec<(&ItemStackTemplate, usize)>> = IndexMap::new();
         let mut left = MAX_STONECUTTER_RECIPES;
+        let mut budget = RecipeBudget::default();
         let registries = session.java_registries();
         for recipe in &packet.stonecutter_recipes {
             // Hardcoding the heck out of this until we see different examples of how this works.
@@ -107,26 +109,32 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 log_failure(session, "ClientboundUpdateRecipesPacket", format_args!("Weird output: {recipe:?}"));
                 continue;
             };
-            for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input).iter().take(left) {
-                raw_stonecutter_data.entry(ingredient).or_default().push(output);
+            let size = recipe.result.written_len();
+            let ingredients = registries.holders(JavaRegistries::ITEM, &recipe.input);
+            budget.skip(ingredients.len().saturating_sub(left));
+            for &ingredient in ingredients.iter().take(left) {
+                raw_stonecutter_data.entry(ingredient).or_default().push((output, size));
                 left -= 1;
             }
-        }
-        if left == 0 {
-            tracing::debug!("The server sent too many stonecutter recipes, only using the first {MAX_STONECUTTER_RECIPES}");
         }
 
         let first_stonecutter_net_id = net_id;
         let mut stonecutter_recipes = Vec::new();
-        let mut budget = RecipeBudget::default();
-        for (java_input, outputs) in raw_stonecutter_data {
+        let mut waiting: usize = raw_stonecutter_data.values().map(Vec::len).sum();
+        'recipes: for (java_input, outputs) in raw_stonecutter_data {
             let descriptor = from_item(session, java_input);
             if descriptor.is_empty() {
                 // Modded?
+                waiting -= outputs.len();
                 continue;
             }
             let mut button_id = 0;
-            for java_output in outputs {
+            for (java_output, size) in outputs {
+                if !budget.translate_item() {
+                    budget.skip(waiting);
+                    break 'recipes;
+                }
+                waiting -= 1;
                 let output = ItemTranslator::translate_to_bedrock(
                     session,
                     &GeyserItemStack::from_template(java_output),
@@ -147,10 +155,9 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 shapeless.tag = "stonecutter".to_string();
                 shapeless.net_id = net_id as u32;
                 shapeless.requirement = RecipeUnlockingRequirement::invalid();
-                if !budget.take(std::slice::from_ref(&shapeless), 0) {
-                    // Java counts this button as well
-                    button_id += 1;
-                    continue;
+                if !budget.take(std::slice::from_ref(&shapeless), size) {
+                    budget.skip(waiting);
+                    break 'recipes;
                 }
                 crafting_data_packet.crafting_data.push(shapeless);
 
@@ -334,6 +341,28 @@ mod tests {
         // The next update takes the place of this one
         JavaUpdateRecipesTranslator.translate(&session, packet());
         assert!(cache.stonecutter_recipe(first).is_none());
+    }
+
+    /// The client doesn't get the data of a plugin, but it is kept for every item that goes in
+    #[tokio::test]
+    async fn a_large_result_costs_as_often_as_it_is_kept() {
+        use crate::util::nbt_map::Compound;
+        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let mut data_components = geyserite_protocol_java::data::DataComponents::new();
+        let data = Compound::from_iter([("a".to_string(), nbtx::Value::ByteArray(vec![7; 50_000]))]);
+        data_components.put(DataComponentType::CustomData, DataComponentValue::Nbt((&nbtx::Value::Compound(data)).into()));
+        let recipe = StonecutterRecipeEntry {
+            input: HolderSet::Direct((1..=1000).collect()),
+            result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: 1, count: 1, data_components }),
+        };
+        let first = session.last_recipe_net_id();
+        let packet = ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: vec![recipe] };
+        JavaUpdateRecipesTranslator.translate(&session, packet);
+        let recipes = session.last_recipe_net_id() - first;
+        assert!((200..400).contains(&recipes), "{recipes}");
     }
 
     #[tokio::test]
