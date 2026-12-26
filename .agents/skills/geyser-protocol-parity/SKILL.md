@@ -36,12 +36,12 @@ For each packet or type:
    supported boundary through the required target.
 2. Port every field, conditional, helper-model change, packet ID, direction, and
    codec registration.
-3. Choose the repository's correct serialization tier: derived boundary fields,
-   manual value-dependent serialization, or a full version override.
+3. Use the derives with `#[since]`, `#[until]` and `#[wire]`, and write a codec or the
+   packet by hand only where the guide says that these aren't enough.
 4. Update all core constructors and consumers. Never add a field that runtime
    callers leave semantically uninitialized.
-5. Add raw-wire or serialize/deserialize tests for every distinct version range,
-   including the boundary immediately before and at each change.
+5. Test every distinct version range with bytes that Cloudburst wrote, including the
+   boundary immediately before and at each change.
 
 ## Java requirements
 
@@ -51,8 +51,8 @@ For each MCProtocolLib change:
    `MinecraftCodec` registration order.
 2. Preserve packet state, registration index, field order, signedness, limits,
    optional/list encodings, and component type IDs.
-3. When only some packets are implemented, use explicit skips that preserve the
-   source registration IDs.
+3. Register every packet of the state at the place where `MinecraftCodec` has it.
+   The IDs come from the order, and one that is left out moves all others behind it.
 4. Test exact IDs and bytes at changed registration/model boundaries, plus the
    core translator consuming the decoded value.
 

@@ -26,7 +26,7 @@ uuid = { version = "1.11", features = ["v4"] }
 # Command enums keep the order of their values (Java's LinkedHashMap/SequencedHashSet)
 indexmap.workspace = true
 
-# Proc macros for 3-tier serialization system
+# #[derive(BedrockPacket)] and #[derive(Wire)]
 bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 
 # NBT support (from forked nbtx)

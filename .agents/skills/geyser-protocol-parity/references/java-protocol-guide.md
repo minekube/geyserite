@@ -25,9 +25,9 @@ Rust port of MCProtocolLib - Java Edition protocol implementation.
 
 | Aspect | Java Protocol | Bedrock Protocol |
 |--------|--------------|------------------|
-| **Packet IDs** | Registration order (no ID in struct) | Hardcoded `#[packet(id = N)]` |
+| **Packet IDs** | Registration order (no ID in struct) | `#[packet(id = N)]` and the list in `codec/packets.rs` |
 | **Version handling** | New codec per version | `#[since(N)]`/`#[until(N)]` per field |
-| **Wire format** | Consistent across versions | Version-dependent (Tier 1/2/3) |
+| **Wire format** | Consistent across versions | Differs between versions |
 | **Transport** | TCP | UDP via RakNet |
 | **States** | Handshake→Login→Config→Game | No formal states |
 
@@ -44,7 +44,9 @@ src/
 ├── crypt.rs                # Keys of an encrypted connection
 ├── state.rs                # ProtocolState enum
 ├── client_login.rs         # What the client answers during the login
-├── nesting.rs              # Limit for nested data
+├── nesting.rs, memory.rs   # Limits for nested data, and for packets that would need too much memory
+├── inflate.rs              # Decompression that connections share
+├── interner.rs             # Values that many players have in common
 ├── error.rs                # Error types
 ├── java_vectors.rs         # Tests with bytes that MCProtocolLib wrote
 ├── packets/
@@ -54,7 +56,8 @@ src/
 │   ├── clientbound.rs      # Other packets from server to client
 │   ├── serverbound.rs      # Other packets from client to server
 │   ├── common.rs           # Types that both directions use
-│   └── debug.rs            # Packets for debug renderers
+│   ├── debug.rs            # Packets for debug renderers
+│   └── byte_tests.rs       # Tests with bytes that were written by hand from the Java sources
 └── data/                   # Chunks, item components, texts, particles, recipes and more
 ```
 
@@ -63,7 +66,8 @@ src/
 ### Step 1: Find the MCProtocolLib packet
 
 ```bash
-# upstream/GeyserMC/MCProtocolLib is the submodule, at the revision that Geyser declares
+# The submodule can be older than the revision that Geyser declares, which `bun run sync:status` in
+# tools/port-analyzer names. Read that one with `git show`.
 # Find packet definition
 find upstream/GeyserMC/MCProtocolLib -name "Clientbound*Packet.java" | head -20
 
@@ -71,30 +75,27 @@ find upstream/GeyserMC/MCProtocolLib -name "Clientbound*Packet.java" | head -20
 grep -n "registerClientboundPacket" upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 ```
 
-### Step 2: Create packet struct in packets/clientbound.rs
+### Step 2: Write the packet
+
+Most packets are just a row of fields. Add those to a `packet!` block in `packets/plain.rs`, which writes the reader and
+the writer, so both have the same order:
 
 ```rust
-/// Ported from: ClientboundExamplePacket.java
-#[derive(Debug, Clone)]
-pub struct ClientboundExamplePacket {
-    pub some_field: i32,
-    pub some_string: String,
-}
-
-impl MinecraftPacket for ClientboundExamplePacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        buf.write_var_int(self.some_field);
-        buf.write_string(&self.some_string);
-    }
-
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            some_field: buf.read_var_int()?,
-            some_string: buf.read_string(32767)?,
-        })
+packet! {
+    struct ClientboundCommandSuggestionsPacket {
+        transaction_id: VarInt,
+        start: VarInt,
+        length: VarInt,
+        matches: List<CommandSuggestion>,
     }
 }
 ```
+
+The types are formats from `packets/wire.rs`, such as `Text<128>`, `Nullable<Component>` or `List<Long>`. A new format is an
+`impl Wire`. If fields depend on others, write an `impl MinecraftPacket` in `packets/clientbound.rs` or
+`packets/serverbound.rs`, with the functions of `packet.rs`: `read_varint(buf)?`, `write_string(buf, &self.name)`. Take
+the limits of texts and lists from Java, and never read with a method of `bytes` that panics: `try_get_f32()?`, not
+`get_f32()`.
 
 **Important:** No packet ID field - IDs are assigned by registration order.
 
@@ -103,7 +104,7 @@ impl MinecraftPacket for ClientboundExamplePacket {
 Put it where `MinecraftCodec.java` has it. Every packet is registered, so none is left out before it:
 
 ```rust
-fn game_state_registry() -> PacketRegistry {
+fn game_state_registry() -> MinecraftPacketRegistryBuilder {
     MinecraftPacketRegistryBuilder::new()
         .register_clientbound::<ClientboundDelimiterPacket>()     // ID 0
         .register_clientbound::<ClientboundAddEntityPacket>()     // ID 1
@@ -111,7 +112,6 @@ fn game_state_registry() -> PacketRegistry {
         // ... find correct position
         .register_clientbound::<ClientboundExamplePacket>()       // ID N
         // ...
-        .build()
 }
 ```
 
