@@ -7,10 +7,12 @@ mod adventures;
 mod blocks;
 mod builder;
 mod catalog;
+mod configuration;
 mod digging;
 mod entities;
 mod events;
 mod fighting;
+mod forms;
 mod items;
 mod join;
 mod live;
@@ -57,6 +59,9 @@ async fn main() -> Result<ExitCode> {
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
+        configuration::resource_packs,
+        configuration::code_of_conduct,
+        configuration::dialog,
         versions::play_with_each,
         versions::too_old_or_too_new,
         players::keep_what_is_theirs,
@@ -146,6 +151,11 @@ async fn main() -> Result<ExitCode> {
         talk::commands,
         talk::dialogs,
         talk::transfer,
+        forms::statistics,
+        forms::advancements,
+        forms::settings,
+        forms::gamerules,
+        forms::floodgate,
         load::twenty_at_once,
     ]);
     // What they expect is not recorded yet, so they would only find mistakes that are none

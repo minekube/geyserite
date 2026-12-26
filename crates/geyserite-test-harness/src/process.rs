@@ -77,7 +77,7 @@ impl Paper {
             Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", server.service]).await?;
+        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", "--build", server.service]).await?;
         Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? })
     }
 
@@ -147,6 +147,12 @@ impl Paper {
         docker.stdin.take().context("no input")?.write_all(content.as_bytes()).await?;
         ensure!(docker.wait().await?.success(), "{file} can not be written in {container}");
         Ok(())
+    }
+
+    /// Copies the key with which Floodgate on the server knows its proxy.
+    pub async fn copy_floodgate_key(&self, to: &Path) -> Result<()> {
+        let from = format!("{}:/data/plugins/floodgate/key.pem", self.container()?);
+        docker(&["cp", &from, &to.to_string_lossy()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -273,7 +279,7 @@ pub enum Program<'a> {
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
-    binary: PathBuf,
+    pub binary: PathBuf,
     config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
