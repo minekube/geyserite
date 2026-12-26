@@ -67,11 +67,11 @@ mod tests {
     fn glider(session: &GeyserSession, slot: EquipmentSlot, damage: i32) -> GeyserItemStack {
         let id = session.item_mappings().get_by_identifier("minecraft:diamond_chestplate").unwrap().java_id;
         let mut item = GeyserItemStack::new(id, 1);
-        let Some(DataComponentValue::Equippable(equippable)) = item.component(DataComponentType::Equippable)
-        else {
+        let equippable = item.component(DataComponentType::Equippable).map(|it| it.into_owned());
+        let Some(DataComponentValue::Equippable(equippable)) = equippable else {
             panic!("a chestplate can be worn")
         };
-        let equippable = Equippable { slot, ..equippable.as_ref().clone() };
+        let equippable = Equippable { slot, ..*equippable };
         let mut components = DataComponents::new();
         components.put(DataComponentType::Glider, DataComponentValue::Unit);
         components.put(DataComponentType::Equippable, DataComponentValue::Equippable(Box::new(equippable)));

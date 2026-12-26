@@ -263,7 +263,8 @@ pub fn custom_skull(components: &DataComponents) -> Option<Arc<CustomSkull>> {
 ///
 /// Ported from: `LodestoneCache.cacheInventoryItem`
 pub fn track_lodestone(session: &GeyserSession, item: &GeyserItemStack) {
-    let tracker = item.component_patch().and_then(lodestone_tracker);
+    let patch = item.component_patch();
+    let tracker = patch.as_ref().and_then(lodestone_tracker);
     if let Some(GlobalPos { dimension, x, y, z }) = tracker.and_then(|it| it.target.as_ref()) {
         session.cache_lodestone_inventory_item(item.net_id(), *x, *y, *z, dimension);
     }

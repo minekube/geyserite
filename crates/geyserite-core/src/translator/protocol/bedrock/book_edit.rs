@@ -43,7 +43,7 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             tracing::warn!("Edited page is out of acceptable bounds!");
             return;
         }
-        let mut components = book.component_patch().cloned().unwrap_or_default();
+        let mut components = book.component_patch().unwrap_or_default();
         let mut pages: Vec<String> = components.get_writable_book().map_or(vec![], |content| {
             content.pages.iter().map(|page| page.raw.clone()).collect()
         });

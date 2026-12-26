@@ -122,7 +122,7 @@ fn last_pattern(nbt: &[u8]) -> Option<(BannerPattern, i32)> {
 }
 
 fn with_pattern(banner: &GeyserItemStack, pattern: i32, color: i32) -> GeyserItemStack {
-    let mut components = banner.component_patch().cloned().unwrap_or_default();
+    let mut components = banner.component_patch().unwrap_or_default();
     let mut layers = match components.remove(DataComponentType::BannerPatterns) {
         Some(DataComponentValue::BannerPatterns(layers)) => layers,
         _ => Vec::new(),

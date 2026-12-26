@@ -127,6 +127,13 @@ impl GeyserSession {
         self.current_inventory.read().as_ref()?.container().cloned()
     }
 
+    pub(crate) fn store_old_items(&self) {
+        self.player_inventory_mut().inventory_mut().store_old_components();
+        if let Some(container) = self.open_inventory() {
+            container.inventory_mut().store_old_components();
+        }
+    }
+
     /// The inventory with a Java window id. That of the player always exists.
     ///
     /// Ported from: `InventoryUtils.getInventory`
@@ -177,8 +184,9 @@ impl GeyserSession {
         if stack.is_empty() || !self.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
             return;
         }
-        let contents = stack
-            .component_patch()
+        let patch = stack.component_patch();
+        let contents = patch
+            .as_ref()
             .and_then(|patch| patch.get(DataComponentType::BundleContents))
             .map(|contents| match contents {
                 DataComponentValue::ItemStackList(contents) => contents

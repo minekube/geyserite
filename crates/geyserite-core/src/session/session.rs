@@ -583,6 +583,8 @@ pub struct GeyserSession {
 
 /// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
 const TICKS_UNTIL_CLEANUP: u64 = 100;
+/// How often the components of items are stored that didn't change since the last time
+const TICKS_UNTIL_ITEMS_ARE_STORED: u64 = 20;
 
 impl GeyserSession {
     /// Create a new session for a connecting Bedrock client
@@ -2772,6 +2774,9 @@ impl GeyserSession {
         self.inventory_state.refill_clicks();
         if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
             self.chunk_cache().read().forget_unread_sections();
+        }
+        if self.ticks() % TICKS_UNTIL_ITEMS_ARE_STORED == 0 {
+            self.store_old_items();
         }
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();

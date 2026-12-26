@@ -338,7 +338,7 @@ mod tests {
         let mappings = item_mappings();
         let mapping = mappings.get_by_identifier("minecraft:white_banner").unwrap();
         let named = |name: &str| {
-            let mut components = banner.component_patch().unwrap().clone();
+            let mut components = banner.component_patch().unwrap();
             components
                 .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
             custom_name(Some(&components), &components, &mapping, "en_us").unwrap()

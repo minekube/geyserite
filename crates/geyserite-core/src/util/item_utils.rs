@@ -20,9 +20,8 @@ impl ItemUtils {
         item: &GeyserItemStack,
         component: EnchantmentComponent,
     ) -> bool {
-        let Some(DataComponentValue::Enchantments(enchantments)) =
-            item.component(DataComponentType::Enchantments)
-        else {
+        let component_value = item.component(DataComponentType::Enchantments);
+        let Some(DataComponentValue::Enchantments(enchantments)) = component_value.as_deref() else {
             return false;
         };
         let known = registries.registry(JavaRegistries::ENCHANTMENT);

@@ -57,6 +57,7 @@ impl ItemTranslator {
             return BedrockItemData::AIR;
         }
 
+        let item = &*item.loaded();
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
@@ -108,7 +109,7 @@ impl ItemTranslator {
             &mapping,
             &gathered,
             tooltip.as_ref(),
-            item.component_patch(),
+            item.component_patch().as_ref(),
             &mut result,
         );
 
@@ -140,6 +141,7 @@ impl ItemTranslator {
         let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
             return BedrockItemData::AIR.runtime_id;
         };
+        let item = &*item.loaded();
         let components =
             item.gather_components(mapping.java_identifier, &session.component_cache().read());
         if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, &mapping) {
@@ -208,7 +210,7 @@ impl ItemTranslator {
         let mut tag = Self::item_tag(session, item);
         let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        let label = java_custom_name(item.component_patch());
+        let label = java_custom_name(item.component_patch().as_ref());
         // Without the lore, which can't be seen in there
         let display = item_tag.remove("display");
         if let Some(label) = label {
