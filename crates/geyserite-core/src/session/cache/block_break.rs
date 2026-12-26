@@ -929,7 +929,8 @@ impl BlockBreakHandler {
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
     fn get_current_block_state(&self, session: &GeyserSession, position: BlockPos) -> i32 {
         if self.current_block_pos() == Some(position) {
-            if let Some(updated) = self.current.lock().updated_server_block_state_id.take() {
+            let updated = self.current.lock().updated_server_block_state_id.take();
+            if let Some(updated) = updated {
                 return updated;
             }
             if let Some(state) = self.current_block_state_id() {

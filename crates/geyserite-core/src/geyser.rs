@@ -389,7 +389,8 @@ impl Geyser {
     }
 
     fn close_skin_uploader(&self) {
-        if let Some(uploader) = self.skin_uploader.lock().take() {
+        let uploader = self.skin_uploader.lock().take();
+        if let Some(uploader) = uploader {
             uploader.close();
         }
     }

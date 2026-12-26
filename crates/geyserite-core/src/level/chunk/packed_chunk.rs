@@ -115,7 +115,8 @@ impl PackedChunk {
     pub fn section(&self, index: usize) -> Option<Result<Arc<UnpackedSection>, i32>> {
         let Ok(number) = u8::try_from(index) else { return Some(Err(AIR)) };
         let place = (self.0.number(), number);
-        if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
+        let known = UNPACKED.lock().get(&place).and_then(Weak::upgrade);
+        if let Some(section) = known {
             return Some(Ok(section));
         }
         // This may wait for the disk

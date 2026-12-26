@@ -235,7 +235,8 @@ pub(crate) fn current_session() -> Option<u64> {
 /// for a client or a server, which could stop everybody. The reader of the server can have the place of
 /// `downstream.rs` meanwhile, but no task waits for that one.
 pub(crate) fn settle_place(needs_much: bool) {
-    match PLACE.take() {
+    let place = PLACE.take();
+    match place {
         Place::Open(place) if needs_much => {
             if let Ok(permit) = place.try_acquire() {
                 PLACE.set(Place::Taken { _permit: Some(permit) });

@@ -78,7 +78,8 @@ impl<T> Injected<T> {
     /// Waits for the next packet. Nothing is lost if the caller stops to wait.
     async fn next(&self) -> T {
         loop {
-            if let Some(packet) = self.packets.lock().pop_front() {
+            let packet = self.packets.lock().pop_front();
+            if let Some(packet) = packet {
                 return packet;
             }
             self.added.notified().await;

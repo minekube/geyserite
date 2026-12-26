@@ -122,7 +122,8 @@ impl BossBarCache {
     }
 
     pub fn remove(&self, session: &GeyserSession, uuid: Uuid) {
-        if let Some(boss_bar) = self.boss_bars.lock().remove(&uuid) {
+        let boss_bar = self.boss_bars.lock().remove(&uuid);
+        if let Some(boss_bar) = boss_bar {
             boss_bar.remove(session);
         }
     }

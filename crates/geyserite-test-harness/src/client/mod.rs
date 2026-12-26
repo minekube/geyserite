@@ -562,7 +562,8 @@ impl Shared {
         let pitch = state.body.as_ref().map_or(0.0, |body| body.pitch);
         input.rotation = (pitch, state.yaw, state.yaw);
         input.interact_rotation = (pitch, state.yaw);
-        if let Some(change) = self.inputs.lock().pop_front() {
+        let change = self.inputs.lock().pop_front();
+        if let Some(change) = change {
             change(&mut input);
         }
         input

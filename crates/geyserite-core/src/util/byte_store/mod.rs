@@ -211,7 +211,8 @@ struct ByteStore {
 impl ByteStore {
     fn add(&self, bytes: &[u8]) -> u32 {
         let content = ContentHash::of(bytes);
-        if let Some(number) = self.table.lock().share(content) {
+        let known = self.table.lock().share(content);
+        if let Some(number) = known {
             return number;
         }
         let bytes = bytes.into();

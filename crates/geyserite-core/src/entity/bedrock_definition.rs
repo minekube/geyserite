@@ -409,7 +409,8 @@ impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
                 identifier.clone(),
             ));
         }
-        if let Some(existing) = self.unregistered_custom.read().get(identifier).cloned() {
+        let existing = self.unregistered_custom.read().get(identifier).cloned();
+        if let Some(existing) = existing {
             return Ok(existing);
         }
         let mut pending = self.unregistered_custom.write();

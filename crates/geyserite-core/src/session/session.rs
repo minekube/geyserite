@@ -1018,7 +1018,8 @@ impl GeyserSession {
 
     /// Sends the skin that waited for the player to spawn.
     pub fn send_pending_floodgate_skin(&self) {
-        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+        let skin = self.pending_floodgate_skin.lock().take();
+        if let Some(skin) = skin {
             self.send_skin_message(&skin);
         }
     }
@@ -1610,7 +1611,8 @@ impl GeyserSession {
     /// Ported from Java's BedrockInteractTranslator LEAVE_VEHICLE handling.
     pub fn schedule_dismount_check(&self, vehicle_geyser_id: u64) {
         // Cancel any previous scheduled check
-        if let Some(abort_handle) = self.mount_vehicle_abort.write().take() {
+        let check = self.mount_vehicle_abort.write().take();
+        if let Some(abort_handle) = check {
             abort_handle.abort();
         }
 
@@ -1671,7 +1673,8 @@ impl GeyserSession {
     ///
     /// Called when the player successfully dismounts or changes vehicles.
     pub fn cancel_dismount_check(&self) {
-        if let Some(abort_handle) = self.mount_vehicle_abort.write().take() {
+        let check = self.mount_vehicle_abort.write().take();
+        if let Some(abort_handle) = check {
             abort_handle.abort();
             self.set_should_send_sneak(false);
         }
@@ -2624,8 +2627,10 @@ impl GeyserSession {
     /// Ported from: the `BedrockInventoryTransactionTranslator#translate` `ITEM_USE` gate that
     /// calls `FishingHookEntity#markRetrievedByClient` (GeyserMC/Geyser@506f8b179, #6665).
     pub fn mark_fishing_hooks_retrieved_by_client(&self) {
-        for java_entity_id in self.local_fishing_hook_ids.read().iter().copied() {
-            if let Some(entity) = self.entity_cache().read().get_entity_by_java_id(java_entity_id) {
+        let hooks: Vec<_> = self.local_fishing_hook_ids.read().iter().copied().collect();
+        for java_entity_id in hooks {
+            let entity = self.entity_cache().read().get_entity_by_java_id(java_entity_id);
+            if let Some(entity) = entity {
                 if let Some(hook) = entity.class().find::<crate::entity::class::projectile::FishingHookEntity>() {
                     hook.mark_retrieved_by_client();
                 }
@@ -2787,7 +2792,8 @@ impl GeyserSession {
     }
 
     pub(super) fn stop_ticking(&self) {
-        if let Some(task) = self.tick_task.lock().take() {
+        let task = self.tick_task.lock().take();
+        if let Some(task) = task {
             task.abort();
         }
     }

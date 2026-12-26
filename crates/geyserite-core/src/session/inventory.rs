@@ -779,7 +779,8 @@ impl GeyserSession {
 
     fn int_component(&self, item: &GeyserItemStack, component: DataComponentType) -> Option<i32> {
         let identifier = self.identifier(item)?;
-        match item.get_component(&identifier, &self.component_cache().read(), component)? {
+        let value = item.get_component(&identifier, &self.component_cache().read(), component)?;
+        match value {
             DataComponentValue::Int(value) => Some(value),
             _ => None,
         }
