@@ -139,8 +139,8 @@ impl Entity for NetworkEntity {
         self.base.bedrock_definition().unwrap_or_else(|| vanilla_definition(self.definition.identifier))
     }
 
-    fn bedrock_position(&self) -> Vec3f {
-        let position = self.position().up(self.bedrock_offset());
+    fn bedrock_position_from(&self, position: Vec3f, offset: f32) -> Vec3f {
+        let position = position.up(self.bedrock_offset_from(offset));
         self.class.find::<FishingHookEntity>().map_or(position, |hook| hook.above_lava(position))
     }
 

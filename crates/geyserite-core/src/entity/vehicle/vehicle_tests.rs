@@ -651,3 +651,33 @@ async fn a_vehicle_stays_exact_when_the_server_moves_and_turns_it() {
         }
     }
 }
+
+/// Every vehicle that nobody steers follows the server, and the client hears where it is
+#[tokio::test]
+async fn only_what_the_player_steers_does_not_follow_the_server() {
+    for definition in crate::entity::ENTITY_DEFINITIONS.values() {
+        let kind = definition.entity_type;
+        if VehicleKind::from_java_type(kind).is_none() {
+            continue;
+        }
+        let position = (900.5, 64.0, 2.5);
+        for is_steered in [true, false] {
+            let (session, vehicle) = riding(kind, position).await;
+            if !is_steered {
+                vehicle.base().set_passengers(Vec::new());
+            }
+            // Nobody steers a happy ghast without a harness
+            let is_steered = is_steered && kind != EntityType::HappyGhast;
+            assert_eq!(session.should_simulate_vehicle(vehicle.geyser_id()), is_steered, "{kind:?}");
+            assert_eq!(Cx::new(&session, vehicle.as_ref()).is_simulated(), is_steered, "{kind:?}");
+            let delta = EntityDelta::Move([4096, 0, -2048]);
+            let packet = ClientboundMoveEntityPosPacket { entity_id: vehicle.entity_id(), delta, on_ground: true };
+            JavaMoveEntityPosTranslator.translate(&session, packet);
+            let moved = Vec3f::new(901.5, 64.0, 2.0);
+            assert_eq!(vehicle.position() == moved, !is_steered, "{kind:?}");
+            let sent = session.take_sent::<MoveEntityDeltaPacket>();
+            let expected = (!is_steered).then(|| vehicle.bedrock_position());
+            assert_eq!(sent.first().map(|it| (it.x, it.z)), expected.map(|it| (it.x, it.z)), "{kind:?}");
+        }
+    }
+}
