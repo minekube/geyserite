@@ -116,7 +116,7 @@ mod tests {
     async fn an_anvil_that_upgrades_is_a_smithing_table() {
         let session = Arc::new(standing_player().await);
         session.set_self_ref(&session);
-        let is_smithing_table = |container_type: i32, title: &str| {
+        let is_old_smithing_table = |container_type: i32, title: &str| {
             let packet = ClientboundOpenScreenPacket {
                 container_id: 1,
                 container_type,
@@ -125,19 +125,16 @@ mod tests {
             JavaOpenScreenTranslator.translate(&session, packet);
             let opened = session.current_inventory().and_then(|holder| holder.container().cloned());
             session.set_current_inventory(None);
-            opened.is_some_and(|holder| {
-                holder.translator().block_holder().unwrap().default_state().to_string() == "minecraft:smithing_table"
-            })
+            Arc::ptr_eq(opened.expect("nothing is open").translator(), &OLD_SMITHING_TABLE)
         };
         let (anvil, smithing) = (ContainerType::Anvil as i32, ContainerType::Smithing as i32);
         let title = r#"{"translate":"container.upgrade"}"#;
-        // The test session has no translators, except for this one
-        assert!(!is_smithing_table(anvil, title));
+        assert!(!is_old_smithing_table(anvil, title));
         session.set_old_smithing_table(true);
-        assert!(is_smithing_table(anvil, title));
-        assert!(!is_smithing_table(smithing, title));
-        assert!(!is_smithing_table(anvil, r#"{"translate":"container.repair"}"#));
-        assert!(!is_smithing_table(anvil, r#"{"text":"container.upgrade"}"#));
-        assert!(!is_smithing_table(anvil, r#"{"translate":"container.upgrade","color":"red"}"#));
+        assert!(is_old_smithing_table(anvil, title));
+        assert!(!is_old_smithing_table(smithing, title));
+        assert!(!is_old_smithing_table(anvil, r#"{"translate":"container.repair"}"#));
+        assert!(!is_old_smithing_table(anvil, r#"{"text":"container.upgrade"}"#));
+        assert!(!is_old_smithing_table(anvil, r#"{"translate":"container.upgrade","color":"red"}"#));
     }
 }
