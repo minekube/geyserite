@@ -1,13 +1,15 @@
 #!/usr/bin/env bun
 // Measures the original Geyser and Geyserite. README.md says how, `bun run.ts --help` with which options.
 import { Console, Effect, Schedule } from "effect"
+import { existsSync } from "node:fs"
 import { cpus, platform, release, totalmem } from "node:os"
 import { parseArgs } from "node:util"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { docker } from "./docker.ts"
-import { folder, read, rounded, smallestLimit, summarize, write, type LimitRun, type Machine, type Results, type Run, type Scene, type Transport } from "./results.ts"
+import { folder, read, rounded, smallestLimit, summarize, write, type LimitRun, type Machine, type Results, type Run, type Scene, type Summary, type Transport } from "./results.ts"
 import { playScene, playStart, type Play } from "./scene.ts"
 import { DEFAULT, describe, prepareGeyserite, prepareHarness, prepareJava, VARIANTS, type Variant } from "./systems.ts"
+import { prepareWorld, WORLD } from "./world.ts"
 
 const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of them
 
@@ -20,12 +22,16 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --players <a,b>        10,50,100
   --rounds <n>           3, every round has another order
   --seconds <n>          30, how long everybody walks in each step
+  --mobs <n>             40, around each player. Each moves 20 times a second, as often as three on a real server
   --memory <MB>          2048, the limit for scenes and starts
   --cpus <n>             2
   --final                these numbers may be published. Without it they are a trial.
   --note <text>          belongs next to the numbers, can be used more than once
   --out <file>           results/<date>-<machine>.json. An existing file gets the new runs too.
-  --not-with <prefix>    waits before each run until no container with such a name is up`
+  --chunks <folder>      the region files (.mca) of an overworld, instead of generating one with a fixed seed
+  --chunks-name <text>   what they are
+  --not-with <pattern>   waits before each run until no container with such a name is up
+  --hold <file>          waits before each run while this file exists`
 
 const { values: options, positionals } = parseArgs({
   args: Bun.argv.slice(2),
@@ -34,8 +40,8 @@ const { values: options, positionals } = parseArgs({
     help: { type: "boolean" }, geyserite: { type: "string" }, commit: { type: "string" }, harness: { type: "string" }, "harness-commit": { type: "string" },
     systems: { type: "string", default: DEFAULT.join(",") }, transports: { type: "string", default: "raknet" },
     players: { type: "string", default: "10,50,100" }, rounds: { type: "string", default: "3" }, seconds: { type: "string", default: "30" },
-    memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "2" }, final: { type: "boolean", default: false },
-    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, "not-with": { type: "string" }
+    mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "2" }, final: { type: "boolean", default: false },
+    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "not-with": { type: "string" }
   }
 })
 const PARTS = ["scene", "start", "limits"]
@@ -56,8 +62,14 @@ const variants = options.systems.split(",").map((id) => {
 /** In MB. Finer steps would be within what differs from run to run. */
 const LIMITS = [32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128, 144, 160, 176, 192, 224, 256, 288, 320, 352, 384, 448, 512, 576, 640, 768, 896, 1024, 1280, 1536, 2048]
 
+/** Pages of 4 kB in a second that a proxy may read again with a limit that is enough, 1 MB */
+const REFAULTS = 250
+/** A limit is too small if the median of the round trips is longer than this. The 20 ms are for what differs anyway. */
+const slowest = (usual: number) => usual * 2 + 20
+
 const scene = (transport: Transport, change: Partial<Scene> = {}): Scene => ({
-  transport, players, worlds: 20, mobs: 120, view_distance: 8, seconds: Number(options.seconds), rest_seconds: 30,
+  chunks: options.chunks ? options["chunks-name"] ?? "unknown" : WORLD,
+  transport, players, worlds: 20, mobs: Number(options.mobs), view_distance: 8, seconds: Number(options.seconds), rest_seconds: 30,
   processors: Number(options.cpus), memory_mb: Number(options.memory), ...change
 })
 
@@ -77,7 +89,11 @@ const machine = Effect.gen(function*() {
   return found
 })
 
-const isQuiet = docker("ps", "-q", "--filter", `name=${options["not-with"] ?? "geybench-nothing"}`).pipe(Effect.map((ids) => !ids.trim()))
+const isQuiet = Effect.gen(function*() {
+  const others = options["not-with"] ? yield* docker("ps", "-q", "--filter", `name=${options["not-with"]}`) : ""
+  const held = options.hold !== undefined && existsSync(options.hold)
+  return !others.trim() && !held
+})
 const untilQuiet = isQuiet.pipe(Effect.repeat({ until: (quiet) => quiet, schedule: Schedule.spaced("2 seconds") }))
 
 const volume = (name: string) =>
@@ -92,6 +108,7 @@ const main = Effect.scoped(Effect.gen(function*() {
 
   yield* untilQuiet
   yield* Console.log("Preparing the images")
+  const chunks = options.chunks ? resolve(options.chunks) : yield* prepareWorld
   yield* prepareHarness(options.harness)
   if (variants.some(({ id }) => id === "geyserite")) yield* prepareGeyserite(options.geyserite)
   if (variants.some(({ id }) => id !== "geyserite")) yield* prepareJava(variants.find(({ id }) => id === "java-tuned"))
@@ -136,7 +153,7 @@ const main = Effect.scoped(Effect.gen(function*() {
       }
     })
   const options_ = (variant: Variant, scene: Scene, flags: ReadonlyArray<string> = []): Play => ({
-    variant, scene, flags, volume: folders.get(variant.id)!, walks: true
+    variant, scene, flags, volume: folders.get(variant.id)!, walks: true, chunks
   })
   const onePlayer = (transport: Transport) => scene(transport, { players: [1], worlds: 1, seconds: 1, rest_seconds: 0 })
 
@@ -177,13 +194,21 @@ const main = Effect.scoped(Effect.gen(function*() {
   }
 
   if (parts.includes("limits")) {
+    const needed = (metric: Summary["metric"], variant: Variant, transport: Transport, count: number) =>
+      summarize([], results.runs).find((it) => it.metric === metric && it.system === variant.id && it.transport === transport && it.players === count)?.median
     const survives = Effect.fn("survives")(function*(variant: Variant, transport: Transport, count: number, memory_mb: number, flags: ReadonlyArray<string>, round: number) {
       yield* untilQuiet
       const small = scene(transport, { players: [count], seconds: 20, rest_seconds: 2, memory_mb })
-      const { run } = yield* playScene(options_(variant, small, flags), round)
-      const { system, started, load, survived, problem } = run
-      const limit: LimitRun = { system, round, started, load, kind: "limit", scene: small, survived, ...(problem ? { problem } : {}), flags }
-      yield* Console.log(`  ${count} players in ${memory_mb} MB ${flags.join(" ")}: ${survived ? "all stay" : problem}`)
+      const { run, refaults } = yield* playScene(options_(variant, small, flags), round)
+      const { system, started, load } = run
+      const trip = run.steps.find(({ phase }) => phase === "playing")?.round_trip_ms
+      const usual = needed("round_trip_median", variant, transport, count)
+      const problem = run.problem ?? (refaults > REFAULTS ? `It reads ${refaults} pages of its files again in a second`
+        : trip && usual !== undefined && trip.median > slowest(usual) ? `The round trip takes ${trip.median} ms, ${usual} ms with enough memory`
+        : undefined)
+      const survived = problem === undefined
+      const limit: LimitRun = { system, round, started, load, kind: "limit", scene: small, survived, ...(problem ? { problem } : {}), refaults_per_second: refaults, ...(trip ? { round_trip_ms: trip } : {}), flags }
+      yield* Console.log(`  ${count} players in ${memory_mb} MB ${flags.join(" ")}: ${survived ? `enough, trip ${trip?.median} ms, ${refaults} pages again` : problem}`)
       yield* keep(limit)
       return survived
     })
@@ -191,10 +216,9 @@ const main = Effect.scoped(Effect.gen(function*() {
       for (const count of players) {
         for (const variant of variants.filter(({ limits }) => limits.length)) {
           yield* Console.log(`${new Date().toLocaleTimeString("sv")} limit for ${count} players: ${variant.name}, ${transport}`)
-          const needed = summarize([], results.runs).find((it) => it.metric === "memory_playing" && it.system === variant.id && it.transport === transport && it.players === count)
           // Between the largest one that was too small and the smallest one that was enough, twice as far with every try
           let small = -1, enough = LIMITS.length, step = 1
-          let next = Math.min(LIMITS.length - 1, Math.max(0, LIMITS.findIndex((limit) => limit >= (needed?.median ?? 256))))
+          let next = Math.min(LIMITS.length - 1, Math.max(0, LIMITS.findIndex((limit) => limit >= (needed("memory_playing", variant, transport, count) ?? 256))))
           while (enough - small > 1) {
             let survived = false
             for (const flags of variant.limits) {

@@ -32,8 +32,11 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
 
 - **The players** are the test clients of `crates/geyserite-test-harness`. They log in encrypted and compressed over RakNet or NetherNet, with
   skins as the game makes them, load 289 chunks and walk back and forth, so chunks come and go. They join one after the other.
+- **The chunks** are real: `world.ts` lets the server of Mojang generate 1024 of them once, always with the same seed (with that you accept the
+  [EULA of Minecraft](https://aka.ms/MinecraftEULA)). More places are needed than that, so they come again turned and mirrored.
 - **The Java servers** are simulated by the same program, so that both proxies get the same packets: up to 100 players in
-  20 worlds, 120 moving mobs around each, blocks, scoreboards and a player list of 90 others.
+  20 worlds, 40 mobs around each, blocks, scoreboards and a player list of 90 others. Each mob moves in every tick. A real server sends that
+  at most in every third one, so this is the traffic of 120 mobs that all move.
 - **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. Before the first
   run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
   from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
@@ -46,13 +49,26 @@ MB are 1,000,000 bytes everywhere, also in the limits.
 | `metric` | Meaning |
 |---|---|
 | `memory_idle`, `memory_playing`, `memory_left` | Memory of the container as `docker stats` shows it, without the files that the kernel can drop. Median of the seconds in which everybody walks, and of the last 5 of 30 seconds before the first player came and after all left |
-| `smallest_limit` | The smallest container that all players survive in every round: they join, get their chunks and walk for 20 seconds. For Java, the best of three sizes of the heap counts (35, 45 or 55 % of the limit) |
+| `smallest_limit` | The smallest container that is enough in every round, see below |
 | `cpu_per_player_second` | Processor time of the container while everybody walks, for one player in one second |
 | `cpu_scene` | Processor time from the start of the container until everybody has left again |
 | `round_trip_median`, `round_trip_p99` | From the Java server through the proxy to the client and back again: a keep-alive packet, twice a second for each player. It goes through the proxy twice, and the simulated client is in it as well |
 | `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client |
 | `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run |
 | `program`, `image`, `image_download` | The binary or the jar, the files of the whole image, and these with gzip |
+
+**When a limit is enough.** That nothing crashes is not a proof: with too little memory Linux drops pages of the program and reads them from
+the disk again and again, and a JVM collects garbage all the time. Both still run, but hardly answer. So all of this has to be true:
+
+1. All players join one after the other, get their chunks, walk for 20 seconds and stay.
+2. In these seconds not more than 250 pages of files (1 MB) per second are read again (`workingset_refault_file`).
+3. The median of the round trips is at most twice the one with 2048 MB, plus 20 ms.
+4. The system didn't end anything.
+
+**The heap of Java decides much of its number.** A JVM takes the heap that it is allowed to have before it cleans up properly, so
+`memory_playing` of `java` says more about `-Xms1024M` than about what Geyser needs. That is why there is `java-tuned`, and why the smallest limit
+is the fairer number: it is tried with 35, 45 and 55 % of the limit for the heap, and the best of them counts. `java` has none, as
+its heap alone is larger than these limits. Its other parts (classes, compiled code) hardly depend on flags.
 
 **The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
 doesn't count them (`kernel_memory_is_counted`). There they are calculated in `images/watch.sh`, are in all memory numbers and

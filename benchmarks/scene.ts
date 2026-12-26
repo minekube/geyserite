@@ -1,15 +1,17 @@
 // One proxy in its container, the simulated players in another one, and a third that watches
-import { Effect } from "effect"
+import { Effect, Schedule } from "effect"
 import { loadavg, tmpdir } from "node:os"
 import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CLIENTS, container, docker, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
-import { ready, samples, steps, stepsOf } from "./measure.ts"
+import { ready, refaults, samples, steps, stepsOf } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
 import { images, type Variant } from "./systems.ts"
 
 const PATIENCE = "20 minutes"
+/** Pages of 4 kB in a second, about 400 MB. A proxy that reads so much gets nothing done and wears out the disk. */
+const THRASHING = 100_000
 
 export interface Play {
   readonly variant: Variant
@@ -18,6 +20,8 @@ export interface Play {
   readonly volume: string
   readonly scene: Scene
   readonly walks: boolean
+  /** The folder with the region files of the world */
+  readonly chunks: string
 }
 
 /** Both proxies change the file, and neither runs as root */
@@ -41,10 +45,10 @@ const play = (options: Play) =>
     yield* docker("cp", yield* config, `${proxy}:/data/config.yml`)
     const clients = yield* container("clients", [
       ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", "4",
-      "-v", `${images}play.sh:/play.sh:ro`, "--entrypoint", "bash"
+      "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
     ], "geybench-harness", [
       "/play.sh", PROXY, "--players", scene.players.join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`,
-      "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no"
+      "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no", "--chunks", "/chunks"
     ])
     const load = loadavg()[0]!
     yield* docker("start", clients)
@@ -55,11 +59,17 @@ const play = (options: Play) =>
     ], "geybench-harness", ["/watch.sh", (yield* inspect(proxy)).Id])
     // It can't start anymore if the proxy has ended by now
     yield* Effect.ignore(docker("start", watch))
-    yield* Effect.raceFirst(
-      docker("wait", clients),
+    const thrashes = docker("logs", watch).pipe(
+      Effect.map((log) => refaults(samples(log).slice(-5), 0, Infinity) > THRASHING),
+      Effect.repeat({ until: (it) => it, schedule: Schedule.spaced("3 seconds") })
+    )
+    const why = yield* Effect.raceAllFirst([
+      docker("wait", clients).pipe(Effect.as("left")),
       // The clients need a moment to see that the proxy is gone. Before the first ping they would wait forever.
-      docker("wait", proxy).pipe(Effect.andThen(Effect.sleep("5 seconds")))
-    ).pipe(Effect.timeoutOption(PATIENCE))
+      docker("wait", proxy).pipe(Effect.andThen(Effect.sleep("5 seconds")), Effect.as("ended")),
+      thrashes.pipe(Effect.as("thrashes")),
+      Effect.sleep(PATIENCE).pipe(Effect.as("late"))
+    ])
     const { State: state } = yield* inspect(proxy)
     const { State: played } = yield* inspect(clients)
     const log = yield* docker("logs", "--timestamps", clients)
@@ -75,7 +85,8 @@ const play = (options: Play) =>
       problem: survived ? undefined
         : state.OOMKilled ? "The system ended it, as it needed more memory"
         : !state.Running ? `It ended with code ${state.ExitCode}`
-        : played.Status !== "exited" ? "It took too long"
+        : why === "thrashes" ? "It reads its files again and again, as the memory is too small"
+        : why === "late" ? "It took too long"
         : said ?? "unknown",
       proxyLog: survived ? "" : (yield* docker("logs", "--tail", "30", proxy))
     }
@@ -102,7 +113,10 @@ export const playScene = Effect.fn("playScene")(function*(options: Play, round: 
     cpu_seconds: Math.round((last?.cpu ?? 0) / 1e4) / 100,
     throttled_seconds: Math.round((last?.throttled ?? 0) / 1e4) / 100
   }
-  return { run, counted: result.samples.some(({ counted }) => counted), log: result.proxyLog }
+  // Of the last step, once everybody plays
+  const end = result.lines.findLast(({ players }) => players > 0)?.time
+  const again = end ? Math.round(refaults(result.samples, end - options.scene.seconds * 1000, end)) : 0
+  return { run, refaults: again, counted: result.samples.some(({ counted }) => counted), log: result.proxyLog }
 })
 
 /** The clock of both containers is the same, so the time of the first answer can be compared with that of the start. */

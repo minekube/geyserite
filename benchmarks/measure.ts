@@ -8,6 +8,8 @@ export interface Sample {
   readonly kernel: number
   readonly counted: boolean
   readonly oom: number
+  /** Since the start, pages of files that had to be read again */
+  readonly refaults: number
   /** Since the start, in microseconds */
   readonly cpu: number
   readonly throttled: number
@@ -29,6 +31,7 @@ export const samples = (log: string): Array<Sample> => {
       kernel: megabytes(counted ? row.kernel! : row.calculated!),
       counted,
       oom: row.oom_kill!,
+      refaults: row.refaults!,
       cpu: row.cpu_us!,
       throttled: row.throttled_us!
     }
@@ -71,6 +74,13 @@ const cpuAt = (all: ReadonlyArray<Sample>, time: number) => {
   if (after <= 0) return (after === 0 ? all[0] : all.at(-1))?.cpu ?? 0
   const [a, b] = [all[after - 1]!, all[after]!]
   return a.cpu + (b.cpu - a.cpu) * (time - a.time) / (b.time - a.time)
+}
+
+/** How many pages of its files the proxy read again in each second of this time */
+export const refaults = (all: ReadonlyArray<Sample>, from: number, to: number) => {
+  const now = between(all, from, to)
+  const [first, last] = [now[0], now.at(-1)]
+  return first && last && last.time > first.time ? (last.refaults - first.refaults) / (last.time - first.time) * 1000 : 0
 }
 
 export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, seconds: number): Array<Step> =>

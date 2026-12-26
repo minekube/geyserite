@@ -40,12 +40,17 @@ export const Scene = Schema.Struct({
   worlds: Schema.Number,
   mobs: Schema.Number,
   view_distance: Schema.Number,
+  /** Which world the chunks are from */
+  chunks: Schema.String,
   /** How long everybody walks in each step, and how long nobody plays before and after */
   seconds: Schema.Number,
   rest_seconds: Schema.Number,
   processors: Schema.Number,
   memory_mb: Schema.Number
 })
+
+/** From the server through the proxy to the client and back */
+export const RoundTrip = Schema.Struct({ median: Schema.Number, p99: Schema.Number, max: Schema.Number })
 
 /** One step of a scene. The memory is the median of the seconds in which everybody walks. */
 export const Step = Schema.Struct({
@@ -60,8 +65,7 @@ export const Step = Schema.Struct({
   kernel_mb: Schema.Number,
   /** Processor time for one player in one second */
   cpu_ms_per_player_second: Optional(Schema.Number),
-  /** From the server through the proxy to the client and back */
-  round_trip_ms: Optional(Schema.Struct({ median: Schema.Number, p99: Schema.Number, max: Schema.Number })),
+  round_trip_ms: Optional(RoundTrip),
   /** From the first packet of a client until it stands in the world, for those who joined in this step, one after the other */
   join_ms: Optional(Schema.Struct({ median: Schema.Number, max: Schema.Number }))
 })
@@ -101,13 +105,17 @@ export const StartRun = Schema.Struct({
   first_player_ms: Schema.Number
 })
 
-/** Whether everybody survives a memory limit. Every try is kept, the summary has the smallest limit that never failed. */
+/** Whether a memory limit is enough. Every try is kept, the summary has the smallest limit that never failed. */
 export const LimitRun = Schema.Struct({
   ...common,
   kind: Schema.Literal("limit"),
   scene: Scene,
+  /** All players stay, and the proxy is as fast as with much memory. README.md has the exact rules. */
   survived: Schema.Boolean,
   problem: Optional(Schema.String),
+  /** Pages of 4 kB that were dropped for lack of memory and read again, while everybody walks */
+  refaults_per_second: Schema.Number,
+  round_trip_ms: Optional(RoundTrip),
   /** Flags on top of the command of the system, such as the size of the heap */
   flags: Schema.Array(Schema.String)
 })

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { ready, samples, steps, stepsOf } from "./measure.ts"
+import { ready, refaults, samples, steps, stepsOf } from "./measure.ts"
 import { smallestLimit, summarize, type LimitRun } from "./results.ts"
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString().replace("Z", "000000Z")
@@ -19,10 +19,10 @@ test("the lines of the harness are its steps", () => {
 })
 
 // 100 MB while nobody plays, 200 while ten do, who need half a processor
-const watch = (kernel: number) => ["time current inactive_file kernel oom_kill cpu_us throttled_us rss calculated",
+const watch = (kernel: number) => ["time current inactive_file kernel refaults oom_kill cpu_us throttled_us rss calculated",
   ...Array.from({ length: 51 }, (_, second) => {
     const plays = second > 10 && second <= 30
-    return [Date.UTC(2026, 0, 1, 0, 0, second), (plays ? 200_000 : 100_000) + 5000, 5000, kernel, 0, Math.min(Math.max(second - 10, 0), 20) * 500_000, 0, 90_000, 1000].join(" ")
+    return [Date.UTC(2026, 0, 1, 0, 0, second), (plays ? 200_000 : 100_000) + 5000, 5000, kernel, second * 40, 0, Math.min(Math.max(second - 10, 0), 20) * 500_000, 0, 90_000, 1000].join(" ")
   })].join("\n")
 
 test("a step has the memory and the processor time of its seconds", () => {
@@ -32,13 +32,17 @@ test("a step has the memory and the processor time of its seconds", () => {
   expect(left).toMatchObject({ phase: "left", players: 10, container_mb: 103.4 })
 })
 
+test("files that are read again show that the memory is too small", () => {
+  expect(refaults(samples(watch(0)), Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 1, 0, 0, 20))).toBe(40)
+})
+
 test("what the kernel counts is not added again", () => {
   expect(stepsOf(samples(watch(2000)), steps(harness), 10)[0]).toMatchObject({ container_mb: 102.4, kernel_mb: 2 })
 })
 
 const limit = (memory_mb: number, survived: boolean, ...flags: Array<string>): LimitRun => ({
-  system: "java", round: 1, started: "", load: 1, kind: "limit", survived, flags,
-  scene: { transport: "raknet", players: [10], worlds: 1, mobs: 1, view_distance: 8, seconds: 1, rest_seconds: 1, processors: 1, memory_mb }
+  system: "java", round: 1, started: "", load: 1, kind: "limit", survived, flags, refaults_per_second: 0,
+  scene: { transport: "raknet", players: [10], worlds: 1, mobs: 1, chunks: "", view_distance: 8, seconds: 1, rest_seconds: 1, processors: 1, memory_mb }
 })
 
 test("a limit counts if nobody was lost with it or with a larger one", () => {

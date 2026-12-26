@@ -1,5 +1,5 @@
 // Containers with the prefix geybench-, which are gone when their scope ends
-import { Data, Duration, Effect } from "effect"
+import { Data, Effect } from "effect"
 
 export class DockerError extends Data.TaggedError("DockerError")<{ command: string; output: string }> {
   override get message() {
@@ -46,12 +46,3 @@ export const inspect = Effect.fn("inspect")(function*(name: string) {
   const [found] = JSON.parse(yield* docker("inspect", name))
   return found
 })
-
-export const hasEnded = (name: string) => inspect(name).pipe(Effect.map(({ State }) => State.Status === "exited"))
-
-/** Waits for the end of a container, or stops it after a while. */
-export const ended = (name: string, patience: Duration.Input) =>
-  docker("wait", name).pipe(
-    Effect.timeoutOrElse({ duration: patience, orElse: () => docker("stop", "-t", "1", name) }),
-    Effect.asVoid
-  )
