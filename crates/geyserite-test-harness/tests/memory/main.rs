@@ -15,6 +15,9 @@
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
+//! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
+//! to four times as much memory as those, as they can't be packed.
+//!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
 //!
@@ -50,6 +53,7 @@ mod traffic;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -110,6 +114,8 @@ struct Settings {
     /// Before the first player and after the last one
     rest: Duration,
     walks: bool,
+    /// A folder with the region files of a real world
+    chunks: Option<PathBuf>,
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
@@ -122,7 +128,7 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks", "--distance"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance"];
         ensure!(
             args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -154,6 +160,7 @@ impl Settings {
                 Some("yes") => true,
                 Some(_) => bail!("--walk takes yes or no"),
             },
+            chunks: value("--chunks").map(PathBuf::from),
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
@@ -170,6 +177,9 @@ impl Settings {
 #[tokio::main]
 async fn main() -> Result<()> {
     let settings = Settings::from_args()?;
+    if let Some(folder) = &settings.chunks {
+        println!("{} real chunks", traffic::real::load(folder)?);
+    }
     let trips = Trips::default();
     let traffic = Arc::new(Traffic::new(&settings));
     let (moves, moved) = watch::channel(0);
