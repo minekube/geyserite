@@ -16,8 +16,13 @@ use tracing::info;
 
 use crate::error::{HarnessError, HarnessResult};
 
+/// Whether the tests play with the Java Geyser, see `e2e/network/java-geyser.sh`
+pub fn is_original() -> bool {
+    std::env::var_os("GEYSER_JAR").is_some()
+}
+
 /// The root of the repository
-fn repository() -> &'static Path {
+pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
@@ -107,6 +112,7 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
     pub port: u16,
+    console_address: SocketAddr,
     console: tokio::sync::Mutex<TcpStream>,
 }
 
@@ -120,11 +126,27 @@ impl Paper {
         }
         let compose = repository().join("e2e/docker-compose.yml");
         docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        Self::wait_for(port, console).await
+    }
+
+    /// Waits until a server runs that somebody else started.
+    pub async fn wait_for(port: u16, console_address: SocketAddr) -> Result<Self> {
+        let console = tokio::sync::Mutex::new(Self::open_console(console_address).await?);
+        Ok(Self { port, console_address, console })
+    }
+
+    /// Waits until the server runs again after a restart.
+    pub async fn is_back(&self) -> Result<()> {
+        *self.console.lock().await = Self::open_console(self.console_address).await?;
+        Ok(())
+    }
+
+    async fn open_console(address: SocketAddr) -> Result<TcpStream> {
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
-            match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+            match Self::log_in(address).await {
+                Ok(console) => return Ok(console),
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -185,7 +207,7 @@ async fn docker(arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn port_from(variable: &str, default: u16) -> Result<u16> {
+pub fn port_from(variable: &str, default: u16) -> Result<u16> {
     match std::env::var(variable) {
         Ok(port) => port.parse().with_context(|| format!("{variable} is not a port")),
         Err(_) => Ok(default),
@@ -237,17 +259,8 @@ impl Geyserite {
     }
 
     pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
-        let (port, webrtc_port) = (free_port()?, free_port()?);
-        std::fs::create_dir_all(directory)?;
-        let config = directory.join("config.yml");
-        std::fs::write(
-            &config,
-            format!(
-                "bedrock:
-  address: 0.0.0.0:{port}
-  transport: both
-  webrtc-port: {webrtc_port}
-remote:
+        let config = format!(
+            "remote:
   address: 127.0.0.1
   port: {java_port}
   auth-type: offline
@@ -255,8 +268,30 @@ advanced:
   bedrock:
     validate-bedrock-login: false
 "
-            ),
-        )?;
+        );
+        Self::run(program, directory, &config).await
+    }
+
+    /// Starts it with a config that says everything but its own ports.
+    pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+        Self::run(Program::Binary(binary), directory, config).await
+    }
+
+    async fn run(program: Program<'_>, directory: &Path, settings: &str) -> Result<Self> {
+        let (port, webrtc_port) = (free_port()?, free_port()?);
+        std::fs::create_dir_all(directory)?;
+        let bedrock = format!(
+            "bedrock:
+  address: 0.0.0.0
+  port: {port}
+  transport: both
+  webrtc-port: {webrtc_port}
+  signaling:
+    stun-discovery: false
+"
+        );
+        let config = directory.join("config.yml");
+        std::fs::write(&config, bedrock + settings)?;
         let environment = [
             ("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned())),
             ("NO_COLOR", "1".to_owned()),
@@ -386,7 +421,8 @@ advanced:
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(status) = self.process.try_wait()? {
-                ensure!(status.success(), "the proxy stops with {status}");
+                // Java says 130 after this signal, also when all went well
+                ensure!(matches!(status.code(), Some(0 | 130)), "the proxy stops with {status}");
                 return Ok(());
             }
             ensure!(Instant::now() < deadline, "the proxy still runs 15 s after it was told to stop");
@@ -419,7 +455,7 @@ async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Ve
 }
 
 /// A port nobody uses, for UDP and for TCP
-fn free_port() -> Result<u16> {
+pub fn free_port() -> Result<u16> {
     for _ in 0..100 {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         let port = socket.local_addr()?.port();

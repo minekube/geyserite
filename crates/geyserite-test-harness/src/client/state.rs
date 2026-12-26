@@ -12,7 +12,9 @@ use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
 use super::chunk::{read_nbt, Chunk, Height, Palette};
+use super::screen::Screen;
 use super::Version;
+use crate::process::is_original;
 
 /// The eyes of a player, which is the position Bedrock uses for them
 pub const EYES: f32 = 1.62;
@@ -56,6 +58,7 @@ pub struct ClientState {
     /// Not answered yet
     pub teleported: bool,
     pub game_type: i32,
+    pub screen: Screen,
     pub attributes: HashMap<String, f32>,
     pub abilities: Option<UpdateAbilitiesPacket>,
     pub item_names: HashMap<i32, String>,
@@ -130,7 +133,8 @@ impl ClientState {
         let mut encoded = BytesMut::new();
         match codec.try_encode(&mut encoded, packet.as_ref()) {
             Err(error) => self.problem(format!("{name} can not be encoded again: {error}")),
-            Ok(()) if encoded != payload => {
+            // Java writes metadata in another order, which means the same
+            Ok(()) if encoded != payload && !(is_original() && encoded.len() == payload.len()) => {
                 let at = encoded.iter().zip(&payload).take_while(|(ours, theirs)| ours == theirs).count();
                 self.problem(format!(
                     "{name} of {} bytes gets {} bytes when it is encoded again, the first difference is at {at}",
@@ -150,6 +154,7 @@ impl ClientState {
     }
 
     fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
+        self.screen.apply(packet, self.runtime_id, self.unique_id);
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
@@ -184,6 +189,14 @@ impl ClientState {
                 self.chunks.clear();
                 self.block_entities.clear();
                 self.entities.clear();
+                // The loading screen takes the place of a chest, and nobody sits on what is gone
+                self.open_container = None;
+                self.screen.vehicle = None;
+            };
+            NetworkChunkPublisherUpdatePacket => |p| {
+                // A client only keeps chunks within this distance
+                let (x, z, radius) = (p.position.x >> 4, p.position.z >> 4, p.radius as i32 >> 4);
+                self.chunks.retain(|(chunk_x, chunk_z), _| (chunk_x - x).abs().max((chunk_z - z).abs()) <= radius);
             };
             LevelChunkPacket => |p| self.on_chunk(p);
             UpdateBlockPacket => |p| if p.data_layer == 0 {
