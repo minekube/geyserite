@@ -10,14 +10,15 @@
 /// Based on Java's MathUtils.wrapDegrees(double)
 #[inline]
 pub fn wrap_degrees(value: f64) -> f64 {
-    let mut result = value % 360.0;
+    // Java makes a float of it first
+    let mut result = value as f32 % 360.0;
     if result >= 180.0 {
         result -= 360.0;
     }
     if result < -180.0 {
         result += 360.0;
     }
-    result
+    result.into()
 }
 
 /// Wrap degrees to the range [-180, 180) for f32
@@ -179,6 +180,8 @@ mod tests {
         assert!((wrap_degrees(-180.0) - (-180.0)).abs() < 0.001);
         assert!((wrap_degrees(-360.0) - 0.0).abs() < 0.001);
         assert!((wrap_degrees(90.0) - 90.0).abs() < 0.001);
+        // As exact as Java, and not more: -261.069626 is a float with fewer digits after the point
+        assert_eq!(wrap_degrees(-261.069626) as f32, -261.069626f32 + 360.0);
         assert!((wrap_degrees(-90.0) - (-90.0)).abs() < 0.001);
     }
 
