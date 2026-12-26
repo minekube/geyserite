@@ -162,10 +162,11 @@ impl ExtensionDescription {
             return Err(InvalidDescriptionError::InvalidApiVersion(api));
         }
 
-        let api_parts: Vec<&str> = api.split('.').collect();
-        let human_api_version: u32 = api_parts[0].parse().unwrap();
-        let major_api_version: u32 = api_parts[1].parse().unwrap();
-        let minor_api_version: u32 = api_parts[2].parse().unwrap();
+        // Digits can still make a number that is too large
+        let numbers: Result<Vec<u32>, _> = api.split('.').map(str::parse).collect();
+        let Ok([human_api_version, major_api_version, minor_api_version]) = numbers.as_deref() else {
+            return Err(InvalidDescriptionError::InvalidApiVersion(api));
+        };
 
         // Collect authors
         let mut authors = Vec::new();
@@ -181,9 +182,9 @@ impl ExtensionDescription {
             name,
             version,
             main,
-            human_api_version,
-            major_api_version,
-            minor_api_version,
+            human_api_version: *human_api_version,
+            major_api_version: *major_api_version,
+            minor_api_version: *minor_api_version,
             authors,
             dependencies: source.dependencies,
         })
@@ -447,5 +448,14 @@ api: "invalid"
 "#;
         let result = ExtensionDescription::from_yaml_str(yaml);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn an_api_version_with_a_huge_number_is_invalid() {
+        for version in ["99999999999.0.0", "2.9.4294967296", "٢.٩.٠"] {
+            let yaml = format!("id: test\nname: Test\nmain: test\napi: \"{version}\"");
+            let error = ExtensionDescription::from_yaml_str(&yaml).unwrap_err();
+            assert!(matches!(error, InvalidDescriptionError::InvalidApiVersion(it) if it == version));
+        }
     }
 }
