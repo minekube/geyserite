@@ -1,6 +1,6 @@
 //! Ported from: org/geysermc/geyser/scoreboard/Team.java
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use geyserite_protocol_java::packets::clientbound::{NameTagVisibility, TeamColor};
@@ -11,6 +11,7 @@ use crate::entity::{send_dirty_entity_data, Entity, OwnedNametagContext};
 use crate::session::GeyserSession;
 use crate::text::{chat_color_for, RESET};
 use crate::translator::text::convert_message_raw;
+use crate::translator::text_budget::TextBudget;
 use crate::util::interner::{Interned, Interner};
 
 /// All changes are made through the [`Scoreboard`], which is locked for them.
@@ -63,7 +64,8 @@ static AFFIXES: LazyLock<Interner<Affixes>> = LazyLock::new(Interner::default);
 
 impl Affixes {
     fn convert(prefix: &str, suffix: &str, locale: &str) -> Interned<Self> {
-        let [prefix, suffix] = [prefix, suffix].map(|text| convert_message_raw(text, locale).into());
+        let convert = |text| convert_message_raw(text, locale).into();
+        let (prefix, suffix) = TextBudget::NAME.run(|| (convert(prefix), convert(suffix)));
         AFFIXES.intern(Self { prefix, suffix })
     }
 }
@@ -168,15 +170,19 @@ impl Team {
 
     pub fn add_entities(self: &Arc<Self>, scoreboard: &mut Scoreboard, session: &GeyserSession, names: &[String]) {
         let mut added = HashSet::new();
+        let mut old_teams = HashMap::new();
         for name in names {
             let Some(shared) = self.state.write().entities.insert(name) else { continue };
             added.insert(name.clone());
             // Java moves a player that is already in another team
             if let Some(old) = scoreboard.player_to_team.insert(shared, self.clone()) {
-                let mut old = old.state.write();
-                old.entities.remove(name);
-                old.retain_managed(|entity| entity.team_identifier().as_ref() != Some(name));
+                old.state.write().entities.remove(name);
+                old_teams.insert(Arc::as_ptr(&old), old);
             }
+        }
+        // Java goes through the entities for each name, which takes long if there are many of both
+        for old in old_teams.values() {
+            old.state.write().retain_managed(|entity| !is_one_of(entity.as_ref(), &added));
         }
         if added.is_empty() {
             return;

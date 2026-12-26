@@ -12,7 +12,7 @@
 //! It uses item mappings to convert item IDs and translates item components (NBT data)
 //! to the appropriate format for each platform.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::inventory::GeyserItemStack;
 use crate::item::r#type::armor_item::translate_trim;
@@ -25,6 +25,7 @@ use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
 use crate::translator::text::{convert_legacy_message, convert_message, parse_component};
+use crate::translator::text_budget::TextBudget;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
@@ -48,6 +49,10 @@ impl ItemTranslator {
         session: &GeyserSession,
         item: &GeyserItemStack,
     ) -> BedrockItemData {
+        TextBudget::ITEM.run(|| Self::translate(session, item))
+    }
+
+    fn translate(session: &GeyserSession, item: &GeyserItemStack) -> BedrockItemData {
         if item.is_empty() {
             return BedrockItemData::AIR;
         }
@@ -217,17 +222,6 @@ impl ItemTranslator {
         }
         tag
     }
-
-    /// Translate multiple items (inventory contents)
-    pub fn translate_items_to_bedrock(
-        session: &GeyserSession,
-        items: &[GeyserItemStack],
-    ) -> Vec<BedrockItemData> {
-        items
-            .iter()
-            .map(|item| Self::translate_to_bedrock(session, item))
-            .collect()
-    }
 }
 
 /// Bedrock item data representation
@@ -396,7 +390,9 @@ fn can_modify(
     });
     let registries = session.java_registries();
     let blocks = registries.registry(JavaRegistries::BLOCK);
-    ids.filter_map(|id| blocks.get(*id))
+    // Millions of the same block would take all memory
+    let mut seen = HashSet::new();
+    ids.filter(|id| seen.insert(**id)).filter_map(|id| blocks.get(*id))
         .map(|block| {
             let state = block.states().next();
             let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()));
@@ -1011,6 +1007,102 @@ mod tests {
             DataComponentValue::Enchantments(ItemEnchantments { enchantments }),
         );
         components
+    }
+
+    /// Every entry is a few bytes, but far more for the client
+    #[tokio::test]
+    async fn repeated_parts_of_an_item_are_limited() {
+        use geyserite_protocol_java::data::component::{
+            AdventureModePredicate, BlockPredicate, DataComponentMatchers, FireworkExplosion, Fireworks,
+        };
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let explosion = FireworkExplosion {
+            shape_id: 0,
+            colors: vec![],
+            fade_colors: vec![],
+            has_trail: false,
+            has_twinkle: false,
+        };
+        let mut components = DataComponents::new();
+        let fireworks = Fireworks { flight_duration: 1, explosions: vec![explosion; 5000] };
+        components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+        let blocks = BlockPredicate {
+            blocks: Some(HolderSet::Direct([1, 2].repeat(5000))),
+            properties: None,
+            nbt: None,
+            components: DataComponentMatchers::default(),
+        };
+        let predicate = AdventureModePredicate { predicates: vec![blocks] };
+        components.put(DataComponentType::CanBreak, DataComponentValue::AdventureModePredicate(predicate));
+
+        let id = session.item_mappings().get_by_identifier("minecraft:firework_rocket").unwrap().java_id;
+        let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::with_data_components(id, 1, components));
+        assert_eq!(item.can_break.len(), 2);
+        assert!(item.nbt.as_ref().map_or(0, |nbt| nbt.len()) < 100_000);
+    }
+
+    /// Many texts that are small in the packet, each of them far smaller than the limit of one text
+    #[tokio::test]
+    async fn the_texts_of_an_item_are_limited_together() {
+        use crate::translator::text_budget::growing_text;
+        use geyserite_protocol_java::data::{
+            AttributeModifierDisplay, AttributeModifierOperation, EquipmentSlotGroup, ItemAttributeModifierEntry,
+            ItemAttributeModifiers, ItemStackTemplate,
+        };
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let text = growing_text(2);
+        let description = geyserite_protocol_java::data::NbtComponentSerializer::json_component_to_tag(&text.to_string());
+        let enchantment = nbtx::Value::Compound(HashMap::from([
+            ("description".to_string(), description),
+            ("max_level".to_string(), nbtx::Value::Int(1)),
+            ("anvil_cost".to_string(), nbtx::Value::Int(1)),
+            ("supported_items".to_string(), nbtx::Value::List(Vec::new())),
+        ]));
+        session
+            .java_registry_cache()
+            .set_for_test(&[(JavaRegistries::ENCHANTMENT.name, &[("test:long", Some(enchantment))])]);
+
+        let modifier = ItemAttributeModifierEntry {
+            attribute: 0,
+            id: "a".to_string(),
+            amount: 1.0,
+            operation: AttributeModifierOperation::Add,
+            slot: EquipmentSlotGroup::Any,
+            display: AttributeModifierDisplay::Override(text.to_string()),
+        };
+        let mut named = DataComponents::new();
+        named.put(DataComponentType::CustomName, DataComponentValue::TextComponent(text.to_string()));
+        let mappings = session.item_mappings();
+        let id = |name: &str| mappings.get_by_identifier(name).unwrap().java_id;
+        let content = ItemStackTemplate { item_id: id("minecraft:stone"), count: 1, data_components: named };
+        for (item, component, value) in [
+            ("minecraft:stone", DataComponentType::Lore, DataComponentValue::StringList(vec![text.to_string(); 100])),
+            (
+                "minecraft:stone",
+                DataComponentType::AttributeModifiers,
+                DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers: vec![modifier; 100] }),
+            ),
+            (
+                "minecraft:stone",
+                DataComponentType::Enchantments,
+                DataComponentValue::Enchantments(ItemEnchantments {
+                    enchantments: vec![Enchantment { id: 0, level: 1 }; 100],
+                }),
+            ),
+            (
+                "minecraft:shulker_box",
+                DataComponentType::Container,
+                DataComponentValue::Container(vec![Some(content); 100]),
+            ),
+        ] {
+            let mut components = DataComponents::new();
+            components.put(component, value);
+            let stack = GeyserItemStack::with_data_components(id(item), 1, components);
+            let nbt = ItemTranslator::translate_to_bedrock(&session, &stack).nbt.unwrap();
+            assert!((5000..300_000).contains(&nbt.len()), "{component:?}: {}", nbt.len());
+        }
     }
 
     fn put_lore(components: &mut DataComponents, lines: &[serde_json::Value]) {

@@ -95,6 +95,8 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "systemEncoding": "UTF-8",
         "systemTime": Local::now().to_rfc3339_opts(SecondsFormat::Secs, true),
         "systemTimeZone": iana_time_zone::get_timezone().unwrap_or_else(|_| Local::now().offset().to_string()),
+        // Without Java's `git.remote.origin.url` (DumpInfo.java:119 and 392). This differs on purpose: dumps
+        // are uploaded to a public website, and the address of our repository is private.
         "gitInfo": {
             "buildNumber": build_data::build_number().to_string(),
             "git.commit.id.abbrev": commit.get(..7).unwrap_or(commit),
@@ -347,6 +349,9 @@ mod tests {
         assert_eq!(dump["bootstrapInfo"]["platform"]["platformName"], "Standalone");
         assert_eq!(dump["versionInfo"]["network"]["internalIP"], "***");
         assert!(dump["mappingInfo"]["customBlocks"].is_u64());
+        let mut git: Vec<_> = dump["gitInfo"].as_object().unwrap().keys().collect();
+        git.sort();
+        assert_eq!(git, ["buildNumber", "git.branch", "git.commit.id", "git.commit.id.abbrev"], "nothing about where it is from");
         assert_eq!(dump["netherNetInfo"], json!({}), "nothing listens in tests");
         assert!(chrono::DateTime::parse_from_rfc3339(dump["systemTime"].as_str().unwrap()).is_ok());
         assert!(!dump["systemTimeZone"].as_str().unwrap().is_empty());

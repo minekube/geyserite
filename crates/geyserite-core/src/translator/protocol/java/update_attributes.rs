@@ -8,6 +8,7 @@
 use crate::entity::GeyserAttributeType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::repeats::keep_last_entries;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::{
@@ -188,12 +189,14 @@ pub struct AttributeModifier {
 pub struct JavaUpdateAttributesTranslator;
 
 impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttributesTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateAttributesPacket) {
+    fn translate(&self, session: &GeyserSession, mut packet: ClientboundUpdateAttributesPacket) {
         let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
         if !entity.is_living_entity() {
             return;
         }
         let cx = entity.cx(session);
+        // There are far fewer attributes than that
+        keep_last_entries(&mut packet.attributes, 256, |attribute| attribute.attribute_id);
         let mut bedrock = Vec::new();
         for attribute in packet.attributes {
             cx.class().update_attribute(cx, &attribute.into(), &mut bedrock);

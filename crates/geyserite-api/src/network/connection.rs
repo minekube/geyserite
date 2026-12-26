@@ -45,6 +45,9 @@ pub enum OutgoingMessage<'a> {
 }
 
 /// The network of one player
+///
+/// On a thread of an extension, what it sends can overtake what the thread sent before with other
+/// methods of the connection, for example a toast. In a handler everything stays in order.
 pub trait Network: Send + Sync {
     /// The state of the connection to the Java server
     fn java_state(&self) -> JavaState;

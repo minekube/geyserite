@@ -126,7 +126,8 @@ impl SessionLoginEvent {
         &mut self.cookies
     }
 
-    /// Determines the connection intent of the connection
+    /// Determines the connection intent of the connection. Like in Geyser the Java server isn't told
+    /// about it, so this has no effect on how the player joins.
     ///
     /// # Parameters
     /// - `transferring`: Whether this is a transfer
