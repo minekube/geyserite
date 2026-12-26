@@ -60,7 +60,7 @@ impl Offer {
         let dtls_active = match attribute("setup").unwrap_or("actpass") {
             "actpass" | "passive" => true,
             "active" => false,
-            other => return Err(format!("its setup is {other}")),
+            _ => return Err("its setup is none of actpass, passive and active".to_owned()),
         };
         Ok(Self {
             ice_ufrag: required("ice-ufrag")?.to_owned(),
