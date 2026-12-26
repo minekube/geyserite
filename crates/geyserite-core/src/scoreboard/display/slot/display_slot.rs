@@ -10,7 +10,7 @@ use super::belowname_display_slot::{self, BelownameDisplaySlot};
 use super::playerlist_display_slot::PlayerlistDisplaySlot;
 use super::sidebar_display_slot::SidebarDisplaySlot;
 use crate::entity::{PlayerEntity, PlayerListing};
-use crate::scoreboard::{Ids, Objective, ScoreReference, Team, UpdateType};
+use crate::scoreboard::{Ids, Name, Objective, ScoreReference, Team, UpdateType};
 use crate::session::GeyserSession;
 
 /// What a slot needs to know of the scoreboard
@@ -19,7 +19,7 @@ pub struct SlotContext<'a> {
     /// The objective that the slot displays
     pub objective: &'a Objective,
     pub ids: &'a mut Ids,
-    pub player_to_team: &'a HashMap<Arc<str>, Arc<Team>>,
+    pub player_to_team: &'a HashMap<Name, Arc<Team>>,
 }
 
 /// Identifies a slot. An objective can be displayed more than once, and the slots don't contain
