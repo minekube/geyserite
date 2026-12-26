@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3f};
-use geyserite_test_harness::client::{Client, EntityClick, Moment, SeenEntity, INVENTORY};
+use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment, SeenEntity, INVENTORY};
 use tokio::time::{sleep, Instant};
 
 use crate::live::{Live, GROUND};
@@ -57,6 +57,9 @@ pub async fn fishing(live: &Live) -> Result<()> {
     const X: i32 = 3100;
     const HOOK: &str = "minecraft:fishing_hook";
     let steve = live.join_at("Steve", X, 0).await?;
+    // To the south, the server remembers where they looked the last time
+    live.command(&format!("tp Steve {X}.5 {GROUND} 0.5 0 0")).await?;
+    steve.until("they look at the south", |state| state.yaw.abs() < 1.0).await?;
     live.command("item replace entity Steve hotbar.0 with minecraft:fishing_rod[enchantments={lure:5}]").await?;
     steve.until("they have a rod", |state| state.slot(INVENTORY, 0).0 == "minecraft:fishing_rod").await?;
     steve.hold(0).await?;
@@ -66,7 +69,7 @@ pub async fn fishing(live: &Live) -> Result<()> {
     live.command(&format!("summon minecraft:villager {X}.5 {GROUND} 5.5 {{{data}}}")).await?;
     steve.until("they see the villager", |state| state.entities_of("minecraft:villager_v2").next().is_some()).await?;
     let villager = steve.state().entities_of("minecraft:villager_v2").next().map(|it| it.unique_id).context("it is gone")?;
-    let distance = |state: &geyserite_test_harness::client::ClientState| {
+    let distance = |state: &ClientState| {
         state.entities_of("minecraft:villager_v2").next().map_or(f32::MAX, |it| it.position.z - state.feet().z)
     };
     steve.use_item().await?;
@@ -112,11 +115,11 @@ pub async fn fishing(live: &Live) -> Result<()> {
     Ok(())
 }
 
-fn has_splash(state: &geyserite_test_harness::client::ClientState, since: Moment) -> bool {
+/// A hook that goes up and down in the water makes the same sound, but almost silent.
+fn has_splash(state: &ClientState, since: Moment) -> bool {
     since.packets(state).iter().any(|(_, packet)| {
-        let packet = packet.as_any();
-        packet.downcast_ref::<PlaySoundPacket>().is_some_and(|it| it.sound == "random.splash")
-            || packet.downcast_ref::<LevelSoundEventPacket>().is_some_and(|it| it.identifier == "minecraft:fishing_hook")
+        let sound = packet.as_any().downcast_ref::<PlaySoundPacket>();
+        sound.is_some_and(|it| it.sound == "random.splash" && it.volume > 0.1)
     })
 }
 
