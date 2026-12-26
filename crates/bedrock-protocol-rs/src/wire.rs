@@ -344,6 +344,16 @@ impl Codec<Vec<u8>> for NetworkNbt {
         read_network_nbt_compound_raw(buf)
     }
 }
+/// For data that many packets share
+impl Codec<Bytes> for NetworkNbt {
+    fn write(value: &Bytes, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
+        write_network_nbt_compound_raw(buf, value);
+        Ok(())
+    }
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<Bytes> {
+        read_network_nbt_compound_raw(buf).map(Bytes::from)
+    }
+}
 
 /// `writeTag` of any type, kept as its bytes
 pub struct NetworkTag;

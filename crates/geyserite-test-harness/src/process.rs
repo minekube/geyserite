@@ -1,6 +1,7 @@
 //! The processes the tests need: the proxy under test and the Paper server behind it
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,92 +12,46 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
 use tokio::time::{sleep, timeout, Instant};
-use tracing::info;
 
-use crate::error::{HarnessError, HarnessResult};
+/// Whether the tests play with the Java Geyser, see `e2e/network/java-geyser.sh`
+pub fn is_original() -> bool {
+    std::env::var_os("GEYSER_JAR").is_some()
+}
 
 /// The root of the repository
-fn repository() -> &'static Path {
+pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// Java Geyser process with instrumentation
-pub struct JavaGeyserProcess {
-    process: Child,
-    port: u16,
-    capture_dir: PathBuf,
+/// One of the Paper servers of `e2e/docker-compose.yml`. With another name and other ports, several
+/// checkouts can test at the same time.
+#[derive(Debug, Clone, Copy)]
+pub struct PaperServer {
+    service: &'static str,
+    container: (&'static str, &'static str),
+    port: (&'static str, u16),
+    console: (&'static str, u16),
 }
 
-impl JavaGeyserProcess {
-    /// Raw Java instrumentation is disabled until it has a reviewed trace-v2 writer.
-    pub async fn start(_bedrock_port: u16, _java_server_port: u16) -> HarnessResult<Self> {
-        Err(HarnessError::ProcessStart(
-            "legacy Java packet capture is disabled by CAPTURE_ARTIFACT_POLICY.md".into(),
-        ))
+impl PaperServer {
+    pub const LIVE: Self = Self {
+        service: "paper-live",
+        container: ("GEYSERITE_LIVE_PAPER_NAME", "geyserite-e2e-paper"),
+        port: ("GEYSERITE_LIVE_PAPER_PORT", 25580),
+        console: ("GEYSERITE_LIVE_RCON_PORT", 25581),
+    };
+    /// Its world shows every block there is
+    pub const COMPARE: Self = Self {
+        service: "paper-compare",
+        container: ("GEYSERITE_COMPARE_PAPER_NAME", "geyserite-compare-paper"),
+        port: ("GEYSERITE_COMPARE_PAPER_PORT", 25582),
+        console: ("GEYSERITE_COMPARE_RCON_PORT", 25583),
+    };
+
+    fn container(&self) -> String {
+        let (variable, default) = self.container;
+        std::env::var(variable).unwrap_or_else(|_| default.to_owned())
     }
-
-    /// Get the Bedrock port
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
-    /// Get the capture directory
-    pub fn capture_dir(&self) -> &Path {
-        &self.capture_dir
-    }
-
-    /// Get the latest capture file
-    pub fn latest_capture(&self) -> Option<PathBuf> {
-        let mut files: Vec<_> = std::fs::read_dir(&self.capture_dir)
-            .ok()?
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name().to_string_lossy().ends_with(".jsonl")
-            })
-            .collect();
-
-        files.sort_by(|a, b| {
-            let a_time = a.metadata().and_then(|m| m.modified()).ok();
-            let b_time = b.metadata().and_then(|m| m.modified()).ok();
-            b_time.cmp(&a_time)
-        });
-
-        files.first().map(|e| e.path())
-    }
-
-    /// Stop the process
-    pub fn stop(&mut self) -> HarnessResult<()> {
-        info!("Stopping Java Geyser...");
-        self.process.kill()
-            .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Java Geyser: {}", e)))?;
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod java_capture_policy_tests {
-    use super::JavaGeyserProcess;
-
-    #[tokio::test]
-    async fn java_capture_process_fails_before_startup() {
-        let error = match JavaGeyserProcess::start(19132, 25565).await {
-            Ok(_) => panic!("legacy raw capture must be disabled"),
-            Err(error) => error,
-        };
-        assert!(error.to_string().contains("CAPTURE_ARTIFACT_POLICY.md"));
-    }
-}
-
-impl Drop for JavaGeyserProcess {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-    }
-}
-
-/// The container of the Paper server. With another name and other ports, several checkouts can test
-/// at the same time.
-fn paper_container() -> String {
-    std::env::var("GEYSERITE_LIVE_PAPER_NAME").unwrap_or_else(|_| "geyserite-e2e-paper".to_owned())
 }
 
 /// The first start downloads the server
@@ -106,24 +61,43 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
     pub port: u16,
+    console_address: SocketAddr,
     console: tokio::sync::Mutex<TcpStream>,
+    /// Missing if somebody else started it
+    container: Option<String>,
 }
 
 impl Paper {
     /// Starts the server with a new world, or uses the one that runs if it may.
-    pub async fn start(reuses: bool) -> Result<Self> {
-        let port = port_from("GEYSERITE_LIVE_PAPER_PORT", 25580)?;
-        let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from("GEYSERITE_LIVE_RCON_PORT", 25581)?));
+    pub async fn start(server: PaperServer, reuses: bool) -> Result<Self> {
+        let port = port_from(server.port.0, server.port.1)?;
+        let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from(server.console.0, server.console.1)?));
         if !reuses {
-            Self::remove().await?;
+            Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", server.service]).await?;
+        Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? })
+    }
+
+    /// Waits until a server runs that somebody else started.
+    pub async fn wait_for(port: u16, console_address: SocketAddr) -> Result<Self> {
+        let console = tokio::sync::Mutex::new(Self::open_console(console_address).await?);
+        Ok(Self { port, console_address, console, container: None })
+    }
+
+    /// Waits until the server runs again after a restart.
+    pub async fn is_back(&self) -> Result<()> {
+        *self.console.lock().await = Self::open_console(self.console_address).await?;
+        Ok(())
+    }
+
+    async fn open_console(address: SocketAddr) -> Result<TcpStream> {
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
-            match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+            match Self::log_in(address).await {
+                Ok(console) => return Ok(console),
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -132,8 +106,8 @@ impl Paper {
         }
     }
 
-    pub async fn remove() -> Result<()> {
-        docker(&["rm", "-f", &paper_container()]).await
+    pub async fn remove(server: PaperServer) -> Result<()> {
+        docker(&["rm", "-f", &server.container()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -146,6 +120,20 @@ impl Paper {
             .and_then(|answer| answer)
             .with_context(|| format!("Paper does not answer to: {command}"))?;
         Ok(answer)
+    }
+
+    /// Data of commands that the server didn't understand and left out in the last seconds, although it says
+    /// that the command worked
+    pub async fn ignored_data(&self, seconds: u64) -> Result<Vec<String>> {
+        let container = self.container.as_deref().context("nobody knows the container of the server")?;
+        let since = format!("{seconds}s");
+        let output = Command::new("docker").args(["logs", "--since", &since, container]).output().await?;
+        let log = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
+        let mut ignored: Vec<_> =
+            log.lines().filter_map(|line| Some(line[line.find("Failed to decode value")?..].to_owned())).collect();
+        ignored.sort_unstable();
+        ignored.dedup();
+        Ok(ignored)
     }
 
     async fn log_in(address: SocketAddr) -> Result<TcpStream> {
@@ -184,7 +172,7 @@ async fn docker(arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn port_from(variable: &str, default: u16) -> Result<u16> {
+pub fn port_from(variable: &str, default: u16) -> Result<u16> {
     match std::env::var(variable) {
         Ok(port) => port.parse().with_context(|| format!("{variable} is not a port")),
         Err(_) => Ok(default),
@@ -209,6 +197,16 @@ pub fn proxy_binary() -> Result<PathBuf> {
     binary.context("the tests are not in a target directory")
 }
 
+/// What runs as the proxy
+#[derive(Clone, Copy)]
+pub enum Program<'a> {
+    Binary(&'a Path),
+    /// An image of Docker on this machine. The limits are written as for `docker run`. The one of the
+    /// memory is hard: there is no swap, and the system ends the container if it needs more. Its health check
+    /// runs as usual. It can only write to the directory.
+    Image { name: &'a str, memory: &'a str, processors: &'a str },
+}
+
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
@@ -216,22 +214,38 @@ pub struct Geyserite {
     config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
+    /// If it runs in one
+    container: Option<String>,
 }
 
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        let (port, webrtc_port) = (free_port()?, free_port()?);
-        std::fs::create_dir_all(directory)?;
-        let config = directory.join("config.yml");
-        std::fs::write(
-            &config,
-            format!(
-                "bedrock:
-  address: 0.0.0.0:{port}
-  transport: both
-  webrtc-port: {webrtc_port}
-remote:
+        Self::start_program(Program::Binary(binary), directory, java_port).await
+    }
+
+    /// Like [`Self::start`], with these environment variables
+    pub async fn start_with(
+        binary: &Path,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        Self::start_program_with(Program::Binary(binary), directory, java_port, variables).await
+    }
+
+    pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
+        Self::start_program_with(program, directory, java_port, own_limit(&program)).await
+    }
+
+    async fn start_program_with(
+        program: Program<'_>,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        let config = format!(
+            "remote:
   address: 127.0.0.1
   port: {java_port}
   auth-type: offline
@@ -239,34 +253,88 @@ advanced:
   bedrock:
     validate-bedrock-login: false
 "
-            ),
-        )?;
-        let mut process = std::process::Command::new(binary)
-            .arg("--config")
-            .arg(&config)
-            .current_dir(directory)
-            .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
-            .env("NO_COLOR", "1")
+        );
+        Self::run(program, directory, &config, variables).await
+    }
+
+    /// Starts it with a config that says everything but its own ports.
+    pub async fn start_with_config(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+        let program = Program::Binary(binary);
+        Self::run(program, directory, config, own_limit(&program)).await
+    }
+
+    async fn run(
+        program: Program<'_>,
+        directory: &Path,
+        settings: &str,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        let (port, webrtc_port) = (free_port()?, free_port()?);
+        std::fs::create_dir_all(directory)?;
+        let bedrock = format!(
+            "bedrock:
+  address: 0.0.0.0
+  port: {port}
+  transport: both
+  webrtc-port: {webrtc_port}
+  signaling:
+    stun-discovery: false
+"
+        );
+        let config = directory.join("config.yml");
+        std::fs::write(&config, bedrock + settings)?;
+        let environment = [
+            ("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned())),
+            ("NO_COLOR", "1".to_owned()),
             // Nobody outside has to know about the tests
-            .env("GEYSER_STUN_SERVERS", "")
+            ("GEYSER_STUN_SERVERS", String::new()),
             // All players come from the same address, and only three may do so within four seconds
-            .env("GEYSER_RAK_RATE_LIMITING_DISABLED", "true")
+            ("GEYSER_RAK_RATE_LIMITING_DISABLED", "true".to_owned()),
+        ];
+        let variables = variables.iter().map(|(name, value)| (*name, (*value).to_owned()));
+        let environment: Vec<_> = environment.into_iter().chain(variables).collect();
+        let mut container = None;
+        let mut command = match program {
+            Program::Binary(binary) => {
+                let mut command = std::process::Command::new(binary);
+                command.arg("--config").arg(&config).envs(environment);
+                command
+            }
+            Program::Image { name, memory, processors } => {
+                let container = container.insert(format!("geyserite-test-{port}"));
+                let owner = std::fs::metadata(directory)?;
+                let mut command = std::process::Command::new("docker");
+                command.args(["run", "--name", container, "--network", "host", "--read-only"]);
+                command.args(["--memory", memory, "--memory-swap", memory, "--cpus", processors]);
+                command.arg("--user").arg(format!("{}:{}", owner.uid(), owner.gid()));
+                command.arg("--volume").arg(format!("{}:/data", directory.canonicalize()?.display()));
+                for (name, value) in environment {
+                    command.arg("--env").arg(format!("{name}={value}"));
+                }
+                command.args([name, "--config", "/data/config.yml"]);
+                command
+            }
+        };
+        let mut process = command
+            .current_dir(directory)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .with_context(|| format!("{} can not be started", binary.display()))?;
+            .with_context(|| format!("{} can not be started", command.get_program().to_string_lossy()))?;
         let log = Arc::new(Mutex::new(Vec::new()));
         let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
         let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, binary: binary.to_owned(), config, process, log };
+        let mut proxy =
+            Self { address, binary: command.get_program().into(), config, process, log, container };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
             if let Some(status) = proxy.process.try_wait()? {
-                bail!("the proxy stops with {status} at the start:\n{}", proxy.log_since(0).join("\n"));
+                let why = if proxy.ran_out_of_memory()? { ", as it needed more memory than it may have" } else { "" };
+                bail!("the proxy stops with {status} at the start{why}:\n{}", proxy.log_since(0).join("\n"));
             }
             ensure!(
                 Instant::now() < deadline,
@@ -305,14 +373,36 @@ advanced:
 
     /// The most memory that was in use at once, in MiB, where the system tells it
     pub fn peak_memory(&self) -> Result<f64> {
-        let status = std::fs::read_to_string(format!("/proc/{}/status", self.process.id()))?;
-        let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
-        Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+        peak_memory(self.process.id())
+    }
+
+    /// The process on this machine, also of a container
+    pub fn process_id(&self) -> Result<u32> {
+        let Some(container) = &self.container else { return Ok(self.process.id()) };
+        inspect(container, "{{.State.Pid}}")?.parse().context("docker does not know the process")
+    }
+
+    /// The size of the image in bytes, if it runs from one
+    pub fn image_size(&self) -> Result<Option<u64>> {
+        let Some(container) = &self.container else { return Ok(None) };
+        let image = inspect(container, "{{.Image}}")?;
+        Ok(Some(inspect(&image, "{{.Size}}")?.parse()?))
+    }
+
+    /// Whether the system ended the container because it needed too much memory
+    pub fn ran_out_of_memory(&self) -> Result<bool> {
+        self.container.as_ref().map_or(Ok(false), |container| Ok(inspect(container, "{{.State.OOMKilled}}")? == "true"))
     }
 
     /// Files and sockets that are open, where the system tells it
     pub fn open_files(&self) -> Result<usize> {
-        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
+        let process = self.process.id().to_string();
+        if cfg!(target_os = "macos") {
+            let output = std::process::Command::new("lsof").args(["-a", "-d", "0-999999", "-F", "f", "-p", &process]).output()?;
+            // One line for the process, and one for each file
+            return Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count());
+        }
+        Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count())
     }
 
     /// The memory in use, in MiB
@@ -328,7 +418,8 @@ advanced:
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(status) = self.process.try_wait()? {
-                ensure!(status.success(), "the proxy stops with {status}");
+                // Java says 130 after this signal, also when all went well
+                ensure!(matches!(status.code(), Some(0 | 130)), "the proxy stops with {status}");
                 return Ok(());
             }
             ensure!(Instant::now() < deadline, "the proxy still runs 15 s after it was told to stop");
@@ -339,9 +430,138 @@ advanced:
 
 impl Drop for Geyserite {
     fn drop(&mut self) {
+        if let Some(container) = &self.container {
+            let _ = std::process::Command::new("docker").args(["rm", "-f", container]).output();
+        }
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
+}
+
+/// Whatever else runs in the same container must not keep a binary from its memory, unless whoever starts the
+/// tests sets a limit. An image has its own.
+fn own_limit(program: &Program) -> &'static [(&'static str, &'static str)] {
+    match program {
+        Program::Binary(_) if std::env::var_os("GEYSER_MEMORY_LIMIT").is_none() => &[("GEYSER_MEMORY_LIMIT", "none")],
+        _ => &[],
+    }
+}
+
+/// A build of the Java Geyser
+struct JavaBuild {
+    url: &'static str,
+    sha256: &'static str,
+    config_version: i32,
+    /// The protocol of the newest Bedrock version that can be compared
+    bedrock: i32,
+    /// What it needs in the `bedrock` section for clients that come over RakNet
+    transport: &'static str,
+}
+
+impl JavaBuild {
+    /// The one that speaks to the same Java servers as this checkout
+    fn of_this_version() -> Result<Self> {
+        match geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION {
+            "26.4.1" => Ok(Self {
+                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
+                sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
+                config_version: 12,
+                // It believes that no item exists in 26.70 and 26.71, and gives all of them a name: see
+                // `JavaItemRemapper.identity`
+                bedrock: 2225,
+                // Nobody outside has to know about the tests
+                transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
+            }),
+            other => bail!("there is no Java Geyser known for Minecraft {other}"),
+        }
+    }
+
+    fn is(&self, jar: &Path) -> bool {
+        use sha2::{Digest, Sha256};
+        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == self.sha256)
+    }
+}
+
+fn java_geyser_container() -> String {
+    std::env::var("GEYSERITE_COMPARE_JAVA_NAME").unwrap_or_else(|_| "geyserite-compare-java".to_owned())
+}
+
+/// The original, in a container
+pub struct JavaGeyser {
+    pub address: SocketAddr,
+}
+
+impl JavaGeyser {
+    /// The protocol of the newest Bedrock version that can be compared
+    pub fn newest_bedrock() -> Result<i32> {
+        Ok(JavaBuild::of_this_version()?.bedrock)
+    }
+
+    /// The directory keeps what is downloaded for the next time.
+    pub async fn start(directory: &Path, java_port: u16) -> Result<Self> {
+        std::fs::create_dir_all(directory)?;
+        let build = JavaBuild::of_this_version()?;
+        let jar = directory.join("geyser.jar");
+        if !build.is(&jar) {
+            let file = jar.to_string_lossy();
+            let status = Command::new("curl").args(["-fsSL", "-o", &file, build.url]).status().await?;
+            ensure!(status.success(), "the Java Geyser can not be downloaded");
+            ensure!(build.is(&jar), "{} is not the build this test knows", build.url);
+        }
+        let JavaBuild { config_version, transport, .. } = build;
+        std::fs::write(
+            directory.join("config.yml"),
+            format!(
+                "bedrock:
+  address: 0.0.0.0
+  port: 19132
+{transport}java:
+  address: host.docker.internal
+  port: {java_port}
+  auth-type: offline
+advanced:
+  bedrock:
+    validate-bedrock-login: false
+enable-metrics: false
+config-version: {config_version}
+"
+            ),
+        )?;
+        Self::remove().await?;
+        let port = free_port()?;
+        let volume = format!("{}:/geyser", directory.canonicalize()?.display());
+        let published = format!("127.0.0.1:{port}:19132/udp");
+        docker(&[
+            "run", "-d", "--name", &java_geyser_container(), "--cpus", "2", "--memory", "1500m", "-v", &volume, "-w", "/geyser",
+            "-p", &published, "--add-host", "host.docker.internal:host-gateway",
+            // The image of the Paper server, so there is nothing else to download
+            "--entrypoint", "java", "itzg/minecraft-server:java25", "-Xmx1g",
+            // As for our proxy, all players come from the same address
+            "-DGeyser.RakRateLimitingDisabled=true", "-jar", "geyser.jar", "--nogui",
+        ])
+        .await?;
+        let deadline = Instant::now() + PAPER_PATIENCE;
+        while !Self::log().await?.contains("! Run /geyser help for help!") {
+            ensure!(Instant::now() < deadline, "the Java Geyser does not run:\n{}", Self::log().await?);
+            sleep(Duration::from_millis(500)).await;
+        }
+        Ok(Self { address: SocketAddr::from((Ipv4Addr::LOCALHOST, port)) })
+    }
+
+    pub async fn log() -> Result<String> {
+        let output = Command::new("docker").args(["logs", &java_geyser_container()]).output().await?;
+        Ok(String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned())
+    }
+
+    pub async fn remove() -> Result<()> {
+        docker(&["rm", "-f", &java_geyser_container()]).await
+    }
+}
+
+fn inspect(container: &str, format: &str) -> Result<String> {
+    let output = std::process::Command::new("docker").args(["inspect", "--format", format, container]).output()?;
+    ensure!(output.status.success(), "docker does not know {container}");
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
 async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Vec<String>>>) {
@@ -352,7 +572,7 @@ async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Ve
 }
 
 /// A port nobody uses, for UDP and for TCP
-fn free_port() -> Result<u16> {
+pub fn free_port() -> Result<u16> {
     for _ in 0..100 {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         let port = socket.local_addr()?.port();
@@ -361,4 +581,21 @@ fn free_port() -> Result<u16> {
         }
     }
     bail!("there is no free port")
+}
+
+#[cfg(not(target_os = "macos"))]
+fn peak_memory(process: u32) -> Result<f64> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"))?;
+    let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
+    Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+}
+
+/// What macOS counts as the memory of a process
+#[cfg(target_os = "macos")]
+fn peak_memory(process: u32) -> Result<f64> {
+    // SAFETY: a struct of numbers, of the size that belongs to this version
+    let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    let result = unsafe { libc::proc_pid_rusage(process as i32, libc::RUSAGE_INFO_V4, (&raw mut usage).cast()) };
+    ensure!(result == 0, "the system tells no peak");
+    Ok(usage.ri_lifetime_max_phys_footprint as f64 / (1024.0 * 1024.0))
 }

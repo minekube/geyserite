@@ -435,7 +435,12 @@ impl<'a> CommandBuilderContext<'a> {
                         .collect(),
                 ),
                 "minecraft:enchantment" => hard_enum("enchantment", self.names(registry)),
-                "minecraft:entity_type" => hard_enum("entity_type", self.names(registry)),
+                "minecraft:entity_type" => {
+                    // Java takes them from its definitions, which these two don't have
+                    let mut names = self.names(registry);
+                    names.retain(|name| !matches!(&**name, "minecraft:block_display" | "minecraft:item_display"));
+                    hard_enum("entity_type", names)
+                }
                 "minecraft:mob_effect" => hard_enum("mob_effect", EntityUtils::get_all_effect_identifiers()),
                 // Biomes stay a string: `WorldManager.getBiomeIdentifiers` knows none in standalone
                 _ => ParamKind::Type(param::STRING),
@@ -659,7 +664,7 @@ mod tests {
         for (parser, properties, names) in [
             (CommandParser::BlockState, CommandProperties::None, ["poplar_log", "stone"]),
             (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
-            (CommandParser::Resource, resource("minecraft:entity_type"), ["text_display", "poplar_boat"]),
+            (CommandParser::Resource, resource("minecraft:entity_type"), ["marker", "poplar_boat"]),
         ] {
             let Ok(ParamKind::Enum(found)) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
             let values = &found.values;
@@ -667,6 +672,7 @@ mod tests {
             for name in names {
                 assert!(values.contains_key(&format!("minecraft:{name}")), "{name}");
             }
+            assert!(!values.contains_key("minecraft:block_display"), "Geyser can't show it");
         }
     }
 

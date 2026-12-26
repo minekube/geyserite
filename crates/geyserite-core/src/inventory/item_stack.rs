@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
+use std::borrow::Cow;
+
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, EquipmentSlot, ItemStackTemplate,
     PotionContents,
@@ -12,13 +14,14 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
+use crate::inventory::stored_components::ItemComponents;
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::{
-    default_components, default_components_for_item, resolvable_components,
+    default_component, default_component_for_item, default_components_for_item, resolvable_components,
 };
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::ComponentCache;
-use crate::translator::item::ItemMappings;
 use crate::util::color_utils;
 
 /// A wrapper around a Java ItemStack with additional metadata for Bedrock translation.
@@ -39,9 +42,9 @@ pub struct GeyserItemStack {
     net_id: i32,
     /// The components that the server sent or that were changed since, on top of the default ones
     /// of the item
-    components: Option<DataComponents>,
+    pub(super) components: Option<ItemComponents>,
     /// Bundle data (if this item is a bundle)
-    bundle_data: Option<BundleData>,
+    bundle_data: Option<Box<BundleData>>,
 }
 
 impl GeyserItemStack {
@@ -70,7 +73,8 @@ impl GeyserItemStack {
 
     /// Creates a stack with a component patch. Java has none for an empty one.
     pub fn with_data_components(java_id: i32, amount: i32, components: DataComponents) -> Self {
-        Self { components: Some(components).filter(|it| !it.is_empty()), ..Self::new(java_id, amount) }
+        let components = Some(components).filter(|it| !it.is_empty()).map(ItemComponents::from);
+        Self { components, ..Self::new(java_id, amount) }
     }
 
     /// A stack that Java describes in a recipe
@@ -161,11 +165,48 @@ impl GeyserItemStack {
         self.amount <= 0 || self.java_id == Self::AIR_ID
     }
 
-    /// The components that differ from the default ones of the item, if there are any
+    /// The components that differ from the default ones of the item, if there are any. This may have to read
+    /// them from the disk.
     ///
     /// Ported from: `GeyserItemStack.getComponents`
-    pub fn component_patch(&self) -> Option<&DataComponents> {
-        self.components.as_ref().filter(|_| !self.is_empty())
+    pub fn component_patch(&self) -> Option<DataComponents> {
+        self.loaded_components().filter(|_| !self.is_empty())
+    }
+
+    /// The stack with its components in memory, for those who look at them more than once
+    pub fn loaded(&self) -> Cow<'_, Self> {
+        match &self.components {
+            Some(stored @ ItemComponents::Stored(_)) => {
+                Cow::Owned(Self { components: Some(stored.loaded()), ..self.clone() })
+            }
+            _ => Cow::Borrowed(self),
+        }
+    }
+
+    fn loaded_components(&self) -> Option<DataComponents> {
+        self.components.as_ref().map(ItemComponents::get)
+    }
+
+    /// Whether [`Self::component_patch`] is the same, mostly without reading it
+    pub fn has_same_components(&self, other: &Self) -> bool {
+        let patch = |stack: &Self| stack.components.clone().filter(|_| !stack.is_empty());
+        patch(self) == patch(other)
+    }
+
+    /// Whether a broken disk lost the components, also of something inside of a bundle. In creative mode the
+    /// server would believe that the item has none.
+    pub fn has_lost_components(&self) -> bool {
+        self.components.as_ref().is_some_and(ItemComponents::are_lost)
+            || self.bundle_data().is_some_and(|bundle| bundle.contents().iter().any(Self::has_lost_components))
+    }
+
+    /// Large components that didn't change since the last call aren't kept in here
+    pub(super) fn store_old_components(&mut self) {
+        if let Some(components) = &mut self.components {
+            components.store_if_old();
+        }
+        let bundle = self.bundle_data.iter_mut().flat_map(|bundle| bundle.contents_mut());
+        bundle.for_each(Self::store_old_components);
     }
 
     /// Ported from: `GeyserItemStack.getOrCreateComponents`
@@ -174,7 +215,7 @@ impl GeyserItemStack {
             // What is put in here is neither shown nor compared
             self.components = None;
         }
-        self.components.get_or_insert_with(DataComponents::new)
+        self.components.get_or_insert_with(|| DataComponents::new().into()).get_mut()
     }
 
     /// Looks up a component in the patch, which may remove it, and then in the default components
@@ -184,23 +225,31 @@ impl GeyserItemStack {
     /// the instrument of a goat horn.
     ///
     /// Ported from: `GeyserItemStack.getComponent`
-    pub fn component(&self, component: DataComponentType) -> Option<&DataComponentValue> {
+    pub fn component(&self, component: DataComponentType) -> Option<Cow<'_, DataComponentValue>> {
         if self.is_empty() {
             return None;
         }
-        if let Some(patch) = &self.components {
-            if patch.is_removed(component) {
-                return None;
+        let of_stack = match &self.components {
+            Some(ItemComponents::Loaded(patch, _)) => {
+                let value = patch.get(component).map(Cow::Borrowed);
+                value.ok_or_else(|| patch.is_removed(component))
             }
-            if let Some(value) = patch.get(component) {
-                return Some(value);
+            Some(stored) => {
+                let patch = stored.get();
+                let value = patch.get(component).cloned().map(Cow::Owned);
+                value.ok_or_else(|| patch.is_removed(component))
             }
+            None => Err(false),
+        };
+        match of_stack {
+            Ok(value) => Some(value),
+            Err(true) => None,
+            Err(false) => default_component(self.java_id, component).map(Cow::Borrowed),
         }
-        default_components(self.java_id)?.get(component)
     }
 
     fn int_component(&self, component: DataComponentType) -> Option<i32> {
-        match self.component(component)? {
+        match &*self.component(component)? {
             DataComponentValue::Int(value) => Some(*value),
             _ => None,
         }
@@ -213,29 +262,42 @@ impl GeyserItemStack {
         java_identifier: &str,
         component_cache: &ComponentCache,
     ) -> DataComponents {
-        let mut gathered = default_components_for_item(java_identifier)
-            .cloned()
-            .unwrap_or_default();
+        let mut gathered = default_components_for_item(java_identifier).unwrap_or_default();
         if let Some(resolved) = component_cache.get_resolved_components(java_identifier) {
             resolved.apply_patch_to(&mut gathered);
         }
-        if let Some(patch) = &self.components {
+        if let Some(patch) = self.loaded_components() {
             patch.apply_patch_to(&mut gathered);
         }
         gathered
     }
 
-    /// Java `GeyserItemStack.getComponent`: a stack patch (including an explicit removal) wins
-    /// over session-resolved and static item defaults.
+    /// The patch wins over the default components, also if it removes one. The default ones that
+    /// name an entry of a registry are missing if the server doesn't have the entry.
+    ///
+    /// Ported from: `GeyserItemStack.getComponent`, `Item.getComponent`
     pub fn get_component(
         &self,
         java_identifier: &str,
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> Option<DataComponentValue> {
-        self.gather_components(java_identifier, component_cache)
-            .get(component_type)
-            .cloned()
+        if let Some(patch) = self.loaded_components() {
+            if patch.is_removed(component_type) {
+                return None;
+            }
+            if let Some(value) = patch.get(component_type) {
+                return Some(value.clone());
+            }
+        }
+        let resolved = component_cache
+            .get_resolved_components(java_identifier)
+            .filter(|_| has_resolvable_component(self.java_id, component_type));
+        match resolved {
+            Some(resolved) => resolved.get(component_type),
+            None => default_component_for_item(java_identifier, component_type),
+        }
+        .cloned()
     }
 
     /// Java `GeyserItemStack.hasComponent` over the gathered component map.
@@ -245,8 +307,14 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> bool {
-        self.gather_components(java_identifier, component_cache)
-            .contains(component_type)
+        let own = self.loaded_components();
+        let resolved = component_cache.get_resolved_components(java_identifier);
+        for patch in [own.as_ref(), resolved].into_iter().flatten() {
+            if patch.contains(component_type) || patch.is_removed(component_type) {
+                return patch.contains(component_type);
+            }
+        }
+        default_component_for_item(java_identifier, component_type).is_some()
     }
 
     /// Check if the item has any non-base components
@@ -302,7 +370,6 @@ impl GeyserItemStack {
     /// below rather than being unwrapped to its `input`.
     pub fn from_slot_display(
         registries: &JavaRegistryProvider,
-        item_mappings: &ItemMappings,
         slot_display: &SlotDisplay,
     ) -> GeyserItemStack {
         match slot_display {
@@ -311,7 +378,7 @@ impl GeyserItemStack {
             SlotDisplay::ItemStack(stack) => Self::from_template(stack),
             // Just create the first display - matches Java's comment verbatim.
             SlotDisplay::Composite(contents) => match contents.first() {
-                Some(first) => Self::from_slot_display(registries, item_mappings, first),
+                Some(first) => Self::from_slot_display(registries, first),
                 None => GeyserItemStack::EMPTY,
             },
             SlotDisplay::Tag(tag) => {
@@ -324,12 +391,12 @@ impl GeyserItemStack {
             SlotDisplay::Dyed { dye, target } => {
                 // This probably works... MC does it a little differently. This whole method is
                 // kind of cursed anyway. (Matches Java's comment verbatim.)
-                let dye_stack = Self::from_slot_display(registries, item_mappings, dye);
+                let dye_stack = Self::from_slot_display(registries, dye);
                 let dye_color = DyeColor::get_or_default(
                     dye_stack.int_component(DataComponentType::Dye),
                     DyeColor::White,
                 );
-                let mut target_stack = Self::from_slot_display(registries, item_mappings, target);
+                let mut target_stack = Self::from_slot_display(registries, target);
                 let current = target_stack.int_component(DataComponentType::DyedColor);
                 let mixed = color_utils::mix_dyes(current, &[dye_color]);
                 target_stack
@@ -341,7 +408,7 @@ impl GeyserItemStack {
                 source,
                 component_id,
             } => {
-                let stack = Self::from_slot_display(registries, item_mappings, source);
+                let stack = Self::from_slot_display(registries, source);
                 let has = DataComponentType::from_id(*component_id)
                     .is_some_and(|component| stack.has_component(component));
                 if has {
@@ -352,14 +419,14 @@ impl GeyserItemStack {
             }
             SlotDisplay::WithAnyPotion(display) => {
                 // Just create one item stack with the first potion, WATER (matches Java's comment).
-                let mut stack = Self::from_slot_display(registries, item_mappings, display);
+                let mut stack = Self::from_slot_display(registries, display);
                 stack.set_potion_contents(Potion::Water.to_component());
                 stack
             }
             SlotDisplay::WithRemainder { .. }
             | SlotDisplay::AnyFuel
             | SlotDisplay::SmithingTrim { .. } => {
-                tracing::warn!("Unsure how to convert to ItemStack: {slot_display:?}");
+                tracing::warn!("Unsure how to convert to ItemStack: {}", brief(format_args!("{slot_display:?}")));
                 GeyserItemStack::EMPTY
             }
         }
@@ -373,7 +440,7 @@ impl GeyserItemStack {
             return true;
         }
         // Those that every session looks up in the registries of its server
-        let removed = self.components.as_ref().is_some_and(|patch| patch.is_removed(component));
+        let removed = self.loaded_components().is_some_and(|patch| patch.is_removed(component));
         !self.is_empty() && !removed && has_resolvable_component(self.java_id, component)
     }
 
@@ -391,7 +458,7 @@ impl GeyserItemStack {
         let mut hasher = DefaultHasher::new();
         self.java_id.hash(&mut hasher);
         self.amount.hash(&mut hasher);
-        self.components.as_ref().map(DataComponents::content_hash).hash(&mut hasher);
+        self.loaded_components().as_ref().map(DataComponents::content_hash).hash(&mut hasher);
 
         let hash = hasher.finish() as i32;
         if hash == 0 {
@@ -404,14 +471,14 @@ impl GeyserItemStack {
     /// Check if this item is equippable in a specific slot
     pub fn is_equippable_in(&self, slot: EquipmentSlot) -> bool {
         matches!(
-            self.component(DataComponentType::Equippable),
+            self.component(DataComponentType::Equippable).as_deref(),
             Some(DataComponentValue::Equippable(equippable)) if equippable.slot == slot
         )
     }
 
     /// The custom name of this item as a JSON text component, if any
-    pub fn custom_name(&self) -> Option<&str> {
-        match self.component(DataComponentType::CustomName)? {
+    pub fn custom_name(&self) -> Option<String> {
+        match self.component(DataComponentType::CustomName)?.into_owned() {
             DataComponentValue::TextComponent(name) => Some(name),
             _ => None,
         }
@@ -420,7 +487,7 @@ impl GeyserItemStack {
     /// Whether this is a loaded crossbow
     pub fn has_charged_projectiles(&self) -> bool {
         matches!(
-            self.component(DataComponentType::ChargedProjectiles),
+            self.component(DataComponentType::ChargedProjectiles).as_deref(),
             Some(DataComponentValue::ItemStackList(projectiles)) if !projectiles.is_empty()
         )
     }
@@ -479,24 +546,24 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
-            bundle_data: self.bundle_data.as_ref().map(|d| d.deep_copy()),
+            bundle_data: self.bundle_data.as_ref().map(|data| Box::new(data.deep_copy())),
         }
     }
 
     /// Get bundle data if this is a bundle item
     pub fn bundle_data(&self) -> Option<&BundleData> {
-        self.bundle_data.as_ref()
+        self.bundle_data.as_deref()
     }
 
     /// Get mutable bundle data if this is a bundle item
     pub fn bundle_data_mut(&mut self) -> Option<&mut BundleData> {
-        self.bundle_data.as_mut()
+        self.bundle_data.as_deref_mut()
     }
 
     /// Set bundle data for this item
     pub fn set_bundle_data(&mut self, data: Option<BundleData>) {
         if !self.drops_change() {
-            self.bundle_data = data;
+            self.bundle_data = data.map(Box::new);
         }
     }
 
@@ -510,7 +577,7 @@ impl GeyserItemStack {
         if bundle.contents().is_empty() {
             // Empty list = no component = should delete
             if let Some(components) = &mut self.components {
-                components.remove(DataComponentType::BundleContents);
+                components.get_mut().remove(DataComponentType::BundleContents);
             }
         } else {
             self.components_mut().put(
@@ -525,7 +592,7 @@ impl GeyserItemStack {
         ItemStackTemplate {
             item_id: self.java_id(),
             count: self.amount(),
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.loaded_components().unwrap_or_default(),
         }
     }
 
@@ -539,7 +606,7 @@ impl GeyserItemStack {
         ItemStackJava {
             item_id: self.java_id,
             count: amount,
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.loaded_components().unwrap_or_default(),
         }
     }
 
@@ -631,30 +698,55 @@ mod tests {
         let mut patch = DataComponents::new();
         patch.put(DataComponentType::MaxStackSize, DataComponentValue::Int(16));
         patch.mark_removed(DataComponentType::ProvidesTrimMaterial);
-        let stack = GeyserItemStack::with_data_components(745, 1, patch);
+        let stack = GeyserItemStack::with_data_components(id_of("minecraft:redstone"), 1, patch);
         let gathered = stack.gather_components("minecraft:redstone", &cache);
 
         // Static mapping default exists, patch has precedence, and explicit removal wins even
         // over the session's resolved default.
         assert_eq!(gathered.get_int(DataComponentType::MaxStackSize), Some(16));
         assert!(gathered.get_provides_trim_material().is_none());
+        let one = |component| stack.get_component("minecraft:redstone", &cache, component);
+        assert_eq!(one(DataComponentType::MaxStackSize), Some(DataComponentValue::Int(16)));
+        assert_eq!(one(DataComponentType::ProvidesTrimMaterial), None);
+        assert_eq!(one(DataComponentType::Rarity), gathered.get(DataComponentType::Rarity).cloned());
 
-        let base_stack = GeyserItemStack::new(745, 1);
-        assert!(matches!(
+        let base_stack = GeyserItemStack::new(id_of("minecraft:redstone"), 1);
+        assert_eq!(
             base_stack.get_component(
                 "minecraft:redstone",
                 &cache,
                 DataComponentType::ProvidesTrimMaterial,
             ),
-            Some(DataComponentValue::ProvidesTrimMaterial(
-                TrimMaterialHolder::RegistryId(1)
-            ))
-        ));
+            Some(DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(1)))),
+        );
         assert!(base_stack.has_gathered_component(
             "minecraft:redstone",
             &cache,
             DataComponentType::ProvidesTrimMaterial,
         ));
+    }
+
+    /// A server that has other materials doesn't get the number that redstone has in Minecraft
+    #[test]
+    fn a_default_component_needs_its_entry_on_the_server() {
+        use crate::session::cache::registry::JavaRegistryTagCache;
+
+        DataComponentRegistryPopulator::load_resolvable_components();
+        let registries = JavaRegistryTagCache::default();
+        registries.set_for_test(&[("minecraft:trim_material", &[("test:ruby", None)])]);
+        let mut cache = ComponentCache::new();
+        cache.resolve_components(&registries.get());
+
+        let redstone = GeyserItemStack::new(id_of("minecraft:redstone"), 1);
+        let component = |cache: &ComponentCache, component| {
+            redstone.get_component("minecraft:redstone", cache, component)
+        };
+        let material = DataComponentType::ProvidesTrimMaterial;
+        assert_eq!(component(&cache, material), None);
+        let size = DataComponentType::MaxStackSize;
+        assert_eq!(component(&cache, size), Some(DataComponentValue::Int(64)));
+        // Before the server has sent its registries
+        assert!(component(&ComponentCache::new(), material).is_some());
     }
 
     #[test]
@@ -684,7 +776,7 @@ mod tests {
 
         let potion_contents = item
             .component_patch()
-            .and_then(|patch| patch.get_potion_contents())
+            .and_then(|patch| patch.get_potion_contents().cloned())
             .expect("set_potion_contents should store into components");
         assert_eq!(potion_contents.potion_id, 25);
     }
@@ -838,16 +930,14 @@ mod tests {
     #[test]
     fn test_from_slot_display_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &SlotDisplay::Empty);
+        let stack = GeyserItemStack::from_slot_display(&tags, &SlotDisplay::Empty);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_item_is_amount_one() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &SlotDisplay::Item(7));
+        let stack = GeyserItemStack::from_slot_display(&tags, &SlotDisplay::Item(7));
         assert_eq!(stack.java_id(), 7);
         assert_eq!(stack.amount(), 1);
     }
@@ -855,45 +945,42 @@ mod tests {
     #[test]
     fn test_from_slot_display_item_stack_carries_components() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let components = named("Named");
         let display = SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 9,
                 count: 4,
                 data_components: components.clone(),
             });
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 9);
         assert_eq!(stack.amount(), 4);
-        assert_eq!(stack.component_patch(), Some(&components));
+        assert_eq!(stack.component_patch(), Some(components));
     }
 
     #[test]
     fn test_from_slot_display_composite_uses_first_or_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let empty_composite = SlotDisplay::Composite(vec![]);
-        assert!(GeyserItemStack::from_slot_display(&tags, &mappings, &empty_composite).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags, &empty_composite).is_empty());
 
         let composite = SlotDisplay::Composite(vec![SlotDisplay::Item(3), SlotDisplay::Item(4)]);
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &composite);
+        let stack = GeyserItemStack::from_slot_display(&tags, &composite);
         assert_eq!(stack.java_id(), 3);
     }
 
     #[test]
     fn test_from_slot_display_tag_uses_first_tagged_item_or_empty() {
-        let mappings = ItemMappings::new();
         let tags = crate::session::cache::registry::JavaRegistryTagCache::default();
 
         // No tag loaded at all -> empty.
         let display = SlotDisplay::Tag(HolderSet::Tag("minecraft:planks".to_string()));
-        assert!(GeyserItemStack::from_slot_display(&tags.get(), &mappings, &display).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags.get(), &display).is_empty());
 
         let planks = std::collections::HashMap::from([(ResourceKey::minecraft("planks"), vec![10, 11, 12])]);
         tags.load_tags(std::collections::HashMap::from([(ResourceKey::minecraft("item"), planks)]));
 
-        let stack = GeyserItemStack::from_slot_display(&tags.get(), &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags.get(), &display);
         assert_eq!(stack.java_id(), 10);
         assert_eq!(stack.amount(), 1);
     }
@@ -903,24 +990,22 @@ mod tests {
         // `GeyserItemStack.from`'s Java switch has no `WithRemainderSlotDisplay` case (unlike
         // `RecipeUtil.translateToInput`) - falls to the default warn+EMPTY branch.
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let display = SlotDisplay::WithRemainder {
             input: Box::new(SlotDisplay::Item(1)),
             remainder: Box::new(SlotDisplay::Item(2)),
         };
-        assert!(GeyserItemStack::from_slot_display(&tags, &mappings, &display).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags, &display).is_empty());
     }
 
     #[test]
     fn test_from_slot_display_dyed_mixes_dye_into_target() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let display = SlotDisplay::Dyed {
             dye: Box::new(SlotDisplay::Item(id_of("minecraft:red_dye"))),
             target: Box::new(SlotDisplay::Item(200)), // e.g. leather armor
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 200);
         let dyed_color = stack
             .int_component(DataComponentType::DyedColor)
@@ -941,13 +1026,12 @@ mod tests {
     #[test]
     fn test_from_slot_display_dyed_defaults_to_white_for_unknown_dye_item() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let display = SlotDisplay::Dyed {
             dye: Box::new(SlotDisplay::Item(1)), // not a dye
             target: Box::new(SlotDisplay::Item(200)),
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         let dyed_color = stack
             .int_component(DataComponentType::DyedColor)
             .expect("dyed_color set");
@@ -965,7 +1049,6 @@ mod tests {
     #[test]
     fn test_from_slot_display_only_with_component_present() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         // Build a source display resolving to an item stack that has the component tracked.
         let components = named("Named");
@@ -978,48 +1061,45 @@ mod tests {
             source: Box::new(source),
             component_id: DataComponentType::CustomName as i32,
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 5);
     }
 
     #[test]
     fn test_from_slot_display_only_with_component_absent_yields_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let source = SlotDisplay::Item(5); // no components at all
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(source),
             component_id: DataComponentType::CustomName as i32,
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_only_with_component_unknown_id_is_absent() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let source = SlotDisplay::Item(5);
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(source),
             component_id: 999_999, // not a known DataComponentType ID
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_with_any_potion_sets_water() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let display = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::Item(42)));
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 42);
         let potion_contents = stack
             .component_patch()
-            .and_then(|patch| patch.get_potion_contents())
+            .and_then(|patch| patch.get_potion_contents().cloned())
             .expect("WithAnyPotion must set potion_contents");
         assert_eq!(
             potion_contents.potion_id,

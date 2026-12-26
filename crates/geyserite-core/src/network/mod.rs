@@ -28,6 +28,7 @@
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
 //! - `unhandled_packets`: what the log says about packets that nobody handles or that fail
 //! - `connection_handler`: creates the sessions of new connections and reads their packets
+//! - `outbox`: what waits to be sent to a Bedrock client
 
 pub mod api;
 mod bedrock_ping_handler;
@@ -43,17 +44,20 @@ pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod robustness_tests;
 pub mod java_login_handler;
 mod java_packet;
 mod join_address;
 mod login_identity;
 mod login_packet_handler;
+#[cfg(test)]
+mod memory_tests;
 pub mod nethernet_connection_stats;
 #[cfg(test)]
 mod nesting_tests;
 mod nethernet_server;
+pub(crate) mod outbox;
 pub mod protocol;
 mod raknet_server;
 mod resource_packs;

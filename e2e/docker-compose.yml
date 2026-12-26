@@ -113,7 +113,22 @@ services:
     mem_limit: 2g
     cpus: 4
 
+  # The same for the comparison with the Java Geyser in crates/geyserite-test-harness/tests/compare,
+  # with a dimension in which every block stands
+  paper-compare:
+    extends: paper-live
+    container_name: "${GEYSERITE_COMPARE_PAPER_NAME:-geyserite-compare-paper}"
+    profiles: [compare]
+    ports: !override
+      - "127.0.0.1:${GEYSERITE_COMPARE_PAPER_PORT:-25582}:25565"
+      - "127.0.0.1:${GEYSERITE_COMPARE_RCON_PORT:-25583}:25575"
+    volumes: !override
+      - paper-compare-data:/data
+      - ./fixtures/compare:/config:ro
+    cpus: 2
+
 volumes:
   paper-data:
   paper-floodgate-data:
   paper-live-data:
+  paper-compare-data:

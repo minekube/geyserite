@@ -70,33 +70,4 @@ impl Effect {
     pub fn ordinal(self) -> i32 {
         self as i32
     }
-
-    /// Convert Java effect to Bedrock effect ID
-    ///
-    /// Ported from: org/geysermc/geyser/util/EntityUtils.toBedrockEffectId()
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/EntityUtils.java
-    ///
-    /// Most effects share the same ID (ordinal + 1), but some differ between platforms.
-    pub fn to_bedrock_id(self) -> i32 {
-        match self {
-            // Java-exclusive effects have no Bedrock equivalent
-            Effect::Glowing | Effect::Luck | Effect::Unluck | Effect::DolphinsGrace => 0,
-            // Effects with different IDs in Bedrock
-            Effect::Levitation => 24,
-            Effect::ConduitPower => 26,
-            Effect::SlowFalling => 27,
-            Effect::BadOmen => 28,
-            Effect::HeroOfTheVillage => 29,
-            Effect::Darkness => 30,
-            Effect::TrialOmen => 31,
-            Effect::WindCharged => 32,
-            Effect::Weaving => 33,
-            Effect::Oozing => 34,
-            Effect::Infested => 35,
-            Effect::RaidOmen => 36,
-            Effect::BreathOfTheNautilus => 37,
-            // Default: ordinal + 1 (matches both platforms)
-            _ => self.ordinal() + 1,
-        }
-    }
 }

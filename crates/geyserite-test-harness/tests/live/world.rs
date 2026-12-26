@@ -1,6 +1,6 @@
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::ContainerType;
-use bedrock_protocol_rs::types::ContainerSlotType;
+use bedrock_protocol_rs::packet::{BlockPickRequestPacket, ContainerType};
+use bedrock_protocol_rs::types::{ContainerSlotType, Vector3i};
 use geyserite_test_harness::client::{Client, INVENTORY};
 
 use crate::live::{Live, GROUND};
@@ -112,6 +112,35 @@ pub async fn break_and_place(live: &Live) -> Result<()> {
     steve.until("they have two planks left", |state| state.slot(INVENTORY, 1) == ("minecraft:oak_planks", 2)).await?;
     steve.leave().await;
     alex.leave().await;
+    Ok(())
+}
+
+/// The server chooses the slot when somebody picks a block they have, and when they join.
+pub async fn slot_of_the_server(live: &Live) -> Result<()> {
+    const X: i32 = 1400;
+    let steve = live.join_at("Steve", X, 0).await?;
+    steve.hold(0).await?;
+    live.server_says("data get entity Steve SelectedItemSlot", ": 0").await?;
+    // The one that an earlier run placed
+    live.paper.run(&format!("setblock {X} {} 2 minecraft:air", GROUND + 1)).await?;
+    live.command(&format!("setblock {X} {GROUND} 2 minecraft:gold_block")).await?;
+    live.command("item replace entity Steve hotbar.4 with minecraft:gold_block 5").await?;
+    is_block(&steve, (X, GROUND, 2), "minecraft:gold_block").await?;
+    steve.until("they have gold", |state| state.slot(INVENTORY, 4) == ("minecraft:gold_block", 5)).await?;
+    let block_position = Vector3i::new(X, GROUND, 2);
+    steve.send(&BlockPickRequestPacket { block_position, add_user_data: false, hotbar_slot: 0 }).await?;
+    steve.until("they hold the gold", |state| state.hotbar_slot == 4).await?;
+    live.server_says("data get entity Steve SelectedItemSlot", ": 4").await?;
+    // The proxy also has to know what is in the hand now
+    steve.click_block(X, GROUND, 2).await?;
+    is_block(&steve, (X, GROUND + 1, 2), "minecraft:gold_block").await?;
+    steve.until("one is placed", |state| state.slot(INVENTORY, 4) == ("minecraft:gold_block", 4)).await?;
+    steve.leave().await;
+
+    live.nobody_is_online().await?;
+    let steve = live.join("Steve").await?;
+    steve.until("they still hold the gold", |state| state.hotbar_slot == 4).await?;
+    steve.leave().await;
     Ok(())
 }
 

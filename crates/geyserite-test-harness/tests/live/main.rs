@@ -4,14 +4,18 @@
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
 mod adventures;
+mod digging;
 mod entities;
 mod events;
+mod fighting;
 mod join;
 mod live;
 mod load;
 mod looks;
+mod movement;
 mod players;
 mod talk;
+mod vehicles;
 mod versions;
 mod world;
 
@@ -21,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::{proxy_binary, Geyserite, Paper};
+use geyserite_test_harness::{proxy_binary, Geyserite, Paper, PaperServer};
 
 use live::Live;
 
@@ -39,7 +43,7 @@ const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
-    let scenarios = scenarios![
+    let mut scenarios = Vec::from(scenarios![
         join::raknet,
         join::nethernet,
         join::with_resource_packs,
@@ -54,6 +58,7 @@ async fn main() -> Result<ExitCode> {
         world::blocks_change,
         world::break_and_place,
         world::chest,
+        world::slot_of_the_server,
         world::death,
         world::dimensions,
         world::long_teleports,
@@ -63,8 +68,35 @@ async fn main() -> Result<ExitCode> {
         entities::armor_stand,
         entities::horse,
         entities::villager,
-        looks::every_entity,
-        events::every_event,
+        movement::impulses,
+        movement::quick_teleports,
+        movement::no_answers,
+        movement::bed,
+        movement::along_blocks,
+        movement::gliders,
+        movement::special_blocks,
+        movement::ladder,
+        movement::water,
+        movement::powder_snow,
+        movement::sneak_below_slabs,
+        movement::emotes,
+        movement::turned_by_the_server,
+        movement::pistons,
+        movement::riptide,
+        fighting::shield,
+        fighting::throwing,
+        digging::times,
+        digging::cracks_of_others,
+        vehicles::horse,
+        vehicles::boat,
+        vehicles::boat_breaks,
+        vehicles::pig,
+        vehicles::minecart,
+        vehicles::on_a_vehicle,
+        vehicles::teleports,
+        vehicles::happy_ghast,
+        vehicles::nautilus,
+        vehicles::camel,
         adventures::end_portal,
         adventures::fishing,
         adventures::dragon,
@@ -75,7 +107,11 @@ async fn main() -> Result<ExitCode> {
         talk::dialogs,
         talk::transfer,
         load::twenty_at_once,
-    ];
+    ]);
+    // What they expect is not recorded yet, so they would only find mistakes that are none
+    if std::env::var_os("GEYSERITE_LIVE_RECORD").is_some() {
+        scenarios.extend(scenarios![looks::every_entity, events::every_event]);
+    }
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
         bail!("unknown option {option}\n{USAGE}");
@@ -100,7 +136,7 @@ async fn main() -> Result<ExitCode> {
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
     let result = async {
-        let paper = Paper::start(keeps_paper).await?;
+        let paper = Paper::start(PaperServer::LIVE, keeps_paper).await?;
         let proxy = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
         println!("Paper and the proxy run after {:.1} s", started.elapsed().as_secs_f32());
         let mut live = Live::new(paper, proxy).await?;
@@ -136,7 +172,7 @@ async fn main() -> Result<ExitCode> {
         _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("interrupted")),
     };
     if !keeps_paper {
-        Paper::remove().await?;
+        Paper::remove(PaperServer::LIVE).await?;
     }
     let failed = result?;
     println!("{} failed, {:.0} s", failed.len(), started.elapsed().as_secs_f32());

@@ -19,7 +19,7 @@ impl PacketTranslator<ClientboundStopSoundPacket> for JavaStopSoundTranslator {
             return;
         };
         let bedrock = translate_sound_event(&java.to_string());
-        session.send_packet(&StopSoundPacket::stop_sound(bedrock.sound.as_str()));
+        session.send_packet(&StopSoundPacket::stop_sound(&*bedrock.sound));
         tracing::debug!("[StopSound] Stopped {java} -> {}", bedrock.sound);
     }
 }

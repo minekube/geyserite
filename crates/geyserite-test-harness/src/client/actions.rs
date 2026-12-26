@@ -7,6 +7,7 @@ use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{ContainerSlotType, ItemData, Vector3f, Vector3i};
 
 use super::{Client, INVENTORY};
+use crate::process::is_original;
 
 pub const TOP: i32 = 1;
 /// Nobody clicks faster. Geyser ignores a second click on the same block within 110 ms, because some
@@ -20,8 +21,8 @@ impl Client {
             let mut state = self.state();
             state.hotbar_slot = slot;
             let mut item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
-            // The original only wants the slot, but it can't skip the number of the item
-            item.using_net_id &= !state.is_original;
+            // Its CodecProcessor still reads the format from before 26.40 and kicks us for most ids
+            item.using_net_id &= !is_original();
             MobEquipmentPacket::new(state.runtime_id, item).with_inventory_slot(slot).with_hotbar_slot(slot)
         };
         self.send(&packet).await
@@ -50,25 +51,36 @@ impl Client {
         Ok(())
     }
 
-    /// Uses what is in the hand without clicking on anything.
+    /// Uses what is in the hand without looking at something, as for a bow or a potion.
     pub async fn use_item(&self) -> Result<()> {
-        let click = {
-            let mut state = self.state();
-            state.take_back_hook();
+        const NO_FACE: i32 = 255;
+        self.state().take_back_hook();
+        self.act_with_item(InventoryTransactionPacket {
+            action_type: 1,
+            trigger_type: TriggerType::PlayerInput,
+            block_face: NO_FACE,
+            ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
+        })
+        .await
+    }
+
+    /// Lets the button go again.
+    pub async fn release_item(&self) -> Result<()> {
+        self.act_with_item(InventoryTransactionPacket::new(InventoryTransactionType::ItemRelease)).await
+    }
+
+    async fn act_with_item(&self, action: InventoryTransactionPacket) -> Result<()> {
+        let action = {
+            let state = self.state();
             InventoryTransactionPacket {
-                action_type: 1,
-                trigger_type: TriggerType::PlayerInput,
-                block_face: -1,
                 hotbar_slot: state.hotbar_slot.into(),
                 item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
                 player_position: state.position,
-                client_interact_prediction: PredictedResult::Success,
-                ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
+                head_position: state.position,
+                ..action
             }
         };
-        self.send(&click).await?;
-        tokio::time::sleep(BETWEEN_CLICKS).await;
-        Ok(())
+        self.send(&action).await
     }
 
     /// Clicks on an entity with what is in the hand.
@@ -88,6 +100,21 @@ impl Client {
         self.send(&click).await
     }
 
+    /// Presses or releases the sneak button.
+    pub fn sneak(&self, starts: bool) {
+        self.input(move |input| {
+            if starts {
+                input.input_data.extend([
+                    PlayerAuthInputData::StartSneaking,
+                    PlayerAuthInputData::SneakDown,
+                    PlayerAuthInputData::Sneaking,
+                ]);
+            } else {
+                input.input_data.insert(PlayerAuthInputData::StopSneaking);
+            }
+        });
+    }
+
     /// Hits a block for some ticks until it breaks.
     pub fn break_block(&self, x: i32, y: i32, z: i32, ticks: u32) {
         use PlayerActionType::{BlockContinueDestroy, BlockPredictDestroy, StartBreak};
@@ -105,7 +132,7 @@ impl Client {
         for _ in 1..ticks {
             act(&[BlockContinueDestroy]);
         }
-        act(&[BlockPredictDestroy, BlockContinueDestroy]);
+        act(&[BlockContinueDestroy, BlockPredictDestroy]);
     }
 
     /// Takes a stack from a slot to the cursor and puts it into another one.

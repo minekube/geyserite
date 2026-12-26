@@ -33,7 +33,7 @@ use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 use super::GeyserSession;
 use crate::entity::class::Cx;
 use crate::entity::EntityFlag;
-use crate::inventory::click::{BundleEffect, Click, PlannedClick, MAX_CLICKS_PER_TICK};
+use crate::inventory::click::{BundleEffect, Click, ClickInventory, PlannedClick, MAX_CLICKS_PER_TICK};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{
     can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
@@ -127,6 +127,13 @@ impl GeyserSession {
         self.current_inventory.read().as_ref()?.container().cloned()
     }
 
+    pub(crate) fn store_old_items(&self) {
+        self.player_inventory_mut().inventory_mut().store_old_components();
+        if let Some(container) = self.open_inventory() {
+            container.inventory_mut().store_old_components();
+        }
+    }
+
     /// The inventory with a Java window id. That of the player always exists.
     ///
     /// Ported from: `InventoryUtils.getInventory`
@@ -177,8 +184,9 @@ impl GeyserSession {
         if stack.is_empty() || !self.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
             return;
         }
-        let contents = stack
-            .component_patch()
+        let patch = stack.component_patch();
+        let contents = patch
+            .as_ref()
             .and_then(|patch| patch.get(DataComponentType::BundleContents))
             .map(|contents| match contents {
                 DataComponentValue::ItemStackList(contents) => contents
@@ -220,6 +228,10 @@ impl GeyserSession {
     /// Like [`Self::item_data`], but doesn't tell the client again what a bundle contains
     fn item_data_without_contents(&self, item: &GeyserItemStack) -> ItemData {
         let mut data = ItemTranslator::translate_to_bedrock(self, item).to_item_data();
+        if !data.is_air() {
+            data.net_id = item.net_id();
+            data.using_net_id = true;
+        }
         if let Some(bundle) = item.bundle_data().filter(|_| !item.is_empty()) {
             if bundle.bundle_id() == -1 {
                 tracing::warn!("Bundle ID should not be -1!");
@@ -398,25 +410,38 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.sendDownstreamGamePacket`
     pub fn send_java(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        match self.java_state() {
+        self.in_java_state(|state| match state {
             Some(ProtocolState::Game) => self.send_java_in_any_state(packet_id, encode),
             Some(_) => {
                 tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
             }
             None => {}
-        }
+        });
     }
 
     /// Sends a packet with the id it has in the state of the connection. Not every state has every packet.
     ///
     /// Ported from: `GeyserSession.sendDownstreamPacket`
     pub fn send_java_packet<P: MinecraftPacket + 'static>(&self, packet: &P) {
-        let Some(state) = self.java_state() else {
-            tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
-            return;
-        };
-        if let Some(packet) = self.write_java_packet(state, packet) {
-            self.send_raw_java(packet);
+        self.in_java_state(|state| {
+            let Some(state) = state else {
+                tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
+                return;
+            };
+            if let Some(packet) = self.write_java_packet(state, packet) {
+                self.send_raw_java(packet);
+            }
+        });
+    }
+
+    /// Runs something with the state of the connection to the Java server, which no other thread can change
+    /// meanwhile. There is none without a connection.
+    pub(crate) fn in_java_state<T>(&self, run: impl FnOnce(Option<ProtocolState>) -> T) -> T {
+        // Not locked meanwhile, as sending needs it too
+        let downstream = self.downstream().read().clone();
+        match downstream {
+            Some(downstream) => downstream.in_state(|state| run(Some(state))),
+            None => run(self.java_state()),
         }
     }
 
@@ -587,6 +612,10 @@ impl GeyserSession {
         view: &WindowView,
         plan: CreativePlan,
     ) -> Outcome {
+        let written = view.written().into_values().chain(view.written_cursor());
+        // The server also hears of slots that nothing was written to, if an item is moved to its own place
+        let told = plan.affected.iter().map(|slot| view.item(*slot)).chain(plan.dropped.iter().cloned());
+        ensure_nothing_is_lost(written.chain(told))?;
         for item in &plan.dropped {
             self.send_creative_item(DROP_SLOT, item.to_java(item.amount()));
         }
@@ -628,6 +657,8 @@ impl GeyserSession {
         match plan_creative_request(&view, actions)? {
             CreativeRequest::Direct(plan) => self.carry_out_creative_plan(holder, &view, plan),
             CreativeRequest::Bundle(mut request) => {
+                let cursor = request.plan.cursor().clone();
+                ensure_nothing_is_lost(request.plan.simulated_items().values().cloned().chain([cursor]))?;
                 let affected = request.affected_slots();
                 let (changed, effects) = request.plan.execute_for_creative_mode();
                 self.show_bundle_effects(&effects);
@@ -762,7 +793,7 @@ impl RequestInfo for GeyserSession {
     fn identifier(&self, item: &GeyserItemStack) -> Option<String> {
         self.item_mappings()
             .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
@@ -770,19 +801,19 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
+        self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
-            GeyserItemStack::from_slot_display(&self.java_registries(), self.item_mappings(), display);
+            GeyserItemStack::from_slot_display(&self.java_registries(), display);
         self.initialize_bundle(&mut item);
         item
     }
 
     fn creative_item(&self, index: usize) -> Option<GeyserItemStack> {
-        let item = &self.item_mappings().creative_items().get(index)?.item;
-        let mut item = ItemTranslator::item_data_to_java(self, item);
+        let item = self.item_mappings().creative_item(index)?.item;
+        let mut item = ItemTranslator::item_data_to_java(self, &item);
         self.initialize_bundle(&mut item);
         Some(item)
     }
@@ -790,6 +821,15 @@ impl RequestInfo for GeyserSession {
     fn take_inventory_click(&self) -> bool {
         self.inventory_state().take_click()
     }
+}
+
+/// In creative mode the server believes what an item is. One whose components a broken disk lost has to stay
+/// where it is, or they would be gone there as well.
+fn ensure_nothing_is_lost(mut items: impl Iterator<Item = GeyserItemStack>) -> Result<(), Rejected> {
+    if items.any(|item| item.has_lost_components()) {
+        return Err(Rejected::Expected);
+    }
+    Ok(())
 }
 
 /// The NBT of an item with the number of its bundle.
@@ -954,7 +994,7 @@ mod tests {
         let target = GlobalPos { dimension: "minecraft:overworld".to_string(), x, y: 64, z: 0 };
         let tracker = LodestoneTracker { target: Some(target), tracked: true };
         let mut data_components = DataComponents::new();
-        let tracker = DataComponentValue::LodestoneTracker(tracker);
+        let tracker = DataComponentValue::LodestoneTracker(Box::new(tracker));
         data_components.put(DataComponentType::LodestoneTracker, tracker);
         ItemStackJava { item_id: mapping.java_id, count: 1, data_components }
     }
@@ -1029,6 +1069,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_item_with_lost_components_stays_in_creative_mode() {
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(CREATIVE);
+        let lore = |text: &str| DataComponentValue::StringList(vec![format!("\"{}\"", text.repeat(20))]);
+        let sword = |text| {
+            let id = session.item_mappings().get_by_identifier("minecraft:iron_sword").unwrap().java_id;
+            let mut components = DataComponents::new();
+            components.put(DataComponentType::Lore, lore(text));
+            GeyserItemStack::with_data_components(id, 1, components)
+        };
+        let hotbar = |slot: usize| {
+            let net_id = session.player_inventory().read().get_item(36 + slot).net_id();
+            ItemStackRequestSlotData::new(ContainerSlotType::Hotbar, slot as u8, net_id)
+        };
+        let told_server = |action| {
+            session.sent_java_packets.lock().clear();
+            session.translate_requests(&InventoryHolderRef::Player, &[ItemStackRequest::new(1, vec![action])]);
+            let packets = std::mem::take(&mut *session.sent_java_packets.lock());
+            packets.iter().filter(|(id, _)| *id == ServerboundSetCreativeModeSlotPacket::PACKET_ID).count()
+        };
+        let place = |from, to| ItemStackRequestAction::Place { count: 1, source: hotbar(from), destination: hotbar(to) };
+        let swap = |from, to| ItemStackRequestAction::Swap { source: hotbar(from), destination: hotbar(to) };
+        let drop_first = || ItemStackRequestAction::Drop { count: 1, source: hotbar(0), randomly: false };
+
+        session.set_player_inventory_item(36, sword("a line that is lost").with_lost_components());
+        session.set_player_inventory_item(38, sword("another line"));
+        for action in [place(0, 1), place(0, 0), swap(0, 2), swap(2, 0), swap(0, 0), drop_first()] {
+            assert_eq!(told_server(action), 0);
+            assert!(session.player_inventory().read().get_item(36).has_lost_components());
+        }
+        // Everything else goes on, and it can be thrown away on purpose
+        assert_eq!(told_server(place(2, 1)), 2);
+        assert_eq!(told_server(ItemStackRequestAction::Destroy { count: 1, source: hotbar(0) }), 1);
+        assert!(session.player_inventory().read().get_item(36).is_empty());
+    }
+
+    #[tokio::test]
     async fn an_item_without_a_stack_size_does_not_stack() {
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
@@ -1059,7 +1136,7 @@ mod tests {
         let put = |amount, model: f32| {
             let mut components = DataComponents::new();
             let data = CustomModelData { floats: vec![model], ..Default::default() };
-            let data = DataComponentValue::CustomModelData(data);
+            let data = DataComponentValue::CustomModelData(Box::new(data));
             components.put(DataComponentType::CustomModelData, data);
             let item = GeyserItemStack::with_data_components(stick, amount, components);
             session.set_player_inventory_item(36, item);

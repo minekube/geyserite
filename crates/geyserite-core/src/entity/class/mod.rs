@@ -363,8 +363,8 @@ impl<'a> Cx<'a> {
     }
 
     pub fn rotation(self) -> Rotation {
-        let base = self.base();
-        Rotation { yaw: base.yaw(), pitch: base.pitch(), head_yaw: base.head_yaw() }
+        let Vec3f { x: pitch, y: yaw, z: head_yaw } = self.base().bedrock_rotation();
+        Rotation { yaw, pitch, head_yaw }
     }
 
     /// Another entity that Bedrock knows by this id. The session player isn't one.

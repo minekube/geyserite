@@ -20,15 +20,15 @@ fn text(value: &str) -> Vec<u8> {
     bytes![[value.len() as u8], *value.as_bytes()]
 }
 
-/// `MinecraftTypes.readPlayerSpawnInfo`: a flat creative world after a death in "b"
+/// `MinecraftTypes.readPlayerSpawnInfo`: a flat creative world after a death in "m:b"
 fn spawn_info() -> Vec<u8> {
     bytes![
         [3],
-        text("w"),
+        text("m:w"),
         [1, 0], // the modes
         [1],    // flat
         [1],
-        text("b"),
+        text("m:b"),
         POS,     // last death
         [4, 63], // portal cooldown, sea level
     ]
@@ -37,7 +37,7 @@ fn spawn_info() -> Vec<u8> {
 fn assert_spawn_info(info: &PlayerSpawnInfo) {
     assert_eq!(
         (info.dimension, info.world_name.as_str()),
-        (3, "w")
+        (3, "m:w")
     );
     assert_eq!(
         (info.game_mode, info.previous_gamemode),
@@ -47,7 +47,7 @@ fn assert_spawn_info(info: &PlayerSpawnInfo) {
     let death = info.last_death_pos.as_ref().unwrap();
     assert_eq!(
         (death.dimension.as_str(), death.position),
-        ("b", BlockPos::new(1, 2, 3))
+        ("m:b", BlockPos::new(1, 2, 3))
     );
     assert_eq!((info.portal_cooldown, info.sea_level), (4, 63));
 }
@@ -67,15 +67,15 @@ fn login() {
         9i32.to_be_bytes(),
         [1],
         [2],
-        text("a"),
-        text("b"),   // entity, hardcore, worlds
+        text("m:a"),
+        text("m:b"),   // entity, hardcore, worlds
         [20, 10, 8], // players, view distance, simulation distance
         [0, 1, 0],   // reduced debug info, respawn screen, limited crafting
         spawn_info(),
         [1, 0], // online mode, secure chat
     ]);
     assert_eq!((login.entity_id, login.is_hardcore), (9, true));
-    assert_eq!(login.world_names, ["a", "b"]);
+    assert_eq!(login.world_names, ["m:a", "m:b"]);
     assert_eq!(
         (
             login.max_players,
@@ -165,7 +165,7 @@ fn entity_metadata() {
         [21, 20, 5], // pose
         [22, 25, 3], // wolf variant
         [23, 33, 1],
-        text("w"),
+        text("m:w"),
         POS,         // global position
         [24, 34, 2], // painting 1
         [25, 40],
@@ -209,10 +209,7 @@ fn entity_metadata() {
             variant: 3
         }
     ));
-    assert!(matches!(
-        value(24),
-        Value::PaintingVariant(PaintingVariantHolder::Id(1))
-    ));
+    assert_eq!(*value(24), Value::PaintingVariant(Box::new(PaintingVariantHolder::Id(1))));
     fails::<ClientboundSetEntityDataPacket>(&[5, 0, 44, 0, 255]); // no such type
 }
 
@@ -451,15 +448,15 @@ fn advancements() {
 #[test]
 fn registry_data() {
     let data: ClientboundRegistryDataPacket = packet(&bytes![
-        text("r"),
+        text("m:r"),
         [2],
-        text("a"),
+        text("m:a"),
         [0],
-        text("b"),
+        text("m:b"),
         [1],
         [10, 1, 0, 1, b'k', 5, 0],
     ]);
-    assert_eq!(data.registry_id, "r");
+    assert_eq!(data.registry_id, "m:r");
     assert!(data.entries[0].data.is_none() && data.entries[1].data.is_some());
 }
 
@@ -687,4 +684,15 @@ fn custom_click_action() {
         assert_eq!(written.to_vec(), expected);
         assert_eq!(ServerboundCustomClickActionPacket::decode(&mut expected.into()).unwrap(), packet);
     }
+}
+
+/// Its angles are rounded down, unlike those of all other packets
+#[test]
+fn move_minecart_angles() {
+    use super::clientbound::{ClientboundMoveMinecartPacket, MinecartStep};
+    let step = MinecartStep { y_rot: 200.0, x_rot: -10.0, weight: 1.0, ..Default::default() };
+    let mut written = bytes::BytesMut::new();
+    let packet = ClientboundMoveMinecartPacket { entity_id: 1, lerp_steps: vec![step] };
+    crate::registry::MinecraftPacket::serialize(&packet, &mut written);
+    assert_eq!(written[written.len() - 6..], bytes![[-114i8 as u8, -8i8 as u8], 1f32.to_be_bytes()]);
 }

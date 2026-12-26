@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
@@ -51,16 +52,14 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[cfg(unix)]
 #[test]
-fn can_be_read_without_touching_the_file() {
+fn says_which_file_cannot_be_read() {
     let files = Files::new();
-    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
-    let file = files.write("config.yml", old);
-    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
-    assert_eq!(fs::read_to_string(file).unwrap(), old);
-
-    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
-    assert!(!files.new_file().exists());
+    // Not a missing permission, as tests can run as root
+    let file = files.write("config.yml", "").join("config.yml");
+    let error = ConfigLoader::new(&file).load().unwrap_err().to_string();
+    assert!(error.starts_with(&format!("Could not read {}: ", file.display())), "{error}");
 }
 
 fn latest_comment(path: &[&str]) -> String {
@@ -158,6 +157,48 @@ fn migrates_every_option_of_version_4() {
     assert!(!config.enable_metrics);
     assert_eq!(config.metrics_uuid, Uuid::nil());
     assert_eq!(config.config_version, CONFIG_VERSION);
+}
+
+/// A program that starts Geyser can write one like this: options of version 4 with ones of today in between.
+#[test]
+fn reads_a_config_with_options_of_two_versions() {
+    let files = Files::new();
+    let config = load(files.copy("embedded.yml"));
+
+    let bedrock = &config.bedrock;
+    assert_eq!((&*bedrock.address, bedrock.port, bedrock.webrtc_port), ("udp.example", 19132, 19133));
+    assert_eq!((bedrock.transport, bedrock.signaling.mode), (Transport::Both, SignalingMode::Builtin));
+    assert_eq!(bedrock.signaling.advertise_addresses, ["203.0.113.7:19133"]);
+    assert!(!bedrock.signaling.stun_discovery);
+
+    let java = &config.remote;
+    assert_eq!((&*java.address, java.port, java.auth_type), ("127.0.0.1", 25567, AuthType::Floodgate));
+    assert!(java.forward_hostname);
+
+    let motd = &config.motd;
+    assert_eq!((&*motd.primary_motd, &*motd.secondary_motd, motd.max_players), ("Example", "Bedrock cross-play", 100));
+    assert!(!motd.passthrough_motd && !motd.passthrough_player_counts);
+
+    let gameplay = &config.gameplay;
+    assert_eq!((&*gameplay.server_name, gameplay.cooldown_type), ("Example", CooldownType::Crosshair));
+    assert!(gameplay.show_coordinates);
+    // As in Geyser, "allow-custom-skulls" only counts next to this one
+    assert_eq!(gameplay.max_visible_custom_skulls, 128);
+    let off = [
+        gameplay.forward_player_ping,
+        gameplay.enable_custom_content,
+        gameplay.disable_bedrock_scaffolding,
+        gameplay.xbox_achievements_enabled,
+        config.log_player_ip_addresses,
+        config.notify_on_new_bedrock_update,
+        config.debug_mode,
+    ];
+    assert_eq!(off, [false; 7]);
+
+    let advanced = &config.advanced;
+    assert_eq!((&*advanced.floodgate_key_file, advanced.scoreboard_packet_threshold), ("key.bin", 20));
+    assert_eq!((advanced.bedrock.compression_level, advanced.bedrock.mtu), (4, 1400));
+    assert!(advanced.java.use_haproxy_protocol && !advanced.bedrock.use_haproxy_protocol());
 }
 
 #[test]
@@ -367,6 +408,8 @@ fn names_variables_that_are_no_option() {
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
             ("GEYSER_RAKNET_PORT", "19140"),
+            ("GEYSER_MICROSOFT_LOGIN_THREADS", "4"),
+            ("GEYSER_DEBUG_TEXT_DISPLAYS", "true"),
             ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
             ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
         ])
@@ -385,6 +428,20 @@ fn names_variables_that_are_no_option() {
 }
 
 #[test]
+fn finds_the_variable_of_a_system_property() {
+    for (property, variable) in [
+        ("geyserSignalingAddress", Some("GEYSER_SIGNALING_ADDRESS")),
+        ("geyserNetherNetLogLevel", Some("GEYSER_NETHERNET_LOG_LEVEL")),
+        ("Geyser.NoPlayerListPS", Some("GEYSER_NO_PLAYER_LIST_PS")),
+        ("Geyser.RakRateLimitingDisabled", Some("GEYSER_RAK_RATE_LIMITING_DISABLED")),
+        ("geyserTransport", None),
+        ("io.netty.eventLoopThreads", None),
+    ] {
+        assert_eq!(super::variable_of_property(property), variable, "{property}");
+    }
+}
+
+#[test]
 fn a_variable_for_a_section_changes_nothing() {
     let files = Files::new();
     let load = |file: PathBuf| {
@@ -396,6 +453,29 @@ fn a_variable_for_a_section_changes_nothing() {
     let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
     let location = load(file);
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
+}
+
+/// Kubernetes makes these for a Service that is called "geyser-bedrock"
+#[test]
+fn variables_of_a_service_are_no_options() {
+    let files = Files::new();
+    let service = [
+        ("GEYSER_BEDROCK_PORT", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PROTO", "tcp"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PORT", "19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_ADDR", "10.96.0.7"),
+        ("GEYSER_BEDROCK_PORT_19132_UDP", "udp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_SERVICE_HOST", "10.96.0.7"),
+        ("GEYSER_BEDROCK_SERVICE_PORT", "19132"),
+        ("GEYSER_BEDROCK_SERVICE_PORT_SIGNALING", "19132"),
+    ];
+    let config = ConfigLoader::new(files.new_file()).environment(environment(&service)).load().unwrap();
+    assert_eq!(config.bedrock.port, 19132);
+    let options = serde_yaml::to_value(config).unwrap();
+    let mut root = options.clone();
+    assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
+    assert_eq!(root, options);
 }
 
 /// What Configurate 4.2.0-GeyserMC does with these
@@ -453,12 +533,17 @@ fn secrets_in_arguments_are_not_logged() {
         ("java.address", "hidden.example.org"),
         ("motd.primary-motd", "shown"),
     ]));
-    // A log line that another test reaches first, without a subscriber, stays off until the next
-    // subscriber is made: reach them all before making ours
-    loader.load().unwrap();
     let log = files.write("log", "");
     let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
-    let config = tracing::subscriber::with_default(subscriber, || loader.load().unwrap());
+    // Another test that reaches a log line first turns it off, as it has no subscriber, and it can be in the
+    // middle of that. So turn all of them on again until ours are there.
+    let mut configs = (0..100).map(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        tracing::callsite::rebuild_interest_cache();
+        loader.load().unwrap()
+    });
+    let is_logged = |_: &GeyserConfig| fs::read_to_string(&log).unwrap().contains("primary-motd");
+    let config = tracing::subscriber::with_default(subscriber, || configs.find(is_logged)).unwrap();
     let signaling = &config.bedrock.signaling;
     assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
 

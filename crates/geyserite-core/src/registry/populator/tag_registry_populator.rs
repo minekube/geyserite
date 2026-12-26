@@ -3,177 +3,134 @@
 //! Ported from: org/geysermc/geyser/registry/populator/TagRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java
 //!
-//! This populator loads Bedrock item tags from `bedrock/item_tags.26_30.json` and
-//! maps them to Java item IDs for recipe/crafting compatibility.
+//! Bedrock uses tags (like `minecraft:planks`) in recipes. If the items that fit into a slot of a recipe
+//! are exactly the ones of a tag, the client gets the tag instead of every single item.
 //!
-//! ## Purpose
-//!
-//! Bedrock uses tags (like `minecraft:planks`) in recipes and UI to group items. This populator
-//! creates a reverse mapping from Java item ID sets to Bedrock tag names, allowing
-//! `inventory::recipe_util::translate_to_input` to substitute a single compact Bedrock
-//! `ItemTagDescriptor` for a recipe ingredient position, instead of listing every concrete item
-//! individually, whenever the position's resolved Java items exactly match a known Bedrock tag.
-//!
-//! The tags are the same for every Bedrock version, but the items aren't.
-//!
-//! ## What this enables
-//!
-//! `Registries::tags()` (`Registries.TAGS` in Java) has exactly one consumer in upstream Geyser:
-//! `RecipeUtil.lookupBedrockTag()`, ported to `inventory::recipe_util::lookup_bedrock_tag`.
+//! The tags are the same for every Bedrock version, but the items are not. `tables/tags.bin` has them by the
+//! Java items, a test makes it from `bedrock/item_tags.26_30.json`, the newest ones that Geyser has.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use crate::registry::ItemRegistries;
+use crate::tables::Parts;
 
-use super::{read_resource, PALETTES};
-use crate::registry::{ItemRegistries, Registries};
+/// For each version in the order of [`PALETTES`](super::PALETTES) two lists: the Java IDs of the items as
+/// [`key`] makes them, sorted, and the tags that belong to them
+static TABLE: Parts = Parts::new(include_bytes!("../../../tables/tags.bin"));
 
-/// Populates tag registries for item tag lookups
-///
-/// Tags are used in Bedrock for grouping items in recipes and UI.
-/// This populator creates mappings from Java item ID sets to their
-/// corresponding Bedrock tag names.
 pub struct TagRegistryPopulator;
 
 impl TagRegistryPopulator {
-    /// Populates the tag registry for all supported protocol versions.
+    /// The tag that has exactly these Java items, which have to be sorted
     ///
-    /// Ported from: `TagRegistryPopulator.populate`. The items have to be loaded already.
-    pub fn populate() {
-        for (palette, protocol_version) in PALETTES {
-            let Some(mappings) = ItemRegistries::get_mappings(protocol_version) else {
-                tracing::warn!("The items of Bedrock {palette} have to be loaded before its tags");
-                continue;
-            };
-            // The newest that Geyser has
-            let path = "resources/bedrock/item_tags.26_30.json";
-            let read = read_resource(path).and_then(|json| {
-                serde_json::from_slice(&json).map_err(|error| format!("Bad {path}: {error}"))
-            });
-            let bedrock_tags: HashMap<String, Vec<String>> = match read {
-                Ok(tags) => tags,
-                Err(error) => {
-                    tracing::error!("{error}");
-                    continue;
-                }
-            };
-
-            let mut java_items_to_bedrock_tag: HashMap<Vec<i32>, String> = HashMap::new();
-
-            for (tag_name, bedrock_identifiers) in bedrock_tags {
-                if bedrock_identifiers.len() <= 1 {
-                    // For our usecase, we don't need this. Empty values are worthless; one value
-                    // can just be a reference to the item itself, instead of the tag.
-                    continue;
-                }
-
-                let mut java_ids: Vec<i32> = Vec::with_capacity(bedrock_identifiers.len());
-                for bedrock_identifier in &bedrock_identifiers {
-                    // Fast path: `Registries.JAVA_ITEM_IDENTIFIERS.get(bedrockIdentifier)` - most
-                    // Bedrock identifiers coincide with their Java identifier.
-                    let java_id = mappings
-                        .get_by_identifier(bedrock_identifier)
-                        .map(|mapping| mapping.java_id)
-                        .or_else(|| {
-                            // "Time to search the long way around" - scan every mapping for one
-                            // whose *Bedrock* identifier (not Java identifier) matches.
-                            mappings
-                                .iter()
-                                .filter(|mapping| &mapping.bedrock_identifier == bedrock_identifier)
-                                .map(|mapping| mapping.java_id)
-                                .min()
-                        });
-
-                    let Some(java_id) = java_id else {
-                        // Triggers for Bedrock-only spawn eggs. We don't care.
-                        continue;
-                    };
-
-                    java_ids.push(java_id);
-                }
-
-                // Sort IDs so equality checks just have to match if each is equal and not
-                // necessarily an order difference.
-                java_ids.sort_unstable();
-
-                java_items_to_bedrock_tag.insert(java_ids, tag_name);
-            }
-
-            tracing::debug!(
-                "Loaded {} Bedrock item tags for protocol version {protocol_version}",
-                java_items_to_bedrock_tag.len()
-            );
-            Registries::tags().register(protocol_version, Arc::new(java_items_to_bedrock_tag));
-        }
+    /// Ported from: `Registries.TAGS`
+    pub fn tag_of(protocol_version: i32, items: &[i32]) -> Option<&'static str> {
+        let version = TABLE.parts(ItemRegistries::version(protocol_version));
+        let tag = version.parts(0).find(key(items)?)?;
+        Some(version.parts(1).text(tag))
     }
+}
+
+fn key(items: &[i32]) -> Option<Vec<u8>> {
+    let mut key = Vec::with_capacity(2 * items.len());
+    for item in items {
+        key.extend(u16::try_from(*item).ok()?.to_le_bytes());
+    }
+    Some(key)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use indexmap::IndexMap;
+
+    use super::super::{read_resource, PALETTES};
     use super::*;
+    use crate::tables::making;
 
-    /// Populating the tag registry requires item mappings to already be loaded - this exercises
-    /// every real 26.2 resource file end to end and checks a well-known multi-item tag resolves
-    /// to the expected sorted Java item ID set for each protocol.
+    /// The tags of a version by the Java items, as the program read them at its start before there was a
+    /// table
+    ///
+    /// Ported from: `TagRegistryPopulator.populate`
+    fn read_tags(protocol_version: i32) -> BTreeMap<Vec<i32>, String> {
+        let mappings = ItemRegistries::vanilla(protocol_version);
+        let json = read_resource("resources/bedrock/item_tags.26_30.json").unwrap();
+        // In the order of the file, as the last one counts if two tags have the same items
+        let bedrock_tags: IndexMap<String, Vec<String>> = serde_json::from_slice(&json).unwrap();
+
+        let mut tags = BTreeMap::new();
+        for (tag, bedrock_identifiers) in bedrock_tags {
+            // For our usecase, we don't need this. Empty values are worthless; one value can just be a
+            // reference to the item itself, instead of the tag.
+            if bedrock_identifiers.len() <= 1 {
+                continue;
+            }
+            let java_id = |identifier: &String| {
+                // Most of them have the same name in both games
+                let mapping = mappings.get_by_identifier(identifier);
+                // Time to search the long way around
+                mapping.or_else(|| mappings.iter().find(|mapping| mapping.bedrock_identifier == identifier))
+            };
+            // Bedrock has spawn eggs that Java doesn't have. We don't care.
+            let items = bedrock_identifiers.iter().filter_map(java_id);
+            let mut items: Vec<i32> = items.map(|mapping| mapping.java_id).collect();
+            items.sort_unstable();
+            tags.insert(items, tag);
+        }
+        tags
+    }
+
     #[test]
-    fn test_populate_loads_known_tags() {
-        Registries::load();
-        TagRegistryPopulator::populate();
+    fn tags_table_fits() {
+        let versions = PALETTES.map(|(_, protocol_version)| {
+            let tags = read_tags(protocol_version);
+            let tags: BTreeMap<_, _> = tags.into_iter().map(|(items, tag)| (key(&items).unwrap(), tag)).collect();
+            making::parts([making::sorted_parts(tags.keys()), making::parts(tags.values())])
+        });
+        making::check("tags.bin", include_bytes!("../../../tables/tags.bin"), &making::parts(versions));
+    }
 
-        for (_, protocol) in PALETTES {
-            let tags = Registries::tags()
-                .get(protocol)
-                .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));
-            assert!(!tags.is_empty());
-
-            let mappings = ItemRegistries::get_mappings(protocol)
-                .unwrap_or_else(|| panic!("item mappings should be populated for v{protocol}"));
-
-            // `minecraft:planks` should contain every plank-type Java item, sorted by Java ID.
-            // Poplar is newer than the tags of Bedrock that we have.
-            let mut expected_planks: Vec<i32> = mappings
-                .iter()
-                .filter(|m| m.java_identifier.ends_with("_planks"))
-                .filter(|m| m.java_identifier != "minecraft:poplar_planks")
-                .map(|m| m.java_id)
-                .collect();
-            expected_planks.sort_unstable();
-            assert!(!expected_planks.is_empty(), "test setup: expected at least one *_planks item");
-
-            let planks_tag_name = tags.get(&expected_planks);
-            assert_eq!(
-                planks_tag_name.map(String::as_str),
-                Some("minecraft:planks"),
-                "expected {expected_planks:?} to resolve to minecraft:planks for v{protocol}"
-            );
+    #[test]
+    fn every_version_has_the_tags_of_the_file() {
+        for (palette, protocol_version) in PALETTES {
+            let tags = read_tags(protocol_version);
+            assert!(!tags.is_empty(), "{palette}");
+            for (items, tag) in &tags {
+                assert_eq!(TagRegistryPopulator::tag_of(protocol_version, items), Some(tag.as_str()), "{palette}");
+                let mut fewer = items.clone();
+                fewer.pop();
+                let expected = tags.get(&fewer).map(String::as_str);
+                assert_eq!(TagRegistryPopulator::tag_of(protocol_version, &fewer), expected, "{palette}");
+            }
         }
     }
 
-    /// Every entry the populator inserts must satisfy the invariants it establishes: sorted,
-    /// non-empty, more than one item (single/empty-value tag entries are skipped entirely).
     #[test]
-    fn test_populate_invariants() {
-        Registries::load();
-        TagRegistryPopulator::populate();
+    fn the_last_tag_with_the_same_items_counts() {
+        let tags = read_tags(2169);
+        let has = |name: &str| tags.values().any(|tag| tag == name);
+        assert!(has("minecraft:wool") && !has("minecraft:sulfur_cube_archetype_light"));
+        assert!(has("minecraft:stone_tool_materials") && !has("minecraft:stone_crafting_materials"));
+    }
 
-        for (_, protocol) in PALETTES {
-            let tags = Registries::tags()
-                .get(protocol)
-                .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));
-
-            for (java_ids, tag_name) in tags.iter() {
-                assert!(java_ids.len() > 1, "tag {tag_name:?} unexpectedly has <= 1 item: {java_ids:?}");
-                assert!(
-                    java_ids.windows(2).all(|w| w[0] <= w[1]),
-                    "tag {tag_name:?}'s Java IDs must be sorted: {java_ids:?}"
-                );
+    #[test]
+    fn planks_are_a_tag() {
+        for (palette, protocol_version) in PALETTES {
+            let mappings = ItemRegistries::vanilla(protocol_version);
+            // Poplar is newer than the tags of Bedrock that we have
+            let planks = mappings.iter().filter(|mapping| mapping.java_identifier.ends_with("_planks"));
+            let planks = planks.filter(|mapping| mapping.java_identifier != "minecraft:poplar_planks");
+            let planks: Vec<i32> = planks.map(|mapping| mapping.java_id).collect();
+            let tag_of = |items: &[i32]| TagRegistryPopulator::tag_of(protocol_version, items);
+            assert_eq!(tag_of(&planks), Some("minecraft:planks"), "{palette}");
+            for unknown in [&[][..], &[-1, 1], &[i32::MAX - 1, i32::MAX], &planks[1..]] {
+                assert_eq!(tag_of(unknown), None, "{palette} {unknown:?}");
             }
         }
     }
 
     #[test]
     fn test_26_2_game_data_assets_include_sulfur_content() {
-        let entity_identifiers =
-            include_bytes!("../../../../../resources/bedrock/entity_identifiers.dat");
+        let entity_identifiers = crate::resources::read("bedrock/entity_identifiers.dat").unwrap();
         assert!(
             entity_identifiers
                 .windows(b"minecraft:sulfur_cube".len())
@@ -181,8 +138,8 @@ mod tests {
             "26.2 entity identifiers must advertise minecraft:sulfur_cube"
         );
 
-        let biomes: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../../resources/bedrock/stripped_biome_definitions.json"
+        let biomes: serde_json::Value = serde_json::from_str(&crate::resources::text(
+            "bedrock/stripped_biome_definitions.json",
         ))
         .expect("26.2 biome definitions should be valid JSON");
         assert!(

@@ -52,7 +52,7 @@ async fn players_can_join_whatever_is_wrong_with_the_key() {
     geyser.start().await.unwrap();
     assert!(geyser.is_started() && geyser.floodgate_cipher().is_none());
     assert_eq!(bad_keys(), 1);
-    health::check(&geyser.config()).await.unwrap();
+    health::check(folder.path()).unwrap();
 
     std::fs::write(&key, [7; 16]).unwrap();
     geyser.reload().await.unwrap();
@@ -65,7 +65,8 @@ async fn players_can_join_whatever_is_wrong_with_the_key() {
     assert!(geyser.is_started() && !geyser.is_shutting_down());
     assert!(Arc::ptr_eq(&good, &geyser.floodgate_cipher().unwrap()));
     assert_eq!(bad_keys(), 2);
-    health::check(&geyser.config()).await.unwrap();
+    health::check(folder.path()).unwrap();
 
     geyser.shutdown().await;
+    assert!(health::check(folder.path()).is_err());
 }

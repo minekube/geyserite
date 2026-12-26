@@ -7,6 +7,7 @@ pub mod converted_skin;
 pub mod fake_head_provider;
 pub mod manager;
 pub(crate) mod provided;
+pub mod picture;
 pub mod provider;
 pub mod skull_skin;
 pub mod texture_url_checker;

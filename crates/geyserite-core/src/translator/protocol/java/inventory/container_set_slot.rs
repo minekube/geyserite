@@ -148,16 +148,9 @@ pub(crate) fn update_crafting_grid(
             }
         }
 
-        let geyser_recipe = GeyserShapedRecipe::new(
-            rand::random::<i32>(),
-            new_recipe_id,
-            width,
-            height,
-            java_ingredients,
-            item.as_result_display(),
-        );
-        let recipe_data = geyser_recipe.as_recipe_data(&session);
-        session.recipe_cache().add_crafting_recipe(new_recipe_id, RecipeData::Shaped(geyser_recipe));
+        let geyser_recipe = GeyserShapedRecipe::new(width, height, java_ingredients, item.as_result_display());
+        let recipe_data = geyser_recipe.as_recipe_data(&session, rand::random(), new_recipe_id, &mut Default::default());
+        session.recipe_cache().learn(new_recipe_id, RecipeData::Shaped(geyser_recipe));
 
         let Some(first_recipe) = recipe_data.into_iter().next() else {
             // Output couldn't be translated to a valid Bedrock item (e.g. a modded item) -
@@ -210,11 +203,11 @@ pub(crate) fn update_smithing_table_output(
         let template = holder.item(&session, smithing::TEMPLATE);
         let input = holder.item(&session, smithing::INPUT);
         let material = holder.item(&session, smithing::MATERIAL);
-        if let Some(recipe) =
+        if let Some((net_id, recipe)) =
             add_discovered_recipe(&session, &template, &input, &material, &output_item)
         {
             let mut craft_packet = CraftingDataPacket::new();
-            craft_packet.crafting_data = recipe.as_recipe_data(&session);
+            craft_packet.crafting_data = recipe.as_recipe_data(&session, rand::random(), net_id, &mut Default::default());
             session.send_packet(&craft_packet);
         }
 

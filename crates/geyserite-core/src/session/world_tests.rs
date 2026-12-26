@@ -112,6 +112,18 @@ async fn step_ticks_run_out_even_if_nothing_is_frozen() {
     assert_eq!(session.step_ticks(), 0);
 }
 
+/// Only the layer below it has speeds, as in Java
+#[tokio::test]
+async fn the_layer_of_a_spectator_has_no_speeds() {
+    let session = session(0.0, 0.0).await;
+    session.set_game_mode(3);
+    session.send_adventure_settings();
+    let abilities = session.take_sent::<UpdateAbilitiesPacket>().pop().unwrap();
+    let speeds: Vec<_> = abilities.ability_layers.iter().map(|it| (it.layer_type, it.fly_speed, it.walk_speed)).collect();
+    assert_eq!(speeds[0], (AbilityLayerType::Spectator, 0.0, 0.0));
+    assert!(speeds[1].1 > 0.0 && speeds[1].2 > 0.0);
+}
+
 #[tokio::test]
 async fn spectators_see_nothing_about_themselves() {
     let session = session(0.0, 0.0).await;

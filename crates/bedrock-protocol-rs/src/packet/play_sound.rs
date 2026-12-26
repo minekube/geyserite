@@ -13,7 +13,7 @@ use crate::wire::{BlockPos, Codec, VarInt, VarUint};
 struct Eighths;
 impl Codec<Vector3f> for Eighths {
     fn write(position: &Vector3f, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        let [x, y, z] = [position.x, position.y, position.z].map(|value| (value * 8.0) as i32);
+        let [x, y, z] = [position.x, position.y, position.z].map(|value| (value * 8.0).floor() as i32);
         BlockPos::write(&Vector3i::new(x, y, z), buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Vector3f> {
@@ -64,5 +64,21 @@ pub struct PlaySoundPacket {
 impl PlaySoundPacket {
     pub fn new(sound: impl Into<String>, position: Vector3f, volume: f32, pitch: f32) -> Self {
         Self { sound: sound.into(), position, volume, pitch, ..Default::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `Vector3f.toInt` goes down below 0, too
+    #[test]
+    fn positions_are_rounded_down() {
+        for (position, expected) in [(-684.3, -684.375), (-0.01, -0.125), (0.99, 0.875), (-2.0, -2.0)] {
+            let mut buf = BytesMut::new();
+            Eighths::write(&Vector3f::new(position, position, position), &mut buf, 2259).unwrap();
+            let read = Eighths::read(&mut buf.freeze(), 2259).unwrap();
+            assert_eq!(read, Vector3f::new(expected, expected, expected));
+        }
     }
 }

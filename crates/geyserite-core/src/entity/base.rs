@@ -6,15 +6,19 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
+use geyserite_api::GeyserEntityDefinition;
+use once_cell::race::OnceBox;
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use super::class::living::{ArmorStandEntity, LivingEntity};
 use super::class::{AvatarEntity, EntityClass, TextDisplayEntity};
 use super::EntityDefinition;
+use crate::util::interner::{Interned, Interner};
 
 pub use bedrock_protocol_rs::types::EntityFlag;
 
@@ -164,6 +168,8 @@ pub fn spawn_position(session: &crate::session::GeyserSession, packet_position: 
     )
 }
 
+type ParkedVehicle = Mutex<Option<Box<super::vehicle::VehicleController>>>;
+
 /// Base entity data shared by all entity types
 ///
 /// In Java, Entity is a class with inheritance. In Rust, we use
@@ -177,25 +183,10 @@ pub struct EntityBase {
     ///
     /// Only changes for a fishing hook that the client reeled in without asking the server, see
     /// `EntityCache::reassign_geyser_id`.
-    geyser_id: AtomicU64,
+    geyser_id: AtomicU32,
 
-    /// Entity UUID
-    uuid: RwLock<Uuid>,
-
-    /// Entity position in the world
-    position: RwLock<Vec3f>,
-
-    /// Entity motion/velocity
-    motion: RwLock<Vec3f>,
-
-    /// Rotation: yaw (horizontal rotation)
-    yaw: RwLock<f32>,
-
-    /// Rotation: pitch (vertical rotation)
-    pitch: RwLock<f32>,
-
-    /// Rotation: head yaw (where the head is looking)
-    head_yaw: RwLock<f32>,
+    /// The lock is only held while values are copied. Nothing else may be called with it.
+    state: RwLock<State>,
 
     /// Whether the entity is on the ground
     on_ground: AtomicBool,
@@ -203,20 +194,8 @@ pub struct EntityBase {
     /// Whether the entity has been spawned on the Bedrock client
     valid: AtomicBool,
 
-    /// Entity nametag (display name)
-    ///
-    /// The final, already-team-styled string sent to the Bedrock client as
-    /// `EntityDataTypes.NAME`. Do not set this directly - go through the `Entity` trait's
-    /// `apply_nametag`/`set_custom_name`/`set_custom_name_visible`/`update_nametag` methods,
-    /// which apply team styling and fall back to the entity's standard display name correctly.
-    /// Matches the same "do not call this setter directly" warning on Java's `Entity.nametag`.
-    nametag: RwLock<String>,
-
-    /// The entity's custom name (`EntityDataTypes.CUSTOM_NAME`/Java's `customName` field), if any.
-    ///
-    /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
-    /// entity's standard type name is used as a fallback wherever custom names would go).
-    custom_name: RwLock<Option<String>>,
+    /// Whether it was spawned and is ticked. Its class decides if that does anything.
+    ticked: AtomicBool,
 
     /// Whether the custom name (or standard type name fallback) should always be visible,
     /// even when the Bedrock player isn't looking directly at the entity.
@@ -228,69 +207,141 @@ pub struct EntityBase {
     /// Whether the entity is silent (no sounds)
     silent: AtomicBool,
 
-    /// Bedrock entity flags, one bit each
-    flags: RwLock<EntityFlags>,
-
     /// Whether the flags have been modified since last update
     flags_dirty: AtomicBool,
 
-    /// Entity scale (EntityDataTypes.SCALE = 38)
-    scale: RwLock<f32>,
-    attribute_scale: RwLock<f32>,
-
-    /// Entity bounding box width (EntityDataTypes.WIDTH = 53)
-    bounding_box_width: RwLock<f32>,
-
-    /// Entity bounding box height (EntityDataTypes.HEIGHT = 54)
-    bounding_box_height: RwLock<f32>,
-
-    /// How much higher the position of the entity is on Bedrock
-    offset: RwLock<f32>,
-    /// The offset an extension wants instead
-    offset_override: RwLock<Option<f32>>,
-
-    /// Air supply (EntityDataTypes.AIR_SUPPLY = 7)
-    air_supply: RwLock<i16>,
-
-    /// Maximum air supply (EntityDataTypes.AIR_SUPPLY_MAX = 42)
-    air_supply_max: RwLock<i16>,
-
     /// Whether nametag is always shown (EntityDataTypes.NAMETAG_ALWAYS_SHOW)
     nametag_always_show: AtomicBool,
-
-    /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
-    freezing_effect_strength: RwLock<f32>,
 
     /// Extra entity data for entity-specific metadata (COLOR, VARIANT, etc.)
     /// This is used for metadata that isn't tracked as a regular field.
     extra_entity_data: crate::entity::GeyserEntityDataManager,
 
+    /// What is known about this vehicle while the player does not ride it
+    parked_vehicle: OnceBox<ParkedVehicle>,
+}
+
+struct State {
+    /// Entity UUID
+    uuid: Uuid,
+
+    /// Entity position in the world
+    position: Vec3f,
+
+    /// Entity motion/velocity
+    motion: Vec3f,
+
+    /// Rotation: yaw (horizontal rotation)
+    yaw: f32,
+
+    /// Rotation: pitch (vertical rotation)
+    pitch: f32,
+
+    /// Rotation: head yaw (where the head is looking)
+    head_yaw: f32,
+
+    /// Bedrock entity flags, one bit each
+    flags: EntityFlags,
+
+    /// Entity scale (EntityDataTypes.SCALE = 38)
+    scale: f32,
+    attribute_scale: f32,
+
+    /// Entity bounding box width (EntityDataTypes.WIDTH = 53)
+    bounding_box_width: f32,
+
+    /// Entity bounding box height (EntityDataTypes.HEIGHT = 54)
+    bounding_box_height: f32,
+
+    /// How much higher the position of the entity is on Bedrock
+    offset: f32,
+
+    /// Air supply (EntityDataTypes.AIR_SUPPLY = 7)
+    air_supply: i16,
+
+    /// Maximum air supply (EntityDataTypes.AIR_SUPPLY_MAX = 42)
+    air_supply_max: i16,
+
+    /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
+    freezing_effect_strength: f32,
+
+    /// `None` without any name
+    names: Option<Interned<Names>>,
+
+    rare: Option<Box<Rare>>,
+}
+
+/// Everybody who sees an entity knows it by the same names.
+#[derive(Default, Clone, PartialEq, Eq, Hash)]
+struct Names {
+    /// Entity nametag (display name)
+    ///
+    /// The final, already-team-styled string sent to the Bedrock client as
+    /// `EntityDataTypes.NAME`. Do not set this directly - go through the `Entity` trait's
+    /// `apply_nametag`/`set_custom_name`/`set_custom_name_visible`/`update_nametag` methods,
+    /// which apply team styling and fall back to the entity's standard display name correctly.
+    /// Matches the same "do not call this setter directly" warning on Java's `Entity.nametag`.
+    nametag: Box<str>,
+
+    /// The entity's custom name (`EntityDataTypes.CUSTOM_NAME`/Java's `customName` field), if any.
+    ///
+    /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
+    /// entity's standard type name is used as a fallback wherever custom names would go).
+    custom_name: Option<Box<str>>,
+}
+
+static NAMES: LazyLock<Interner<Names>> = LazyLock::new(Interner::default);
+
+/// What most entities don't have
+#[derive(Default)]
+struct Rare {
+    /// The offset an extension wants instead
+    offset_override: Option<f32>,
+
+    /// What it is shown as, if that isn't the usual entity
+    bedrock_definition: Option<Arc<dyn GeyserEntityDefinition>>,
+
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
-    vehicle: RwLock<Option<u64>>,
-
-    /// What is known about this vehicle while the player does not ride it
-    parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
-
-    /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
-    /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
-    /// set-entity-link translator and consulted by base entity interactions.
-    leash_holder_bedrock_id: AtomicI64,
+    vehicle: Option<u64>,
 
     /// List of passengers riding this entity (Geyser entity IDs)
     /// Tracked for proper dismount handling - we need to know previous passengers
     /// to send EntityLinkType::Remove when they dismount.
-    passengers: RwLock<Vec<u64>>,
+    passengers: Box<[u64]>,
 
+    /// Bedrock runtime ID of this mob's current leash holder, if it has one. Java's
+    /// `MobEntity.leashHolderBedrockId` is updated by the set-entity-link translator and consulted by
+    /// base entity interactions.
+    leash_holder_bedrock_id: Option<i64>,
+}
+
+impl State {
+    fn change_names(&mut self, change: impl FnOnce(&mut Names)) {
+        let mut names = self.names.as_deref().cloned().unwrap_or_default();
+        change(&mut names);
+        self.names = (names != Names::default()).then(|| NAMES.intern(names));
+    }
+
+    /// Changes something that most entities don't have. Nothing is allocated to store a default value.
+    fn change_rare(&mut self, is_default: bool, change: impl FnOnce(&mut Rare)) {
+        if !is_default || self.rare.is_some() {
+            change(self.rare.get_or_insert_with(Box::default));
+        }
+    }
 }
 
 impl std::fmt::Debug for EntityBase {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (uuid, position) = {
+            let state = self.state.read();
+            (state.uuid, state.position)
+        };
         f.debug_struct("EntityBase")
             .field("entity_id", &self.entity_id.load(Ordering::Relaxed))
             .field("geyser_id", &self.geyser_id.load(Ordering::Relaxed))
-            .field("uuid", &*self.uuid.read())
-            .field("position", &*self.position.read())
+            .field("uuid", &uuid)
+            .field("position", &position)
             .finish_non_exhaustive()
     }
 }
@@ -315,6 +366,11 @@ const DEFAULT_HEIGHT: f32 = 1.8;
 /// 15 seconds
 const DEFAULT_AIR_SUPPLY: i16 = 300;
 
+/// The session counts them, so there are never that many.
+pub(crate) fn short_id(geyser_id: u64) -> u32 {
+    u32::try_from(geyser_id).expect("a session has less than four billion entities")
+}
+
 impl EntityBase {
     /// Create a new entity base with the given Geyser ID
     ///
@@ -323,44 +379,43 @@ impl EntityBase {
     pub fn new(geyser_id: u64) -> Self {
         Self {
             entity_id: AtomicI32::new(0),
-            geyser_id: AtomicU64::new(geyser_id),
-            uuid: RwLock::new(Uuid::nil()),
-            position: RwLock::new(Vec3f::zero()),
-            motion: RwLock::new(Vec3f::zero()),
-            yaw: RwLock::new(0.0),
-            pitch: RwLock::new(0.0),
-            head_yaw: RwLock::new(0.0),
+            geyser_id: AtomicU32::new(short_id(geyser_id)),
+            state: RwLock::new(State {
+                uuid: Uuid::nil(),
+                position: Vec3f::zero(),
+                motion: Vec3f::zero(),
+                yaw: 0.0,
+                pitch: 0.0,
+                head_yaw: 0.0,
+                flags: default_flags(),
+                scale: DEFAULT_SCALE,
+                attribute_scale: DEFAULT_SCALE,
+                bounding_box_width: DEFAULT_WIDTH,
+                bounding_box_height: DEFAULT_HEIGHT,
+                offset: 0.0,
+                air_supply: DEFAULT_AIR_SUPPLY,
+                air_supply_max: DEFAULT_AIR_SUPPLY,
+                freezing_effect_strength: 0.0,
+                names: None,
+                rare: None,
+            }),
             on_ground: AtomicBool::new(false),
             valid: AtomicBool::new(false),
-            nametag: RwLock::new(String::new()),
-            custom_name: RwLock::new(None),
+            ticked: AtomicBool::new(false),
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
-            flags: RwLock::new(default_flags()),
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
-            scale: RwLock::new(DEFAULT_SCALE),
-            attribute_scale: RwLock::new(DEFAULT_SCALE),
-            bounding_box_width: RwLock::new(DEFAULT_WIDTH),
-            bounding_box_height: RwLock::new(DEFAULT_HEIGHT),
-            offset: RwLock::default(),
-            offset_override: RwLock::default(),
-            air_supply: RwLock::new(DEFAULT_AIR_SUPPLY),
-            air_supply_max: RwLock::new(DEFAULT_AIR_SUPPLY),
             nametag_always_show: AtomicBool::new(false),
-            freezing_effect_strength: RwLock::new(0.0),
-            extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
-            vehicle: RwLock::new(None),
-            parked_vehicle: Mutex::default(),
-            leash_holder_bedrock_id: AtomicI64::new(-1),
-            passengers: RwLock::new(Vec::new()),
+            extra_entity_data: crate::entity::GeyserEntityDataManager::new(),
+            parked_vehicle: OnceBox::new(),
         }
     }
 
     /// Create with position
     pub fn with_position(geyser_id: u64, position: Vec3f) -> Self {
         let base = Self::new(geyser_id);
-        *base.position.write() = position;
+        base.state.write().position = position;
         base
     }
 
@@ -371,7 +426,7 @@ impl EntityBase {
     }
 
     pub fn geyser_id(&self) -> u64 {
-        self.geyser_id.load(Ordering::Acquire)
+        self.geyser_id.load(Ordering::Acquire).into()
     }
 
     /// Reassigns this entity's Geyser/Bedrock runtime id.
@@ -379,31 +434,31 @@ impl EntityBase {
     /// Only used for a fishing hook the Bedrock client reeled in on its own without server
     /// confirmation - see `EntityCache::reassign_geyser_id`. Never called for any other entity.
     pub(crate) fn set_geyser_id(&self, new_id: u64) {
-        self.geyser_id.store(new_id, Ordering::Release);
+        self.geyser_id.store(short_id(new_id), Ordering::Release);
     }
 
     pub fn uuid(&self) -> Uuid {
-        *self.uuid.read()
+        self.state.read().uuid
     }
 
     pub fn position(&self) -> Vec3f {
-        *self.position.read()
+        self.state.read().position
     }
 
     pub fn motion(&self) -> Vec3f {
-        *self.motion.read()
+        self.state.read().motion
     }
 
     pub fn yaw(&self) -> f32 {
-        *self.yaw.read()
+        self.state.read().yaw
     }
 
     pub fn pitch(&self) -> f32 {
-        *self.pitch.read()
+        self.state.read().pitch
     }
 
     pub fn head_yaw(&self) -> f32 {
-        *self.head_yaw.read()
+        self.state.read().head_yaw
     }
 
     pub fn is_on_ground(&self) -> bool {
@@ -414,8 +469,16 @@ impl EntityBase {
         self.valid.load(Ordering::Acquire)
     }
 
+    pub(crate) fn is_ticked(&self) -> bool {
+        self.ticked.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_ticked(&self, ticked: bool) {
+        self.ticked.store(ticked, Ordering::Release);
+    }
+
     pub fn nametag(&self) -> String {
-        self.nametag.read().clone()
+        self.state.read().names.as_ref().map(|names| names.nametag.to_string()).unwrap_or_default()
     }
 
     /// Get the entity's custom name, if any.
@@ -423,7 +486,7 @@ impl EntityBase {
     /// Ported from: Java's `Entity.customName` field (there is no direct getter in Java -
     /// callers go through `getDisplayName()`/the `Entity` trait's `display_name()`).
     pub fn custom_name(&self) -> Option<String> {
-        self.custom_name.read().clone()
+        self.state.read().names.as_ref()?.custom_name.as_deref().map(str::to_string)
     }
 
     /// Whether the custom name (or standard type name fallback) should always be shown.
@@ -439,37 +502,38 @@ impl EntityBase {
 
     /// Get the vehicle this entity is riding (Geyser ID)
     pub fn vehicle(&self) -> Option<u64> {
-        *self.vehicle.read()
+        self.state.read().rare.as_ref()?.vehicle
     }
 
     /// Set the vehicle this entity is riding
     pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
-        *self.vehicle.write() = vehicle_id;
+        self.state.write().change_rare(vehicle_id.is_none(), |rare| rare.vehicle = vehicle_id);
     }
 
-    pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
-        &self.parked_vehicle
+    /// Only for entities that can be ridden, as all others have no space for it
+    pub fn parked_vehicle(&self) -> &ParkedVehicle {
+        self.parked_vehicle.get_or_init(Box::default)
     }
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
     pub fn leash_holder_bedrock_id(&self) -> i64 {
-        self.leash_holder_bedrock_id.load(Ordering::Acquire)
+        self.state.read().rare.as_ref().and_then(|rare| rare.leash_holder_bedrock_id).unwrap_or(-1)
     }
 
     /// Update this mob's Bedrock leash-holder runtime ID.
     pub fn set_leash_holder_bedrock_id(&self, holder_id: i64) {
-        self.leash_holder_bedrock_id
-            .store(holder_id, Ordering::Release);
+        let holder_id = Some(holder_id).filter(|holder_id| *holder_id != -1);
+        self.state.write().change_rare(holder_id.is_none(), |rare| rare.leash_holder_bedrock_id = holder_id);
     }
 
     /// Get the list of passengers riding this entity (Geyser IDs)
     pub fn passengers(&self) -> Vec<u64> {
-        self.passengers.read().clone()
+        self.state.read().rare.as_ref().map(|rare| rare.passengers.to_vec()).unwrap_or_default()
     }
 
     /// Set the list of passengers riding this entity
     pub fn set_passengers(&self, passengers: Vec<u64>) {
-        *self.passengers.write() = passengers;
+        self.state.write().change_rare(passengers.is_empty(), |rare| rare.passengers = passengers.into());
     }
 
     // Setters
@@ -479,27 +543,27 @@ impl EntityBase {
     }
 
     pub fn set_uuid(&self, uuid: Uuid) {
-        *self.uuid.write() = uuid;
+        self.state.write().uuid = uuid;
     }
 
     pub fn set_position(&self, position: Vec3f) {
-        *self.position.write() = position;
+        self.state.write().position = position;
     }
 
     pub fn set_motion(&self, motion: Vec3f) {
-        *self.motion.write() = motion;
+        self.state.write().motion = motion;
     }
 
     pub fn set_yaw(&self, yaw: f32) {
-        *self.yaw.write() = yaw;
+        self.state.write().yaw = yaw;
     }
 
     pub fn set_pitch(&self, pitch: f32) {
-        *self.pitch.write() = pitch;
+        self.state.write().pitch = pitch;
     }
 
     pub fn set_head_yaw(&self, head_yaw: f32) {
-        *self.head_yaw.write() = head_yaw;
+        self.state.write().head_yaw = head_yaw;
     }
 
     pub fn set_on_ground(&self, on_ground: bool) {
@@ -511,7 +575,7 @@ impl EntityBase {
     }
 
     pub fn set_nametag(&self, nametag: String) {
-        *self.nametag.write() = nametag;
+        self.state.write().change_names(|names| names.nametag = nametag.into());
     }
 
     /// Set the raw custom name value.
@@ -520,7 +584,7 @@ impl EntityBase {
     /// `Entity` trait's `set_custom_name()`, which ports Java's `Entity.setCustomName()` and
     /// calls this internally.
     pub fn set_custom_name_raw(&self, custom_name: Option<String>) {
-        *self.custom_name.write() = custom_name;
+        self.state.write().change_names(|names| names.custom_name = custom_name.map(String::into_boxed_str));
     }
 
     /// Set the raw custom-name-visible flag.
@@ -540,27 +604,28 @@ impl EntityBase {
 
     /// Get entity scale
     pub fn scale(&self) -> f32 {
-        *self.scale.read()
+        self.state.read().scale
     }
 
     /// The size of this kind of entity, like that of a small armor stand
     pub fn set_scale(&self, scale: f32) {
-        *self.scale.write() = scale;
+        self.state.write().scale = scale;
         self.apply_scale();
     }
 
     /// The size the server gave this entity, on top of [`Self::set_scale`]
     pub fn set_attribute_scale(&self, scale: f32) {
-        *self.attribute_scale.write() = scale;
+        self.state.write().attribute_scale = scale;
         self.apply_scale();
     }
 
     pub fn attribute_scale(&self) -> f32 {
-        *self.attribute_scale.read()
+        self.state.read().attribute_scale
     }
 
     pub fn total_scale(&self) -> f32 {
-        self.scale() * self.attribute_scale()
+        let state = self.state.read();
+        state.scale * state.attribute_scale
     }
 
     fn apply_scale(&self) {
@@ -569,63 +634,75 @@ impl EntityBase {
 
     /// Get bounding box width
     pub fn bounding_box_width(&self) -> f32 {
-        *self.bounding_box_width.read()
+        self.state.read().bounding_box_width
     }
 
     /// Set bounding box width
     pub fn set_bounding_box_width(&self, width: f32) {
-        *self.bounding_box_width.write() = width;
+        self.state.write().bounding_box_width = width;
         self.set_entity_data(entity_data_id::WIDTH, EntityDataValue::Float(width));
     }
 
     /// Get bounding box height
     pub fn bounding_box_height(&self) -> f32 {
-        *self.bounding_box_height.read()
+        self.state.read().bounding_box_height
     }
 
     /// Set bounding box height
     pub fn set_bounding_box_height(&self, height: f32) {
-        *self.bounding_box_height.write() = height;
+        self.state.write().bounding_box_height = height;
         self.set_entity_data(entity_data_id::HEIGHT, EntityDataValue::Float(height));
     }
 
     pub fn offset(&self) -> f32 {
-        self.offset_override().unwrap_or_else(|| *self.offset.read())
+        let state = self.state.read();
+        state.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(state.offset)
     }
 
     pub fn offset_override(&self) -> Option<f32> {
-        *self.offset_override.read()
+        self.state.read().rare.as_ref()?.offset_override
     }
 
     pub fn set_offset_override(&self, offset: Option<f32>) {
-        *self.offset_override.write() = offset;
+        self.state.write().change_rare(offset.is_none(), |rare| rare.offset_override = offset);
+    }
+
+    /// What it is shown as on Bedrock instead of what its type usually is
+    pub fn bedrock_definition(&self) -> Option<Arc<dyn GeyserEntityDefinition>> {
+        self.state.read().rare.as_ref()?.bedrock_definition.clone()
+    }
+
+    pub fn set_bedrock_definition(&self, definition: Option<Arc<dyn GeyserEntityDefinition>>) {
+        self.state.write().change_rare(definition.is_none(), |rare| rare.bedrock_definition = definition);
     }
 
     pub fn set_offset(&self, offset: f32) {
-        *self.offset.write() = offset;
+        self.state.write().offset = offset;
     }
 
     /// Get current air supply
     pub fn air_supply(&self) -> i16 {
-        *self.air_supply.read()
+        self.state.read().air_supply
     }
 
     /// Set air supply
     pub fn set_air_supply(&self, air: i32) {
-        let max = *self.air_supply_max.read();
-        let air = crate::util::math::clamp(air, 0, max.into()) as i16;
-        *self.air_supply.write() = air;
+        let air = {
+            let mut state = self.state.write();
+            state.air_supply = crate::util::math::clamp(air, 0, state.air_supply_max.into()) as i16;
+            state.air_supply
+        };
         self.set_entity_data(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(air));
     }
 
     /// Get maximum air supply
     pub fn air_supply_max(&self) -> i16 {
-        *self.air_supply_max.read()
+        self.state.read().air_supply_max
     }
 
     /// Set maximum air supply
     pub fn set_air_supply_max(&self, max_air: i16) {
-        *self.air_supply_max.write() = max_air;
+        self.state.write().air_supply_max = max_air;
         self.set_entity_data(entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(max_air));
     }
 
@@ -646,13 +723,13 @@ impl EntityBase {
 
     /// Get freezing effect strength (0.0-1.0)
     pub fn freezing_effect_strength(&self) -> f32 {
-        *self.freezing_effect_strength.read()
+        self.state.read().freezing_effect_strength
     }
 
     /// Set freezing effect strength (0.0-1.0)
     pub fn set_freezing_effect_strength(&self, strength: f32) {
         let strength = strength.clamp(0.0, 1.0);
-        *self.freezing_effect_strength.write() = strength;
+        self.state.write().freezing_effect_strength = strength;
         self.set_entity_data(
             entity_data_id::FREEZING_EFFECT_STRENGTH,
             EntityDataValue::Float(strength),
@@ -734,7 +811,7 @@ impl EntityBase {
     /// validates subsequent updates against the registered value domains.
     pub fn register_entity_properties(
         &self,
-        properties: impl IntoIterator<Item = geyserite_api::EntityPropertyDescriptor>,
+        properties: std::sync::Arc<[geyserite_api::EntityPropertyDescriptor]>,
     ) {
         self.extra_entity_data.register_properties(properties);
     }
@@ -778,14 +855,23 @@ impl EntityBase {
 
     /// Set rotation (yaw, pitch, head_yaw)
     pub fn set_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
-        *self.yaw.write() = yaw;
-        *self.pitch.write() = pitch;
-        *self.head_yaw.write() = head_yaw;
+        let mut state = self.state.write();
+        (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
+    }
+
+    /// Moves and turns the entity. Gives back the rotation of before as [`Self::bedrock_rotation`] tells it.
+    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> Vec3f {
+        let mut state = self.state.write();
+        let previous = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
+        state.position = state.position.add(delta);
+        (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
+        previous
     }
 
     /// Get Bedrock-format rotation vector (pitch, yaw, head_yaw)
     pub fn bedrock_rotation(&self) -> Vec3f {
-        Vec3f::new(self.pitch(), self.yaw(), self.head_yaw())
+        let state = self.state.read();
+        Vec3f::new(state.pitch, state.yaw, state.head_yaw)
     }
 
     // ==================== Entity Flags ====================
@@ -794,23 +880,25 @@ impl EntityBase {
     ///
     /// Ported from: `Entity.setFlag()`
     pub fn set_flag(&self, flag: EntityFlag, value: bool) {
-        if self.flags.write().set(flag, value) {
+        if self.state.write().flags.set(flag, value) {
             self.flags_dirty.store(true, Ordering::Release);
         }
     }
 
     /// Get an entity flag value
     pub fn get_flag(&self, flag: EntityFlag) -> bool {
-        self.flags.read().has(flag)
+        self.state.read().flags.has(flag)
     }
 
     pub fn copy_flags(&self, other: &EntityBase) {
-        self.flags.write().extend(other.flags());
+        // Not with the lock of this one, the other could be the same or wait for it
+        let flags = other.flags();
+        self.state.write().flags.extend(flags);
         self.flags_dirty.store(true, Ordering::Release);
     }
 
     pub fn flags(&self) -> EntityFlags {
-        *self.flags.read()
+        self.state.read().flags
     }
 
     /// Check if flags are dirty (need to be sent to client)
@@ -852,7 +940,7 @@ impl EntityBase {
 
     /// Forgets all of them
     pub fn reset_flags(&self) {
-        *self.flags.write() = EntityFlags::default();
+        self.state.write().flags = EntityFlags::default();
         self.flags_dirty.store(true, Ordering::Release);
     }
 
@@ -860,7 +948,6 @@ impl EntityBase {
     pub fn build_entity_data(&self) -> EntityDataMap {
         let mut data = EntityDataMap::new();
         for (id, value) in [
-            (entity_data_id::NAME, EntityDataValue::String(self.nametag())),
             (entity_data_id::AIR_SUPPLY, EntityDataValue::Short(self.air_supply())),
             (entity_data_id::SCALE, EntityDataValue::Float(self.total_scale())),
             (entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(self.air_supply_max())),
@@ -876,7 +963,8 @@ impl EntityBase {
 
     /// Everything about the entity, for a packet after which the client knows all of it.
     pub fn take_entity_data(&self) -> EntityDataMap {
-        self.take_changed_entity_data();
+        self.extra_entity_data.mark_sent();
+        self.flags_dirty.store(false, Ordering::Release);
         self.build_entity_data()
     }
 
@@ -898,7 +986,7 @@ impl EntityBase {
     ///
     /// Ported from: `PlayerEntity.resetMetadata()`
     pub fn reset_entity_data(&self) {
-        *self.flags.write() = default_flags();
+        self.state.write().flags = default_flags();
         self.flags_dirty.store(true, Ordering::Release);
         self.extra_entity_data.reset_values();
         self.set_attribute_scale(DEFAULT_SCALE);

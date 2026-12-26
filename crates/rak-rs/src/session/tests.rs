@@ -1,4 +1,6 @@
 use super::*;
+use crate::ticks::{Ticks, TICK};
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use crate::protocol::{MAXIMUM_MTU, MAXIMUM_RECEIVED_SPLIT_COUNT};
 
 const REMOTE: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
@@ -312,7 +314,7 @@ fn a_count_below_zero_ends_the_session() {
 fn holds_only_so_many_parts_and_drops_old_ones() {
     fn fill(session: &mut Session, now: i64) {
         // Each message lacks its last part
-        for id in 0..SPLIT_SLOTS as u16 {
+        for id in 0..MAXIMUM_SPLITS_IN_FLIGHT as u16 {
             for index in 0..30 {
                 let position = u32::from(id) * 30 + index;
                 let part = Part { count: 8192, id, index };
@@ -323,7 +325,7 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
     }
     let mut held = session();
     fill(&mut held, 0);
-    assert!(held.split_queued_bytes > SPLIT_SLOTS * 30 * 1200);
+    assert!(held.split_queued_bytes > MAXIMUM_SPLITS_IN_FLIGHT * 30 * 1200);
     held.tick(10);
     assert_eq!(held.closed(), Some(DisconnectReason::SplitQueueTooLong));
 
@@ -335,15 +337,55 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
 }
 
 #[test]
+fn whoever_has_parts_looks_at_the_common_limit_often() {
+    let mut session = session();
+    session.tick(0);
+    assert!(session.due() > 1000, "{}", session.due());
+    let part = |index| Part { count: 2, id: 1, index };
+    session.receive(5, datagram(0, vec![Frame { part: Some(part(0)), ..frame(0, vec![0x42; 10]) }])).unwrap();
+    session.tick(10);
+    assert_eq!(session.due(), 10 + UNFINISHED_INTERVAL);
+    session.tick(110);
+    assert_eq!(session.due(), 110 + UNFINISHED_INTERVAL);
+    // Not once it is complete
+    session.receive(115, datagram(1, vec![Frame { part: Some(part(1)), ..frame(1, vec![0x42; 10]) }])).unwrap();
+    session.tick(120);
+    assert!(session.due() > 1000, "{}", session.due());
+
+    // The same for a message that waits for the one before it
+    let ordered = Frame { reliability: Reliability::ReliableOrdered, ordering_index: 1, ..frame(2, vec![0x42; 10]) };
+    session.receive(125, datagram(2, vec![ordered])).unwrap();
+    session.tick(130);
+    assert_eq!(session.due(), 130 + UNFINISHED_INTERVAL);
+}
+
+#[test]
 fn a_part_of_another_message_does_not_end_the_one_in_progress() {
     let mut session = session();
-    let part = |id, index| Part { count: 2, id, index };
+    let part = |count, id, index| Part { count, id, index };
     let frames = |index: u32, part: Part| vec![Frame { part: Some(part), ..frame(index, vec![0x42; 10]) }];
-    session.receive(0, datagram(0, frames(0, part(1, 0)))).unwrap();
-    session.receive(0, datagram(1, frames(1, part(257, 0)))).unwrap();
-    session.receive(0, datagram(2, frames(2, part(1, 1)))).unwrap();
-    assert_eq!(session.poll_message().unwrap().len(), 20);
+    session.receive(0, datagram(0, frames(0, part(2, 1, 0)))).unwrap();
+    session.receive(0, datagram(1, frames(1, part(3, 1, 0)))).unwrap();
+    // Java takes this one for the first message, too
+    session.receive(0, datagram(2, frames(2, part(2, 257, 0)))).unwrap();
+    session.receive(0, datagram(3, frames(3, part(2, 1, 1)))).unwrap();
+    session.receive(0, datagram(4, frames(4, part(2, 257, 1)))).unwrap();
+    let received: Vec<Bytes> = std::iter::from_fn(|| session.poll_message()).collect();
+    assert_eq!(received, [vec![0x42; 20], vec![0x42; 20]]);
     assert_eq!(session.split_queued_bytes, 0);
+}
+
+#[test]
+fn too_many_split_messages_in_progress_end_it() {
+    let mut session = session();
+    for id in 0..=256 {
+        assert_eq!(session.closed(), None);
+        let part = Part { count: 2, id, index: 0 };
+        let index = u32::from(id);
+        let frame = Frame { part: Some(part), ..frame(index, vec![0x42; 10]) };
+        session.receive(0, datagram(index, vec![frame])).unwrap();
+    }
+    assert_eq!(session.closed(), Some(DisconnectReason::SplitQueueTooLong));
 }
 
 #[test]
@@ -477,4 +519,247 @@ fn nothing_a_peer_sends_panics() {
             while pair.server.poll_transmit().is_some() || pair.server.poll_message().is_some() {}
         }
     }
+}
+
+/// Random numbers that are the same every time.
+struct Seeded(u64);
+
+impl Seeded {
+    fn below(&mut self, end: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 16) % end
+    }
+}
+
+/// Two sessions with a network between them that loses, repeats and delays datagrams, so they overtake each other.
+struct RoughNetwork {
+    now: i64,
+    random: Seeded,
+    sessions: [Session; 2],
+    /// When a datagram arrives, and at which of the sessions.
+    under_way: BTreeMap<(i64, u64), (usize, Bytes)>,
+    sent: u64,
+    received: [Vec<Bytes>; 2],
+    /// Milliseconds that a datagram may take longer than another.
+    jitter: u64,
+    /// Of a hundred datagrams.
+    lost: u64,
+    repeated: u64,
+    /// When the sessions tick, or every 10 ms without it.
+    ticks: Option<[Ticks; 2]>,
+    ticked: usize,
+    /// A hash of each datagram that was sent, and when.
+    transcript: Vec<(i64, usize, u64)>,
+}
+
+impl RoughNetwork {
+    fn new(seed: u64, jitter: u64, lost: u64, repeated: u64) -> Self {
+        let sessions = [session(), session()];
+        let (under_way, received) = (BTreeMap::new(), [Vec::new(), Vec::new()]);
+        Self {
+            now: 0,
+            random: Seeded(seed),
+            sessions,
+            under_way,
+            sent: 0,
+            received,
+            jitter,
+            lost,
+            repeated,
+            ticks: None,
+            ticked: 0,
+            transcript: Vec::new(),
+        }
+    }
+
+    fn step(&mut self) {
+        self.now += 1;
+        for (which, session) in self.sessions.iter_mut().enumerate() {
+            if self.ticks.as_ref().map_or(self.now % TICK == 0, |ticks| self.now >= ticks[which].next()) {
+                session.tick(self.now);
+                self.ticked += 1;
+                if let Some(ticks) = &mut self.ticks {
+                    ticks[which].ticked(self.now, session.due());
+                }
+            }
+        }
+        for from in 0..2 {
+            while let Some(datagram) = self.sessions[from].poll_transmit() {
+                let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(&datagram);
+                self.transcript.push((self.now, from, hash));
+                let copies = 1 + u64::from(self.random.below(100) < self.repeated);
+                for _ in 0..copies {
+                    if self.random.below(100) >= self.lost {
+                        let arrives = self.now + 5 + self.random.below(self.jitter + 1) as i64;
+                        self.under_way.insert((arrives, self.sent), (1 - from, datagram.clone()));
+                        self.sent += 1;
+                    }
+                }
+            }
+        }
+        while let Some(entry) = self.under_way.first_entry().filter(|entry| entry.key().0 <= self.now) {
+            let (to, datagram) = entry.remove();
+            self.sessions[to].receive(self.now, datagram).unwrap();
+            if let Some(ticks) = &mut self.ticks {
+                ticks[to].wake(self.now);
+            }
+        }
+        for (session, received) in self.sessions.iter_mut().zip(&mut self.received) {
+            received.extend(std::iter::from_fn(|| session.poll_message()));
+        }
+    }
+
+    /// Sends a burst from both sides and waits until everything arrived. Returns how long the first message took.
+    fn burst(&mut self, sizes: &[usize], patience: i64) -> Result<i64, String> {
+        let began = self.now;
+        let messages: Vec<Bytes> = sizes.iter().enumerate().map(|(number, size)| {
+            let mut message = vec![0xfe; *size];
+            message[1..5].copy_from_slice(&(number as u32).to_be_bytes());
+            message.into()
+        }).collect();
+        for message in &messages {
+            for session in &mut self.sessions {
+                session.send(self.now, message.clone(), Reliability::ReliableOrdered, Priority::Normal).unwrap();
+            }
+        }
+        for ticks in self.ticks.iter_mut().flatten() {
+            ticks.wake(self.now);
+        }
+        let mut first = None;
+        while self.received.iter().any(|received| received.len() < messages.len()) {
+            self.step();
+            if first.is_none() && !self.received[1].is_empty() {
+                first = Some(self.now - began);
+            }
+            let ended = self.sessions.each_ref().map(Session::closed);
+            if ended != [None; 2] || self.now - began > patience {
+                let received = self.received.each_ref().map(Vec::len);
+                return Err(format!("{ended:?} after {} ms, {received:?} of {} arrived", self.now - began, messages.len()));
+            }
+        }
+        for received in &mut self.received {
+            assert!(std::mem::take(received) == messages, "not the same messages in the same order");
+        }
+        Ok(first.unwrap())
+    }
+}
+
+#[test]
+fn everything_arrives_once_and_in_order_over_a_rough_network() {
+    for (seed, lost, repeated) in [(1, 0, 0), (2, 0, 20), (3, 1, 1), (4, 3, 5), (5, 10, 10), (6, 10, 0)] {
+        let mut network = RoughNetwork::new(seed, 15, lost, repeated);
+        for burst in 0..4 {
+            let sizes: Vec<_> = (0..150).map(|_| 5 + network.random.below(20_000) as usize).collect();
+            let result = network.burst(&sizes, 120_000);
+            assert!(result.is_ok(), "seed {seed}, burst {burst}: {}", result.unwrap_err());
+        }
+    }
+}
+
+/// Whether a session ticks every 10 ms or only when it has something to do, the same is sent at the same time.
+#[test]
+fn ticks_that_are_left_out_change_nothing() {
+    for (seed, jitter, lost, repeated) in [(1, 0, 0, 0), (2, 30, 2, 3), (3, 60, 10, 10), (4, 15, 30, 0)] {
+        let run = |ticks: Option<[Ticks; 2]>| {
+            let mut network = RoughNetwork::new(seed, jitter, lost, repeated);
+            network.ticks = ticks;
+            for size in [5, 200, 5000, 40_000] {
+                for count in [1, 3, 40] {
+                    // In between nothing is sent for up to seven seconds
+                    for _ in 0..network.random.below(7000) {
+                        network.step();
+                    }
+                    network.burst(&vec![size; count], 120_000).unwrap();
+                }
+            }
+            // Those that aren't sent again only take up the bandwidth of one tick, and others can wait behind them
+            for reliability in [Reliability::Unreliable, Reliability::ReliableOrdered] {
+                for session in &mut network.sessions {
+                    for _ in 0..60 {
+                        session.send(network.now, vec![0xfe; 1000].into(), reliability, Priority::Normal).unwrap();
+                    }
+                }
+            }
+            for ticks in network.ticks.iter_mut().flatten() {
+                ticks.wake(network.now);
+            }
+            for _ in 0..5000 {
+                network.step();
+            }
+            // Then nothing gets through anymore, until both give up
+            network.lost = 100;
+            while network.sessions.iter().any(|session| session.closed().is_none()) {
+                network.step();
+            }
+            (network.transcript, network.now, network.ticked)
+        };
+        let (every_tick, end, all) = run(None);
+        let (needed, same_end, some) = run(Some([Ticks::new(TICK), Ticks::new(TICK)]));
+        assert!(every_tick == needed, "seed {seed}: something else was sent, or at another time");
+        assert_eq!(end, same_end);
+        println!("seed {seed}: {some} ticks instead of {all}, {} datagrams", needed.len());
+        assert!(some < all / 2);
+    }
+}
+
+/// Java sends it last, as it gets the weight that the queue had reached before it ran empty.
+#[test]
+fn the_first_message_after_a_pause_goes_first() {
+    let mut network = RoughNetwork::new(1, 0, 0, 0);
+    let first = network.burst(&[250_000; 60], 10_000).unwrap();
+    // More than the 8 MB a peer holds until the message before them arrives
+    let second = network.burst(&[250_000; 60], 10_000).unwrap();
+    assert!(second <= first, "{second} ms instead of {first} ms");
+}
+
+/// The indices have 24 bits on the wire. Java doesn't go on after the last one either.
+#[test]
+fn indices_start_over() {
+    let start = (1 << 24) - 300;
+    let mut network = RoughNetwork::new(1, 0, 0, 0);
+    for session in &mut network.sessions {
+        session.next_datagram = start;
+        session.expected_datagram = start;
+        session.next_reliable = start;
+        session.reliable_window_start = start;
+        session.expected_reliable = start;
+        session.next_ordered = start + 200;
+        session.expected_ordered[0] = start + 200;
+    }
+    for burst in 0..4 {
+        let result = network.burst(&[5000; 60], 12_000);
+        assert!(result.is_ok(), "burst {burst}: {}", result.unwrap_err());
+    }
+}
+
+/// 256 messages later one has the same place in the table of the peer. Java loses that one, too.
+#[test]
+fn a_part_that_comes_late_costs_no_other_message() {
+    let mut pair = Pair::new();
+    for size in 0..1500 {
+        pair.send(vec![0xfe; 2000 + size % 7]);
+    }
+    for _ in 0..60 {
+        let is_late = pair.now < 300;
+        pair.run(100, |from_server, datagram| {
+            let holds_it = |frame: &Frame| frame.part.is_some_and(|part| part.id == 700 && part.index == 0);
+            !(from_server && is_late && !is_ack(datagram) && sent_frames(datagram).iter().any(holds_it))
+        });
+    }
+    assert_eq!(pair.received.len(), 1500);
+}
+
+#[test]
+fn a_join_leaves_no_room_behind() {
+    let mut pair = Pair::new();
+    let parts = 40;
+    for _ in 0..300 {
+        pair.send(vec![0xfe; 1300 * parts]);
+    }
+    pair.run(20_000, |_, _| true);
+    assert_eq!(pair.received.len(), 300);
+    assert!(pair.server.transmits.capacity() <= IDLE_TRANSMITS * 2, "{}", pair.server.transmits.capacity());
+    assert!(pair.client.splits.is_empty() && pair.client.splits.capacity() <= IDLE_SPLITS * 2);
 }

@@ -22,9 +22,14 @@ tmp/
 # Local test server
 minecraft-server/
 
-# Runtime data
+# Runtime data, with saved logins and private keys such as nethernet/identity.pem and key.pem of Floodgate
+*.pem
 /nethernet/
+/e2e/nethernet/
+/e2e/cache/
+/e2e/fixtures/config/cache/
 /e2e/fixtures/config/nethernet/
+saved-auth-chains.json
 /cache/
 logs/
 captures/
@@ -37,8 +42,9 @@ permissions.yml
 # Locale files (generated at runtime)
 locales/
 
-# Local cargo config
-.cargo/
+# Local cargo config, apart from what every build needs
+.cargo/*
+!.cargo/config.toml
 
 # Temporary debug plans
 CONNECTION_DEBUG_PLAN.md

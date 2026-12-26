@@ -6,44 +6,165 @@
 //! Each session has its own EntityCache to handle entities that may only
 //! be visible to that player (e.g., vanished players).
 
-use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::ResolvableProfile;
+// The entities are looked up for every packet about one, and the hash of the standard library takes longer for that
+use hashbrown::{DefaultHashBuilder, HashMap, HashTable};
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use crate::entity::spectate::EntitySpectateHelper;
+use crate::entity::base::short_id;
 use crate::entity::class::Cx;
-use crate::entity::{Entity, PlayerEntity};
+use crate::entity::player::PLAYER_GEYSER_ID;
+use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::session::GeyserSession;
+
+/// The entities, by the id that Bedrock knows and by the one of Java. A player can see a lot of them, so the
+/// id of Bedrock is only in the entity itself. It must not change while the entity is in here.
+#[derive(Default)]
+struct Entities {
+    by_geyser_id: HashTable<Arc<dyn Entity>>,
+    /// The id of Java and the one of Bedrock. The entity can have another one of Java by now, see
+    /// [`EntityCache::remove_entity_by_geyser_id`].
+    geyser_ids: HashTable<(i32, u32)>,
+    hasher: DefaultHashBuilder,
+}
+
+impl Entities {
+    fn get(&self, geyser_id: u64) -> Option<&Arc<dyn Entity>> {
+        self.by_geyser_id.find(self.hasher.hash_one(geyser_id), |entity| entity.geyser_id() == geyser_id)
+    }
+
+    /// Replaces the one from before. A player that the server spawns again without a removal is there already.
+    fn insert(&mut self, entity: Arc<dyn Entity>) {
+        self.remove(entity.geyser_id());
+        let hasher = &self.hasher;
+        let hash = hasher.hash_one(entity.geyser_id());
+        self.by_geyser_id.insert_unique(hash, entity, |entity| hasher.hash_one(entity.geyser_id()));
+    }
+
+    fn remove(&mut self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
+        let hash = self.hasher.hash_one(geyser_id);
+        let entry = self.by_geyser_id.find_entry(hash, |entity| entity.geyser_id() == geyser_id);
+        Some(entry.ok()?.remove().0)
+    }
+
+    fn values(&self) -> impl Iterator<Item = &Arc<dyn Entity>> {
+        self.by_geyser_id.iter()
+    }
+
+    fn geyser_id(&self, java_id: i32) -> Option<u64> {
+        let found = self.geyser_ids.find(self.hasher.hash_one(java_id), |(id, _)| *id == java_id);
+        found.map(|(_, geyser_id)| (*geyser_id).into())
+    }
+
+    /// Replaces the one from before.
+    fn set_geyser_id(&mut self, java_id: i32, geyser_id: u64) {
+        self.remove_geyser_id(java_id);
+        let hasher = &self.hasher;
+        let ids = (java_id, short_id(geyser_id));
+        self.geyser_ids.insert_unique(hasher.hash_one(java_id), ids, |(id, _)| hasher.hash_one(*id));
+    }
+
+    fn remove_geyser_id(&mut self, java_id: i32) {
+        if let Ok(entry) = self.geyser_ids.find_entry(self.hasher.hash_one(java_id), |(id, _)| *id == java_id) {
+            entry.remove();
+        }
+    }
+
+    /// Gives back the space after most entities are gone, like those of a lobby or a farm. With half of the
+    /// room it is at most half full, so an entity more or less doesn't move all of them.
+    fn shrink(&mut self) {
+        const MIN_CAPACITY: usize = 56;
+        let hasher = &self.hasher;
+        let room = |len: usize, capacity: usize| (capacity > MIN_CAPACITY && len < capacity / 4).then_some(capacity / 2);
+        if let Some(room) = room(self.by_geyser_id.len(), self.by_geyser_id.capacity()) {
+            self.by_geyser_id.shrink_to(room, |entity| hasher.hash_one(entity.geyser_id()));
+        }
+        if let Some(room) = room(self.geyser_ids.len(), self.geyser_ids.capacity()) {
+            self.geyser_ids.shrink_to(room, |(id, _)| hasher.hash_one(*id));
+        }
+    }
+}
+
+/// A player of the player list. Most of them are never spawned, and an entity is 20 times as large.
+enum KnownPlayer {
+    Listed(Arc<PlayerListing>),
+    Spawnable(Arc<PlayerEntity>),
+}
+
+impl KnownPlayer {
+    fn listing(&self) -> &Arc<PlayerListing> {
+        match self {
+            Self::Listed(listing) => listing,
+            Self::Spawnable(entity) => entity.listing(),
+        }
+    }
+
+    fn uuid(&self) -> Uuid {
+        self.listing().uuid()
+    }
+
+    fn entity(&self) -> Option<&Arc<PlayerEntity>> {
+        match self {
+            Self::Listed(_) => None,
+            Self::Spawnable(entity) => Some(entity),
+        }
+    }
+}
+
+/// The players of the player list by their UUID, which they have themselves. A map would have it once more,
+/// and on a server everybody has everybody in here.
+#[derive(Default)]
+struct KnownPlayers {
+    players: HashTable<KnownPlayer>,
+    hasher: RandomState,
+}
+
+impl KnownPlayers {
+    fn get(&self, uuid: &Uuid) -> Option<&KnownPlayer> {
+        self.players.find(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid)
+    }
+
+    fn get_mut(&mut self, uuid: &Uuid) -> Option<&mut KnownPlayer> {
+        self.players.find_mut(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid)
+    }
+
+    /// Returns whether the player is new. One that already exists is kept.
+    fn insert(&mut self, player: KnownPlayer) -> bool {
+        let uuid = player.uuid();
+        if self.get(&uuid).is_some() {
+            return false;
+        }
+        let hasher = &self.hasher;
+        self.players.insert_unique(hasher.hash_one(uuid), player, |player| hasher.hash_one(player.uuid()));
+        true
+    }
+
+    fn remove(&mut self, uuid: &Uuid) -> Option<KnownPlayer> {
+        let entry = self.players.find_entry(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid);
+        Some(entry.ok()?.remove().0)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &KnownPlayer> {
+        self.players.iter()
+    }
+}
 
 /// Cache of entities known to a session
 ///
 /// The cache maps between Java entity IDs and Geyser runtime IDs,
 /// and stores entity data for entities in the player's view.
 pub struct EntityCache {
-    /// Entities by Geyser runtime ID
-    entities: RwLock<HashMap<u64, Arc<dyn Entity>>>,
+    entities: RwLock<Entities>,
 
-    /// Entity ID mapping: Java ID -> Geyser ID
-    java_to_geyser_id: RwLock<HashMap<i32, u64>>,
-
-    /// Entity ID mapping: Geyser ID -> Java ID
-    geyser_to_java_id: RwLock<HashMap<u64, i32>>,
-
-    /// Entity UUID mapping: UUID -> Geyser ID. Nil UUIDs represent Java
-    /// entities without a UUID and are not registered.
-    uuid_to_geyser_id: RwLock<HashMap<Uuid, u64>>,
-
-    /// Player entities by UUID (for player list)
-    player_entities: RwLock<HashMap<Uuid, Arc<PlayerEntity>>>,
-
-    /// The entities that were spawned and are ticked. The class of an entity decides if that does
-    /// anything.
-    tickable_entity_ids: RwLock<HashSet<u64>>,
+    /// Everybody in the player list, by UUID
+    players: RwLock<KnownPlayers>,
 
     /// What extensions changed since the last tick, which is sent with the next one
     dirty_entities: Mutex<HashMap<u64, Arc<dyn Entity>>>,
@@ -62,15 +183,11 @@ pub struct EntityCache {
 impl EntityCache {
     pub fn new() -> Self {
         Self {
-            entities: RwLock::new(HashMap::new()),
-            java_to_geyser_id: RwLock::new(HashMap::new()),
-            geyser_to_java_id: RwLock::new(HashMap::new()),
-            uuid_to_geyser_id: RwLock::new(HashMap::new()),
-            player_entities: RwLock::new(HashMap::new()),
-            tickable_entity_ids: RwLock::new(HashSet::new()),
+            entities: RwLock::default(),
+            players: RwLock::default(),
             dirty_entities: Mutex::default(),
-            // Start at 2 - 1 is reserved for the session player
-            next_geyser_id: AtomicU64::new(2),
+            // The session player has the one before
+            next_geyser_id: AtomicU64::new(PLAYER_GEYSER_ID + 1),
             custom_heads: RwLock::default(),
             delayed_leash_holders: Mutex::default(),
         }
@@ -91,23 +208,12 @@ impl EntityCache {
     /// Returns true if the entity was added, false if it already exists
     pub fn cache_entity(&self, entity: Arc<dyn Entity>) -> bool {
         let java_id = entity.entity_id();
-        let geyser_id = entity.geyser_id();
-
-        // Check if entity already exists
-        if self.java_to_geyser_id.read().contains_key(&java_id) {
+        let mut entities = self.entities.write();
+        if entities.geyser_id(java_id).is_some() {
             return false;
         }
-
-        // Add to maps
-        self.java_to_geyser_id.write().insert(java_id, geyser_id);
-        self.geyser_to_java_id.write().insert(geyser_id, java_id);
-        if !entity.uuid().is_nil() {
-            self.uuid_to_geyser_id
-                .write()
-                .insert(entity.uuid(), geyser_id);
-        }
-        self.entities.write().insert(geyser_id, entity);
-
+        entities.set_geyser_id(java_id, entity.geyser_id());
+        entities.insert(entity);
         true
     }
 
@@ -119,28 +225,13 @@ impl EntityCache {
     /// for an id it already removed, so the entity has to be spawned again under a new one. The
     /// caller stores the id and sends the spawn.
     pub fn reassign_geyser_id(&self, entity: &Arc<dyn Entity>) -> u64 {
-        let old_geyser_id = entity.geyser_id();
         let new_geyser_id = self.next_entity_id();
+        let mut entities = self.entities.write();
+        // It is found by the id that it has, so that must not change before
+        entities.remove(entity.geyser_id());
         entity.base().set_geyser_id(new_geyser_id);
-
-        self.entities.write().remove(&old_geyser_id);
-        self.entities.write().insert(new_geyser_id, entity.clone());
-
-        let java_id = entity.entity_id();
-        self.java_to_geyser_id.write().insert(java_id, new_geyser_id);
-        self.geyser_to_java_id.write().remove(&old_geyser_id);
-        self.geyser_to_java_id.write().insert(new_geyser_id, java_id);
-
-        if !entity.uuid().is_nil() {
-            self.uuid_to_geyser_id
-                .write()
-                .insert(entity.uuid(), new_geyser_id);
-        }
-
-        if self.tickable_entity_ids.write().remove(&old_geyser_id) {
-            self.tickable_entity_ids.write().insert(new_geyser_id);
-        }
-
+        entities.insert(entity.clone());
+        entities.set_geyser_id(entity.entity_id(), new_geyser_id);
         new_geyser_id
     }
 
@@ -156,14 +247,23 @@ impl EntityCache {
     ///
     /// Ported from: Java's EntityCache.removeEntity(Entity).
     pub fn remove_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
-        let java_id = self.geyser_to_java_id.write().remove(&geyser_id)?;
-        self.java_to_geyser_id.write().remove(&java_id);
-        let entity = self.entities.write().remove(&geyser_id)?;
+        let (entity, java_id) = {
+            let mut entities = self.entities.write();
+            let entity = entities.remove(geyser_id)?;
+            let mut java_id = entity.entity_id();
+            if entities.geyser_id(java_id) != Some(geyser_id) {
+                // The server spawned a player again with the id of another entity. That didn't work, but the
+                // player has the id since then, and is still found by the one from before.
+                java_id = entities.geyser_ids.iter().find(|(_, id)| u64::from(*id) == geyser_id)?.0;
+            }
+            entities.remove_geyser_id(java_id);
+            entities.shrink();
+            (entity, java_id)
+        };
         if !entity.uuid().is_nil() {
-            self.uuid_to_geyser_id.write().remove(&entity.uuid());
             self.custom_heads.write().remove(&entity.uuid());
         }
-        self.tickable_entity_ids.write().remove(&geyser_id);
+        entity.base().set_ticked(false);
         self.dirty_entities.lock().remove(&geyser_id);
         self.delayed_leash_holders.lock().remove(&java_id);
 
@@ -177,31 +277,40 @@ impl EntityCache {
 
     /// Get an entity by Java ID
     pub fn get_entity_by_java_id(&self, java_id: i32) -> Option<Arc<dyn Entity>> {
-        let geyser_id = *self.java_to_geyser_id.read().get(&java_id)?;
-        self.entities.read().get(&geyser_id).cloned()
+        let entities = self.entities.read();
+        entities.get(entities.geyser_id(java_id)?).cloned()
     }
 
     /// Get an entity by Geyser runtime ID
     pub fn get_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
-        self.entities.read().get(&geyser_id).cloned()
+        self.entities.read().get(geyser_id).cloned()
     }
 
-    /// Get any entity by UUID.
+    /// Get any entity by UUID, the newest one if there are several. Looks at all of them, as this is
+    /// only needed when something about a player changes.
     ///
     /// Ported from: Java's `EntityCache.getEntityByUuid(UUID)`.
     pub fn get_entity_by_uuid(&self, uuid: &Uuid) -> Option<Arc<dyn Entity>> {
-        let geyser_id = *self.uuid_to_geyser_id.read().get(uuid)?;
-        self.entities.read().get(&geyser_id).cloned()
+        if uuid.is_nil() {
+            return None;
+        }
+        let entities = self.entities.read();
+        entities.values().filter(|entity| entity.uuid() == *uuid).max_by_key(|entity| entity.geyser_id()).cloned()
+    }
+
+    /// The UUIDs of all spawned entities, for who has to look for many of them
+    pub fn uuids(&self) -> HashSet<Uuid> {
+        self.entities.read().values().map(|entity| entity.uuid()).collect()
     }
 
     /// Get Geyser ID from Java ID
     pub fn get_geyser_id(&self, java_id: i32) -> Option<u64> {
-        self.java_to_geyser_id.read().get(&java_id).copied()
+        self.entities.read().geyser_id(java_id)
     }
 
     /// Get Java ID from Geyser ID
     pub fn get_java_id(&self, geyser_id: u64) -> Option<i32> {
-        self.geyser_to_java_id.read().get(&geyser_id).copied()
+        self.entities.read().get(geyser_id).map(|entity| entity.entity_id())
     }
 
     /// Add a player of the player list. It isn't spawned by that, so it isn't an entity yet.
@@ -209,64 +318,83 @@ impl EntityCache {
     /// Returns whether the player is new. Like on Java, one that already exists is kept.
     ///
     /// Ported from: `EntityCache.addPlayerEntity(PlayerEntity)`
-    pub fn add_player_entity(&self, player: Arc<PlayerEntity>) -> bool {
-        match self.player_entities.write().entry(player.uuid()) {
-            Entry::Occupied(_) => false,
-            Entry::Vacant(entry) => {
-                entry.insert(player);
-                true
-            }
-        }
+    pub fn add_player(&self, player: Arc<PlayerListing>) -> bool {
+        self.players.write().insert(KnownPlayer::Listed(player))
     }
 
-    /// Get a player entity by UUID
+    /// Adds a player who has an entity already
+    #[cfg(test)]
+    pub(crate) fn add_player_entity(&self, player: Arc<PlayerEntity>) -> bool {
+        self.players.write().insert(KnownPlayer::Spawnable(player))
+    }
+
+    /// A player of the player list
+    ///
+    /// Ported from: `EntityCache.getPlayerEntity(UUID)`
+    pub fn get_player(&self, uuid: &Uuid) -> Option<Arc<PlayerListing>> {
+        self.players.read().get(uuid).map(|player| player.listing().clone())
+    }
+
+    /// The entity of a player of the player list, which exists once they were spawned
     pub fn get_player_entity(&self, uuid: &Uuid) -> Option<Arc<PlayerEntity>> {
-        self.player_entities.read().get(uuid).cloned()
+        self.players.read().get(uuid)?.entity().cloned()
+    }
+
+    /// The entity of a player of the player list, and whether it was just created. The same one is
+    /// used each time they are spawned.
+    pub fn spawnable_player(&self, uuid: &Uuid) -> Option<(Arc<PlayerEntity>, bool)> {
+        let mut players = self.players.write();
+        let player = players.get_mut(uuid)?;
+        let listing = match player {
+            KnownPlayer::Spawnable(entity) => return Some((entity.clone(), false)),
+            KnownPlayer::Listed(listing) => listing.clone(),
+        };
+        let entity = Arc::new(PlayerEntity::from_listing(listing));
+        *player = KnownPlayer::Spawnable(entity.clone());
+        Some((entity, true))
     }
 
     /// Remove a player of the player list. The entity stays until the Java server removes it.
     ///
     /// Ported from: `EntityCache.removePlayerEntity(UUID)`
-    pub fn remove_player_entity(&self, uuid: &Uuid) -> Option<Arc<PlayerEntity>> {
-        self.player_entities.write().remove(uuid)
+    pub fn remove_player(&self, uuid: &Uuid) -> Option<Arc<PlayerListing>> {
+        self.players.write().remove(uuid).map(|player| player.listing().clone())
     }
 
-    /// Get all player entities (for tab list updates)
+    /// Everybody in the player list
+    pub fn all_players(&self) -> Vec<Arc<PlayerListing>> {
+        self.players.read().iter().map(|player| player.listing().clone()).collect()
+    }
+
+    /// Everybody in the player list who has an entity
     pub fn all_player_entities(&self) -> Vec<Arc<PlayerEntity>> {
-        self.player_entities.read().values().cloned().collect()
+        self.players.read().iter().filter_map(KnownPlayer::entity).cloned().collect()
     }
 
-    /// Get player entities by username
+    /// The ids of everybody in the player list with this name
     ///
-    /// Ported from: Java's EntityCache.getPlayersByName(String name)
-    /// Returns all player entities with the given username.
-    pub fn get_players_by_name(&self, name: &str) -> Vec<Arc<PlayerEntity>> {
-        self.player_entities
-            .read()
-            .values()
-            .filter(|player| player.username().as_deref() == Some(name))
-            .cloned()
-            .collect()
+    /// Ported from: `EntityCache.getPlayersByName(String)`
+    pub fn player_ids_by_name(&self, name: &str) -> Vec<u64> {
+        let players = self.players.read();
+        let players = players.iter().map(KnownPlayer::listing);
+        players.filter(|player| player.username() == Some(name)).map(|player| player.geyser_id()).collect()
     }
 
     /// Get the number of cached entities
     pub fn len(&self) -> usize {
-        self.entities.read().len()
+        self.entities.read().by_geyser_id.len()
     }
 
     /// Check if the cache is empty
     pub fn is_empty(&self) -> bool {
-        self.entities.read().is_empty()
+        self.entities.read().by_geyser_id.is_empty()
     }
 
     /// Clear all entities
     pub fn clear(&self) {
-        self.entities.write().clear();
-        self.java_to_geyser_id.write().clear();
-        self.geyser_to_java_id.write().clear();
-        self.uuid_to_geyser_id.write().clear();
-        self.player_entities.write().clear();
-        self.tickable_entity_ids.write().clear();
+        let entities = std::mem::take(&mut *self.entities.write());
+        entities.values().for_each(|entity| entity.base().set_ticked(false));
+        *self.players.write() = KnownPlayers::default();
         self.dirty_entities.lock().clear();
         self.custom_heads.write().clear();
         self.delayed_leash_holders.lock().clear();
@@ -295,8 +423,12 @@ impl EntityCache {
     /// Clears the player list. Spawned players stay until the entities are removed.
     ///
     /// Ported from: `EntityCache.removeAllPlayerEntities()`
-    pub fn clear_player_entities(&self) {
-        self.player_entities.write().clear();
+    pub fn clear_players(&self) {
+        let players = std::mem::take(&mut *self.players.write());
+        for player in players.iter().map(KnownPlayer::listing) {
+            // Java forgets this. A skin that is sent a moment later would list the player again, for good
+            player.set_listed(false);
+        }
     }
 
     /// Sends the metadata of the entity with the next tick.
@@ -316,13 +448,12 @@ impl EntityCache {
     /// Get the entities that are ticked
     pub fn tickable_entities(&self) -> Vec<Arc<dyn Entity>> {
         let entities = self.entities.read();
-        let ids = self.tickable_entity_ids.read();
-        ids.iter().filter_map(|id| entities.get(id).cloned()).collect()
+        entities.values().filter(|entity| entity.base().is_ticked()).cloned().collect()
     }
 
     /// Get the number of tickable entities
     pub fn tickable_count(&self) -> usize {
-        self.tickable_entity_ids.read().len()
+        self.entities.read().values().filter(|entity| entity.base().is_ticked()).count()
     }
 }
 
@@ -340,7 +471,7 @@ impl GeyserSession {
         self.scoreboard().entity_registered(self, entity);
         let cx = Cx::new(self, entity.as_ref());
         cx.class().spawn(cx);
-        self.entity_cache().read().tickable_entity_ids.write().insert(entity.geyser_id());
+        entity.base().set_ticked(true);
         self.waypoint_add_entity(entity.as_ref());
         self.attach_delayed_leashes(entity.as_ref());
         true
@@ -419,6 +550,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_space_of_many_entities_is_given_back() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let ids = 1..=3000;
+        for java_id in ids.clone() {
+            assert!(cache.cache_entity(create(&session, JavaEntityType::Pig, java_id, Uuid::nil())));
+        }
+        let capacity = || {
+            let entities = cache.entities.read();
+            (entities.by_geyser_id.capacity(), entities.geyser_ids.capacity())
+        };
+        assert!(capacity().0 >= 3000);
+        for java_id in ids.skip(1) {
+            cache.remove_entity_by_java_id(java_id).unwrap();
+        }
+        assert!(capacity().0 <= 56 && capacity().1 <= 56, "{:?}", capacity());
+        assert_eq!(cache.get_entity_by_java_id(1).unwrap().entity_id(), 1);
+    }
+
+    #[tokio::test]
     async fn entities_without_java_uuid_do_not_collide() {
         let session = GeyserSession::for_test().await;
         let cache = session.entity_cache().read();
@@ -427,6 +578,43 @@ mod tests {
         }
         assert!(cache.get_entity_by_uuid(&Uuid::nil()).is_none());
         assert_eq!(cache.len(), 2);
+    }
+
+    /// A player that the server spawns again with the id of another entity stays the one from before.
+    #[tokio::test]
+    async fn a_refused_id_belongs_to_the_other_entity() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let alex = create(&session, JavaEntityType::Mannequin, 7, Uuid::new_v4());
+        let pig = create(&session, JavaEntityType::Pig, 9, Uuid::new_v4());
+        assert!(cache.cache_entity(alex.clone()) && cache.cache_entity(pig.clone()));
+        cache.set_delayed_leash_holder(9, 20);
+        alex.base().set_entity_id(9);
+        assert!(!cache.cache_entity(alex.clone()));
+
+        assert_eq!(cache.remove_entity_by_java_id(7).unwrap().geyser_id(), alex.geyser_id());
+        assert!(cache.get_entity_by_java_id(7).is_none());
+        assert_eq!(cache.get_entity_by_java_id(9).unwrap().geyser_id(), pig.geyser_id());
+        assert_eq!(cache.take_leashed_by(20), [9]);
+        assert!(cache.remove_entity_by_java_id(9).is_some() && cache.is_empty());
+    }
+
+    /// The server can spawn a player again with a free id, without a removal before.
+    #[tokio::test]
+    async fn a_player_who_is_spawned_again_is_there_once() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let uuid = Uuid::new_v4();
+        let alex = create(&session, JavaEntityType::Mannequin, 7, uuid);
+        assert!(cache.cache_entity(alex.clone()));
+        alex.base().set_entity_id(9);
+        assert!(cache.cache_entity(alex.clone()));
+        alex.base().set_ticked(true);
+        assert_eq!((cache.len(), cache.tickable_entities().len()), (1, 1));
+
+        assert_eq!(cache.remove_entity_by_java_id(9).unwrap().geyser_id(), alex.geyser_id());
+        assert_eq!((cache.len(), cache.tickable_count()), (0, 0));
+        assert!(cache.get_entity_by_java_id(7).is_none() && cache.get_entity_by_uuid(&uuid).is_none());
     }
 
     /// The client never shows an entity again that it removed, so a fishing hook that it reeled in
@@ -439,7 +627,7 @@ mod tests {
         let entity = create(&session, JavaEntityType::FishingBobber, 7, uuid);
         let old_id = entity.geyser_id();
         assert!(cache.cache_entity(entity.clone()));
-        assert!(cache.tickable_entity_ids.write().insert(old_id));
+        entity.base().set_ticked(true);
 
         let new_id = cache.reassign_geyser_id(&entity);
 
@@ -449,7 +637,34 @@ mod tests {
         assert_eq!(cache.get_entity_by_geyser_id(new_id).unwrap().entity_id(), 7);
         assert_eq!(cache.get_entity_by_java_id(7).unwrap().geyser_id(), new_id);
         assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), new_id);
-        assert_eq!(*cache.tickable_entity_ids.read(), [new_id].into());
+        assert_eq!(cache.tickable_entities()[0].geyser_id(), new_id);
+        assert_eq!((cache.tickable_count(), cache.get_java_id(old_id), cache.get_java_id(new_id)), (1, None, Some(7)));
+        cache.remove_entity_by_geyser_id(new_id).unwrap();
+        assert!(cache.is_empty() && cache.get_geyser_id(7).is_none() && !entity.base().is_ticked());
+    }
+
+    #[test]
+    fn listed_players_are_found_until_they_leave() {
+        let cache = EntityCache::new();
+        let uuid = |index: u64| Uuid::from_u128(u128::from(index) << 64 | 7);
+        let player = |index| Arc::new(PlayerListing::new(index + 10, uuid(index), Some(format!("Player{}", index % 50)), None));
+        assert!((0..500).all(|index| cache.add_player(player(index))));
+        let first = cache.get_player(&uuid(3)).unwrap();
+        assert!(!cache.add_player(player(3)));
+        assert!(Arc::ptr_eq(&first, &cache.get_player(&uuid(3)).unwrap()), "the first one stays");
+        assert_eq!((cache.all_players().len(), cache.player_ids_by_name("Player3").len()), (500, 10));
+
+        let (entity, is_new) = cache.spawnable_player(&uuid(3)).unwrap();
+        assert!(is_new && Arc::ptr_eq(entity.listing(), &first));
+        assert!(!cache.spawnable_player(&uuid(3)).unwrap().1);
+        assert_eq!(cache.all_player_entities().len(), 1);
+        for index in (0..500).filter(|index| index % 2 == 1) {
+            assert_eq!(cache.remove_player(&uuid(index)).unwrap().uuid(), uuid(index));
+            assert!(cache.remove_player(&uuid(index)).is_none());
+        }
+        assert!((0..500).all(|index| cache.get_player(&uuid(index)).is_some() == (index % 2 == 0)));
+        cache.clear_players();
+        assert!(cache.all_players().is_empty());
     }
 
     #[test]

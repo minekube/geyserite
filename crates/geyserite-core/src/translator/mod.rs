@@ -9,12 +9,14 @@
 mod bedrock_style_writer;
 pub mod collision;
 mod component;
+mod component_node;
 pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod protocol;
 pub mod sound;
 pub mod text;
+pub mod text_budget;
 
 use std::any::TypeId;
 use std::collections::HashMap;

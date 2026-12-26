@@ -3,6 +3,7 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/NetherNetServerChannel.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/NetherNetServerChannel.java
 
+use std::future::{pending, Future};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use std::time::Duration;
 use str0m::config::Fingerprint;
 use str0m::{Candidate, IceCreds};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 
@@ -36,8 +37,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct NetherNetConfig {
     /// Where signaling listens over TCP. Port 0 takes a free one.
     pub signaling_address: SocketAddr,
-    /// The UDP port every connection shares, on the same address. Port 0 takes a free one.
-    pub webrtc_port: u16,
+    /// Where every connection arrives over UDP, on a port they share. Port 0 takes a free one.
+    pub webrtc_address: SocketAddr,
     /// Addresses to announce besides what this host holds, as IP literals or host names, either
     /// with a port. When empty, the address the client typed in is announced as well.
     pub advertised_addresses: Vec<String>,
@@ -72,13 +73,46 @@ pub struct NetherNetConfig {
 pub struct WebRtcPort {
     pub(in crate::network) mux: Arc<UdpMux>,
     dispatch: JoinHandle<()>,
+    /// Whether `dispatch` panicked.
+    broken: watch::Receiver<bool>,
+}
+
+/// Tells when the task that has it panics.
+struct Alarm(watch::Sender<bool>);
+
+impl Drop for Alarm {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.send_replace(true);
+        }
+    }
 }
 
 impl WebRtcPort {
     /// Port 0 takes a free one. With any relays, nobody gets past them.
     pub fn bind(address: SocketAddr, relays: IpRangeSet) -> Result<Self, ConnectionError> {
         let mux = UdpMux::bind(address, relays).map_err(|error| cannot_bind("UDP", address, error))?;
-        Ok(Self { dispatch: tokio::spawn(mux.clone().dispatch()), mux })
+        Ok(Self::with(mux.clone(), mux.dispatch()))
+    }
+
+    fn with(mux: Arc<UdpMux>, dispatch: impl Future<Output = ()> + Send + 'static) -> Self {
+        let (alarm, broken) = watch::channel(false);
+        let alarm = Alarm(alarm);
+        let dispatch = tokio::spawn(async move {
+            let _alarm = alarm;
+            dispatch.await;
+        });
+        Self { mux, dispatch, broken }
+    }
+
+    /// Returns once the task that reads from this port panicked. Never does if the port was closed.
+    pub fn broken(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut broken = self.broken.clone();
+        async move {
+            if broken.wait_for(|broken| *broken).await.is_err() {
+                pending().await
+            }
+        }
     }
 
     pub fn number(&self) -> u16 {
@@ -127,7 +161,7 @@ impl NetherNetListener {
                  answers to name the relays."
             );
         }
-        let bound = config.signaling_address.ip();
+        let bound = config.webrtc_address.ip();
         if advertised.is_empty() && config.stun_servers.is_empty() && !relayed && !bound.is_unspecified() {
             advertised.push(SocketAddr::new(bound, 0));
         }
@@ -136,8 +170,7 @@ impl NetherNetListener {
             .map_err(|error| cannot_bind("TCP", config.signaling_address, error))?;
         let http = TcpListener::from_std(http.into())?;
         let signaling_address = http.local_addr()?;
-        let media = SocketAddr::new(bound, config.webrtc_port);
-        let port = WebRtcPort::bind(media, config.media_relays)?;
+        let port = WebRtcPort::bind(config.webrtc_address, config.media_relays)?;
         let mux = port.mux.clone();
         let webrtc_port = mux.port();
         if let Some(own) = advertised.iter().find(|endpoint| relayed && mux.is_at(**endpoint)) {
@@ -191,9 +224,17 @@ impl NetherNetListener {
         })
     }
 
-    /// The next client that got connected.
+    /// The next client that got connected. Fails with [`ConnectionError::Closed`] if nobody can connect
+    /// anymore.
     pub async fn accept(&mut self) -> Result<Connection, ConnectionError> {
-        self.accepted.recv().await.ok_or(ConnectionError::Closed)
+        let Some(port) = &self.port else {
+            return Err(ConnectionError::Closed);
+        };
+        let accepted = tokio::select! {
+            accepted = self.accepted.recv() => accepted,
+            () = port.broken() => None,
+        };
+        accepted.ok_or(ConnectionError::Closed)
     }
 
     /// Where signaling listens over TCP.
@@ -347,5 +388,40 @@ impl Answerer {
         let media = self.mux.port();
         let port = if signaling_port == media && typed.port() != 0 { typed.port() } else { media };
         Some(SocketAddr::new(typed.ip(), port))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_port_that_nobody_reads_from_ends_the_listener() {
+        let accept = |dispatch| async move {
+            let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
+            let port: WebRtcPort = WebRtcPort::with(mux, dispatch);
+            let (_signaling, accepted) = mpsc::channel(1);
+            let mut listener = NetherNetListener {
+                accepted,
+                signaling_address: "127.0.0.1:0".parse().unwrap(),
+                webrtc_port: port.number(),
+                port: Some(Arc::new(port)),
+                advertised: Vec::new(),
+                discovered: Discovered::default(),
+                tasks: Vec::new(),
+            };
+            tokio::time::timeout(Duration::from_millis(200), listener.accept()).await
+        };
+        let broken: futures::future::BoxFuture<'static, ()> = Box::pin(async { panic!("on purpose") });
+        assert!(matches!(accept(broken).await, Ok(Err(ConnectionError::Closed))));
+        assert!(accept(Box::pin(pending())).await.is_err(), "it goes on");
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_is_not_broken() {
+        let port = WebRtcPort::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
+        let broken = port.broken();
+        drop(port);
+        assert!(tokio::time::timeout(Duration::from_millis(200), broken).await.is_err());
     }
 }

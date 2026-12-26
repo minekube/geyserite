@@ -28,8 +28,10 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
         );
 
         // With Erosion the server tells when to play the sound of a placed block, and it already has
-        // the new block. Otherwise the sound only plays if the block really changed.
+        // the new block. Otherwise the sound only plays if the block really changed. That is only
+        // looked up for the block that the player has placed, as others can be on the disk.
         let placed = !session.erosion().is_active()
+            && session.last_block_place_position() == Some((pos.x, pos.y, pos.z))
             && session.get_block_at(pos.x, pos.y, pos.z) != java_block_state;
 
         session.world_cache().update_server_correct_block_state(
