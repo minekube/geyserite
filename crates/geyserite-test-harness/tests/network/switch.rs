@@ -156,7 +156,7 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     let commands = steve.state().screen.commands.len();
     stage.switch(&steve, Server::Two).await?;
     stage.command(Server::Two, &format!("gamemode survival {steves}")).await?;
-    ensure!(steve.state().screen.commands.len() < commands, "they still have the commands of an operator");
+    steve.until("they lose the commands of an operator", |it| it.screen.commands.len() < commands).await?;
     // What comes with the next tick has to be there, too
     sleep(Duration::from_secs(1)).await;
     let same = |name: &str, old: String, new: String| {

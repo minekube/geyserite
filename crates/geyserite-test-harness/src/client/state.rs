@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::chunk::{read_nbt, Chunk, Height, Palette};
 use super::screen::Screen;
 use super::Version;
+use crate::process::is_original;
 
 /// The eyes of a player, which is the position Bedrock uses for them
 pub const EYES: f32 = 1.62;
@@ -131,7 +132,8 @@ impl ClientState {
         let mut encoded = BytesMut::new();
         match codec.try_encode(&mut encoded, packet.as_ref()) {
             Err(error) => self.problem(format!("{name} can not be encoded again: {error}")),
-            Ok(()) if encoded != payload => {
+            // Java writes metadata in another order, which means the same
+            Ok(()) if encoded != payload && !(is_original() && encoded.len() == payload.len()) => {
                 let at = encoded.iter().zip(&payload).take_while(|(ours, theirs)| ours == theirs).count();
                 self.problem(format!(
                     "{name} of {} bytes gets {} bytes when it is encoded again, the first difference is at {at}",

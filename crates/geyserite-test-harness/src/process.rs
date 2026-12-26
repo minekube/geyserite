@@ -15,6 +15,11 @@ use tracing::info;
 
 use crate::error::{HarnessError, HarnessResult};
 
+/// Whether the tests play with the Java Geyser, see `e2e/network/java-geyser.sh`
+pub fn is_original() -> bool {
+    std::env::var_os("GEYSER_JAR").is_some()
+}
+
 /// The root of the repository
 pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -255,7 +260,7 @@ advanced:
     pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
-        let bedrock = format!("bedrock:\n  address: 0.0.0.0:{port}\n  transport: both\n  webrtc-port: {webrtc_port}\n  signaling:\n    stun-discovery: false\n");
+        let bedrock = format!("bedrock:\n  address: 0.0.0.0\n  port: {port}\n  transport: both\n  webrtc-port: {webrtc_port}\n  signaling:\n    stun-discovery: false\n");
         let file = directory.join("config.yml");
         std::fs::write(&file, bedrock + config)?;
         let mut process = std::process::Command::new(binary)
@@ -345,7 +350,8 @@ advanced:
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(status) = self.process.try_wait()? {
-                ensure!(status.success(), "the proxy stops with {status}");
+                // Java says 130 after this signal, also when all went well
+                ensure!(matches!(status.code(), Some(0 | 130)), "the proxy stops with {status}");
                 return Ok(());
             }
             ensure!(Instant::now() < deadline, "the proxy still runs 15 s after it was told to stop");
