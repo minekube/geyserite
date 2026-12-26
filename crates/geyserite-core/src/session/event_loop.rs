@@ -71,8 +71,8 @@ thread_local! {
 /// Only one player at a time has a packet that needs much memory, see [`settle_place`]
 #[derive(Default)]
 enum Place {
-    /// The task goes on without it, as it can't be repeated. These are the packets before the game and the last one
-    /// of it, and every packet that was read already. No thread has more than one of them.
+    /// The task goes on without it, as it can't be repeated. These are the packets before the game, and every packet
+    /// that was read already. No thread has more than one of them.
     #[default]
     NotNeeded,
     /// Nobody knows yet how much the packet needs
