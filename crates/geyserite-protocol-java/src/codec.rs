@@ -358,6 +358,7 @@ mod tests {
         assert_eq!(count_frames(&buffer, 256, 1000), 3, "the last one isn't complete");
         assert_eq!(count_frames(&buffer, 2, 1000), 2);
         assert_eq!(count_frames(&buffer, 256, 3), 2, "the second one is the last below the limit");
+        assert_eq!(count_frames(&buffer, 256, 0), 0, "the packet before them was large enough");
         assert_eq!(count_frames(&[], 256, 1000), 0);
         assert_eq!(count_frames(&[0x80], 256, 1000), 0);
         assert_eq!(count_frames(&[1, 6, 0xFF, 0xFF, 0xFF, 1], 256, 1000), 1, "what is broken is an error later");
