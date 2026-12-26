@@ -251,7 +251,7 @@ impl ClientState {
     }
 
     fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
-        self.screen.apply(packet, self.runtime_id, self.unique_id);
+        self.screen.apply(packet, self.runtime_id);
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
@@ -303,7 +303,8 @@ impl ClientState {
                 self.entities.clear();
                 // The loading screen takes the place of a chest, and nobody sits on what is gone
                 self.open_container = None;
-                self.screen.vehicle = None;
+                self.vehicle = None;
+                self.vehicles.clear();
             };
             NetworkChunkPublisherUpdatePacket => |p| {
                 // A client only keeps chunks within this distance

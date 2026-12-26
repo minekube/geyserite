@@ -8,7 +8,8 @@ pages, so that is 8.5 MB in pages of 4 KB, and 18.3 MB in blocks of 64 KB. If th
   thirds of the names were found.
 - `ordering-cc.sh` takes the place of the linker and gives lld the order.
 - `check.sh` fails unless the functions lie next to each other in a finished program, and a release is only published if it passes. If
-  names are missing, it only warns. CI on main looks for that too, with `--names` and its debug build.
+  names are missing, it only warns. CI on main looks for that too, with `--names` and its debug build, in
+  which only half of them have to be, as a new list has three quarters there.
 - `functions.txt` has the names, without the hashes that change with every build. **An old list never breaks a build**: names that are
   gone do nothing, and new functions lie behind the others. Update it after that warning, and after an update of Rust, as names can look
   different then. Run `release.yml` by hand without a tag after such an update, which publishes nothing.
