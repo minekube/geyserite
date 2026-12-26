@@ -263,6 +263,7 @@ impl Geyser {
         self.entity_definitions.freeze();
 
         self.load_registries().await;
+        crate::util::byte_store::start_file(self.config_folder());
 
         // English is the fallback for every player, whatever the default locale is
         let config_folder = self.config_folder();

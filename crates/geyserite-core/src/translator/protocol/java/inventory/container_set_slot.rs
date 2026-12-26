@@ -149,7 +149,7 @@ pub(crate) fn update_crafting_grid(
         }
 
         let geyser_recipe = GeyserShapedRecipe::new(width, height, java_ingredients, item.as_result_display());
-        let recipe_data = geyser_recipe.as_recipe_data(&session, rand::random(), new_recipe_id);
+        let recipe_data = geyser_recipe.as_recipe_data(&session, rand::random(), new_recipe_id, &mut Default::default());
         session.recipe_cache().learn(new_recipe_id, RecipeData::Shaped(geyser_recipe));
 
         let Some(first_recipe) = recipe_data.into_iter().next() else {
@@ -207,7 +207,7 @@ pub(crate) fn update_smithing_table_output(
             add_discovered_recipe(&session, &template, &input, &material, &output_item)
         {
             let mut craft_packet = CraftingDataPacket::new();
-            craft_packet.crafting_data = recipe.as_recipe_data(&session, rand::random(), net_id);
+            craft_packet.crafting_data = recipe.as_recipe_data(&session, rand::random(), net_id, &mut Default::default());
             session.send_packet(&craft_packet);
         }
 

@@ -97,9 +97,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
             if added.insert(uuid) {
                 let avatar = Avatar::listed(&player);
                 to_add.push(build_entry_from_cached_skin(session, &avatar));
-                // Who isn't there yet gets the skin with the spawn
-                let is_visible = session.entity_cache().read().get_entity_by_uuid(&uuid).is_some();
-                if is_visible && !has_cached_skin(&avatar) {
+                if !has_cached_skin(&avatar) {
                     without_skin.push(avatar);
                 }
             }
@@ -112,7 +110,9 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     if !to_add.is_empty() {
         batch_send_player_list_add(session, to_add);
     }
-    for avatar in without_skin {
+    // Who isn't there yet gets the skin with the spawn
+    let visible = if without_skin.is_empty() { HashSet::new() } else { session.entity_cache().read().uuids() };
+    for avatar in without_skin.into_iter().filter(|avatar| visible.contains(&avatar.uuid)) {
         request_and_handle_skin_and_cape(session, avatar);
     }
     if !to_remove.is_empty() {

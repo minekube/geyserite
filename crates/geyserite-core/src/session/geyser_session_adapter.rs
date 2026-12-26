@@ -107,6 +107,11 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
 
     connected(&session, &server, &profile.name);
+    // As in Java, the server waits for it. Otherwise the first texts would be in English.
+    tokio::select! {
+        () = session.wait_for_language() => {}
+        () = downstream.closed() => {}
+    }
     receive(&session, &downstream, reader, profile.name.clone()).await;
     record(Lifecycle::DownstreamClosed);
 }
@@ -329,7 +334,12 @@ async fn receive(
                 // and then a task can wait for its answer.
                 session.wait_until_done(AnswersFrom::Server).await;
             }
-            _ => handle_game_packet(session, &game, packet).await,
+            _ => {
+                handle_game_packet(session, &game, packet).await;
+                // The packet is done, and everybody else with a large one would wait for this client as well
+                reader.let_others_go_on();
+                session.wait_for_client(reader.caught_up()).await;
+            }
         }
     }
 }
@@ -444,7 +454,7 @@ mod tests {
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::packets::clientbound::ClientboundChunkBatchFinishedPacket;
     use geyserite_protocol_java::packets::login::*;
-    use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
+    use geyserite_protocol_java::packets::serverbound::{ServerboundClientInformationPacket, ServerboundKeepAlivePacket};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use uuid::Uuid;
@@ -486,7 +496,11 @@ mod tests {
                 }
                 let mut bytes = [0; 1024];
                 let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
-                let count = reading.await.expect("the player says nothing").unwrap();
+                let count = match reading.await.expect("the player says nothing") {
+                    // They left before they read everything
+                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => 0,
+                    result => result.unwrap(),
+                };
                 if count == 0 {
                     return None;
                 }
@@ -588,6 +602,39 @@ mod tests {
         assert!(session.is_logged_in());
         assert_eq!(session.username(), "Renamed");
         assert_eq!(session.player_uuid(), Uuid::from_u128(5));
+    }
+
+    #[tokio::test]
+    async fn the_server_waits_for_the_language_of_a_player_who_can_leave_meanwhile() {
+        for leaves in [false, true] {
+            let (session, listener) = player(AuthType::Offline).await;
+            let (loaded, loading) = tokio::sync::oneshot::channel::<()>();
+            *session.language_loading.lock() = Some(tokio::spawn(async { _ = loading.await }));
+            session.authenticate("Name");
+            let (mut server, ..) = Server::accept(&listener).await;
+            server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
+            let options = ConnectionOptions(ConnectionOptions::COMPRESSION);
+            server.send(&ClientboundApplyOptionsPacket { options }).await;
+            let answer = server.expect::<ServerboundOptionsAppliedPacket>();
+            let answer = tokio::time::timeout(Duration::from_millis(200), answer).await;
+            assert!(answer.is_err(), "the server has an answer before the language is loaded");
+            // Everything else of the session goes on
+            session.wait_for_event_loop().await;
+
+            if leaves {
+                session.disconnect("bye");
+                server.left().await;
+                ended(&session).await;
+                assert_eq!(kick_message(&session), "bye");
+                assert!(!loaded.is_closed(), "it still loads");
+                continue;
+            }
+            loaded.send(()).unwrap();
+            server.expect::<ServerboundOptionsAppliedPacket>().await;
+            server.codec.enable_compression(16);
+            server.let_in(ConnectionOptions::default()).await;
+            assert!(session.is_logged_in());
+        }
     }
 
     /// A player whose handlers are registered by an extension while they join
@@ -710,6 +757,44 @@ mod tests {
         server.left().await;
         ended(&session).await;
         assert_eq!(kick_message(&session), "Enough");
+    }
+
+    /// Whether a keep alive packet is answered soon
+    async fn answers(server: &mut Server, id: i64) -> bool {
+        server.send(&ClientboundKeepAlivePacket { id }).await;
+        let keep_alive = MINECRAFT_CODEC.get_registry(server.state).unwrap().get_serverbound_id::<ServerboundKeepAlivePacket>();
+        let answer = async {
+            loop {
+                let mut packet = server.read().await.expect("the player left");
+                if Some(packet.id) == keep_alive {
+                    return ServerboundKeepAlivePacket::deserialize(&mut packet.data).unwrap().id;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(2), answer).await.is_ok_and(|answered| answered == id)
+    }
+
+    #[tokio::test]
+    async fn others_get_large_packets_while_a_slow_client_holds_up_its_server() {
+        let _alone = crate::network::downstream::LARGE_PACKETS_IN_TESTS.lock().await;
+        let (slow, mut its_server) = joined().await;
+        let (other, mut other_server) = joined().await;
+        for (session, server) in [(&slow, &mut its_server), (&other, &mut other_server)] {
+            session.downstream().read().as_ref().unwrap().set_state_sync(ProtocolState::Game);
+            server.state = ProtocolState::Game;
+            assert!(answers(server, 1).await);
+        }
+        // Nobody answers this connection
+        for _ in 0..50 {
+            assert!(slow.upstream().read().send(vec![5; 100_000].into()));
+        }
+        // More than a normal packet has, and nobody knows what it is
+        let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 1_500_000].into())).unwrap();
+        its_server.stream.write_all(&large).await.unwrap();
+        assert!(!answers(&mut its_server, 2).await, "it does not wait for the client");
+        other_server.stream.write_all(&large).await.unwrap();
+        assert!(answers(&mut other_server, 3).await, "it waits for the client of somebody else");
+        assert!(!slow.is_closed() && !other.is_closed());
     }
 
     #[tokio::test]

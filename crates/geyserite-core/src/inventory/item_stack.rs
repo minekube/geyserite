@@ -234,7 +234,7 @@ impl GeyserItemStack {
         component_type: DataComponentType,
     ) -> Option<&'a DataComponentValue> {
         let resolved = component_cache.get_resolved_components(java_identifier);
-        for patch in [self.components.as_ref(), resolved].into_iter().flatten() {
+        for patch in [self.components.as_deref(), resolved].into_iter().flatten() {
             if patch.is_removed(component_type) {
                 return None;
             }
@@ -509,7 +509,7 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
-            bundle_data: self.bundle_data.as_ref().map(|d| Box::new(d.deep_copy())),
+            bundle_data: self.bundle_data.as_ref().map(|data| Box::new(data.deep_copy())),
         }
     }
 

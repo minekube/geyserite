@@ -27,6 +27,8 @@ const SUBMISSIONS: usize = 4;
 const MAX_RETRIES: u32 = 4;
 /// Longer than this no skin is kept to try it again, and no pause of the api is respected.
 const MAX_RETRY_AFTER: u64 = 10 * 60;
+/// How often a waiting skin checks that its player is still there
+const PLAYER_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(super) struct SkinConversionUploader {
     url: String,
@@ -115,8 +117,8 @@ impl SkinConversionUploader {
         });
     }
 
-    /// Submits the skin until the API answers. A player who left doesn't stay in memory only
-    /// because the API asks us to wait, which can take minutes.
+    /// Submits the skin until the API answers. Neither a player who left nor their skin stays in
+    /// memory only because the API asks us to wait, which can take minutes.
     async fn submit(&self, player: &Weak<GeyserSession>, json: String) {
         let mut retries = 0;
         loop {
@@ -142,7 +144,9 @@ impl SkinConversionUploader {
                     delay
                 }
             };
-            tokio::time::sleep(delay).await;
+            if !wait_while_online(player, delay).await {
+                return;
+            }
         }
     }
 
@@ -273,6 +277,19 @@ fn backoff(retries: u32) -> Duration {
     Duration::from_secs(2 << retries)
 }
 
+/// Waits that long, or until the player has left. Returns whether they are still there.
+async fn wait_while_online(player: &Weak<GeyserSession>, delay: Duration) -> bool {
+    let until = Instant::now() + delay;
+    while player.upgrade().is_some_and(|session| !session.is_closed()) {
+        let now = Instant::now();
+        if now >= until {
+            return true;
+        }
+        tokio::time::sleep_until(until.min(now + PLAYER_CHECK_INTERVAL)).await;
+    }
+    false
+}
+
 /// Waits until the uploader is closed.
 pub(super) async fn is_closed(closed: &mut watch::Receiver<bool>) {
     // Without the uploader it's as good as closed
@@ -396,6 +413,12 @@ mod tests {
         let left = Arc::downgrade(&session);
         drop(session);
         assert!(left.upgrade().is_none());
+
+        // The task has the skin, and the uploader too
+        assert_eq!(Arc::strong_count(&uploader), 2);
+        tokio::time::pause();
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL + Duration::from_secs(1)).await;
+        assert_eq!(Arc::strong_count(&uploader), 1);
     }
 
     #[tokio::test]

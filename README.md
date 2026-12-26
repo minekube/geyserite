@@ -110,6 +110,19 @@ example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` whe
 It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
 `CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
 
+### Little memory
+
+If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
+
+- The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
+  the config. Nobody else can open it, it has no name, and it is gone when Geyserite ends.
+- It gets at most 4 times as large as the memory limit. About 3 KB are written for each different chunk that a player gets.
+- If the disk is full or doesn't work, there is one warning and the chunks stay in memory. A slow disk doesn't hold up other players.
+
+If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
+there is no file. `geyser profile stats` shows how large it is.
+
 ### Profiling
 
 The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:

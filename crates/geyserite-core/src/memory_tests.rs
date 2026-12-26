@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType, ItemEnchantments,
+    forget_unused_components, DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
+    ItemEnchantments,
 };
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::packets::clientbound::{
@@ -18,7 +19,7 @@ use nbtx::Value;
 
 use crate::inventory::Inventory;
 use crate::session::GeyserSession;
-use crate::test_allocator::kept;
+use crate::test_allocator::{kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -52,10 +53,10 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
     });
     // Whatever is loaded with the first one belongs to nobody
     spawn_all(first_id..first_id + 1);
-    forget_sent(&session);
+    forget_sent(session);
     let bytes = kept(|| {
         spawn_all(first_id + 1..first_id + 1 + COUNT);
-        forget_sent(&session);
+        forget_sent(session);
     });
     bytes / COUNT as usize
 }
@@ -63,30 +64,36 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
 #[tokio::test]
 async fn an_entity_is_small() {
     let session = session().await;
-    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 580);
-    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 620);
-    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 520);
-    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 760);
+    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 500);
+    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 540);
+    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 440);
+    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
 /// Pictures are made of hundreds of these.
 #[tokio::test]
 async fn a_frame_with_a_map_is_small() {
     let session = session().await;
+    let set_item = |id: i32, item: ItemStackJava| {
+        let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(item) }];
+        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        forget_sent(&session);
+    };
     let set_map = |id: i32| {
         let mut components = DataComponents::new();
         components.put(DataComponentType::MapId, DataComponentValue::Int(id));
-        let map = ItemStackJava { item_id: 1, count: 1, data_components: components };
-        let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(map) }];
-        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
-        forget_sent(&session);
+        set_item(id, ItemStackJava { item_id: 1, count: 1, data_components: components });
+    };
+    let clear = || {
+        (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
+        forget_unused_components();
     };
     for id in 1..=101 {
         spawn(&session, id, EntityType::ItemFrame, (f64::from(id) + 0.5, 64.0, 8.5));
     }
     set_map(101);
-    let bytes = kept(|| (1..=100).for_each(set_map));
-    assert_at_most("a map in a frame", bytes / 100, 130);
+    let bytes = usually_kept(|| (1..=100).for_each(set_map), clear);
+    assert_at_most("a map in a frame", bytes / 100, 110);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {
@@ -173,12 +180,15 @@ async fn an_inventory_is_small() {
         }
         items
     };
+    let clear = || {
+        fill(empty.clone());
+        forget_unused_components();
+    };
     fill(full(true));
-    fill(empty.clone());
-    let bytes = kept(|| fill(full(false)));
-    fill(empty.clone());
+    clear();
+    let bytes = usually_kept(|| fill(full(false)), clear);
     assert_at_most("41 items with a name and lore", bytes, 55_000);
-    let bytes = kept(|| fill(full(true)));
+    let bytes = usually_kept(|| fill(full(true)), clear);
     assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 66_000);
 
     let mut chest = None;
