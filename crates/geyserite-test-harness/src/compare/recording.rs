@@ -186,8 +186,10 @@ impl Player {
         } else if let Some(packet) = any.downcast_ref::<AddPlayerPacket>() {
             entity(packet.abilities.unique_entity_id, packet.runtime_entity_id, packet.username.clone());
         } else if let Some(packet) = any.downcast_ref::<AddItemEntityPacket>() {
-            let name = state.item_name(&packet.item_in_hand).to_owned();
-            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple(packet.position)));
+            // The server throws them to a random place in the block
+            let name = format!("item {}", state.item_name(&packet.item_in_hand));
+            let (x, y, z) = packet.position;
+            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple((x.floor(), y.floor(), z.floor()))));
         } else if let Some(packet) = any.downcast_ref::<AddPaintingPacket>() {
             entity(packet.unique_entity_id, packet.runtime_entity_id, at("painting", packet.position));
         } else if let Some(packet) = any.downcast_ref::<ItemComponentPacket>() {
@@ -341,6 +343,13 @@ fn tidy(packet: &str, tree: &mut Tree) {
             }
             ("shapes", shapes)
         }
+        "AddItemEntity" => {
+            // Both are random, and the name says in which block it is
+            for field in ["position", "motion"] {
+                tree.get_mut(field).map(std::mem::take);
+            }
+            return;
+        }
         "SetHud" => ("elements", sorted_by_name(list(tree, "elements"))),
         "SetTime" => {
             // How many days passed depends on how long the server runs
@@ -446,8 +455,9 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
     let mut findings = Vec::new();
     // An entity that differs still does so in the next step
     let mut differed: HashMap<&str, HashSet<Difference>> = HashMap::new();
-    for (java, rust) in java.steps.iter().zip(&rust.steps) {
-        debug_assert_eq!((&java.player, &java.name), (&rust.player, &rust.name));
+    // Whoever fails before the first step may have others
+    let is_same = |(java, rust): &(&Step, &Step)| (&java.player, &java.name) == (&rust.player, &rust.name);
+    for (java, rust) in java.steps.iter().zip(&rust.steps).take_while(is_same) {
         let mut add = |packet: &'static str, differences: Vec<Difference>| {
             findings.extend(differences.into_iter().map(|difference| Finding {
                 player: java.player.clone(),

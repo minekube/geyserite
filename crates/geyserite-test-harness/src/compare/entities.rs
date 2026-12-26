@@ -43,8 +43,10 @@ impl Entities {
         let is_own = id == "<the player>";
         let is_known = id.starts_with('<') && !id.starts_with("<unknown");
         let mut nobody = Fields::new();
+        // The server throws them in a random direction
+        let is_item = id.starts_with("<item ");
         let fields = if is_known { self.0.entry(id).or_default() } else { &mut nobody };
-        match packet {
+        let is_more = match packet {
             "AddEntity" | "AddPlayer" | "AddItemEntity" | "AddPainting" => {
                 fields.clear();
                 // So a move to where it already is changes nothing. The server repeats the place now and then.
@@ -98,7 +100,11 @@ impl Entities {
                 false
             }
             _ => true,
+        };
+        if is_item {
+            fields.retain(|name, _| !matches!(&**name, "x" | "y" | "z" | "yaw" | "motion"));
         }
+        is_more
     }
 
     /// The proxy decides by the time how many scores one packet has

@@ -10,8 +10,8 @@ use crate::stage::{Stage, GROUND};
 
 /// The places where blocks do something, each in the middle of its own field
 const YARD: i32 = 5000;
-/// In front of whoever stands in the middle
-const Z: i32 = 2;
+/// In front of whoever stands in the middle, who should not pick up what falls out
+const Z: i32 = 3;
 
 fn at(x: i32, y: i32, z: i32) -> String {
     format!("{} {} {z}", YARD + x, GROUND + y)
@@ -25,16 +25,24 @@ fn hold(item: &str) -> String {
     format!("item replace entity Steve hotbar.0 with minecraft:{item}")
 }
 
-/// Takes everything away without a sound.
+/// Takes everything away without a sound, and repairs the ground after explosions.
 fn empty() -> Vec<String> {
     vec![
         format!("fill {} {} minecraft:air strict", at(-8, 0, -8), at(8, 5, 8)),
+        format!("fill {} {} minecraft:dirt strict", at(-8, -3, -8), at(8, -2, 8)),
+        format!("fill {} {} minecraft:grass_block strict", at(-8, -1, -8), at(8, -1, 8)),
         "kill @e[type=!minecraft:player]".to_owned(),
         "clear Steve".to_owned(),
     ]
 }
 
 async fn enter(stage: &Stage<'_>) -> Result<Client> {
+    // Something of a scenario that failed may still be there
+    let (from, to) = (YARD - 8, YARD + 8);
+    stage.paper.run(&format!("forceload add {from} -8 {to} 8")).await?;
+    for command in empty() {
+        stage.paper.run(&command).await?;
+    }
     let steve = stage.arrive("Steve", YARD, 0).await?;
     stage.step(&steve, "an empty yard", &empty()).await?;
     Ok(steve)
@@ -160,17 +168,18 @@ pub async fn music(stage: &Stage<'_>) -> Result<()> {
         ("iron_xylophone", "iron_block"), ("cow_bell", "soul_sand"), ("didgeridoo", "pumpkin"), ("bit", "emerald_block"),
         ("banjo", "hay_block"), ("pling", "glowstone"), ("trumpet", "copper_block"),
     ] {
-        let blocks = [put(0, 0, Z, block), put(0, 1, Z, "note_block[note=7]"), put(0, 1, Z + 1, "redstone_block"), put(0, 1, Z + 1, "air")];
+        let blocks = [put(0, 0, Z, block), put(0, 1, Z, "note_block[note=7]"), put(0, 1, Z + 1, "redstone_block")];
         stage.step(&steve, instrument, &blocks).await?;
+        stage.step(&steve, &format!("no power for {instrument}"), &[put(0, 1, Z + 1, "air")]).await?;
     }
     for head in ["skeleton_skull", "wither_skeleton_skull", "zombie_head", "creeper_head", "dragon_head", "piglin_head", "player_head"] {
         let blocks = [
             put(0, 0, Z, "note_block[note=3]"),
             put(0, 1, Z, head),
             put(0, 0, Z + 1, "redstone_block"),
-            put(0, 0, Z + 1, "air"),
         ];
         stage.step(&steve, &format!("a note block below {head}"), &blocks).await?;
+        stage.step(&steve, &format!("no power below {head}"), &[put(0, 0, Z + 1, "air")]).await?;
     }
     stage.step(&steve, "no note blocks", &empty()).await?;
     stage.step(&steve, "a note block", &[put(0, 0, Z, "note_block")]).await?;
@@ -312,7 +321,12 @@ async fn write(steve: &Client, id: &str, text: &str) -> Result<()> {
 pub async fn beds(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     // Nobody can skip the night
-    let begin = ["gamerule minecraft:players_sleeping_percentage 200".to_owned(), "time set noon".to_owned()];
+    let begin = [
+        "gamerule minecraft:players_sleeping_percentage 200".to_owned(),
+        "time set noon".to_owned(),
+        // Otherwise the bed is news only for the first player
+        format!("spawnpoint Steve 0 {GROUND} 0"),
+    ];
     stage.step(&steve, "noon", &begin).await?;
     let bed = [put(0, 0, Z, "red_bed[part=foot,facing=south]"), put(0, 0, Z + 1, "red_bed[part=head,facing=south]")];
     stage.step(&steve, "puts a bed", &bed).await?;
@@ -374,7 +388,10 @@ pub async fn fills(stage: &Stage<'_>) -> Result<()> {
         // Compost is ready a second later
         sleep(Duration::from_millis(1100)).await;
         stage.step(&steve, &format!("empty hands for {block}"), &["clear Steve"]).await?;
-        click(stage, &steve, &format!("clicks {block} without an item")).await?;
+        // It would explode
+        if block != "respawn_anchor" {
+            click(stage, &steve, &format!("clicks {block} without an item")).await?;
+        }
         stage.step(&steve, &format!("takes {block} away"), &empty()).await?;
     }
     go_home(stage, steve).await
