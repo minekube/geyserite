@@ -10,7 +10,6 @@
 
 mod disk;
 mod file;
-mod limit;
 mod space;
 mod table;
 #[cfg(test)]
@@ -45,7 +44,7 @@ pub fn start_file(config_folder: &Path) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
-    let Some(limit) = limit::memory_limit() else { return };
+    let Some(limit) = crate::memory::limit() else { return };
     let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
         Ok(opened) => opened,
         Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
@@ -72,6 +71,11 @@ pub fn start_file(config_folder: &Path) {
             Err(error) => warn!("Rarely used data stays in memory: {error}"),
         }
     }
+}
+
+/// Whether what is stored leaves the memory when that is short
+pub fn frees_memory() -> bool {
+    STORE.frees_memory()
 }
 
 /// How many bytes are in memory, and how long the file is
@@ -199,6 +203,11 @@ impl ByteStore {
         let number = table.add(content, bytes);
         self.wake_file(table.has_work());
         number
+    }
+
+    /// Not without a file, and not if it is full or slower than what comes
+    fn frees_memory(&self) -> bool {
+        self.file.get().is_some_and(|file| !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget().saturating_mul(2))
     }
 
     fn read(&self, number: u32) -> Option<Arc<[u8]>> {

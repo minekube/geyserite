@@ -21,6 +21,7 @@ use crate::protocol::{
 };
 use crate::sliding_window::SlidingWindow;
 use crate::split_packet::SplitPacket;
+use crate::unfinished;
 
 /// How far reliable and ordering indices may run ahead of what was received so far, as in the Bedrock client.
 const MAX_RECEIVE_GAP: i64 = 32_768;
@@ -94,6 +95,8 @@ pub struct Session {
     /// By their ID. Java only looks at its lowest 8 bits, and loses parts of messages that share them.
     splits: HashMap<u16, SplitPacket>,
     split_queued_bytes: usize,
+    /// What this session has of the limit for all of them
+    unfinished: unfinished::Share,
 
     last_ping_sent: Option<i64>,
     ping: i64,
@@ -136,6 +139,7 @@ impl Session {
             ordering_queued_bytes: 0,
             splits: HashMap::new(),
             split_queued_bytes: 0,
+            unfinished: unfinished::ALL.share(),
             last_ping_sent: None,
             ping: 0,
         }
@@ -243,6 +247,9 @@ impl Session {
         }
         if self.ordering_queued_bytes > MAX_ORDERING_QUEUED_BYTES {
             return self.disconnect(now, DisconnectReason::OrderingQueueTooLong);
+        }
+        if self.unfinished.update(self.split_queued_bytes.saturating_add(self.ordering_queued_bytes)) {
+            return self.disconnect(now, DisconnectReason::SplitQueueTooLong);
         }
         if now - self.last_received >= SESSION_TIMEOUT.as_millis() as i64 {
             return self.disconnect(now, DisconnectReason::TimedOut);

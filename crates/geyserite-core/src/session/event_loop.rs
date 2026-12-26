@@ -11,7 +11,7 @@ use std::any::Any;
 use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use geyserite_protocol_java::packet::RawPacket;
@@ -31,9 +31,13 @@ const MAX_WAITING: usize = 1024;
 /// the sender, as nobody takes it out of the socket. One more packet always fits, whatever its size.
 const MAX_WAITING_BYTES: usize = 1024 * 1024;
 
-/// How many bytes may wait for all players together. If there are more, whoever has more than their share has
-/// to wait until their own packets are translated. That never depends on the others, so everybody gets on.
+/// How many bytes may wait for all players together, at least. If there are more, whoever has more than their share
+/// has to wait until their own packets are translated. That never depends on the others, so everybody gets on.
 const MAX_WAITING_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
+
+/// The part of the memory limit that may wait if that is more. Without a limit it is as if there was 1 GiB.
+const WAITING_PART: u64 = 8;
+const USUAL_MEMORY: u64 = 1024 * 1024 * 1024;
 
 /// How many bytes may wait while a task waits for an answer of the server. The answer comes after them, so
 /// the connection has to go on. A server that never answers can't fill the memory this way. The largest
@@ -101,22 +105,24 @@ struct AllWaiting {
     bytes: AtomicUsize,
     /// How many of them have something. For a moment it can be less than none, if somebody was faster.
     sessions: AtomicIsize,
+    max_bytes: usize,
 }
 
-static ALL: AllWaiting = AllWaiting::new();
+static ALL: LazyLock<AllWaiting> = LazyLock::new(|| AllWaiting::new(crate::memory::limit().unwrap_or(USUAL_MEMORY)));
 
 impl AllWaiting {
-    const fn new() -> Self {
-        Self { bytes: AtomicUsize::new(0), sessions: AtomicIsize::new(0) }
+    fn new(memory: u64) -> Self {
+        let max_bytes = usize::try_from(memory / WAITING_PART).unwrap_or(usize::MAX).max(MAX_WAITING_BYTES_OF_ALL);
+        Self { bytes: AtomicUsize::new(0), sessions: AtomicIsize::new(0), max_bytes }
     }
 
     /// How many bytes a session may have
     fn share(&self) -> usize {
-        if self.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL {
+        if self.bytes.load(Ordering::Relaxed) <= self.max_bytes {
             return MAX_WAITING_BYTES;
         }
         let sessions = self.sessions.load(Ordering::Relaxed).max(1) as usize;
-        (MAX_WAITING_BYTES_OF_ALL / sessions).min(MAX_WAITING_BYTES)
+        (self.max_bytes / sessions).min(MAX_WAITING_BYTES)
     }
 }
 
@@ -394,7 +400,7 @@ mod tests {
     use super::*;
 
     async fn session() -> Arc<GeyserSession> {
-        session_among(Box::leak(Box::new(AllWaiting::new()))).await
+        session_among(Box::leak(Box::new(AllWaiting::new(0)))).await
     }
 
     /// Other tests don't count, as they run at the same time
@@ -579,7 +585,10 @@ mod tests {
     async fn all_players_share_what_may_wait() {
         const PLAYERS: usize = 10;
         const PACKET: usize = 100 * 1024;
-        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new()));
+        // The container of 64 MB, and larger ones
+        let mib = 1024 * 1024;
+        assert_eq!([64, 1024].map(|memory| AllWaiting::new(memory * 1024 * 1024).max_bytes), [8 * mib, 128 * mib]);
+        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new(64 * 1024 * 1024)));
         let mut players = vec![];
         for _ in 0..PLAYERS {
             let session = session_among(all).await;

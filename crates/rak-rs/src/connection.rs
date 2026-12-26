@@ -114,9 +114,9 @@ pub struct Connection {
     remote: SocketAddr,
     proxy: Option<SocketAddr>,
     max_message_size: usize,
-    commands: mpsc::UnboundedSender<Command>,
+    commands: small_queue::Sender<Command>,
     unsent: Arc<Unsent>,
-    messages: Mutex<mpsc::Receiver<Bytes>>,
+    messages: Mutex<small_queue::Receiver<Bytes>>,
     /// Bytes of them.
     unread: Arc<AtomicUsize>,
     closed: watch::Receiver<Option<DisconnectReason>>,
@@ -240,9 +240,9 @@ pub(crate) struct Runner {
     peer: SocketAddr,
     remote: SocketAddr,
     datagrams: Datagrams,
-    commands: mpsc::UnboundedReceiver<Command>,
+    commands: small_queue::Receiver<Command>,
     unsent: Arc<Unsent>,
-    messages: mpsc::Sender<Bytes>,
+    messages: small_queue::Sender<Bytes>,
     unread: Arc<AtomicUsize>,
     /// Since when nothing is taken, because too much is unread
     refuses_since: Option<i64>,
@@ -252,7 +252,7 @@ pub(crate) struct Runner {
 /// Where the datagrams of the peer come from.
 enum Datagrams {
     /// From the listener, that shares its socket
-    Forwarded(mpsc::Receiver<Bytes>),
+    Forwarded(small_queue::Receiver<Bytes>),
     /// From a socket of its own
     Own(Box<[u8; 2048]>),
 }
@@ -276,14 +276,14 @@ impl Drop for End {
 /// The parts of a connection that both sides share.
 struct Parts {
     connection: Connection,
-    commands: mpsc::UnboundedReceiver<Command>,
-    messages: mpsc::Sender<Bytes>,
+    commands: small_queue::Receiver<Command>,
+    messages: small_queue::Sender<Bytes>,
     closed: watch::Sender<Option<DisconnectReason>>,
 }
 
 fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
-    let (command_sender, commands) = mpsc::unbounded_channel();
-    let (messages, message_receiver) = mpsc::channel(MESSAGE_QUEUE);
+    let (command_sender, commands) = small_queue::unbounded();
+    let (messages, message_receiver) = small_queue::bounded(MESSAGE_QUEUE);
     let (closed, closed_receiver) = watch::channel(None);
     let connection = Connection {
         remote,
@@ -307,7 +307,7 @@ pub(crate) struct Accepted {
     pub proxied: bool,
     pub mtu: u16,
     pub guid: u64,
-    pub datagrams: mpsc::Receiver<Bytes>,
+    pub datagrams: small_queue::Receiver<Bytes>,
     pub accept: mpsc::Sender<Connection>,
     pub on_end: Box<dyn FnOnce() + Send>,
 }

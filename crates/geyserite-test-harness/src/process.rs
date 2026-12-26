@@ -233,10 +233,26 @@ pub struct Geyserite {
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        Self::start_program(Program::Binary(binary), directory, java_port).await
+        // Whatever else runs in the same container must not keep the players of a test away
+        Self::start_with(binary, directory, java_port, &[("GEYSER_MEMORY_LIMIT", "none")]).await
     }
 
+    /// Like [`Self::start`], with these environment variables
+    pub async fn start_with(
+        binary: &Path,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        Self::launch(Program::Binary(binary), directory, java_port, variables).await
+    }
+
+    /// With the environment of this process
     pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
+        Self::launch(program, directory, java_port, &[]).await
+    }
+
+    async fn launch(program: Program<'_>, directory: &Path, java_port: u16, variables: &[(&str, &str)]) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
         let config = directory.join("config.yml");
@@ -269,7 +285,7 @@ advanced:
         let mut command = match program {
             Program::Binary(binary) => {
                 let mut command = std::process::Command::new(binary);
-                command.arg("--config").arg(&config).envs(environment);
+                command.arg("--config").arg(&config).envs(environment).envs(variables.iter().copied());
                 command
             }
             Program::Image { name, memory, processors } => {
