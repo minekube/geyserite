@@ -112,13 +112,14 @@ impl SkinConversionUploader {
         tokio::spawn(async move {
             tokio::select! {
                 () = is_closed(&mut closed) => {}
+                () = has_left(&session) => {}
                 () = uploader.submit(&session, json) => {}
             }
         });
     }
 
-    /// Submits the skin until the API answers. Neither a player who left nor their skin stays in
-    /// memory only because the API asks us to wait, which can take minutes.
+    /// Submits the skin until the API answers. Only holds the player during an attempt, as the API can ask
+    /// us to wait for minutes.
     async fn submit(&self, player: &Weak<GeyserSession>, json: String) {
         let mut retries = 0;
         loop {
@@ -144,9 +145,7 @@ impl SkinConversionUploader {
                     delay
                 }
             };
-            if !wait_while_online(player, delay).await {
-                return;
-            }
+            tokio::time::sleep(delay).await;
         }
     }
 
@@ -277,17 +276,11 @@ fn backoff(retries: u32) -> Duration {
     Duration::from_secs(2 << retries)
 }
 
-/// Waits that long, or until the player has left. Returns whether they are still there.
-async fn wait_while_online(player: &Weak<GeyserSession>, delay: Duration) -> bool {
-    let until = Instant::now() + delay;
+/// Waits until the player has left, so that their skin isn't kept for an API that is slow or lets us wait
+async fn has_left(player: &Weak<GeyserSession>) {
     while player.upgrade().is_some_and(|session| !session.is_closed()) {
-        let now = Instant::now();
-        if now >= until {
-            return true;
-        }
-        tokio::time::sleep_until(until.min(now + PLAYER_CHECK_INTERVAL)).await;
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL).await;
     }
-    false
 }
 
 /// Waits until the uploader is closed.
@@ -417,6 +410,22 @@ mod tests {
         // The task has the skin, and the uploader too
         assert_eq!(Arc::strong_count(&uploader), 2);
         tokio::time::pause();
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL + Duration::from_secs(1)).await;
+        assert_eq!(Arc::strong_count(&uploader), 1);
+    }
+
+    #[tokio::test]
+    async fn who_leaves_while_others_submit_is_not_kept() {
+        let api = MockApi::start().await;
+        let uploader = SkinConversionUploader::new(api.url("http"), "ws://127.0.0.1:1".to_string());
+        let _others = uploader.submissions.acquire_many(SUBMISSIONS as u32).await.unwrap();
+        let session = player(Some("t"), &[]).await;
+        uploader.upload_skin(&session, &SkinUploadData::from(&session).unwrap());
+        tokio::time::pause();
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL * 2).await;
+        assert_eq!(Arc::strong_count(&uploader), 2, "the player is still there");
+
+        drop(session);
         tokio::time::sleep(PLAYER_CHECK_INTERVAL + Duration::from_secs(1)).await;
         assert_eq!(Arc::strong_count(&uploader), 1);
     }
