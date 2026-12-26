@@ -154,8 +154,7 @@ fn main() {
 }
 
 async fn run(player_count: usize) {
-    let mut config = GeyserConfig::default();
-    config.enable_metrics = false;
+    let config = GeyserConfig { enable_metrics: false, ..Default::default() };
     Geyser::init(config, None);
     geyserite_core::registry::ItemRegistries::load();
     let raknet = RakNetConfig {
@@ -265,7 +264,7 @@ async fn run(player_count: usize) {
     };
     let teams: Vec<_> = (0..100).map(team).collect();
     let measurement = Measurement::start();
-    teams.iter().for_each(|team| everyone(team));
+    teams.iter().for_each(&everyone);
     measurement.print(&format!("100 teams of one player for {player_count} players")).await;
 
     // 15 lines, all of them change with every tick
