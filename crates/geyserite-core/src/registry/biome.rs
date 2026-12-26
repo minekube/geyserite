@@ -18,9 +18,6 @@ use bedrock_protocol_rs::packet::{BiomeDefinitionData, BiomeDefinitions, Indexed
 use indexmap::IndexMap;
 use serde::Deserialize;
 
-/// Biomes.json content embedded at compile time
-const BIOMES_JSON: &str = include_str!("../../../../resources/mappings/biomes.json");
-
 /// Static biome identifier mappings
 static BIOME_IDENTIFIERS: OnceLock<HashMap<String, i32>> = OnceLock::new();
 
@@ -38,7 +35,7 @@ impl BiomeIdentifiers {
             let mut map = HashMap::new();
 
             // Parse the biomes.json file
-            match serde_json::from_str::<serde_json::Value>(BIOMES_JSON) {
+            match serde_json::from_str::<serde_json::Value>(&crate::resources::text("mappings/biomes.json")) {
                 Ok(json) => {
                     if let Some(obj) = json.as_object() {
                         for (biome_id, data) in obj {

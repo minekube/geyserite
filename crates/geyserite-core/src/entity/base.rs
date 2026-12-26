@@ -77,6 +77,10 @@ impl Vec3f {
         Self::new(self.x * factor, self.y * factor, self.z * factor)
     }
 
+    pub fn to_f64(&self) -> [f64; 3] {
+        [self.x.into(), self.y.into(), self.z.into()]
+    }
+
     pub fn up(&self, offset: f32) -> Self {
         Self::new(self.x, self.y + offset, self.z)
     }

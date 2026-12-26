@@ -181,12 +181,19 @@ pub(crate) fn encode_ranges(nack: bool, ranges: &mut VecDeque<Range>, size: usiz
     out.put_u8(FLAG_VALID | if nack { FLAG_NACK } else { FLAG_ACK });
     out.put_u16(0);
     let mut count: u16 = 0;
-    while let Some(&Range { start, end }) = ranges.front() {
+    while let Some(range) = ranges.front_mut() {
+        let (start, last) = (range.start, range.end);
+        // RakNet refuses all ranges if one ends before it starts, so this one ends where the 24 bits start over
+        let end = last.min(start | 0xff_ffff);
         let singleton = start == end;
         if out.len() + if singleton { 4 } else { 7 } > size {
             break;
         }
-        ranges.pop_front();
+        if end < last {
+            range.start = end + 1;
+        } else {
+            ranges.pop_front();
+        }
         count += 1;
         out.put_u8(singleton.into());
         put_u24_le(&mut out, start);
@@ -257,6 +264,19 @@ mod tests {
         for length in 5..bytes.len() {
             assert!(Received::decode(bytes.slice(..length)).is_err(), "{length}");
         }
+    }
+
+    #[test]
+    fn a_range_ends_where_the_indices_start_over() {
+        let mut ranges = VecDeque::from([Range { start: 0xff_fffe, end: 0x100_0001 }, Range { start: 0x100_0003, end: 0x100_0003 }]);
+        match Received::decode(encode_ranges(false, &mut ranges, 64)).unwrap() {
+            Received::Acknowledge { nack: false, ranges } => {
+                let expected = [(0xff_fffe, 0xff_ffff), (0, 1), (3, 3)].map(|(start, end)| Range { start, end });
+                assert_eq!(ranges, expected);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(ranges.is_empty());
     }
 
     #[test]

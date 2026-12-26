@@ -115,6 +115,14 @@ fn finds_commands_by_every_name() {
 }
 
 #[test]
+fn every_command_has_a_description() {
+    for command in defaults::all(&[Arc::new(Warps)]) {
+        let description = GeyserLocale::get_player_locale_string(&command.description, "en_US", &[]);
+        assert!(!description.is_empty() && !description.starts_with("geyser."), "{}: {description}", command.name);
+    }
+}
+
+#[test]
 fn players_get_only_what_they_may_use() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(

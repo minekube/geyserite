@@ -706,7 +706,7 @@ impl Default for WrittenBookContent {
 
 /// Resolvable player profile (for player heads)
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableProfile.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/player/ResolvableProfile.java
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResolvableProfile {
     pub name: Option<String>,

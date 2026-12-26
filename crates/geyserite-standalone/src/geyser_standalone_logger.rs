@@ -8,9 +8,10 @@ use std::fmt::{Debug, Write as _};
 use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{DateTime, Local};
-use geyserite_core::text::{strip_color, to_ansi};
+use geyserite_core::text::{strip_color, to_ansi, Limited};
 use parking_lot::Mutex;
 use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
@@ -20,6 +21,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{reload, EnvFilter, Registry};
 
 use crate::log_file::LogFile;
+use crate::printing::{Printer, Printing};
 
 /// How much of NetherNet to log, whatever the config says. Java reads it from the system property
 /// `geyserNetherNetLogLevel`.
@@ -28,18 +30,18 @@ const NETHERNET_LOG_LEVEL: &str = "GEYSER_NETHERNET_LOG_LEVEL";
 const NETHERNET_MODULES: [&str; 3] =
     ["bedrock_protocol_rs::network::nethernet", "bedrock_protocol_rs::network::external_signaling", "str0m"];
 
-/// Prints a line, for example above the command that is being typed.
-pub type Printer = Box<dyn FnMut(String) + Send>;
+/// How long the end of the program waits for whoever reads the last lines.
+const LAST_LINES: Duration = Duration::from_secs(1);
 
 #[derive(Clone)]
 pub struct GeyserStandaloneLogger {
     filter: reload::Handle<EnvFilter, Registry>,
-    output: Arc<Mutex<Output>>,
+    printing: Printing,
     log_file: Option<PathBuf>,
 }
 
 struct Output {
-    print: Printer,
+    printing: Printing,
     colored: bool,
     file: Option<LogFile>,
 }
@@ -48,25 +50,26 @@ struct LogLayer(Arc<Mutex<Output>>);
 
 impl GeyserStandaloneLogger {
     /// Everything that is logged from now on goes through this.
-    pub fn install(folder: &Path) -> Self {
+    pub fn install(folder: &Path) -> std::io::Result<Self> {
         let file = LogFile::open(&folder.join("logs"), Local::now());
         let failed = file.as_ref().err().map(ToString::to_string);
         let file = file.ok();
         let log_file = file.as_ref().map(|file| file.path().to_owned());
+        let printing = Printing::start(Box::new(|line| {
+            // Nobody is there to read it if this fails
+            let _ = writeln!(std::io::stdout(), "{line}");
+        }))?;
         let output = Arc::new(Mutex::new(Output {
-            print: Box::new(|line| {
-                // Nobody is there to read it if this fails
-                let _ = writeln!(std::io::stdout(), "{line}");
-            }),
+            printing: printing.clone(),
             colored: std::io::stdout().is_terminal(),
             file,
         }));
         let (filter, handle) = reload::Layer::new(filter(false, false, None));
-        tracing_subscriber::registry().with(filter).with(LogLayer(output.clone())).init();
+        tracing_subscriber::registry().with(filter).with(LogLayer(output)).init();
         if let Some(error) = failed {
             tracing::warn!("There will be no log file: {error}");
         }
-        Self { filter: handle, output, log_file }
+        Ok(Self { filter: handle, printing, log_file })
     }
 
     pub fn set_debug(&self, debug: bool, nethernet: bool) {
@@ -88,7 +91,12 @@ impl GeyserStandaloneLogger {
     }
 
     pub fn print_with(&self, print: Printer) {
-        self.output.lock().print = print;
+        self.printing.print_with(print);
+    }
+
+    /// Prints what is left, before the program ends.
+    pub fn finish(&self) {
+        self.printing.finish(LAST_LINES);
     }
 }
 
@@ -139,7 +147,7 @@ impl<S: Subscriber> Layer<S> for LogLayer {
 impl Output {
     fn write(&mut self, level: Level, message: &str, now: DateTime<Local>) {
         let time = now.format("%H:%M:%S");
-        (self.print)(if self.colored {
+        self.printing.print(if self.colored {
             format!("[{time} {}] {}\x1b[0m", colored(level), to_ansi(message))
         } else {
             format!("[{time} {level}] {}", strip_color(message))
@@ -150,7 +158,7 @@ impl Output {
             let line = format!("[{} {thread}/{level}] {}\n", now.format("%H:%M:%S%.3f"), strip_color(message));
             if let Err(error) = file.write(&line, now) {
                 self.file = None;
-                (self.print)(format!("[{time} {}] The log file ends here: {error}", Level::ERROR));
+                self.printing.print(format!("[{time} {}] The log file ends here: {error}", Level::ERROR));
             }
         }
     }
@@ -170,16 +178,17 @@ fn colored(level: Level) -> String {
 /// The text of an event, followed by its fields.
 #[derive(Default)]
 struct Message {
-    text: String,
-    fields: String,
+    text: Limited,
+    fields: Limited,
 }
 
 impl Message {
-    /// Control characters would let players change what the terminal shows.
     fn finish(self) -> String {
-        let mut message = self.text + &self.fields;
-        message.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
-        message
+        let Self { mut text, fields } = self;
+        // Writing to it cannot fail
+        let _ = text.write_str(&fields.text);
+        text.missing += fields.missing;
+        text.finish()
     }
 }
 
@@ -206,13 +215,15 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let printed = Arc::new(Mutex::new(Vec::new()));
         let lines = printed.clone();
+        let printing = Printing::start(Box::new(move |line| lines.lock().push(line))).unwrap();
         let output = Output {
-            print: Box::new(move |line| lines.lock().push(line)),
+            printing: printing.clone(),
             colored,
             file: Some(LogFile::open(folder.path(), Local::now()).unwrap()),
         };
         let subscriber = tracing_subscriber::registry().with(LogLayer(Arc::new(Mutex::new(output))));
         tracing::subscriber::with_default(subscriber, log);
+        printing.finish(Duration::from_secs(10));
         let file = std::fs::read_to_string(folder.path().join("latest.log")).unwrap();
         let printed = printed.lock().clone();
         (printed, file)
@@ -257,6 +268,20 @@ mod tests {
         assert!(printed[0].contains("\x1b[1;36mINFO\x1b[0m"), "{printed:?}");
         assert!(printed[0].contains("\x1b[") && printed[0].contains("Done") && !printed[0].contains('§'), "{printed:?}");
         assert!(file.ends_with("INFO] Done\n"), "{file}");
+    }
+
+    #[test]
+    fn long_messages_are_cut() {
+        let long = "ä".repeat(1024 * 1024);
+        let (printed, file) = logged(true, || tracing::warn!(port = 19132, recipe = ?long, "{long}"));
+        for line in [&printed[0], &file] {
+            assert!(line.len() < 17 * 1024, "{}", line.len());
+            // The recipe is in quotes
+            let missing = 2 * long.len() - Limited::LIMIT + " port=19132 recipe=\"\"".len();
+            assert!(line.contains(&format!("ä... ({missing} more bytes)")), "{}", &line[line.len() - 50..]);
+        }
+        let (printed, _) = logged(false, || tracing::warn!(end = 1, "{}", "x".repeat(Limited::LIMIT - " end=1".len())));
+        assert!(printed[0].ends_with("x end=1"));
     }
 
     #[test]

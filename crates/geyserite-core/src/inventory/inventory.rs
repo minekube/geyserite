@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/inventory/Inventory.java
 //! Ported from: org/geysermc/geyser/inventory/CartographyContainer.java
 //! Ported from: org/geysermc/geyser/inventory/Generic9X3Container.java
+//! Ported from: org/geysermc/geyser/inventory/Generic3X3Container.java
+//! Ported from: org/geysermc/geyser/inventory/EnchantingContainer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/Inventory.java
 
 use std::collections::HashMap;

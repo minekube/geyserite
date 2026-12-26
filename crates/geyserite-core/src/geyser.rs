@@ -1,6 +1,7 @@
 //! Main Geyser singleton - coordinates all subsystems
 //!
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
+//! Ported from: org/geysermc/geyser/FloodgateKeyLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
 use std::net::{IpAddr, SocketAddr};
@@ -89,6 +90,7 @@ pub struct Geyser {
     started: AtomicBool,
     /// From the beginning of a stop or reload until players can join again
     shutting_down: AtomicBool,
+    lost_listener: AtomicBool,
     /// What a reload replaces.
     running: Mutex<Option<Running>>,
     command_registry: OnceCell<CommandRegistry>,
@@ -164,6 +166,7 @@ impl Geyser {
             lifecycle: tokio::sync::Mutex::new(()),
             started: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
+            lost_listener: AtomicBool::new(false),
             running: Mutex::new(None),
             command_registry: OnceCell::new(),
             code_of_conduct: OnceCell::new(),
@@ -509,6 +512,19 @@ impl Geyser {
     /// Whether players can join.
     pub fn is_started(&self) -> bool {
         self.started.load(Ordering::Acquire)
+    }
+
+    /// Ends the program, so that whatever started it can start it again. Without this it would look alive
+    /// while nobody can join.
+    pub(crate) fn lose_listener(&self) {
+        error!("Nobody can join anymore, as a listener has stopped");
+        self.lost_listener.store(true, Ordering::Release);
+        self.bootstrap.stop();
+    }
+
+    /// Whether the program ends because something that players connect to stopped on its own.
+    pub fn has_lost_a_listener(&self) -> bool {
+        self.lost_listener.load(Ordering::Acquire)
     }
 
     /// Whether nobody may log in, because Geyser stops or reloads.
