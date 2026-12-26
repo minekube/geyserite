@@ -117,7 +117,7 @@ const main = Effect.gen(function* () {
     return yield* new NameError({
       message: used.length === 0
         ? "nothing of this program was recorded, is it the one that ran?"
-        : ` of  names have no types, build the program with -C symbol-mangling-version=v0`,
+        : `${withoutTypes} of ${used.length} names have no types, build the program with -C symbol-mangling-version=v0`,
     });
   }
 
