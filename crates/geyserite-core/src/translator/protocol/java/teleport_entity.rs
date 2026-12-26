@@ -53,6 +53,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if interpolate {
             cx.class().move_relative(cx, position.sub(current), rotation, packet.on_ground);
         } else {
+            // The Java Geyser forgets this, and the next tick brings a boat back to where it was
             session.sync_client_vehicle_position(entity.geyser_id(), [x, y, z]);
             cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
         }

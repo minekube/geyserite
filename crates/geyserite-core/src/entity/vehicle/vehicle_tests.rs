@@ -219,6 +219,27 @@ async fn a_camel_that_sits_does_not_listen() {
     assert!(!camel.base().get_flag(EntityFlag::CanDash));
 }
 
+/// Only commands can put a saddle on a llama. Then the player steers it like a horse, but the server
+/// never gets a move that comes from the client.
+#[tokio::test]
+async fn we_move_llamas_with_a_saddle() {
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{standing, tick};
+    use bedrock_protocol_rs::packet::PlayerAuthInputData;
+
+    for (kind, client_may_move) in [(EntityType::Horse, true), (EntityType::Llama, false), (EntityType::TraderLlama, false)] {
+        let (session, vehicle) = riding(kind, (8.5, 64.0, 8.5)).await;
+        set_speed(&session, vehicle.as_ref(), 0.2);
+        session.set_vehicle_input((0.0, 1.0));
+        session.tick();
+        assert!(vehicle.position().z > 8.5, "{kind:?}");
+        session.sent_java_packets.lock().clear();
+
+        let input = standing(&session, &[PlayerAuthInputData::InClientPredictedInVehicle]);
+        let has_moved = tick(&session, input).iter().any(|(id, _)| *id == ServerboundMoveVehiclePacket::PACKET_ID);
+        assert_eq!(has_moved, client_may_move, "{kind:?}");
+    }
+}
+
 #[tokio::test]
 async fn pigs_walk_up_a_block() {
     let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
@@ -576,4 +597,31 @@ async fn a_vehicle_is_exactly_where_the_server_put_it() {
     };
     JavaEntityPositionSyncTranslator.translate(&session, packet);
     assert!(is_exact(feet()), "{:?}", feet());
+}
+
+#[tokio::test]
+async fn a_boat_stays_where_the_server_put_it() {
+    use crate::translator::protocol::java::teleport_entity::JavaTeleportEntityTranslator;
+    use crate::translator::PacketTranslator;
+    use geyserite_protocol_java::packets::clientbound::ClientboundTeleportEntityPacket;
+
+    let (session, boat) = riding(EntityType::OakBoat, (8.5, 64.0, 8.5)).await;
+    let packet = ClientboundTeleportEntityPacket {
+        id: boat.entity_id(),
+        x: 4.5,
+        y: 64.0,
+        z: 6.5,
+        delta_x: 0.0,
+        delta_y: 0.0,
+        delta_z: 0.0,
+        y_rot: 90.0,
+        x_rot: 0.0,
+        relatives: 0,
+        on_ground: true,
+    };
+    JavaTeleportEntityTranslator.translate(&session, packet);
+    session.tick();
+    let position = boat.position();
+    assert_near(position.x, 4.5);
+    assert_near(position.z, 6.5);
 }

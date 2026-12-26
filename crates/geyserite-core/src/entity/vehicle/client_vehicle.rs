@@ -27,7 +27,7 @@ impl VehicleKind {
         Some(match kind {
             T::Pig => Self::Pig,
             T::Strider => Self::Strider,
-            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse => Self::Horse,
+            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Llama | T::TraderLlama => Self::Horse,
             T::Camel | T::CamelHusk => Self::Camel,
             T::Nautilus | T::ZombieNautilus => Self::Nautilus,
             T::HappyGhast => Self::HappyGhast,
@@ -63,7 +63,7 @@ mod tests {
     fn classifies_only_java_client_vehicle_types() {
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::BambooRaft), Some(VehicleKind::Boat));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Strider), Some(VehicleKind::Strider));
-        assert_eq!(VehicleKind::from_java_type(JavaEntityType::Llama), None);
+        assert_eq!(VehicleKind::from_java_type(JavaEntityType::Llama), Some(VehicleKind::Horse));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Zombie), None);
     }
 }
