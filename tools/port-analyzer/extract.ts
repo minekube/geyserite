@@ -14,7 +14,8 @@ import { findMacroCalls } from "./src/scanner/macro-scanner.js";
 import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
 import { findJavaFiles } from "./src/analyzer/java-files.js";
-import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
+import { findCopied, readCopied } from "./src/analyzer/copied.js";
+import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
 import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
 import type {
@@ -1275,8 +1276,12 @@ async function main() {
   const orphanFiles = findOrphanFiles(sources);
   const functionValues = new Set([...sources.values()].flatMap(readFunctionValues));
 
+  const copiedLibraries = await readCopied();
+
   for (const [filePath, content] of sources) {
     stats.filesScanned++;
+    // What the authors of a copied library left open isn't ours, what we have changed there is
+    const copied = findCopied(copiedLibraries, relative(GEYSERITE_PATH, filePath), content);
 
     if (VERBOSE) {
       console.log(`  Scanning: ${relative(GEYSERITE_PATH, filePath)}`);
@@ -1317,27 +1322,25 @@ async function main() {
           else stats.docComments++;
 
           const actionable = classifyComment(comment);
-          if (actionable) {
+          if (actionable && (copied?.isOurs("comment", actionable.content) ?? true)) {
             actionableComments.push(actionable);
           }
         }
       }
 
       // Test code doesn't port anything
-      if (isTestFile) continue;
+      if (isTestFile || copied?.isUnchanged) continue;
 
       // Find macro calls
       const fileMacroCalls = findMacroCalls(content, filePath);
-      macroCalls.push(...fileMacroCalls);
-
-      if (RUST_FORKS.some((it) => relative(GEYSERITE_PATH, filePath).startsWith(it))) continue;
+      macroCalls.push(...fileMacroCalls.filter((it) => copied?.isOurs("macro", `${it.macro} ${it.message}`) ?? true));
 
       // Find underscore args
       const underscoreArgs = findUnderscoreArgs(content, filePath, functionValues);
-      actionableComments.push(...underscoreArgs);
+      actionableComments.push(...underscoreArgs.filter((it) => copied?.isOurs("parameter", it.content) ?? true));
 
       // Check for missing headers
-      const missingHeader = checkForPortedHeader(content, filePath, GEYSERITE_PATH);
+      const missingHeader = copied?.original ? null : checkForPortedHeader(content, filePath, GEYSERITE_PATH);
       if (missingHeader) {
         missingHeaders.push(missingHeader);
       }
@@ -1348,7 +1351,7 @@ async function main() {
 
       // Find stub functions
       const fileStubs = findStubFunctions(content, filePath);
-      stubFunctions.push(...fileStubs);
+      stubFunctions.push(...fileStubs.filter((it) => copied?.isOurs("function", it.name) ?? true));
     } catch (err) {
       console.error(`  ⚠️  Error reading ${filePath}:`, err);
     }

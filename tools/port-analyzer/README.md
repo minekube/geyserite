@@ -12,6 +12,7 @@ bun install
 | `bun run extract` | Which Java files have no port? Which code is unfinished? `--check` fails if there is any |
 | `bun run parity` | What do Java methods mention that their port doesn't? Which packets aren't handled? Fails on new findings |
 | `bun run parity <Class> --map` | The same for one class, with the Rust function of each Java method |
+| `bun run copied <path> <original>` | Writes down what the original of a copied library is, so that only our changes in it count |
 | `bun run sync:status` | How far are we behind? Every upstream commit since our pins, what it touches, what is left of it |
 | `bun run sync:plan` | What changed from our pin to the newest Geyser and its dependencies, in the order to port it |
 | `bun run sync:done <file or batch>` | Remembers that something of the plan is ported |
@@ -82,6 +83,10 @@ reason: the other platforms, the window of Standalone, the annotation processors
 
 It doesn't follow imports from `GeyserStandaloneBootstrap.java`, because Java needs no import for
 classes of the same package, and Geyser finds its translators by annotation.
+
+Libraries of others that we have copied are in `data/copied.json`, with source, version, licence and the ids of
+their original files. A TODO of the original isn't ours. One that we add is, and a file that we add there needs
+its origin like every other.
 
 A file that needs no port stays in the reports, with its reason from `NOT_PORTED`.
 

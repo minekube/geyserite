@@ -12,6 +12,7 @@
   "scripts": {
     "extract": "bun run extract.ts",
     "extract:verbose": "bun run extract.ts --verbose",
+    "copied": "bun run copied.ts",
     "parity": "bun run parity.ts",
     "sync:status": "bun run sync.ts status",
     "sync:plan": "bun run sync.ts plan",

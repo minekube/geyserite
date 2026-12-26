@@ -160,7 +160,10 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
 ];
 
 /** Java files that headers may name although no submodule has them */
-export const LIBRARIES_WITHOUT_SUBMODULE = [/^org\/geysermc\/api\//]; // base-api, once a part of Geyser
+export const LIBRARIES_WITHOUT_SUBMODULE = [
+  /^org\/geysermc\/api\//, // base-api, once a part of Geyser
+  /^org\/cloudburstmc\/nbt\/(?:NbtMap|NbtMapBuilder)\.java$/,
+];
 
 // =============================================================================
 // External Upstream Mappings
