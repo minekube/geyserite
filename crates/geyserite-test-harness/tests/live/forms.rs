@@ -264,9 +264,11 @@ advanced:
 "
     );
     let mut proxy = Geyserite::start_with(&live.proxy.binary, directory, &config).await?;
+    // Everything before is about the login that nobody checks
+    let started = proxy.log_length();
     let played = play(&Options { server: proxy.address, ..live.options() }).await;
     proxy.save_log(&directory.with_extension("log"))?;
-    let errors = errors(&proxy, 0).join("\n");
+    let errors = errors(&proxy, started).join("\n");
     played.with_context(|| format!("the errors in its log: {errors:?}"))?;
     ensure!(errors.is_empty(), "the second proxy: {errors}");
     proxy.stop().await

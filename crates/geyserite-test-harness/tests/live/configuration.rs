@@ -73,8 +73,8 @@ pub async fn code_of_conduct(live: &Live) -> Result<()> {
 }
 
 pub async fn dialog(live: &Live) -> Result<()> {
-    // Closing it is a no
-    for (answer, expected) in [(Some("true"), "e2e:yes"), (Some("false"), "e2e:no"), (None, "e2e:no")] {
+    // It is a form with two buttons, as in Java. Closing it is a no
+    for (answer, expected) in [(Some("0"), "e2e:yes"), (Some("1"), "e2e:no"), (None, "e2e:no")] {
         live.command("e2e forget Steve").await?;
         live.command("e2e dialog Steve").await?;
         let steve = live.join("Steve").await?;
