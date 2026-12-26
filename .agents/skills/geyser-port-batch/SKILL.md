@@ -13,6 +13,7 @@ Before changing code, read:
 
 1. `../../../AGENTS.md`
 2. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
+3. [Porting lessons](references/porting-lessons.md): what went wrong before, and how to avoid it
 
 [Where Java code belongs](references/repository-development-guide.md) has the map of the repository. For protocol dependency changes, read
 only the relevant guide under

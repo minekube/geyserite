@@ -10,21 +10,11 @@ stricter implementation trips on.
 This does not need `tcpdump`/root. All artifacts below are throwaway and
 belong in the session scratchpad, never in the repo.
 
-## 1. Get a real, dedicated Xbox identity
+## 1. Use an identity of its own
 
-Never reuse the shared production credential for local debugging. Do a fresh
-device-code login into a brand-new local identity instead:
-
-- A small Go program calling `auth.RequestLiveTokenWriter(os.Stdout)`
-  (gophertunnel) performs the Microsoft OAuth device-code flow and saves the
-  resulting token as JSON.
-- The join-proof client's own device-identity/XSTS-caching machinery
-  (`obtainDeviceTokenFresh`, `ensureXSTSCache`) mints a dedicated local
-  identity/XSTS cache on first run and reuses it after - only one
-  `device/authenticate` call total, not one per run.
-- Never write live tokens/identity/XSTS files anywhere inside the git working
-  directory, even temporarily. Keep them only in the session-specific
-  scratchpad path, and delete them once the debugging session ends.
+Only with the permission of the user. Never use an account or token that something else uses. A small Go program
+with gophertunnel's `auth.RequestLiveTokenWriter(os.Stdout)` does the login with a code and gives a token.
+Keep tokens in a temporary folder outside of the repository, and delete them at the end.
 
 ## 2. Get wire-level visibility without root
 
@@ -83,7 +73,7 @@ from the client's first `SessionInfoRequest` during MTU discovery; later
 retries with a smaller, final MTU updated only `ConnMeta`, never the live
 `SendQueue`, so large fragmented packets (e.g. StartGame) were split for a
 stale, oversized MTU and silently truncated by the client's own smaller
-receive buffer. Fixed in commit `21f7f66ad`. If a similar stall recurs, check
+receive buffer. If a similar stall recurs, check
 whether it is the same class of bug (a value that can change across a
 handshake's retries but is only captured once at connection-creation time)
 before re-deriving everything from scratch.

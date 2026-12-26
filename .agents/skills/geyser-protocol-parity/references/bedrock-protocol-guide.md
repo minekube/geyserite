@@ -52,7 +52,7 @@ src/
 - `{packet}.rs` - Packet struct + serialization (macro or manual)
 - `{packet}_v{version}.rs` - Tier 3 override for complete format rewrite
 
-**Key design:** All packet-related code lives in `packet/`. Version codecs (`codec/v*/`) only hold metadata—no separate serializer files.
+**Key design:** All packet-related code lives in `packet/`. Version codecs (`codec/v*/`) only hold metadata-no separate serializer files.
 
 ---
 

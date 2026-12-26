@@ -27,7 +27,13 @@ function skipBrackets(tokens: Token[], open: number): number {
   return tokens.length;
 }
 
-/** Leaves out the items with `#[test]` or `#[cfg(test)]` */
+/** A test with this name compares a table in the binary with what the functions around it make of the mappings */
+export const MAKES_TABLE = /_table_fits$/;
+
+/**
+ * Leaves out the items with `#[test]` or `#[cfg(test)]`. What makes the tables in the binary is only compiled for tests, but it is the port of
+ * the Java code that reads the mappings, so that test and its module stay, without the other tests in it.
+ */
 export function withoutTests(tokens: Token[]): Token[] {
   const kept: Token[] = [];
   for (let i = 0; i < tokens.length; ) {
@@ -45,6 +51,11 @@ export function withoutTests(tokens: Token[]): Token[] {
     }
     i = end;
     while (isSign(tokens[i], "#")) i = skipBrackets(tokens, i + 1);
+    if (tokens[i]?.text === "mod" && isSign(tokens[i + 2], "{")) {
+      const content = tokens.slice(i + 3, skipBrackets(tokens, i + 2) - 1);
+      if (content.some((it) => it.kind === "name" && MAKES_TABLE.test(it.text))) kept.push(...withoutTests(content));
+    }
+    if (tokens[i]?.text === "fn" && MAKES_TABLE.test(tokens[i + 1]?.text ?? "")) continue;
     // To the end of the item. A field or an argument ends with a comma or its bracket.
     while (i < tokens.length && !isSign(tokens[i], ";") && !isSign(tokens[i], ",") && !isSign(tokens[i], "}")) {
       if (isSign(tokens[i], "{")) { i = skipBrackets(tokens, i); break; }

@@ -40,8 +40,10 @@ Use the matching repository skill for procedural detail:
   ID, and version-boundary work.
 - `$geyser-analyzer-triage`: classify and resolve ready files, actionable comments,
   missing headers, and stub findings.
-- `$geyser-equivalence-testing`: focused tests, workspace checks, mock convergence,
-  Paper, golden replay, and real-client verification.
+- `$geyser-equivalence-testing`: focused tests, workspace checks, players on a real
+  Paper server, comparison with the original, and real clients.
+- `$geyser-performance`: measure and reduce memory, processor time and latency.
+- `$geyser-teamwork`: split, review and merge work of several agents.
 
 The skill index is `.agents/skills/README.md`. Detailed manuals live in each
 skill's `references/` directory and are loaded only when that workflow needs
@@ -70,6 +72,36 @@ them.
 - Tests must execute observable behavior, bytes, state, output, or failure modes.
   Source greps and textual implementation snapshots are not behavioral proof.
 
+## What has cost the most time
+
+Each of these happened. The files below `.agents/skills/` have the cases and what to do.
+
+- A rule guessed from a name or a recording instead of read in Java
+  (`geyser-port-batch/references/porting-lessons.md`).
+- A lock guard in the arguments of a call: it lives until the call is over, and
+  what is called may want the same lock. Take the value out in a `let` first.
+- A limit that counts entries instead of bytes, or that ends the wrong player.
+- The random order of a Rust hash map on the wire, or Java's order ignored where
+  it decides something.
+- A test that compares nothing, or that fails when the machine is busy. Put a
+  mistake in and see it fail
+  (`geyser-equivalence-testing/references/what-a-test-proves.md`).
+- A merge without a conflict that still lost something, such as a second match arm
+  for the same packet (`geyser-teamwork/SKILL.md`).
+- A number for memory or time from a scene that no server has, or without the
+  pages of files (`geyser-performance/references/measuring.md`).
+
+If you learn something of this kind, add it there: the rule, the reason, and the case,
+in a few lines. No diary, and nothing private.
+
+## Working next to others
+
+- Edit only in your own worktree. No `git stash`, its list is shared by all of them.
+- Commit as you go, skip no hooks, and push only what you were asked to push.
+- One build at a time, only the crates you changed. Delete your `target` at the end.
+- End only processes you started, by their id. Never `pkill` or `killall`.
+- Say what you ran, what you only read, and what you didn't look at.
+
 ## Validation and delivery
 
 Use the relevant skill to select the complete validation ladder; the minimum
@@ -78,4 +110,4 @@ analyzer check honestly.
 
 Commit completed ports as `port: <area> - <what>`. Report contents are listed in
 `.agents/skills/geyser-port-batch/SKILL.md`. Do not claim real Paper, Xbox-authenticated,
-or golden-file parity unless that exact tier ran successfully.
+or packet parity with the original unless that exact tier ran successfully.

@@ -358,14 +358,6 @@
   "java": "d4ad91acaed9fe71"
  },
  {
-  "class": "GeyserSessionAdapter",
-  "member": "connected",
-  "value": "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
-  "reason": "GeyserSessionAdapter.java:155 tells the player that the first download takes a while",
-  "gap": true,
-  "java": "95ec24494c2c988a"
- },
- {
   "class": "CustomSkull",
   "member": "addFloorPermutations",
   "value": "geometry.geyser.player_skull_floor_",
@@ -786,14 +778,6 @@
    "org.apache.logging.log4j.jul.LogManager"
   ],
   "reason": "tells Java which library writes its log",
-  "java": "3bdb72c4c37c164a"
- },
- {
-  "class": "GeyserStandaloneBootstrap",
-  "member": "main",
-  "kind": "text",
-  "value": "[java -jar] Geyser.jar [opts]",
-  "reason": "how to start the program, which isn't a jar here",
   "java": "3bdb72c4c37c164a"
  },
  {
@@ -1885,5 +1869,410 @@
   "kind": "order",
   "reason": "nothing in Java uses the ordinal",
   "java": "a8b23315e13264ef"
+ },
+ {
+  "class": "HelpCommand",
+  "member": "HelpCommand",
+  "kind": "method",
+  "value": "HelpCommand",
+  "reason": "command/defaults/mod.rs has it as help(), as every root has one",
+  "java": "bbc241f2ad44d7f4"
+ },
+ {
+  "class": "NetherNetCommand",
+  "member": "stats",
+  "kind": "call",
+  "value": "getSessionManager",
+  "reason": "nethernet.rs gives the sessions to stats()",
+  "java": "db0c30ae16d9f6fc"
+ },
+ {
+  "class": [
+   "FireballEntity",
+   "FishingHookEntity",
+   "ItemEntity",
+   "ProjectileEntity"
+  ],
+  "member": "tick",
+  "kind": "call",
+  "value": "getHeadYaw",
+  "reason": "Cx::move_immediate in projectile.rs takes the three angles together",
+  "java": "a506d4b8312b8502"
+ },
+ {
+  "class": "JavaMoveEntityPosTranslator",
+  "member": "translate",
+  "kind": "call",
+  "value": "getHeadYaw",
+  "reason": "Cx::rotation has the three angles together",
+  "java": "3b5c564c31ff5b88"
+ },
+ {
+  "class": "VehicleComponent",
+  "member": "tickVehicle",
+  "kind": "call",
+  "value": "left",
+  "reason": "update_fluid_movement returns the height of water and of lava, tick_living looks at the water first, as Java does",
+  "java": "30ae0377d2a91095"
+ },
+ {
+  "class": "RecipeUtil",
+  "member": "lookupBedrockTag",
+  "kind": "call",
+  "value": "forVersion",
+  "reason": "TagRegistryPopulator::tag_of looks into the tags of the version",
+  "java": "5adcede3ff0b9314"
+ },
+ {
+  "class": "TrimRecipes",
+  "member": "getTrimMaterialProviders",
+  "kind": "constant",
+  "value": "ITEM",
+  "reason": "material_providers goes through the item mappings, which have every Java item",
+  "java": "bdfeb2a0b28a90ae"
+ },
+ {
+  "class": "BannerItem",
+  "member": "translateNbtToJava",
+  "kind": "method",
+  "value": "translateNbtToJava",
+  "reason": "java_item.rs has one function for all classes of items, with the ominous banner as one of its arms",
+  "java": "74ef21501fe71e38"
+ },
+ {
+  "class": "FireworkRocketItem",
+  "member": "translateComponentsToBedrock",
+  "kind": "constant",
+  "value": "EMPTY",
+  "reason": "rocket() in item_details.rs writes a list without entries, which are the same bytes",
+  "java": "382b40f89ed2b460"
+ },
+ {
+  "class": "Item",
+  "member": "Item",
+  "kind": "method",
+  "value": "Item",
+  "reason": "the tables in the binary have what the constructor reads from its builder, and data_component_registry_populator.rs the resolvable components",
+  "java": "61cf7090532871bc"
+ },
+ {
+  "class": "GeyserCustomBlockData",
+  "member": "GeyserCustomBlockData",
+  "kind": "call",
+  "value": "count",
+  "reason": "the builder looks for equal values with a set",
+  "java": "4d9a8c1004d7df41"
+ },
+ {
+  "class": "MutableJavaRegistry",
+  "member": "register",
+  "kind": "call",
+  "value": "bind",
+  "reason": "JavaRegistry::insert binds the value itself",
+  "java": "60a831f8ce93dded"
+ },
+ {
+  "class": [
+   "BlockShapeRegistryLoader",
+   "CollisionRegistryLoader"
+  ],
+  "member": "load",
+  "kind": "constant",
+  "value": "BLOCK_STATES",
+  "reason": "load() in block_boxes.rs goes by the index and checks that there are as many as block states",
+  "java": "8517befe92f951eb"
+ },
+ {
+  "class": [
+   "BlockShapeRegistryLoader",
+   "CollisionRegistryLoader"
+  ],
+  "member": "loadBoundingBoxes",
+  "kind": "method",
+  "value": "loadBoundingBoxes",
+  "reason": "load() in block_boxes.rs reads and sorts the boxes for both files",
+  "java": "d12f49a3ed01aee7"
+ },
+ {
+  "class": "CollisionRegistryLoader",
+  "member": "load",
+  "kind": "call",
+  "value": "instantiateCollision",
+  "reason": "BlockCollision::for_state chooses the class",
+  "java": "9a56fda69ff944b2"
+ },
+ {
+  "class": "CollisionRegistryLoader",
+  "member": "instantiateCollision",
+  "kind": "call",
+  "value": "block",
+  "reason": "BlockCollision::for_state gets the state and asks it for the name",
+  "java": "fe7fec387b9c67d0"
+ },
+ {
+  "class": "SoundRegistryLoader",
+  "member": "load",
+  "kind": "call",
+  "value": "key",
+  "reason": "every name in sounds.json has its namespace, which a test in registry/sound.rs compares with the sounds of the protocol",
+  "java": "97eab7cf4696a010"
+ },
+ {
+  "class": "BlockMappingsReader_v1",
+  "member": "createSelectionBox",
+  "kind": "constant",
+  "value": "SHAPES",
+  "reason": "block_boxes::outline has them",
+  "java": "1cd37620e84151ea"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "member": "registerBedrockBlocks",
+  "kind": "call",
+  "value": "key",
+  "reason": "read_palette in block_table.rs gets the name of the palette",
+  "java": "7c55d257928e60a5"
+ },
+ {
+  "class": "CreativeItemRegistryPopulator",
+  "member": "JAVA_ONLY_ITEM_FILTER",
+  "kind": "text",
+  "value": "minecraft:empty_map",
+  "reason": "Java asks the filter before it has read the damage, so it never matches. load_creative_items says so and has no filter",
+  "java": "345e3f3a97889894"
+ },
+ {
+  "class": "CustomBlockRegistryPopulator",
+  "member": "populateNonVanilla",
+  "kind": "constant",
+  "value": "BLOCK_STATES",
+  "reason": "NonVanillaBlocks in java_block.rs checks and registers the states",
+  "java": "cb37def8b9957ae0"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "text",
+  "value": [
+   "mappings/items.json",
+   "bedrock/runtime_item_states.%s.json",
+   "bedrock/item_components.%s.nbt"
+  ],
+  "reason": "read_java_items and read_bedrock_items in item_table.rs, which makes tables/items.bin",
+  "java": "986018becd61d935"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "call",
+  "value": [
+   "getNetId",
+   "includedInCreativeInventory"
+  ],
+  "reason": "item_table.rs numbers the items of the creative menu, custom_content.rs puts the custom blocks next to them",
+  "java": "986018becd61d935"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "constant",
+  "value": "CUSTOM_SKULLS",
+  "reason": "custom_content.rs gets them from sorted_custom_skulls",
+  "java": "986018becd61d935"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "call",
+  "value": "registerSkullItem",
+  "reason": "skull_item in custom_content.rs",
+  "java": "986018becd61d935"
+ },
+ {
+  "class": "TagRegistryPopulator",
+  "member": "populate",
+  "kind": "constant",
+  "value": "ITEM",
+  "reason": "read_tags asks the item mappings for the Java item with that name, and then for the Bedrock one as Java does",
+  "java": "2918218dc6493eb7"
+ },
+ {
+  "class": "TagRegistryPopulator",
+  "member": "populate",
+  "kind": "call",
+  "value": "key",
+  "reason": "the names in item_tags have their namespace",
+  "java": "2918218dc6493eb7"
+ },
+ {
+  "class": "SoundMapping",
+  "member": "read",
+  "kind": "method",
+  "value": "read",
+  "reason": "SoundMapping::read makes tables/sounds.bin and is only compiled for tests",
+  "java": "2e858caa4077c34e"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "GeyserSession",
+  "kind": "call",
+  "value": "position",
+  "reason": "the box starts at zero in collision_manager.rs, and move_player_bounding_box moves it with the first position of the server",
+  "java": "c2109abc62895675"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "connect",
+  "kind": "packet",
+  "value": "ItemComponentPacket",
+  "reason": "send_init_packets sends the one that bedrock_items.rs has written once for all players of the version",
+  "java": "a7ca19744787d60a"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "connect",
+  "kind": "call",
+  "value": "position",
+  "reason": "the player is at zero until the server says where, so send_init_packets sends the empty chunk 0, 0",
+  "java": "a7ca19744787d60a"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "sendRegistryDefinitions",
+  "kind": "packet",
+  "value": [
+   "BiomeDefinitionListPacket",
+   "AvailableEntityIdentifiersPacket"
+  ],
+  "reason": "send_init_packets sends the ones that custom_biome_cache.rs and bedrock_definition.rs have written once for all players",
+  "java": "1628fc66d33daf4"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "connectDownstream",
+  "kind": "call",
+  "value": "transferring",
+  "reason": "the listener of Java always sends LOGIN as the intent, whatever the flag says. geyser_session_adapter.rs has a test for that",
+  "java": "e974bd4760006927"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "scheduleInEventLoop",
+  "kind": "call",
+  "value": "executeRunnable",
+  "reason": "execute_in_event_loop runs it, and event_loop.rs catches what goes wrong",
+  "java": "f1013bfa96cff50c"
+ },
+ {
+  "class": "CustomBiomeCache",
+  "member": "loginDefinitions",
+  "kind": "method",
+  "value": "loginDefinitions",
+  "reason": "CustomBiomeCache::packet, which shares the bytes between players without custom biomes",
+  "java": "dcefd66967f235cb"
+ },
+ {
+  "class": "PistonCache",
+  "member": "displacePlayer",
+  "kind": "call",
+  "value": "moveRelative",
+  "reason": "displace_player in piston.rs translates the box of the vehicle or of the player",
+  "java": "115115f5ac344e47"
+ },
+ {
+  "class": "GeyserLocale",
+  "member": "getPlayerLocaleString",
+  "kind": "text",
+  "value": "''",
+  "reason": "only for MessageFormat, insert_arguments leaves quotes alone",
+  "java": "f1e4d5518a16cf2e"
+ },
+ {
+  "class": "MinecraftLocale",
+  "member": "downloadDeprecations",
+  "kind": "call",
+  "value": "loadDeprecations",
+  "reason": "prepare_locales in asset_utils.rs downloads the file, and MinecraftLocale::load reads it",
+  "java": "2469d0de8df5b65d"
+ },
+ {
+  "class": "MinecraftTranslationRegistry",
+  "member": "positionalStringReplacement",
+  "kind": "text",
+  "value": "%([0-9]+)\\$s",
+  "reason": "split_arguments in component.rs reads %s and %1$s without a pattern",
+  "java": "781f86ef518afd8a"
+ },
+ {
+  "class": "MinecraftTranslationRegistry",
+  "member": "translate",
+  "kind": "text",
+  "value": "''",
+  "reason": "only for MessageFormat, split_arguments leaves quotes and brackets alone",
+  "java": "53496d2fa1e7a7b7"
+ },
+ {
+  "class": "MinecraftTranslationRegistry",
+  "member": "translate",
+  "kind": "method",
+  "value": "translate",
+  "reason": "Flattener::translation in component.rs",
+  "java": "53496d2fa1e7a7b7"
+ },
+ {
+  "class": "PlayerInventoryTranslator",
+  "member": "updateInventory",
+  "kind": "call",
+  "value": "getPlayerEntity",
+  "reason": "update_worn_head takes the player with Avatar::own",
+  "java": "3566491b07545113"
+ },
+ {
+  "class": "PlayerInventoryTranslator",
+  "member": "updateSlot",
+  "kind": "call",
+  "value": "getPlayerEntity",
+  "reason": "update_worn_head takes the player with Avatar::own",
+  "java": "c237cd0b9701e7cf"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "handleChatPacket",
+  "kind": "call",
+  "value": "key",
+  "reason": "ChatDecoration::decorate writes the translation with its key",
+  "java": "7818fd6d71fcc0c9"
+ },
+ {
+  "class": "AssetUtils",
+  "member": "downloadAndRunClientJarTasks",
+  "kind": "text",
+  "value": "tmp_locale.jar",
+  "reason": "prepare_locales keeps the jar in memory",
+  "java": "9d9cb15f5a8d426a"
+ },
+ {
+  "class": "FileUtils",
+  "member": "calculateSHA1",
+  "kind": "method",
+  "value": "calculateSHA1",
+  "reason": "hash_of in asset_utils.rs",
+  "java": "78d7286a4e8200a7"
+ },
+ {
+  "class": "SoundUtils",
+  "member": "translateSoundEvent",
+  "kind": "constant",
+  "value": "SOUNDS",
+  "reason": "SoundRegistries::sound looks into the table",
+  "java": "e193ec6da41a283e"
+ },
+ {
+  "class": "WebUtils",
+  "member": "downloadFile",
+  "kind": "method",
+  "value": "downloadFile",
+  "reason": "WebUtils::download_bytes, and the caller writes the file",
+  "java": "be92436f34b2135b"
  }
 ]
