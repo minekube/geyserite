@@ -7,11 +7,11 @@ import { container, docker } from "./docker.ts"
 
 const VERSION = "26.4.1"
 const SEED = "264"
-/** In blocks. `forceload` takes 256 chunks at once, so these are 1024 around the center. */
+/** In blocks. `forceload` takes 256 chunks at once, so these are 1024 around the center. The server also finishes two rows around them, 1296 in all. */
 const SQUARES = [[-256, -256], [0, -256], [-256, 0], [0, 0]] as const
 const folder = fileURLToPath(new URL("world/", import.meta.url))
 
-export const WORLD = `Minecraft ${VERSION}, overworld, seed ${SEED}, 1024 chunks around the center`
+export const WORLD = `Minecraft ${VERSION}, overworld, seed ${SEED}, 1296 chunks around the center`
 
 const said = (name: string, text: string) =>
   docker("logs", name).pipe(Effect.map((log) => log.includes(text)), Effect.repeat({ until: (it) => it, schedule: Schedule.spaced("2 seconds") }))

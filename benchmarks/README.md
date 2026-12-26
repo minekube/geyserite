@@ -34,7 +34,7 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
 
 - **The players** are the test clients of `crates/geyserite-test-harness`. They log in encrypted and compressed over RakNet or NetherNet, with
   skins as the game makes them, load 289 chunks and walk back and forth, so chunks come and go. They join one after the other.
-- **The chunks** are real: `world.ts` lets the server of Mojang generate 1024 of them once, always with the same seed (with that you accept the
+- **The chunks** are real: `world.ts` lets the server of Mojang generate 1296 of them once, always with the same seed (with that you accept the
   [EULA of Minecraft](https://aka.ms/MinecraftEULA)). More places are needed than that, so they come again turned and mirrored.
 - **The Java servers** are simulated by the same program, so that both proxies get the same packets: up to 100 players in
   20 worlds, 40 mobs around each, blocks, scoreboards and a player list of 90 others. Each mob moves in every tick. A real server sends that
