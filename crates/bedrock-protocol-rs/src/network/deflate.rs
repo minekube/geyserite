@@ -53,25 +53,18 @@ pub(super) fn deflate<'a>(
     for part in parts {
         if shared_blocks::is_worth_it(part) {
             end_block(&mut state, output)?;
-            if shared_blocks::append(part, level, output, |blocks| deflate_blocks(part, level, blocks)) {
-                continue;
-            }
+            // The state knows nothing of before anymore, so these blocks can be in any other batch as well
+            shared_blocks::append(part, level, output, |output| {
+                compress(&mut state, part, output)?;
+                end_block(&mut state, output)
+            })?;
+        } else {
+            compress(&mut state, part, output)?;
         }
-        compress(&mut state, part, output)?;
     }
     while state.compress_vec(&[], output, FlushCompress::Finish)? != Status::StreamEnd {
         output.reserve(64);
     }
-    give_back(level, state);
-    Ok(())
-}
-
-/// Compresses data into blocks that can be between any others
-fn deflate_blocks(data: &[u8], level: u32, output: &mut Vec<u8>) -> io::Result<()> {
-    let mut state = take_state(level);
-    output.reserve(data.len() / 2 + 64);
-    compress(&mut state, data, output)?;
-    end_block(&mut state, output)?;
     give_back(level, state);
     Ok(())
 }
