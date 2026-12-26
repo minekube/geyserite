@@ -6,11 +6,11 @@
 //!
 //! Standalone has no world of its own, so `isCache()` is always true here.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hashbrown::HashMap;
 use parking_lot::Mutex;
+use rand::Rng;
 
 use crate::level::bedrock_dimension::BedrockDimension;
 use crate::level::chunk::{index_in_chunk, PackedChunk, UnpackedSection, BLOCK_STORAGE_SIZE};
@@ -20,37 +20,44 @@ pub const AIR_BLOCK_STATE: i32 = 0;
 
 /// More changes of a chunk than this are packed, at first
 const MAXIMUM_CHANGES: usize = 32;
+/// A whole section. More changes than this are always packed, or a server could fill the memory.
+const MOST_CHANGES: usize = BLOCK_STORAGE_SIZE;
 
 pub struct ChunkCache {
-    chunks: HashMap<(i32, i32), CachedChunk>,
+    /// In the order of their positions. A map would take twice the memory.
+    chunks: Vec<CachedChunk>,
+    /// Only for the few chunks that have some
+    changes: HashMap<ChunkPosition, Changes>,
     recent: Mutex<RecentSections>,
     min_y: i32,
     height_y: i32,
 }
 
+type ChunkPosition = (i32, i32);
+
 struct CachedChunk {
-    packed: Arc<PackedChunk>,
-    /// Most chunks have none
-    changes: Option<Box<Changes>>,
+    position: ChunkPosition,
+    packed: PackedChunk,
 }
 
 struct Changes {
-    /// The blocks that are different by now, by [`index_in_chunk`]
-    blocks: BTreeMap<u32, i32>,
-    /// With more than this the chunk is packed again. It doubles every time, or else a machine that
-    /// switches more blocks than that would have its chunk packed with every packet.
+    /// The blocks that are different by now, by [`index_in_chunk`] and in this order
+    blocks: Vec<(u32, i32)>,
+    /// With more than this the chunk is packed again. It doubles every time up to [`MOST_CHANGES`],
+    /// or else a machine that switches more blocks than that would have its chunk packed with every
+    /// packet.
     maximum: usize,
 }
 
 impl Default for Changes {
     fn default() -> Self {
-        Self { blocks: BTreeMap::new(), maximum: MAXIMUM_CHANGES }
+        Self { blocks: Vec::new(), maximum: MAXIMUM_CHANGES }
     }
 }
 
-impl CachedChunk {
-    fn change(&self, index: u32) -> Option<i32> {
-        self.changes.as_ref()?.blocks.get(&index).copied()
+impl Changes {
+    fn find(&self, index: u32) -> Result<usize, usize> {
+        self.blocks.binary_search_by_key(&index, |(index, _)| *index)
     }
 }
 
@@ -61,10 +68,17 @@ struct RecentSections {
 }
 
 struct RecentSection {
-    chunk: Arc<PackedChunk>,
+    chunk: PackedChunk,
     index: usize,
-    section: Arc<UnpackedSection>,
+    /// Or the block that the whole section consists of
+    section: Result<Arc<UnpackedSection>, i32>,
     is_used: bool,
+}
+
+impl RecentSection {
+    fn block(&self, index: usize) -> i32 {
+        self.section.as_ref().map_or_else(|block| *block, |section| section.get(index))
+    }
 }
 
 impl RecentSections {
@@ -73,23 +87,23 @@ impl RecentSections {
     const MAXIMUM: usize = 64;
 
     /// The block at this index of the section, or the one that the whole section consists of
-    fn block(&mut self, chunk: &Arc<PackedChunk>, section: usize, index: usize) -> i32 {
-        let is_it = |it: &&mut RecentSection| it.index == section && Arc::ptr_eq(&it.chunk, chunk);
+    fn block(&mut self, chunk: &PackedChunk, section: usize, index: usize) -> i32 {
+        let is_it = |it: &&mut RecentSection| it.index == section && it.chunk == *chunk;
         if let Some(recent) = self.sections.iter_mut().find(is_it) {
             recent.is_used = true;
-            return recent.section.get(index);
+            return recent.block(index);
         }
-        let unpacked = match chunk.section(section) {
-            Ok(section) => section,
-            Err(state) => return state,
-        };
-        let block = unpacked.get(index);
         if self.sections.len() == Self::MAXIMUM {
-            // The oldest one that wasn't read lately
+            // The oldest one that wasn't read lately, or one that is quickly read again. If all are
+            // needed, not the oldest: every tick may read them in the same order, and then the next
+            // one would always be the one that is gone.
             let unused = self.sections.iter().position(|it| !it.is_used);
-            self.sections.remove(unused.unwrap_or(0));
+            let one = unused.or_else(|| self.sections.iter().position(|it| it.section.is_err()));
+            self.sections.remove(one.unwrap_or_else(|| rand::thread_rng().gen_range(0..Self::MAXIMUM)));
         }
-        self.sections.push(RecentSection { chunk: chunk.clone(), index: section, section: unpacked, is_used: true });
+        let section = RecentSection { chunk: chunk.clone(), index: section, section: chunk.section(section), is_used: true };
+        let block = section.block(index);
+        self.sections.push(section);
         block
     }
 
@@ -101,8 +115,8 @@ impl RecentSections {
         }
     }
 
-    fn forget(&mut self, chunk: &Arc<PackedChunk>) {
-        self.sections.retain(|it| !Arc::ptr_eq(&it.chunk, chunk));
+    fn forget(&mut self, chunk: &PackedChunk) {
+        self.sections.retain(|it| it.chunk != *chunk);
     }
 }
 
@@ -115,7 +129,7 @@ impl Default for ChunkCache {
 impl ChunkCache {
     pub fn new() -> Self {
         let BedrockDimension { min_y, height, .. } = BedrockDimension::OVERWORLD;
-        Self { chunks: HashMap::new(), recent: Mutex::default(), min_y, height_y: height }
+        Self { chunks: Vec::new(), changes: HashMap::new(), recent: Mutex::default(), min_y, height_y: height }
     }
 
     /// How many chunks are cached
@@ -153,10 +167,26 @@ impl ChunkCache {
         (self.height_y >> 4) as usize
     }
 
-    pub fn add_to_cache(&mut self, x: i32, z: i32, packed: Arc<PackedChunk>) {
-        if let Some(old) = self.chunks.insert((x, z), CachedChunk { packed, changes: None }) {
-            self.recent.get_mut().forget(&old.packed);
+    /// The chunk has as many sections as fit into [`Self::chunk_height_y`]
+    pub fn add_to_cache(&mut self, x: i32, z: i32, packed: PackedChunk) {
+        self.changes.remove(&(x, z));
+        match self.find((x, z)) {
+            Ok(index) => {
+                let old = std::mem::replace(&mut self.chunks[index].packed, packed);
+                self.recent.get_mut().forget(&old);
+            }
+            Err(index) => {
+                if self.chunks.len() == self.chunks.capacity() {
+                    self.chunks.reserve_exact((self.chunks.len() / 8).max(16));
+                }
+                self.chunks.insert(index, CachedChunk { position: (x, z), packed });
+            }
         }
+    }
+
+    /// Where the chunk is, or where it would have to be
+    fn find(&self, position: ChunkPosition) -> Result<usize, usize> {
+        self.chunks.binary_search_by_key(&position, |chunk| chunk.position)
     }
 
     /// Adds a chunk of air
@@ -169,15 +199,15 @@ impl ChunkCache {
         self.add_to_cache(x, z, PackedChunk::new(&vec![air; self.chunk_height_y()]));
     }
 
-    /// The section from the lowest one of the chunk
+    /// The section from the lowest one of the chunk, if chunks have that many
     fn section_index(&self, y: i32) -> Option<usize> {
-        usize::try_from((y >> 4) - self.chunk_min_y()).ok()
+        let index = usize::try_from((y >> 4) - self.chunk_min_y()).ok()?;
+        (index < self.chunk_height_y()).then_some(index)
     }
 
     /// Whether a section is loaded. All coordinates are the ones of the section, not of a block.
     pub fn has_section(&self, x: i32, y: i32, z: i32) -> bool {
-        let index = self.section_index(y << 4);
-        self.chunks.get(&(x, z)).zip(index).is_some_and(|(chunk, index)| chunk.packed.has_section(index))
+        self.section_index(y << 4).is_some() && self.find((x, z)).is_ok()
     }
 
     pub fn update_block(&mut self, x: i32, y: i32, z: i32, block: i32) {
@@ -190,39 +220,63 @@ impl ChunkCache {
     /// Whoever replaces blocks has to call [`Self::pack_changes`] after the last one.
     pub fn replace_block(&mut self, x: i32, y: i32, z: i32, block: i32) -> Option<i32> {
         let section = self.section_index(y)?;
-        let chunk = self.chunks.get_mut(&(x >> 4, z >> 4))?;
-        if !chunk.packed.has_section(section) {
-            return None;
-        }
+        let position = (x >> 4, z >> 4);
+        let chunk = &self.chunks[self.find(position).ok()?];
         let index = index_in_chunk(section, local(x), local(y), local(z));
         let original = self.recent.get_mut().block(&chunk.packed, section, index as usize % BLOCK_STORAGE_SIZE);
-        let changes = chunk.changes.get_or_insert_default();
-        let blocks = &mut changes.blocks;
-        let old = if block == original { blocks.remove(&index) } else { blocks.insert(index, block) };
-        if blocks.is_empty() && changes.maximum == MAXIMUM_CHANGES {
-            chunk.changes = None;
+        if block == original && !self.changes.contains_key(&position) {
+            return Some(original);
         }
-        Some(old.unwrap_or(original))
+        let changes = self.changes.entry(position).or_default();
+        let place = changes.find(index);
+        let blocks = &mut changes.blocks;
+        let old = place.map_or(original, |place| blocks[place].1);
+        match place {
+            Ok(place) if block == original => _ = blocks.remove(place),
+            Ok(place) => blocks[place].1 = block,
+            Err(_) if block == original => {}
+            Err(place) => {
+                if blocks.len() == blocks.capacity() {
+                    blocks.reserve_exact((blocks.len() / 4).max(4));
+                }
+                blocks.insert(place, (index, block));
+            }
+        }
+        if blocks.is_empty() && changes.maximum == MAXIMUM_CHANGES {
+            self.forget_changes(position);
+        }
+        Some(old)
     }
 
     /// Makes the changes a part of the chunk if there are many of them
     pub fn pack_changes(&mut self, x: i32, z: i32) {
-        let Some(chunk) = self.chunks.get_mut(&(x, z)) else { return };
-        if let Some(changes) = chunk.changes.as_mut().filter(|it| it.blocks.len() > it.maximum) {
-            changes.maximum *= 2;
-            let packed = chunk.packed.with_changes(&std::mem::take(&mut changes.blocks));
-            self.recent.get_mut().forget(&std::mem::replace(&mut chunk.packed, packed));
+        let Ok(index) = self.find((x, z)) else { return };
+        if let Some(changes) = self.changes.get_mut(&(x, z)).filter(|it| it.blocks.len() > it.maximum) {
+            changes.maximum = (changes.maximum * 2).min(MOST_CHANGES);
+            let packed = self.chunks[index].packed.with_changes(&std::mem::take(&mut changes.blocks));
+            let old = std::mem::replace(&mut self.chunks[index].packed, packed);
+            self.recent.get_mut().forget(&old);
+        }
+    }
+
+    fn forget_changes(&mut self, position: ChunkPosition) {
+        self.changes.remove(&position);
+        if self.changes.is_empty() {
+            self.changes.shrink_to_fit();
         }
     }
 
     /// The block at a position, or air if the chunk isn't loaded
     pub fn get_block_at(&self, x: i32, y: i32, z: i32) -> i32 {
-        let (Some(section), Some(chunk)) = (self.section_index(y), self.chunks.get(&(x >> 4, z >> 4))) else {
+        let position = (x >> 4, z >> 4);
+        let (Some(section), Ok(chunk)) = (self.section_index(y), self.find(position)) else {
             return AIR_BLOCK_STATE;
         };
         let index = index_in_chunk(section, local(x), local(y), local(z));
-        chunk.change(index).unwrap_or_else(|| {
-            self.recent.lock().block(&chunk.packed, section, index as usize % BLOCK_STORAGE_SIZE)
+        let change = self.changes.get(&position).and_then(|changes| Some(changes.blocks[changes.find(index).ok()?].1));
+        change.unwrap_or_else(|| {
+            let packed = &self.chunks[chunk].packed;
+            self.recent.lock().block(packed, section, index as usize % BLOCK_STORAGE_SIZE)
         })
     }
 
@@ -232,7 +286,9 @@ impl ChunkCache {
     }
 
     pub fn remove_chunk(&mut self, x: i32, z: i32) {
-        if let Some(chunk) = self.chunks.remove(&(x, z)) {
+        if let Ok(index) = self.find((x, z)) {
+            let chunk = self.chunks.remove(index);
+            self.forget_changes((x, z));
             self.recent.get_mut().forget(&chunk.packed);
         }
     }
@@ -242,15 +298,9 @@ impl ChunkCache {
     /// or switching dimensions, but it is the client that must clear sections in the event of proxy
     /// switches.
     pub fn clear(&mut self) {
-        self.chunks.clear();
+        self.chunks = Vec::new();
+        self.changes = HashMap::new();
         self.recent.get_mut().sections.clear();
-        PackedChunk::forget_unused();
-    }
-}
-
-impl Drop for ChunkCache {
-    fn drop(&mut self) {
-        self.clear();
     }
 }
 
@@ -307,7 +357,7 @@ mod tests {
     #[test]
     fn all_reads_give_the_same_as_without_packing() {
         use rand::rngs::StdRng;
-        use rand::{Rng, SeedableRng};
+        use rand::SeedableRng;
 
         const SECTIONS: i32 = 3;
         let mut random = StdRng::seed_from_u64(1);
@@ -378,7 +428,7 @@ mod tests {
     }
 
     fn changes(cache: &ChunkCache) -> usize {
-        cache.chunks[&(0, 0)].changes.as_ref().map_or(0, |changes| changes.blocks.len())
+        cache.changes.get(&(0, 0)).map_or(0, |changes| changes.blocks.len())
     }
 
     #[test]
@@ -396,8 +446,8 @@ mod tests {
             cache.update_block(3, 64, 0, 5);
             assert_eq!(changes(cache), 0);
         }
-        let [one, other] = caches.each_ref().map(|cache| &cache.chunks[&(0, 0)].packed);
-        assert!(Arc::ptr_eq(one, other));
+        let [one, other] = caches.each_ref().map(|cache| &cache.chunks[0].packed);
+        assert!(one == other);
     }
 
     #[test]
@@ -410,11 +460,26 @@ mod tests {
                 cache.replace_block(index % 16, 64, index / 16, 1 + round % 2);
             }
             cache.pack_changes(0, 0);
-            packed.push(cache.chunks[&(0, 0)].packed.clone());
+            packed.push(cache.chunks[0].packed.clone());
             assert!((0..100).all(|index| cache.get_block_at(index % 16, 64, index / 16) == 1 + round % 2));
         }
-        packed.dedup_by(|one, other| Arc::ptr_eq(one, other));
+        packed.dedup();
         assert!(packed.len() <= 3, "{}", packed.len());
+    }
+
+    #[test]
+    fn a_server_can_not_make_the_changes_grow_forever() {
+        let mut cache = ChunkCache::new();
+        cache.add_empty_chunk(0, 0);
+        for round in 1..=3 {
+            for y in 0..128 {
+                (0..256).for_each(|index| _ = cache.replace_block(index % 16, y, index / 16, round));
+                cache.pack_changes(0, 0);
+                assert!(changes(&cache) <= MOST_CHANGES);
+            }
+        }
+        assert!((0..128).all(|y| cache.get_block_at(7, y, 9) == 3));
+        assert!(cache.changes[&(0, 0)].blocks.capacity() <= MOST_CHANGES * 3 / 2);
     }
 
     /// Chunks in which no section consists of one block only. The lowest block of each is the given
@@ -435,7 +500,7 @@ mod tests {
         let read = |cache: &ChunkCache| {
             (0..24).for_each(|section| assert_eq!(cache.get_block_at(0, section * 16 - 64, 0), 2));
             let recent = cache.recent.lock();
-            recent.sections.iter().map(|it| Arc::as_ptr(&it.section)).collect::<Vec<_>>()
+            recent.sections.iter().map(|it| Arc::as_ptr(it.section.as_ref().unwrap())).collect::<Vec<_>>()
         };
         let first = read(&cache);
         assert_eq!(first.len(), 24);
@@ -446,10 +511,26 @@ mod tests {
     }
 
     #[test]
+    fn some_sections_too_many_do_not_unpack_all_of_them_in_every_tick() {
+        const TICKS: usize = 50;
+        let cache = cache_with_mixed_sections(&[4, 5, 6]);
+        let mut unpacked = 0;
+        for _ in 0..TICKS {
+            for index in 0..RecentSections::MAXIMUM as i32 + 6 {
+                let (x, y) = (index / 24, index % 24 * 16 - 64);
+                let has = cache.recent.lock().sections.iter().any(|it| (it.index as i32, &it.chunk) == (index % 24, &cache.chunks[x as usize].packed));
+                unpacked += usize::from(!has);
+                assert_eq!(cache.get_block_at(x * 16, y, 0), 4 + x);
+            }
+        }
+        assert!(unpacked < TICKS * RecentSections::MAXIMUM / 2, "{unpacked} in {TICKS} ticks");
+    }
+
+    #[test]
     fn sections_that_nobody_reads_are_packed_again() {
         let cache = cache_with_mixed_sections(&[3]);
         assert_eq!([-64, 0].map(|y| cache.get_block_at(0, y, 0)), [3, 3]);
-        let unpacked: Vec<_> = cache.recent.lock().sections.iter().map(|it| Arc::downgrade(&it.section)).collect();
+        let unpacked: Vec<_> = cache.recent.lock().sections.iter().map(|it| Arc::downgrade(it.section.as_ref().unwrap())).collect();
         cache.forget_unread_sections();
         assert_eq!(cache.get_block_at(0, 0, 0), 3);
         cache.forget_unread_sections();
@@ -467,5 +548,42 @@ mod tests {
             assert_eq!(cache.get_block_at(x * 16, section * 16 - 64, 0), 100 + x);
             assert!(cache.recent.lock().sections.len() <= RecentSections::MAXIMUM);
         }
+    }
+
+    #[test]
+    fn a_player_only_has_a_number_for_each_chunk() {
+        assert_eq!(size_of::<CachedChunk>(), 12);
+        let mut cache = ChunkCache::new();
+        let mut positions: Vec<_> = (-8..9).flat_map(|x| (-8..9).map(move |z| (x, z))).collect();
+        positions.sort_by_key(|(x, z)| (x * 7 + z * 13) % 31);
+        for (x, z) in &positions {
+            cache.add_empty_chunk(*x, *z);
+            cache.update_block(x * 16, 64, z * 16, 1 + x * 100 + z);
+        }
+        assert_eq!(cache.len(), 289);
+        assert!(cache.chunks.capacity() < 340);
+        for (x, z) in positions.iter().step_by(2) {
+            cache.remove_chunk(*x, *z);
+        }
+        for (index, (x, z)) in positions.iter().enumerate() {
+            let block = if index % 2 == 0 { AIR_BLOCK_STATE } else { 1 + x * 100 + z };
+            assert_eq!(cache.get_block_at(x * 16, 64, z * 16), block);
+            assert_eq!(cache.has_section(*x, 4, *z), index % 2 == 1);
+        }
+        assert!(!cache.has_section(positions[1].0, 20, positions[1].1));
+    }
+
+    #[test]
+    fn a_new_chunk_does_not_have_the_changes_of_the_old_one() {
+        let mut cache = ChunkCache::new();
+        cache.add_empty_chunk(0, 0);
+        cache.update_block(1, 64, 1, 5);
+        cache.add_empty_chunk(0, 0);
+        assert_eq!(cache.get_block_at(1, 64, 1), AIR_BLOCK_STATE);
+        cache.update_block(1, 64, 1, 5);
+        cache.remove_chunk(0, 0);
+        cache.add_empty_chunk(0, 0);
+        assert_eq!(cache.get_block_at(1, 64, 1), AIR_BLOCK_STATE);
+        assert!(cache.changes.is_empty());
     }
 }

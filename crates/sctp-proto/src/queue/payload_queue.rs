@@ -132,6 +132,12 @@ impl PayloadQueue {
         }
     }
 
+    /// Bytes that count as lost and were not sent again yet.
+    pub(crate) fn bytes_to_retransmit(&self) -> usize {
+        let marked = self.chunk_map.values().filter(|chunk| chunk.retransmit);
+        marked.map(|chunk| chunk.user_data.len()).sum()
+    }
+
     /// popDuplicates returns an array of TSN values that were found duplicate.
     pub(crate) fn pop_duplicates(&mut self) -> Vec<u32> {
         core::mem::take(&mut self.dup_tsn)

@@ -5,7 +5,6 @@
 
 pub mod cache;
 pub(crate) mod camera;
-mod chunk_batches;
 pub mod command_names;
 mod connection;
 pub mod dialog;
@@ -20,6 +19,7 @@ pub mod pending_auth;
 mod movement;
 mod session;
 pub mod session_disconnect_listener;
+mod slow_client;
 mod toast;
 mod world;
 

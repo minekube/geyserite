@@ -5,9 +5,10 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/AssetUtils.java
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::future::Future;
-use std::io::Read;
-use std::path::Path;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::Duration;
 
@@ -165,11 +166,12 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
         // Without a hash there was no internet at the start, but an earlier download may still be there
         if let Some(hash) = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&java_locale)) {
             let path = MinecraftLocale::get_locale_path(config_folder, &java_locale);
-            if let Err(error) = download_locale(&path, hash).await {
+            if let Err(error) = download_locale(path, hash).await {
                 tracing::error!(%error, "Unable to download the translations for {java_locale}");
             }
         }
-        match MinecraftLocale::load_locale_from_folder(config_folder, &java_locale) {
+        let (folder, name) = (config_folder.to_owned(), java_locale.clone());
+        match on_disk(move || MinecraftLocale::load_locale_from_folder(&folder, &name)).await {
             Ok(true) => {}
             Ok(false) => tracing::warn!("Minecraft has no translations for {java_locale}"),
             Err(error) => tracing::warn!(%error, "Unable to load the translations for {java_locale}"),
@@ -178,13 +180,26 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
     LOADING.run(&java_locale, load).await;
 }
 
-async fn download_locale(path: &Path, hash: &str) -> anyhow::Result<()> {
-    let current = std::fs::read(path).is_ok_and(|file| hex(&Sha1::digest(file)) == hash);
+/// Runs in a thread of its own, as the disk can be slow
+async fn on_disk<T: Send + 'static>(work: impl FnOnce() -> io::Result<T> + Send + 'static) -> io::Result<T> {
+    tokio::task::spawn_blocking(work).await?
+}
+
+/// Reads the file in small parts
+fn hash_of(path: &Path) -> io::Result<String> {
+    let mut hash = Sha1::new();
+    io::copy(&mut File::open(path)?, &mut hash)?;
+    Ok(hex(&hash.finalize()))
+}
+
+async fn download_locale(path: PathBuf, hash: &str) -> anyhow::Result<()> {
+    let existing = path.clone();
+    let current = on_disk(move || hash_of(&existing)).await.is_ok_and(|existing| existing == hash);
     if !current {
         let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
         // The player waits for it
         let content = tokio::time::timeout(DOWNLOAD_TIMEOUT, get(&url)).await??;
-        std::fs::write(path, content)?;
+        on_disk(move || std::fs::write(path, content)).await?;
     }
     Ok(())
 }

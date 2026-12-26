@@ -23,6 +23,7 @@ mod tests;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod unix_socket;
 
+pub(crate) use cancellation::off_workers;
 pub use cancellation::{run, ErosionCancellation};
 pub use handler::ActiveHandler;
 use packet::{GeyserboundPacket, TransportType};

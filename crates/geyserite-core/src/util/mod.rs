@@ -8,6 +8,7 @@ pub mod attribute;
 pub mod block_entity_utils;
 pub mod block_utils;
 pub mod build_data;
+pub mod byte_store;
 pub mod chunk;
 pub mod code_of_conduct;
 pub mod color_utils;
