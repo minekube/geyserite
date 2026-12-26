@@ -35,13 +35,14 @@ pub struct Texture {
 impl Texture {
     /// One without a URL is as good as none, but may be next to others
     fn read(texture: &Value) -> Result<Option<Self>, String> {
-        let Some(texture) = object(texture)? else { return Ok(None) };
-        let url = text(texture.get("url"))?;
+        let Some(texture) = object(texture, "a texture")? else { return Ok(None) };
+        let url = text(texture, "url")?;
         let mut is_slim = false;
-        if let Some(metadata) = object(texture.get("metadata").unwrap_or(&Value::Null))? {
-            for (key, value) in metadata {
-                is_slim |= text(Some(value))?.as_deref() == Some("slim") && key == "model";
+        if let Some(metadata) = object(field(texture, "metadata"), "metadata")? {
+            if metadata.keys().any(|key| text(metadata, key).is_err()) {
+                return Err("metadata has something else than texts".to_string());
             }
+            is_slim = text(metadata, "model")?.as_deref() == Some("slim");
         }
         Ok(url.map(|url| Self { url, is_slim }))
     }
@@ -65,58 +66,69 @@ pub struct Textures {
     pub elytra: Option<Texture>,
 }
 
+fn field<'a>(object: &'a Map<String, Value>, name: &str) -> &'a Value {
+    object.get(name).unwrap_or(&Value::Null)
+}
+
 /// An object or null. PHP writes an empty one as an empty list, and Java takes that as well.
-fn object(value: &Value) -> Result<Option<&Map<String, Value>>, String> {
+fn object<'a>(value: &'a Value, name: &str) -> Result<Option<&'a Map<String, Value>>, String> {
     match value {
         Value::Object(object) => Ok(Some(object)),
         Value::Null => Ok(None),
         Value::Array(array) if array.is_empty() => Ok(None),
-        other => Err(format!("{other} is no object")),
+        _ => Err(format!("{name} is no object")),
     }
 }
 
 /// Java also takes numbers and booleans as texts
-fn text(value: Option<&Value>) -> Result<Option<String>, String> {
-    match value {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(value @ (Value::Number(_) | Value::Bool(_))) => Ok(Some(value.to_string())),
-        Some(other) => Err(format!("{other} is no text")),
+fn text(object: &Map<String, Value>, name: &str) -> Result<Option<String>, String> {
+    match field(object, name) {
+        Value::Null => Ok(None),
+        Value::String(text) => Ok(Some(text.clone())),
+        value @ (Value::Number(_) | Value::Bool(_)) => Ok(Some(value.to_string())),
+        _ => Err(format!("{name} is no text")),
     }
 }
 
-/// Java reads the rest as well, and refuses all textures if something else is wrong
+/// Java reads the rest of a player's profile as well, and refuses the textures if something is wrong there
 ///
 /// Ported from: `GameProfile.MinecraftTexturesPayload`
-fn check_payload(payload: &Map<String, Value>) -> Result<(), String> {
-    if let Some(id) = payload.get("profileId") {
+fn check_profile(payload: &Map<String, Value>) -> Result<(), String> {
+    if payload.contains_key("profileId") {
         // It has no dashes, and nobody looks at what comes after it
-        let id = text(Some(id))?.ok_or("the id of the profile is null")?;
+        let id = text(payload, "profileId")?.unwrap_or_default();
         if id.len() < 32 || !id.bytes().take(32).all(|it| it.is_ascii_hexdigit()) {
-            return Err(format!("{id} is no id of a profile"));
+            return Err("profileId is no UUID without dashes".to_string());
         }
     }
-    if let Some(time) = text(payload.get("timestamp"))? {
+    if let Some(time) = text(payload, "timestamp")? {
         let is_whole = |time: &f64| *time as i64 as f64 == *time;
-        time.trim().parse().ok().filter(is_whole).ok_or_else(|| format!("{time} is no time"))?;
+        time.trim().parse().ok().filter(is_whole).ok_or("timestamp is no whole number")?;
     }
-    text(payload.get("profileName"))?;
-    match payload.get("isPublic") {
-        Some(is_public @ (Value::Number(_) | Value::Object(_) | Value::Array(_))) => {
-            Err(format!("{is_public} is neither true nor false"))
-        }
-        _ => Ok(()),
+    text(payload, "profileName")?;
+    match field(payload, "isPublic") {
+        Value::Null | Value::Bool(_) | Value::String(_) => Ok(()),
+        _ => Err("isPublic is neither true nor false".to_string()),
     }
 }
 
 impl Textures {
-    /// Reads the value of a `textures` property.
+    /// Reads the value of a `textures` property of a player.
     pub fn parse(value: &str) -> Result<Self, String> {
+        Self::read(value, check_profile)
+    }
+
+    /// Reads a profile out of a mappings file, where only the textures matter. Its `profileId` can have dashes.
+    pub fn parse_from_mappings(value: &str) -> Result<Self, String> {
+        Self::read(value, |_| Ok(()))
+    }
+
+    fn read(value: &str, check: fn(&Map<String, Value>) -> Result<(), String>) -> Result<Self, String> {
         let json = BASE64.decode(value).map_err(|error| error.to_string())?;
         let json = lenient_json::parse(&String::from_utf8_lossy(&json))?;
-        let Some(payload) = object(&json)? else { return Ok(Self::default()) };
-        check_payload(payload)?;
-        let Some(textures) = object(payload.get("textures").unwrap_or(&Value::Null))? else {
+        let Some(payload) = object(&json, "the profile")? else { return Ok(Self::default()) };
+        check(payload)?;
+        let Some(textures) = object(field(payload, "textures"), "textures")? else {
             return Ok(Self::default());
         };
         let mut all = Self::default();
@@ -128,7 +140,7 @@ impl Textures {
                 "CAPE" => all.cape = texture,
                 "ELYTRA" => all.elytra = texture,
                 // They are all the same to Java, and it doesn't take the same one twice
-                _ if has_unknown => return Err(format!("{kind} is the second unknown kind of texture")),
+                _ if has_unknown => return Err("there is more than one unknown kind of texture".to_string()),
                 _ => has_unknown = true,
             }
         }
@@ -209,6 +221,38 @@ mod tests {
             "1",
         ] {
             assert!(skin(json).is_err(), "{json}");
+        }
+    }
+
+    /// Only the textures matter there
+    #[test]
+    fn profiles_in_mappings_can_have_any_other_values() {
+        for field in [
+            r#""profileId":"069a79f4-44e9-4726-a5be-fca90e38aaf5""#,
+            r#""profileId":null"#,
+            r#""timestamp":"now""#,
+            r#""isPublic":1"#,
+            r#""profileName":{}"#,
+        ] {
+            let json = format!(r#"{{{field},"textures":{{"SKIN":{{"url":"http://a/ab12"}}}}}}"#);
+            let value = base64::engine::general_purpose::STANDARD.encode(&json);
+            assert_eq!(Textures::parse_from_mappings(&value).unwrap().skin.unwrap().hash(), "ab12", "{json}");
+            assert!(Textures::parse(&value).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn errors_do_not_repeat_what_the_server_sent() {
+        for json in [
+            r#"{"profileId":"secret\n"}"#,
+            r#"{"timestamp":"secret\n"}"#,
+            r#"{"profileName":["secret\n"]}"#,
+            r#"{"textures":"secret\n"}"#,
+            r#"{"textures":{"SKIN":{"url":{"secret\n":1}}}}"#,
+            r#"{"textures":{"a":{},"secret\n":{}}}"#,
+        ] {
+            let error = Textures::parse(&base64::engine::general_purpose::STANDARD.encode(json)).unwrap_err();
+            assert!(!error.contains("secret"), "{error}");
         }
     }
 
