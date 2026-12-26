@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -343,6 +343,9 @@ pub struct GeyserSession {
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
+
+    /// How long the texts of all text displays are together
+    text_display_size: Arc<AtomicUsize>,
     game_rule_handler: GameRuleHandler,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
@@ -661,6 +664,7 @@ impl GeyserSession {
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::default(),
+            text_display_size: Arc::default(),
             game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
@@ -2433,6 +2437,10 @@ impl GeyserSession {
         &self.advancements_cache
     }
 
+    pub(crate) fn text_display_size(&self) -> Arc<AtomicUsize> {
+        self.text_display_size.clone()
+    }
+
     /// Get access to the structure block cache
     ///
     /// Based on Java's `getStructureBlockCache()` method.
@@ -3192,8 +3200,10 @@ impl GeyserSession {
     /// Sends a command to the Java server, even if Geyser has one with the same name.
     pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
-        let command_packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
-        let sent = command_packet.is_some_and(|packet| self.send_raw_java(packet));
+        let sent = self.in_java_state(|_| {
+            let packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
+            packet.is_some_and(|packet| self.send_raw_java(packet))
+        });
         // Without a server, tests see it with the other packets
         #[cfg(test)]
         if !sent {
@@ -4295,51 +4305,6 @@ impl GeyserSession {
             let level = GeyserAttributeType::ExperienceLevel;
             let attribute = BedrockAttribute::from_type(level, player.attribute_value(level));
             player.send_attributes(&session, attribute.as_slice());
-        });
-    }
-
-    /// Schedule a task to run after a delay
-    ///
-    /// Based on Java's `scheduleInEventLoop(Runnable, long, TimeUnit)` method.
-    /// This runs the provided closure after the specified delay, with access
-    /// to the session through the captured Arc.
-    ///
-    /// # Arguments
-    /// * `delay` - How long to wait before running the task
-    /// * `task` - The closure to run, receives an Arc<GeyserSession>
-    ///
-    /// # Example
-    /// ```ignore
-    /// session.schedule_in_event_loop(Duration::from_millis(25), |session| {
-    ///     session.send_arm_swing();
-    /// });
-    /// ```
-    pub fn schedule_in_event_loop<F>(&self, delay: std::time::Duration, task: F)
-    where
-        F: FnOnce(Arc<GeyserSession>) + Send + 'static,
-    {
-        let session_arc = match self.get_arc() {
-            Some(arc) => arc,
-            None => {
-                tracing::warn!("Cannot schedule task: session Arc not available");
-                return;
-            }
-        };
-
-        // Check if session is already closed
-        if self.is_closed() {
-            return;
-        }
-
-        tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-
-            session_arc.clone().execute_in_event_loop(move |session| {
-                // Only run if session is still open
-                if !session.is_closed() {
-                    task(session_arc);
-                }
-            });
         });
     }
 

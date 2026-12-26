@@ -196,14 +196,17 @@ pub fn apply(
             if let Some(DataComponentValue::Fireworks(fireworks)) =
                 components.get(DataComponentType::Fireworks)
             {
-                let explosions = fireworks.explosions.iter().map(explosion_to_bedrock);
+                // Java players can't get an item with more of them
+                const MAX_EXPLOSIONS: usize = 256;
+                let shown = &fireworks.explosions[..fireworks.explosions.len().min(MAX_EXPLOSIONS)];
+                let explosions = shown.iter().map(explosion_to_bedrock);
                 let nbt = Compound::from([
                     ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
                     ("Explosions".into(), Value::List(explosions.collect())),
                 ]);
                 tag.insert("Fireworks".into(), Value::Compound(nbt));
                 if tooltip.show_in_tooltip(DataComponentType::Fireworks) {
-                    lore.extend(firework_lore(fireworks.flight_duration, &fireworks.explosions));
+                    lore.extend(firework_lore(fireworks.flight_duration, shown));
                 }
             }
         }

@@ -35,6 +35,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::repeats::keep_last_entries;
 
 use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::{is_special, refresh_item_frame, send_block};
@@ -56,10 +57,13 @@ const AIR_BLOCK_STATE: i32 = 0;
 pub struct JavaSectionBlocksUpdateTranslator;
 
 impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlocksUpdateTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundSectionBlocksUpdatePacket) {
+    fn translate(&self, session: &GeyserSession, mut packet: ClientboundSectionBlocksUpdatePacket) {
         if packet.entries.is_empty() {
             return;
         }
+        keep_last_entries(&mut packet.entries, 16 * 16 * 16, |entry| {
+            (entry.position.x, entry.position.y, entry.position.z)
+        });
 
         tracing::trace!(
             "Section blocks update: {} blocks in section ({}, {}, {})",
@@ -202,6 +206,7 @@ mod tests {
 
     use crate::level::block::java_block::state;
     use crate::level::chunk::PackedChunk;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::standing_player;
     use crate::translator::protocol::java::JavaBlockUpdateTranslator;
 
     #[tokio::test]
@@ -272,6 +277,18 @@ mod tests {
         assert_eq!(packet.entries.len(), 2);
         assert_eq!(packet.section_x, 5);
         assert_eq!(packet.section_y, 3);
+    }
+
+    #[tokio::test]
+    async fn a_block_that_changes_very_often_is_sent_once() {
+        let session = standing_player().await;
+        session.sent_packets.lock().clear();
+        let position = BlockPos::new(3, 70, 3);
+        let entries = (0..10_001).map(|index| BlockChangeEntry { position, block: 1 + index % 2 }).collect();
+        let packet = ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries };
+        JavaSectionBlocksUpdateTranslator.translate(&session, packet);
+        assert_eq!(session.get_block_at(3, 70, 3), 1);
+        assert!(session.sent_packets.lock().iter().map(|packet| packet.len()).sum::<usize>() < 100);
     }
 
     #[test]

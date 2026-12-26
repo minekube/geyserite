@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use geyserite_protocol_java::data::component_from_json;
 pub use geyserite_protocol_java::packets::ClientboundOpenScreenPacket;
 
 use crate::inventory::{ContainerType, InventoryHolder, InventoryHolderRef};
@@ -80,7 +81,7 @@ static OLD_SMITHING_TABLE: LazyLock<Arc<dyn InventoryTranslator>> =
 
 /// Whether the title is only `{"translate": "container.upgrade"}`
 fn is_smithing_title(title: &str) -> bool {
-    let title: serde_json::Value = serde_json::from_str(title).unwrap_or_default();
+    let title: serde_json::Value = component_from_json(title).unwrap_or_default();
     title.as_object().is_some_and(|title| {
         title.get("translate").is_some_and(|key| key == "container.upgrade")
             && title.keys().all(|key| key == "translate" || key == "type")

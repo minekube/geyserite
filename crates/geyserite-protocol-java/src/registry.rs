@@ -241,15 +241,6 @@ impl MinecraftPacketRegistryBuilder {
         self
     }
 
-    /// Skip N clientbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_clientbound(mut self, count: i32) -> Self {
-        self.next_clientbound_id += count;
-        self
-    }
-
     /// Register a serverbound packet type
     ///
     /// The packet ID is automatically assigned based on registration order.
@@ -269,15 +260,6 @@ impl MinecraftPacketRegistryBuilder {
         };
 
         self.serverbound_packets.push(def);
-        self
-    }
-
-    /// Skip N serverbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_serverbound(mut self, count: i32) -> Self {
-        self.next_serverbound_id += count;
         self
     }
 

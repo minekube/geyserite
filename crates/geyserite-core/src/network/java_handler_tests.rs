@@ -42,6 +42,11 @@ async fn a_server_gets_back_the_cookie_it_stored() {
     receive(&session, ClientboundStoreCookiePacket { key: key.clone(), value: vec![1, 2, 3] });
     receive(&session, ClientboundCookieRequestPacket { key: key.clone() });
     assert_eq!(cookie_responses(&session), [(key, Some(vec![1, 2, 3]))]);
+
+    // It is the same name without the namespace
+    receive(&session, ClientboundStoreCookiePacket { key: "lobby".into(), value: vec![4] });
+    receive(&session, ClientboundCookieRequestPacket { key: "minecraft:lobby".into() });
+    assert_eq!(cookie_responses(&session), [("minecraft:lobby".into(), Some(vec![4]))]);
 }
 
 #[tokio::test]
