@@ -1009,7 +1009,6 @@ mod tests {
         components
     }
 
-    /// Many texts that are small in the packet, each of them far smaller than the limit of one text
     /// Every entry is a few bytes, but far more for the client
     #[tokio::test]
     async fn repeated_parts_of_an_item_are_limited() {
@@ -1043,6 +1042,7 @@ mod tests {
         assert!(item.nbt.as_ref().map_or(0, |nbt| nbt.len()) < 100_000);
     }
 
+    /// Many texts that are small in the packet, each of them far smaller than the limit of one text
     #[tokio::test]
     async fn the_texts_of_an_item_are_limited_together() {
         use crate::translator::text_budget::growing_text;
