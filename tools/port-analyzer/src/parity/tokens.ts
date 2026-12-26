@@ -35,6 +35,14 @@ function unescape(text: string): string {
   });
 }
 
+/** Java leaves out what all lines of a text block start with, the first line break, and spaces at the end of a line */
+function dropIndent(text: string): string {
+  const lines = text.split("\n").slice(1);
+  const indents = lines.filter((it, i) => it.trim() || i === lines.length - 1).map((it) => /^\s*/.exec(it)![0].length);
+  const indent = Math.min(...indents);
+  return lines.map((it) => it.slice(indent).trimEnd()).join("\n");
+}
+
 /** `0xFFL`, `255`, `255.0f` and `255_u8` are the same number */
 export function numberValue(literal: string): string {
   let text = literal.replace(/_/g, "").toLowerCase();
@@ -86,11 +94,29 @@ export function readTokens(source: string, language: "java" | "rust"): Token[] {
       add("name", found[1]!, found[1]!.length);
     } else if ((found = match(NAME))) add("name", found[0], found[0].length);
     else if ((found = match(NUMBER))) add("number", numberValue(found[0]), found[0].length);
-    else if (!isRust && (found = match(TEXT_BLOCK))) add("string", unescape(found[1]!), found[0].length);
+    else if (!isRust && (found = match(TEXT_BLOCK))) add("string", unescape(dropIndent(found[1]!)), found[0].length);
     else if (char === '"' && (found = match(STRING))) add("string", unescape(found[0].slice(1, -1)), found[0].length);
     else add("sign", char, 1);
   }
-  return tokens;
+  return joinTexts(tokens, isRust);
+}
+
+/** `"a" + "b"` in Java and `concat!("a", "b")` in Rust are one text, wherever the line ends */
+function joinTexts(tokens: Token[], isRust: boolean): Token[] {
+  const joined: Token[] = [];
+  let isConcat = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    const last = joined.at(-1);
+    if (isRust && token.kind === "name") isConcat = token.text === "concat" && tokens[i + 1]?.text === "!";
+    const isJoint = token.kind === "sign" && token.text === (isRust ? "," : "+") && (!isRust || isConcat);
+    const next = tokens[i + 1];
+    if (isJoint && last?.kind === "string" && next?.kind === "string") {
+      joined[joined.length - 1] = { ...last, text: last.text + next.text };
+      i++;
+    } else joined.push(token);
+  }
+  return joined;
 }
 
 /** The line of each offset, from 1. The offsets have to be asked for in ascending order. */

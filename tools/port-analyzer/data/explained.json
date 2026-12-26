@@ -44,7 +44,7 @@
    "Geyser Skin Uploader"
   ],
   "reason": "names of Java threads",
-  "java": "ff839ce5a9e8c4d3"
+  "java": "2388cd0120a6b425"
  },
  {
   "class": "CommandRegistry",
@@ -77,7 +77,7 @@
   "kind": "text",
   "value": "You have `clone-remote-port` enabled. This option ignores the `bedrock` `port` in the config, and uses the Java server port instead.",
   "reason": "clone-remote-port is @PluginSpecific, Standalone doesn't have it",
-  "java": "a6da233c46c62561"
+  "java": "12d2f455f2f8c9b0"
  },
  {
   "class": "DumpCommand",
@@ -91,7 +91,7 @@
   "member": "onSessionDisconnect",
   "value": "geyser.network.remote.outdated.proxy",
   "reason": "for BungeeCord, Velocity and ViaProxy",
-  "java": "59fe6dcba18e8fe7"
+  "java": "ea39632cd92ecfd4"
  },
  {
   "class": "ConfigMigrations",
@@ -103,7 +103,7 @@
    "use-direct-connection"
   ],
   "reason": "options of plugins, the migration removes them for Standalone",
-  "java": "ec129c904f27cf32"
+  "java": "87e6c1a6645bfb5e"
  },
  {
   "class": "BoatVehicleComponent",
@@ -185,7 +185,7 @@
    "2254393d-8430-45b0-838a-bd397828c765"
   ],
   "reason": "crates/geyserite-core/src/util/geyser_integrated_pack_util.rs writes the UUIDs as numbers",
-  "java": "9a872e688c79e3ca"
+  "java": "c8ac36c90eef36f7"
  },
  {
   "class": "ComponentConverters",
@@ -441,5 +441,1425 @@
   "value": "output=null / not output=null",
   "reason": "Java skips a recipe if there is an output and it doesn't fit, Rust asks the same with if let Some(output_item)",
   "java": "c85d6d23d289bf06"
+ },
+ {
+  "class": "Properties",
+  "reason": "mappings/block_states.json has the properties of all blocks with their values. tools/extract_block_states.ts reads them from this class, and sync:resources fails if they differ",
+  "java": "1a9e007dd5eaaa85"
+ },
+ {
+  "class": "Bedrock26_40",
+  "member": "Bedrock26_40",
+  "reason": "conversion/bedrock_26_40.rs puts the names of the 16 colors together: COLORS and MATERIALS have the order of the lines in Java, checked line by line",
+  "java": "122c221feb8471a0"
+ },
+ {
+  "class": "MapColor",
+  "reason": "level/map_color.rs has the colors 4 to 247 as one array of 0xRRGGBB, all 244 are the same as in Java. The first four are transparent",
+  "java": "c0c9da8533d547e8"
+ },
+ {
+  "class": "DisplaySlot",
+  "member": "teamColor",
+  "reason": "scoreboard/scoreboard.rs has the same match over all 16 colors",
+  "java": "28bbe97a9a32ebe5"
+ },
+ {
+  "class": "LoggingPacketHandler",
+  "member": "handle",
+  "kind": "method",
+  "reason": "only logs the name of a packet that Geyser doesn't handle, handler.rs does that with log_unhandled_bedrock",
+  "java": "296c61979384c592"
+ },
+ {
+  "class": "LoggingPacketHandler",
+  "member": "defaultHandler",
+  "kind": "method",
+  "reason": "only logs the name of a packet that Geyser doesn't handle, handler.rs does that with log_unhandled_bedrock",
+  "java": "ca86e10132518f5"
+ },
+ {
+  "class": "LoggingPacketHandler",
+  "member": "onDisconnect",
+  "reason": "end_message in network/connection_handler.rs has both texts for the reasons that our network layer gives",
+  "java": "5eec4cf7c9267214"
+ },
+ {
+  "class": [
+   "GeyserImpl",
+   "VersionCommand"
+  ],
+  "kind": "text",
+  "value": [
+   "geyser.core.dev_build",
+   "https://discord.gg/geysermc"
+  ],
+  "reason": "tells who runs a development build to report bugs to the Discord of Geyser, which isn't the place for this port",
+  "java": "8505422e4453137b"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "isProductionEnvironment",
+  "reason": "how Geyser finds out that it is a development build, only for the notice above",
+  "java": "c9a243537d0a2723"
+ },
+ {
+  "class": [
+   "GeyserSessionAdapter"
+  ],
+  "kind": "text",
+  "value": [
+   "geyser.network.remote.connect_internal",
+   "geyser.network.remote.disconnect_internal",
+   "geyser.network.remote.floodgate_explanation_plugin"
+  ],
+  "reason": "for a Java server in the same process, which only plugins have",
+  "java": "70b30152c96732bc"
+ },
+ {
+  "class": [
+   "FloodgateKeyLoader",
+   "GeyserImpl"
+  ],
+  "kind": "text",
+  "value": [
+   "geyser.bootstrap.floodgate.auto_loaded",
+   "geyser.bootstrap.floodgate.missing_key",
+   "geyser.bootstrap.floodgate.not_installed",
+   "geyser.bootstrap.floodgate.disabling"
+  ],
+  "reason": "about the Floodgate plugin next to Geyser. Standalone reads the key file of the config and says geyser.auth.floodgate.bad_key",
+  "java": "ac2b92f498c92eb2"
+ },
+ {
+  "class": "VersionCheckUtils",
+  "member": "checkForOutdatedJava",
+  "reason": "about the version of Java that runs Geyser",
+  "java": "da5cdb329266e771"
+ },
+ {
+  "class": "VersionCheckUtils",
+  "member": "checkForOutdatedFloodgate",
+  "reason": "about the Floodgate plugin next to Geyser",
+  "java": "b5dcd5c6241239fc"
+ },
+ {
+  "class": "DumpCommand",
+  "member": "execute",
+  "kind": "text",
+  "value": "geyser.commands.dump.write_error_short",
+  "reason": "fail in command/defaults/dump.rs puts _short behind the key",
+  "java": "324dea0a1141a9bd"
+ },
+ {
+  "class": "DumpCommand",
+  "member": "execute",
+  "kind": "text",
+  "value": "geyser.commands.dump.collect_error_short",
+  "reason": "what Rust collects can't fail, dump::collect returns no error",
+  "java": "324dea0a1141a9bd"
+ },
+ {
+  "class": "ExceptionHandlers",
+  "kind": "text",
+  "value": [
+   "geyser.command.invalid_sender",
+   "geyser.command.invalid_argument"
+  ],
+  "reason": "Geyser has no command that asks for a type of sender or for a typed argument, so nobody can see them",
+  "java": "6ac066044f43447b"
+ },
+ {
+  "class": "LoginEncryptionUtils",
+  "kind": "text",
+  "value": [
+   "geyser.network.encryption.line_1",
+   "geyser.network.encryption.line_2"
+  ],
+  "reason": "about a Java without the algorithms for the encryption",
+  "java": "f5b0601cb332b68"
+ },
+ {
+  "class": "LoginEncryptionUtils",
+  "member": "sendEncryptionFailedMessage",
+  "reason": "about a Java without the algorithms for the encryption",
+  "java": "3ddab8424c28014"
+ },
+ {
+  "class": "SkinManager",
+  "member": "handleBedrockSkin",
+  "kind": "text",
+  "value": [
+   "geyser.skin.bedrock.register",
+   "geyser.skin.bedrock.fail"
+  ],
+  "reason": "only with the debug mode",
+  "java": "9536191c46e2355b"
+ },
+ {
+  "class": "CommandRegistry",
+  "member": "CommandRegistry",
+  "kind": "text",
+  "reason": "the files in command/defaults have the name, description and permission of each command, command/defaults/mod.rs has the list",
+  "java": "f28a477355dbe997"
+ },
+ {
+  "class": "CustomBiomeResourcePackManager",
+  "member": "manifestJson",
+  "reason": "pack/custom_biome_resource_pack_manager.rs builds the same manifest with json!",
+  "java": "22d28b5172d8cdf5"
+ },
+ {
+  "class": "CustomBiomeResourcePackManager",
+  "member": "MIN_ENGINE_VERSION",
+  "reason": "1.26.0 is written as [1, 26, 0] in the manifest",
+  "java": "17074a0de5fb110d"
+ },
+ {
+  "class": "TropicalFishEntity",
+  "kind": "text",
+  "reason": "PREDEFINED_FISH, FISH_PATTERNS and FISH_COLORS in translator/item/item_details.rs, which has the only use of them: the lore of the bucket",
+  "java": "85791ad7c350490d"
+ },
+ {
+  "class": "ProvidedSkins",
+  "member": "PROVIDED_SKINS",
+  "reason": "skin/provided.rs puts the names together: first nine slim ones, then nine wide ones",
+  "java": "f042cc5cf9d28e8f"
+ },
+ {
+  "class": "CameraEaseType",
+  "kind": "text",
+  "reason": "camera_instruction.rs in bedrock-protocol-rs has the names of the wire",
+  "java": "5713162889f892f4"
+ },
+ {
+  "class": "JavaCommandsTranslator",
+  "member": "translate",
+  "kind": "number",
+  "value": "947",
+  "reason": "950 minus the length of the dots",
+  "java": "83744bec43033dac"
+ },
+ {
+  "class": "WebUtils",
+  "member": "postJson",
+  "kind": "number",
+  "value": "15000",
+  "reason": "read_timeout is given in seconds",
+  "java": "10b139c3671d4f4"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "nanosecondsPerTick",
+  "kind": "number",
+  "reason": "50 milliseconds",
+  "java": "a578ef86b4dc1651"
+ },
+ {
+  "class": "TurtleEntity",
+  "member": "getBabySize",
+  "kind": "number",
+  "reason": "0.3 times 0.5 is 0.15",
+  "java": "b51121d53e239f3f"
+ },
+ {
+  "class": "NetherNetServer",
+  "member": "start",
+  "kind": "text",
+  "value": [
+   "Built-in signaling cannot use port ",
+   " because the Java server already uses it. "
+  ],
+  "reason": "a plugin can have the port of the Java server, Standalone never does",
+  "java": "854e52a922a45efd"
+ },
+ {
+  "class": [
+   "GeyserWaypoint",
+   "WaypointCache"
+  ],
+  "value": [
+   "UUID",
+   "waypointId"
+  ],
+  "reason": "session/cache/waypoint_cache.rs has it as Key: the UUID, or else the id. Its group is the UUID that the client gets",
+  "java": "65766ec80ef06b9d"
+ },
+ {
+  "class": "LoginPacketHandler",
+  "member": "ENCRYPTED_INPUT_MARKER",
+  "reason": "name of a handler in a Netty pipeline",
+  "java": "543bd5b63107bba0"
+ },
+ {
+  "class": "NetherNetChannelInitialiser",
+  "member": "CONNECTION_GATE",
+  "reason": "name of a handler in a Netty pipeline",
+  "java": "f61e8c298be57a36"
+ },
+ {
+  "class": "Fraction",
+  "member": "serialVersionUID",
+  "reason": "only for the serialization of Java",
+  "java": "415770dd628ad923"
+ },
+ {
+  "class": [
+   "GeyserStandaloneBootstrap"
+  ],
+  "kind": "text",
+  "value": [
+   "geyser.bootstrap.args.gui",
+   "    --gui, --nogui         "
+  ],
+  "reason": "about the window of Geyser, which this port doesn't have. The arguments are accepted and do nothing",
+  "java": "cd16507c192d1fbf"
+ },
+ {
+  "class": "GeyserStandaloneBootstrap",
+  "member": "isHeadless",
+  "reason": "asks Java if it can show a window",
+  "java": "82a6abb40cbd9815"
+ },
+ {
+  "class": "AssetUtils",
+  "kind": "text",
+  "value": [
+   "geyser.locale.fail.latest_version",
+   "geyser.locale.fail.asset_cache",
+   "geyser.locale.download.en_us",
+   "geyser.locale.download.en_us.done",
+   "geyser.locale.fail.en_us"
+  ],
+  "gap": true,
+  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "java": "f5baa613e2c73a08"
+ },
+ {
+  "class": "MinecraftLocale",
+  "kind": "text",
+  "value": [
+   "geyser.locale.fail.invalid",
+   "geyser.locale.fail.missing",
+   "geyser.locale.fail.file",
+   "geyser.locale.fail.json"
+  ],
+  "gap": true,
+  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "java": "6cd9e9fbee489a1f"
+ },
+ {
+  "class": "JavaAddEntityTranslator",
+  "kind": "text",
+  "value": "geyser.entity.player.failed_list",
+  "gap": true,
+  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "java": "2e4d641bdd2a0ff4"
+ },
+ {
+  "class": [
+   "SkinGeometry",
+   "SessionSkinApplyEvent",
+   "SkinProvider",
+   "FakeHeadProvider"
+  ],
+  "kind": "text",
+  "value": [
+   "{\"geometry\" :{\"default\" :\"",
+   "{\"geometry\" :{\"default\" :\"geometry.humanoid.custom",
+   "\"}}",
+   "{\"geometry\" :{\"default\" :\"geometry.humanoid.customSlim\"}}",
+   "{\"geometry\" :{\"default\" :\"geometry.humanoid.customskull\"}}",
+   "{\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkull\"}}",
+   "{\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkullSlim\"}}"
+  ],
+  "reason": "shared_geometry! in skin/types.rs writes the same JSON around the name of the geometry, its test compares the text",
+  "java": "86c17cb7e9b0177c"
+ },
+ {
+  "class": "GeyserStandaloneBootstrap",
+  "member": "main",
+  "kind": "text",
+  "value": [
+   "java.util.logging.manager",
+   "org.apache.logging.log4j.jul.LogManager"
+  ],
+  "reason": "tells Java which library writes its log",
+  "java": "3bdb72c4c37c164a"
+ },
+ {
+  "class": "GeyserStandaloneBootstrap",
+  "member": "main",
+  "kind": "text",
+  "value": "[java -jar] Geyser.jar [opts]",
+  "reason": "how to start the program, which isn't a jar here",
+  "java": "3bdb72c4c37c164a"
+ },
+ {
+  "class": "GeyserStandaloneLogger",
+  "member": "logger",
+  "kind": "text",
+  "reason": "name of the logger in Java",
+  "java": "5344d16dfca25551"
+ },
+ {
+  "class": "AesCipher",
+  "member": "CIPHER_NAME",
+  "kind": "text",
+  "reason": "util/floodgate.rs uses the type Aes128Gcm for it",
+  "java": "98380b132cf1b9b7"
+ },
+ {
+  "class": "AesKeyProducer",
+  "member": "secureRandom",
+  "reason": "picks a source of randomness in Java. Rust has one, and Geyser Standalone never makes a key",
+  "java": "f8d13d2ebbf9a374"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "startInstance",
+  "kind": "text",
+  "value": "Geyser Scheduled Thread",
+  "reason": "names of threads in Java",
+  "java": "614f67934523d13f"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "startRaknet",
+  "kind": "text",
+  "reason": "number of the threads of Netty, tokio has its own",
+  "java": "3f723e1b608ede45"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "startInstance",
+  "kind": "text",
+  "value": [
+   "geyserWebrtcPort",
+   "geyserBroadcastPort",
+   "geyserRaknetPort",
+   "geyserSignalingPort"
+  ],
+  "reason": "options of the Java command line for hosters that give a port, network/server.rs reads the same from the environment",
+  "java": "614f67934523d13f"
+ },
+ {
+  "class": "RaknetServer",
+  "member": "createBootstrap",
+  "kind": "text",
+  "value": [
+   "Geyser.RakPacketLimit",
+   "Geyser.RakGlobalPacketLimit",
+   "Geyser.MaxConnectionsPerAddress"
+  ],
+  "reason": "options of the Java command line, network/raknet_server.rs reads them from the environment",
+  "java": "5b3f4a76ab125f56"
+ },
+ {
+  "class": "RaknetServer",
+  "member": "createBootstrap",
+  "kind": "text",
+  "value": "disableNativeEventLoop",
+  "reason": "turns off a part of Netty",
+  "java": "5b3f4a76ab125f56"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "setupMetrics",
+  "kind": "text",
+  "value": [
+   "minecraftServerVersion",
+   "javaVersion"
+  ],
+  "reason": "charts about the version of Java and of the server that runs a plugin, util/metrics.rs has the others",
+  "java": "1831fc158955ec41"
+ },
+ {
+  "class": [
+   "BlockRegistries",
+   "Registries"
+  ],
+  "kind": "text",
+  "value": [
+   "org.geysermc.geyser.translator.collision.CollisionRemapper",
+   "org.geysermc.geyser.translator.level.block.entity.BlockEntity",
+   "org.geysermc.geyser.translator.sound.SoundTranslator"
+  ],
+  "reason": "looks for classes with an annotation, a match in Rust",
+  "java": "101da6f97be8c5d8"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "member": "registerBedrockBlocks",
+  "kind": "text",
+  "value": "name_hash",
+  "reason": "only to compare a file of Geyser with itself, Rust has the block palettes in a table made from the same files",
+  "java": "7c55d257928e60a5"
+ },
+ {
+  "class": "CreativeItemRegistryPopulator",
+  "member": "createItemData",
+  "kind": "text",
+  "value": "name_hash",
+  "reason": "only for the file that Rust has as well, it takes the block by its other values",
+  "java": "884589e4da61aa07"
+ },
+ {
+  "class": "ConversionHelper",
+  "kind": "text",
+  "reason": "a mistake in the lists of this program itself",
+  "java": "458a6f5b2221df98"
+ },
+ {
+  "class": [
+   "SingleDefinitionReader",
+   "LegacyDefinitionReader"
+  ],
+  "member": "readDefinition",
+  "kind": "text",
+  "value": [
+   "single item definition",
+   "legacy item definition",
+   "item definition (bedrock identifier="
+  ],
+  "reason": "only names the place in a file for an error, serde says the line",
+  "java": "5eb75c16747f4ad8"
+ },
+ {
+  "class": "CpuUtils",
+  "kind": "text",
+  "value": [
+   "\\s+:\\s",
+   "reg query \"HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\" /v ProcessorNameString"
+  ],
+  "reason": "util/cpu_utils.rs asks the same in other words",
+  "java": "ed358f660f350fb7"
+ },
+ {
+  "class": "InventoryUtils",
+  "member": "debugInventory",
+  "kind": "text",
+  "reason": "only in the debug log",
+  "java": "ca3e4682b71e34e8"
+ },
+ {
+  "class": "InventoryUtils",
+  "member": "debugInventory",
+  "reason": "only for the debug log",
+  "java": "ca3e4682b71e34e8"
+ },
+ {
+  "class": "InventoryTranslator",
+  "member": "rejectRequest",
+  "kind": "text",
+  "reason": "only for whoever works on Geyser",
+  "java": "53517849a76679d9"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "getDebugInfo",
+  "kind": "text",
+  "reason": "block_break.rs, the only one who asks, logs the name of the player",
+  "java": "ab270b49ab486599"
+ },
+ {
+  "class": "FileUtils",
+  "member": "calculateSHA1",
+  "kind": "text",
+  "reason": "calculate_sha1 uses the type Sha1",
+  "java": "78d7286a4e8200a7"
+ },
+ {
+  "class": "JavaRegistryLookup",
+  "kind": "text",
+  "reason": "text of an exception for whoever works on Geyser",
+  "java": "9cc68c1c717df254"
+ },
+ {
+  "class": "RegistryEntryData",
+  "member": "bind",
+  "kind": "text",
+  "reason": "text of an exception for whoever works on Geyser",
+  "java": "b651028b1252df3e"
+ },
+ {
+  "class": "NetherNetServer",
+  "kind": "text",
+  "value": [
+   "NetherNet Built-in Signaling",
+   "NetherNet Provider"
+  ],
+  "reason": "names of threads in Java",
+  "java": "1d72b87817af9fc9"
+ },
+ {
+  "class": "NetherNetServer",
+  "member": "storeOperatorAction",
+  "kind": "text",
+  "value": [
+   "posix",
+   "rw-------"
+  ],
+  "reason": "host_identity.rs and identity.rs in bedrock-protocol-rs give the file the same rights, 0o600",
+  "java": "d9832a5924129957"
+ },
+ {
+  "class": "WebUtils",
+  "member": "findSrvRecord",
+  "kind": "text",
+  "reason": "util/web_utils.rs asks for the same name with srv_lookup",
+  "java": "285e7cb78fcc7e06"
+ },
+ {
+  "class": "WebUtils",
+  "member": "postJson",
+  "kind": "text",
+  "value": "Retry-After",
+  "reason": "reqwest has it as RETRY_AFTER",
+  "java": "10b139c3671d4f4"
+ },
+ {
+  "class": "StatisticFormatters",
+  "member": "FORMAT",
+  "kind": "text",
+  "reason": "group_thousands in util/statistics.rs, with two digits behind the point",
+  "java": "4aeb85c297f9a0d2"
+ },
+ {
+  "class": "SkinConversionWatcher",
+  "member": "checkHandshake",
+  "kind": "text",
+  "reason": "text of an exception that only the debug log shows",
+  "java": "8e7c7c67c99e6fb0"
+ },
+ {
+  "class": "SkullResourcePackManager",
+  "kind": "text",
+  "reason": "pack/skull_resource_pack_manager.rs has the same paths below skull_resource_pack/, its test reads them from the finished pack",
+  "java": "4db4b0f786b008bc"
+ },
+ {
+  "class": "GeyserLocale",
+  "member": "loadGeyserLocale",
+  "kind": "text",
+  "value": "geyser.language.load_failed",
+  "reason": "for a broken file in the jar, Rust has the languages inside the program",
+  "java": "13e8a449a2633fbb"
+ },
+ {
+  "class": "CustomSkullRegistryPopulator",
+  "member": "populate",
+  "kind": "text",
+  "value": "geyser.config.failed",
+  "reason": "the port says which file it couldn't read",
+  "java": "72293456b5dec676"
+ },
+ {
+  "class": "NetherNetConnectionStats",
+  "kind": "text",
+  "gap": true,
+  "reason": "/geyser nethernet stats leaves out retransmit timeout, windows, retransmissions and gap reports, as the WebRTC library doesn't tell them",
+  "java": "ef5fe4d3c7d26587"
+ },
+ {
+  "class": "GeyserSessionAdapter",
+  "member": "packetError",
+  "kind": "text",
+  "value": "geyser.network.downstream_error",
+  "reason": "a packet that can't be read is logged by log_failure in network/unhandled_packets.rs as geyser.network.translator.packet.failed, and the session goes on as in Java",
+  "java": "a14b7b49f0259f63"
+ },
+ {
+  "class": "ClickPlan",
+  "member": "ClickLimitException.ClickLimitException",
+  "kind": "text",
+  "reason": "text of an exception that is always caught, ClickLimitReached in Rust",
+  "java": "24ca10eb8545160d"
+ },
+ {
+  "class": "GeyserStandaloneBootstrap",
+  "member": "main",
+  "kind": "text",
+  "value": "geyser.bootstrap.args.config_specified",
+  "gap": true,
+  "reason": "Java says which config file it uses after -c, arguments.rs says nothing",
+  "java": "3bdb72c4c37c164a"
+ },
+ {
+  "class": "ConfigLoader",
+  "member": "load",
+  "kind": "text",
+  "value": "geyser.config.failed",
+  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "gap": true,
+  "java": "b90508eb08129bd5"
+ },
+ {
+  "class": "NewsItemMessage",
+  "kind": "name",
+  "reason": "util/news_item.rs finds the text by the number of the message, whose names nothing else uses",
+  "java": "a2877c570fdbf9b6"
+ },
+ {
+  "class": "WebsocketEventType",
+  "kind": "name",
+  "reason": "skin/uploader/legacy.rs compares the numbers of the messages",
+  "java": "4f1e57e3eefe0397"
+ },
+ {
+  "class": "LegacySkinUploader",
+  "member": "LegacySkinUploader",
+  "kind": "constant",
+  "value": [
+   "SUBSCRIBER_CREATED",
+   "SUBSCRIBER_COUNT",
+   "SKIN_UPLOADED",
+   "LOG_MESSAGE",
+   "NEWS_ADDED"
+  ],
+  "reason": "skin/uploader/legacy.rs compares the numbers of the messages",
+  "java": "a1fea7326ed2ea9"
+ },
+ {
+  "class": "GeyserBootstrap",
+  "member": "getLogsPath",
+  "kind": "text",
+  "reason": "GeyserBootstrap::log_file, which log_file.rs in geyserite-standalone answers with the same path",
+  "java": "96ae30eb249c1713"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "IP_REGEX",
+  "kind": "text",
+  "reason": "geyser.rs asks the parser of addresses of Rust, which is stricter with numbers above 255 and also knows IPv6",
+  "java": "cf118a95e0b33f0b"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "initialize",
+  "kind": "text",
+  "value": "#.###",
+  "reason": "geyser.rs writes three digits and cuts the zeros",
+  "java": "34449f0d71856af6"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "startInstance",
+  "kind": "text",
+  "value": [
+   "NetherNet (WebRTC)",
+   "-1"
+  ],
+  "reason": "options of the Java command line for hosters that give a port, network/server.rs reads the same from the environment",
+  "java": "614f67934523d13f"
+ },
+ {
+  "class": "GeyserCustomBiomeDefinition",
+  "kind": "text",
+  "value": [
+   "^[a-z0-9._-]+:[a-z0-9._-]+$",
+   "^[a-z0-9_.]+(:[a-z0-9_.]+)?$"
+  ],
+  "reason": "with_identifier and with_tag in api/src/biome/custom.rs check the same characters",
+  "java": "858df97ab1fb360c"
+ },
+ {
+  "class": "GeyserCustomBiomeDefinition",
+  "member": "Builder.tag",
+  "kind": "constant",
+  "value": "BIOME_TAG",
+  "reason": "with_tag in api/src/biome/custom.rs checks the same characters",
+  "java": "cbc4e64c9b0ad539"
+ },
+ {
+  "class": "GeyserPermission",
+  "kind": "name",
+  "value": [
+   "NOT_BEDROCK",
+   "NOT_PLAYER"
+  ],
+  "reason": "command/registry.rs refuses with a NoPermission of its own, bedrock_only gives the text",
+  "java": "4a64d5132644d90d"
+ },
+ {
+  "class": "DumpInfo",
+  "member": "NetworkInfo.checkDockerBasic",
+  "kind": "text",
+  "value": [
+   "nix",
+   "nux",
+   "aix"
+  ],
+  "reason": "the file only exists on Linux, in_docker needs no name for it",
+  "java": "129e80e4501bc00f"
+ },
+ {
+  "class": "DumpInfo",
+  "member": "RamInfo.RamInfo",
+  "kind": "constant",
+  "value": "MEGABYTE",
+  "reason": "memory of the Java machine",
+  "java": "a6e5f19dee294b9"
+ },
+ {
+  "class": "DumpInfo",
+  "member": "PackInfo.PackInfo",
+  "kind": "text",
+  "value": "%.2f MB",
+  "reason": "dump/mod.rs writes {:.2} MB",
+  "java": "55ed1a7377c0df7c"
+ },
+ {
+  "class": [
+   "EntityTypeBase",
+   "EntityTypeDefinition",
+   "VanillaEntityType"
+  ],
+  "member": "Builder.addTranslator",
+  "kind": "constant",
+  "value": "EM",
+  "reason": "a type parameter of Java",
+  "java": "925ac1f8f1ffc611"
+ },
+ {
+  "class": "EntityMetadataTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "EM",
+  "reason": "a type parameter of Java",
+  "java": "8e37f002eeb7bff9"
+ },
+ {
+  "class": "GeyserEntityProperties",
+  "member": "ENTITY_PROPERTY_PATTERN",
+  "kind": "text",
+  "reason": "entity/bedrock_definition.rs refuses the name with InvalidPropertyName",
+  "java": "e59b5979f6de90b4"
+ },
+ {
+  "class": "AbstractEnumProperty",
+  "member": "VALUE_VALIDATION_REGEX",
+  "kind": "text",
+  "reason": "valid_enum_value in entity/bedrock_definition.rs checks the same characters and the length",
+  "java": "a639c0dbeb97f8af"
+ },
+ {
+  "class": "ArmadilloEntity",
+  "member": "setArmadilloState",
+  "kind": "constant",
+  "value": "UNROLLING",
+  "reason": "JAVA_STATES in armadillo.rs has the states in the order of Java",
+  "java": "5f800565651524d1"
+ },
+ {
+  "class": "GeyserExtensionDescription",
+  "kind": "text",
+  "value": [
+   "[a-z][a-z0-9-_]{0,63}",
+   "^[A-Za-z_.-]+$"
+  ],
+  "reason": "extension/description.rs has the same expression with ^, $ and \\-",
+  "java": "b3a6d429ffcf447c"
+ },
+ {
+  "class": "GeyserExtensionDescription",
+  "member": "fromYaml",
+  "kind": "text",
+  "value": "geyser.extensions.load.failed_api_format",
+  "reason": "text of an exception, InvalidApiVersion in extension/description.rs. Nothing shows it, as extensions for Java are only named",
+  "java": "2479b42c59013bd2"
+ },
+ {
+  "class": "GeyserExtensionLoader",
+  "kind": "text",
+  "value": [
+   "^.+\\.jar$",
+   "geyser.extensions.update.failed",
+   "geyser.extensions.load.failed_with_name"
+  ],
+  "reason": "loads jars. Extensions for the port are part of the program, java_extensions names the jars that it can't run",
+  "java": "2a2fab0b9610c28f"
+ },
+ {
+  "class": "GeyserExtensionLoader",
+  "member": "loadAllExtensions",
+  "kind": "constant",
+  "value": [
+   "COMPATIBLE",
+   "HUMAN_DIFFER"
+  ],
+  "reason": "loads jars. Extensions for the port are part of the program, the compiler checks their version of the API",
+  "java": "cd75e46090648092"
+ },
+ {
+  "class": "GeyserExtensionManager",
+  "member": "disable",
+  "kind": "text",
+  "value": "geyser.extensions.disable.failed",
+  "reason": "Extension::disable can't fail in Rust",
+  "java": "b215fe3451366dff"
+ },
+ {
+  "class": "GeyserCameraAnimation",
+  "member": "Builder.checkTime",
+  "kind": "text",
+  "reason": "text of an exception for whoever writes an extension",
+  "java": "1778c2bbb5dbadd5"
+ },
+ {
+  "class": "GeyserCameraData",
+  "member": "lookAt",
+  "kind": "text",
+  "value": "lookAt offset",
+  "reason": "text of an exception for whoever writes an extension",
+  "java": "a6e22647d191d7dc"
+ },
+ {
+  "class": "GeyserCameraSet",
+  "member": "Free.Builder.lookAt",
+  "kind": "text",
+  "value": "lookAt offset",
+  "reason": "text of an exception for whoever writes an extension",
+  "java": "e509b93c5bb3fe80"
+ },
+ {
+  "class": "Click",
+  "kind": "name",
+  "value": [
+   "SWAP_TO_HOTBAR_1",
+   "SWAP_TO_HOTBAR_2",
+   "SWAP_TO_HOTBAR_3",
+   "SWAP_TO_HOTBAR_4",
+   "SWAP_TO_HOTBAR_5",
+   "SWAP_TO_HOTBAR_6",
+   "SWAP_TO_HOTBAR_7",
+   "SWAP_TO_HOTBAR_8",
+   "SWAP_TO_HOTBAR_9"
+  ],
+  "reason": "click.rs has one SwapToHotbar(slot) for the nine keys",
+  "java": "cd517c764eea8da2"
+ },
+ {
+  "class": "Click",
+  "kind": "constant",
+  "value": [
+   "SLOT_1",
+   "SLOT_2",
+   "SLOT_3",
+   "SLOT_4",
+   "SLOT_5",
+   "SLOT_6",
+   "SLOT_7",
+   "SLOT_8",
+   "SLOT_9"
+  ],
+  "reason": "click.rs has one SwapToHotbar(slot) for the nine keys",
+  "java": "cd517c764eea8da2"
+ },
+ {
+  "class": "ClickPlan",
+  "member": "simulateAction",
+  "kind": "constant",
+  "value": [
+   "SWAP_TO_HOTBAR_1",
+   "SWAP_TO_HOTBAR_2",
+   "SWAP_TO_HOTBAR_3",
+   "SWAP_TO_HOTBAR_4",
+   "SWAP_TO_HOTBAR_5",
+   "SWAP_TO_HOTBAR_6",
+   "SWAP_TO_HOTBAR_7",
+   "SWAP_TO_HOTBAR_8",
+   "SWAP_TO_HOTBAR_9"
+  ],
+  "reason": "click.rs has one SwapToHotbar(slot) for the nine keys",
+  "java": "f12b6c3376cd4612"
+ },
+ {
+  "class": "Click",
+  "kind": "constant",
+  "value": [
+   "DROP_FROM_SELECTED",
+   "DROP_SELECTED_STACK"
+  ],
+  "reason": "DropItemAction in serverbound.rs has the same two numbers, DropOne and DropStack",
+  "java": "cd517c764eea8da2"
+ },
+ {
+  "class": "FrontAndTop",
+  "kind": "name",
+  "reason": "mappings/block_states.json has the orientations of crafters and jigsaws, compared by tools/extract_block_states.ts",
+  "java": "82e8327781e53ae8"
+ },
+ {
+  "class": "MinecraftHasher",
+  "member": "nbtObjectToCompressedString",
+  "kind": "text",
+  "reason": "takes the line breaks out that the NBT library of Java writes",
+  "java": "52893e65e1d2eeae"
+ },
+ {
+  "class": "CameraPresetRegistry",
+  "member": "Entry.defaultScheme",
+  "kind": "constant",
+  "value": "DEFAULT_SCHEME",
+  "reason": "control_scheme in session/camera/presets.rs takes the default of CameraControlScheme",
+  "java": "dab7d5b521a27221"
+ },
+ {
+  "class": "TextDisplayEntity",
+  "member": "applyTransformation",
+  "kind": "constant",
+  "value": "LSR",
+  "reason": "name of a variable",
+  "java": "5922440de0f4e61"
+ },
+ {
+  "class": "CustomBlockRegistryPopulator",
+  "member": "populateNonVanilla",
+  "kind": "constant",
+  "value": [
+   "MIN_CUSTOM_RUNTIME_ID",
+   "JAVA_BLOCKS_SIZE"
+  ],
+  "reason": "NonVanillaBlocks::new in level/block/java_block.rs compares the number with the ones of vanilla",
+  "java": "cb37def8b9957ae0"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "UNKNOWN_LOG_NAME",
+  "kind": "text",
+  "reason": "for a player who isn't logged in. refuses_login in session/lifecycle.rs logs the empty name",
+  "java": "774862a637867c79"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "authenticateWithAuthChain",
+  "kind": "text",
+  "value": "mcProfile",
+  "reason": "saved-auth-chains.json of a Geyser for Java can't be read, whatever its version, so its players log in once more",
+  "gap": true,
+  "java": "86e12708a2926adc"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "connectDownstream",
+  "kind": "constant",
+  "value": [
+   "CLIENT_HOST",
+   "CLIENT_PORT",
+   "FOLLOW_TRANSFERS",
+   "AUTOMATIC_KEEP_ALIVE_MANAGEMENT",
+   "SEND_BLANK_KNOWN_PACKS_RESPONSE"
+  ],
+  "reason": "options of the network library of Java. network/downstream.rs connects by itself and does none of this on its own",
+  "java": "e974bd4760006927"
+ },
+ {
+  "class": "PendingMicrosoftAuthentication",
+  "member": "AuthenticationTask.performLoginAttempt",
+  "kind": "constant",
+  "value": [
+   "AUTH_CLIENT",
+   "FLOW_EXECUTOR"
+  ],
+  "reason": "threads and connections of Java, tokio and reqwest have their own",
+  "java": "962c3cbf16dcb8a6"
+ },
+ {
+  "class": "MinecraftLocale",
+  "kind": "text",
+  "value": [
+   "assets/minecraft/lang/en_us.json",
+   "assets/minecraft/lang/deprecated.json"
+  ],
+  "reason": "text/minecraft_locale.rs puts the name of the file behind assets/minecraft/lang/",
+  "java": "6cd9e9fbee489a1f"
+ },
+ {
+  "class": "VersionCheckUtils",
+  "member": "checkForGeyserUpdate",
+  "kind": "text",
+  "value": "\\{1\\}",
+  "reason": "util/version_check_utils.rs replaces it with the link in the same colors",
+  "java": "337e149f13c600c6"
+ },
+ {
+  "class": "WebUtils",
+  "member": "postForm",
+  "kind": "text",
+  "value": "application/x-www-form-urlencoded",
+  "reason": "reqwest sets it for a form",
+  "java": "4d2ca29b891e9a45"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "EMPTY_BLOCK_STORAGE",
+  "reason": "GeyserChunkSection::with_storage gets an empty list",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "BedrockStyleWriter",
+  "member": "pushStyle",
+  "kind": "constant",
+  "value": "IF_ABSENT_ON_TARGET",
+  "reason": "push_style in translator/bedrock_style_writer.rs takes from the parent what the style doesn't say",
+  "java": "8dfdada59ae0dfee"
+ },
+ {
+  "class": "GeyserInstrument",
+  "member": "BedrockInstrument.BedrockInstrument",
+  "kind": "text",
+  "reason": "inventory/instrument.rs has the eight names written out",
+  "java": "b674d4e3217a21ff"
+ },
+ {
+  "class": "RegistryHasher",
+  "member": "DATA_COMPONENT_KEY",
+  "kind": "constant",
+  "value": "KEY_REMOVAL",
+  "reason": "item_stack in data_component_hashers.rs puts ! before the name",
+  "java": "2819e51d7e374a1a"
+ },
+ {
+  "class": "ObjectContentsType",
+  "member": "ATLAS",
+  "kind": "constant",
+  "value": "DEFAULT_ATLAS",
+  "reason": "component_hasher.rs takes blocks for it",
+  "java": "774aee14d3861d25"
+ },
+ {
+  "class": "CollisionManager",
+  "member": "DECIMAL_FORMAT",
+  "kind": "text",
+  "reason": "collision_manager.rs writes five digits with {y:.5}, reading it again drops the zeros",
+  "java": "ac928fd099d95c1d"
+ },
+ {
+  "class": "ConnectionRequests",
+  "member": "accept",
+  "kind": "text",
+  "value": "<Proxy IP address withheld>",
+  "reason": "privacy.rs has one text for everything that may not be logged",
+  "java": "b365318b227829c3"
+ },
+ {
+  "class": "GeyserNetwork",
+  "member": "matches",
+  "kind": "text",
+  "value": ":*",
+  "reason": "network/api/pipeline.rs cuts the * and compares the start",
+  "java": "7a8a4d96579e5985"
+ },
+ {
+  "class": "NetherNetServer",
+  "member": "HEADER_NAME",
+  "kind": "text",
+  "reason": "network/nethernet_server.rs checks the same characters",
+  "java": "c2332e133c98a0cc"
+ },
+ {
+  "class": "NetherNetServer",
+  "member": "startInbuilt",
+  "kind": "constant",
+  "value": [
+   "NETHER_SERVER_PROXY_PROTOCOL",
+   "NETHER_SERVER_PREFER_PROXIED_ADDRESS",
+   "NETHER_SERVER_ICE_ADDRESS"
+  ],
+  "reason": "options of Netty, fields of the plan in network/nethernet_server.rs",
+  "java": "5b6f3e715c483427"
+ },
+ {
+  "class": "CustomBiomeResourcePackManager",
+  "kind": "text",
+  "value": [
+   "#050533",
+   "#%06X"
+  ],
+  "reason": "custom_biome_resource_pack_manager.rs has the color as [5, 5, 51] and its test compares #050533",
+  "java": "8d6194dadaa43870"
+ },
+ {
+  "class": "ResourcePackLoader",
+  "member": "PACK_MATCHER",
+  "kind": "text",
+  "reason": "resource_pack_loader.rs compares the end of the name with zip and mcpack",
+  "java": "3990071b52728d01"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "kind": "name",
+  "reason": "says in which order Java loads the blocks, Rust reads them from a table made at build time",
+  "java": "54de6ce2765a225a"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "member": "populate",
+  "kind": "constant",
+  "value": [
+   "PRE_INIT",
+   "POST_INIT",
+   "INIT_JAVA",
+   "INIT_BEDROCK"
+  ],
+  "reason": "says in which order Java loads the blocks, Rust reads them from a table made at build time",
+  "java": "86549fc049dcbccc"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "kind": "text",
+  "value": [
+   "bedrock/data_driven_blocks.%s.nbt",
+   "mappings/blocks.nbt",
+   "bedrock_mappings"
+  ],
+  "reason": "registry/bedrock_blocks.rs reads a table that is made from the same files at build time",
+  "java": "54de6ce2765a225a"
+ },
+ {
+  "class": "DataComponentRegistryPopulator",
+  "member": "load",
+  "kind": "text",
+  "value": "mappings/item_data_components.json",
+  "reason": "Rust reads a table that is made from this file at build time",
+  "java": "978b272905894e32"
+ },
+ {
+  "class": "Registries",
+  "member": "BIOMES_NBT",
+  "kind": "text",
+  "value": "bedrock/biome_definitions.dat",
+  "reason": "Rust reads a table that is made from this file at build time",
+  "java": "520c69040f625090"
+ },
+ {
+  "class": "CustomSkullRegistryPopulator",
+  "member": "SKULL_HASH_PATTERN",
+  "kind": "text",
+  "reason": "define_skull in custom_skull.rs checks the same characters",
+  "java": "a509d660c9247f4a"
+ },
+ {
+  "class": "CustomSkull",
+  "member": "addDefaultPermutation",
+  "kind": "text",
+  "reason": "condition in registry/custom_types/custom_skull.rs writes it for any two numbers",
+  "java": "4c824c1ddb787cbf"
+ },
+ {
+  "class": "SoundMapping",
+  "member": "read",
+  "kind": "text",
+  "reason": "text of an exception for a broken file of Geyser itself",
+  "java": "2e858caa4077c34e"
+ },
+ {
+  "class": "BlockBreakHandler",
+  "kind": "constant",
+  "value": [
+   "START_DESTROY_BLOCK",
+   "STOP_DESTROY_BLOCK",
+   "ABORT_DESTROY_BLOCK"
+  ],
+  "reason": "MCProtocolLib names the actions differently: StartedDigging, FinishedDigging and CancelledDigging in serverbound.rs",
+  "java": "1b7b3662e7eb18f"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "requestOffhandSwap",
+  "kind": "constant",
+  "value": "SWAP_ITEM_WITH_OFFHAND",
+  "reason": "SwapItemInHand in serverbound.rs",
+  "java": "7f2b12289a2f3d17"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "sendJavaClientSettings",
+  "kind": "constant",
+  "value": "RIGHT_HAND",
+  "reason": "main_hand is 1 for the right hand in serverbound.rs",
+  "java": "d9e0120fde22a829"
+ },
+ {
+  "class": "BedrockClientData",
+  "member": "LANGUAGE_CODE",
+  "kind": "text",
+  "reason": "is_language_code in auth/client_data.rs checks the same, with a test",
+  "java": "de13cd9fd5f4c8dd"
+ },
+ {
+  "class": [
+   "FakeHeadProvider",
+   "SkinProvider"
+  ],
+  "kind": "text",
+  "value": "geyser.skin.fail",
+  "reason": "for an exception. In Rust the functions return the skin of Mojang instead and log why in skin/provider.rs",
+  "java": "3a93724fef38bc66"
+ },
+ {
+  "class": "AsteriskSerializer",
+  "member": "censor",
+  "kind": "text",
+  "reason": "censor_endpoint in text/asterisk.rs puts the brackets around ***, with a test",
+  "java": "fe3962725bef7c8d"
+ },
+ {
+  "class": "MinecraftTranslationRegistry",
+  "member": "escapeBraces",
+  "kind": "text",
+  "reason": "minecraft_translation_registry.rs has the same expression, with the { inside the brackets escaped",
+  "java": "a8b586d72547d335"
+ },
+ {
+  "class": "BrewingInventoryTranslator",
+  "member": "updateProperty",
+  "kind": "constant",
+  "reason": "BREW_TIME, FUEL_AMOUNT and FUEL_TOTAL in translator/inventory/brewing.rs",
+  "java": "9d8c7c41ad21818e"
+ },
+ {
+  "class": "ItemTranslator",
+  "member": "ATTRIBUTE_FORMAT",
+  "kind": "text",
+  "reason": "format_decimal in translator/item/item_translator.rs",
+  "java": "cdafdc06032e52f0"
+ },
+ {
+  "class": "BedrockCommandBlockUpdateTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "REPEATING",
+  "reason": "Repeat in command_block_update.rs",
+  "java": "2d2f9018ce7df36b"
+ },
+ {
+  "class": "BedrockPositionTrackingDBClientRequestTranslator",
+  "member": "translate",
+  "kind": "text",
+  "reason": "session.rs writes 0x{tracking_id:08X}",
+  "java": "eb0f4dcb873dc0ec"
+ },
+ {
+  "class": "JavaCommandsTranslator",
+  "member": "createFakeHelpCommand",
+  "kind": "text",
+  "reason": "aliases in translator/protocol/java/commands.rs puts Aliases behind the name of any command",
+  "java": "1e646588adac5332"
+ },
+ {
+  "class": "JavaEntityEventTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": [
+   "LIVING_EQUIPMENT_BREAK_HEAD",
+   "LIVING_EQUIPMENT_BREAK_CHEST",
+   "LIVING_EQUIPMENT_BREAK_LEGS",
+   "LIVING_EQUIPMENT_BREAK_OFF_HAND"
+  ],
+  "reason": "in the range from LIVING_EQUIPMENT_BREAK_MAIN_HAND to LIVING_EQUIPMENT_BREAK_FEET in entity_event.rs",
+  "java": "c1fc381fbddc894f"
+ },
+ {
+  "class": "JavaEntityEventTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "SQUID_RESET_ROTATION",
+  "reason": "does nothing in Java, only keeps it out of the debug log",
+  "java": "c1fc381fbddc894f"
+ },
+ {
+  "class": "JavaGameEventTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "SEEN_BEFORE",
+  "reason": "the value 0 of WIN_GAME in game_event.rs",
+  "java": "34a3224ffe5472ff"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "getStyleFromNbtMap",
+  "kind": "constant",
+  "value": "HEX_CHARACTER",
+  "reason": "the # in front of a color",
+  "java": "df5477472b04f7f9"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "LEGACY_COLOR",
+  "kind": "text",
+  "reason": "translator/component.rs looks at the character behind the section sign",
+  "java": "b2319b1a5f8e35f6"
+ },
+ {
+  "class": "GeyserIntegratedPackUtil",
+  "member": "warnMessageLocation",
+  "kind": "text",
+  "value": "(registered with codec: %s)",
+  "reason": "says who registered the pack, which in Rust can only be an extension",
+  "java": "3094ed0b1828eef1"
+ },
+ {
+  "class": "JsonUtils",
+  "member": "createGson",
+  "kind": "text",
+  "reason": "asks an old version of Gson whether it can read records",
+  "java": "41854355d89a666"
+ },
+ {
+  "class": "StatisticsUtils",
+  "member": "CONTENT_PATTERN",
+  "kind": "text",
+  "reason": "util/statistics.rs translates each key of the line by itself",
+  "java": "463ed9d6250fa867"
+ },
+ {
+  "class": "RakConnectionRequestHandler",
+  "kind": "constant",
+  "value": [
+   "ID_OPEN_CONNECTION_REQUEST_1",
+   "ID_CONNECTION_BANNED"
+  ],
+  "reason": "rak-rs answers a client that isn't accepted with CONNECTION_BANNED, network/raknet_server.rs only decides",
+  "java": "17a329203d82fef"
+ },
+ {
+  "class": "CustomItemRegistryPopulator",
+  "member": "createComponentNbt",
+  "kind": "number",
+  "value": [
+   "16711680",
+   "65280",
+   "255",
+   "8"
+  ],
+  "reason": "custom_item_components.rs takes the three bytes of the color",
+  "java": "86c2e9e75cb0c31"
+ },
+ {
+  "class": "SkinProvider",
+  "member": "static",
+  "kind": "number",
+  "reason": "EMPTY_SKIN_IMAGE in skin/provider.rs has the colors as four bytes",
+  "java": "c99cf7cdf18fd8d1"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "LOCALIZATION_PATTERN",
+  "kind": "text",
+  "reason": "translator/component.rs looks for %s and %1$s by itself, with its own test",
+  "java": "67cfa95e716c9732"
+ },
+ {
+  "class": "BlockRegistryPopulator",
+  "member": "registerBedrockBlocks",
+  "kind": "text",
+  "value": "minecraft:command_block[conditional=false,facing=north]",
+  "reason": "only for the minecart with a command block, default_block_minecart.rs looks for the same state",
+  "java": "7c55d257928e60a5"
  }
 ]

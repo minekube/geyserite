@@ -31,7 +31,8 @@ A finding is a place to read. Port what is missing, or say in data/explained.jso
   --confirm         The reasons in data/explained.json for the classes are still right, though Java has changed there.
                     Without a class: for all reasons that are new
   --accept          Take what is gone out of data/unread.json, the list of findings that nobody has read yet
-  --accept-new      Put new findings there as well. For a new kind of finding or a move to a newer Geyser, not for a port`;
+  --accept-new      Put new findings there as well. For a new kind of finding or a move to a newer Geyser, not for a port.
+                    What no Rust file mentions stays new until it is ported or has a reason`;
 
 const { values: options, positionals: classes } = parseArgs({
   allowPositionals: true,

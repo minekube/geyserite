@@ -60,6 +60,39 @@ describe("compareClass", () => {
     expect(values(RUST.replace(right!, wrong!))).toEqual(findings);
   });
 
+  test.each<[string, string, string, string]>([
+    ["a key that looks like a format", '"%disconnect.lost"', '"%disconnect.lost"', '"%disconnect.lots"'],
+    ["a text in two parts", '"first part " + "second part"', 'concat!("first part ", "second part")', 'concat!("first part ", "other part")'],
+    ["a text with the line break elsewhere", '"first part " + "second part"', '"first part \\\n        second part"', '"first part \\\n        other part"'],
+    ["a text block", '"""\n        {\n          "size": [1, 2]\n        }"""', 'r#"{"size":[1,2]}"#', 'r#"{"size":[1,3]}"#'],
+  ])("reads %s", (_, java, right, wrong) => {
+    const source = `package org.geysermc.geyser.util;\nclass Sample {\n    void run(Session session) {\n        session.send(${java});\n    }\n}`;
+    const port = (text: string) => `//! Ported from: org/geysermc/geyser/util/Sample.java\npub fn run(session: &Session) {\n    session.send(${text});\n}\n`;
+    expect(compare(port(right), {}, source)).toEqual([]);
+    expect(compare(port(wrong), {}, source).length).toBeGreaterThan(0);
+  });
+
+  test("the arguments of an enum value can stand in one match each", () => {
+    const java = `package org.geysermc.geyser.util;\nenum Sample {\n    SLOW("walk", 17), FAST("run", 23);\n    Sample(String name, int speed) {}\n}`;
+    const port = (speed: number) => `//! Ported from: org/geysermc/geyser/util/Sample.java
+enum Sample { Slow, Fast }
+impl Sample {
+    fn name(self) -> &'static str { match self { Self::Slow => "walk", Self::Fast => "run" } }
+    fn speed(self) -> i32 { match self { Self::Slow => ${speed}, Self::Fast => 23 } }
+}
+`;
+    expect(compare(port(17), {}, java)).toEqual([]);
+    expect(compare(port(23), {}, java).map((it) => `${it.member} ${it.value}`)).toEqual(["SLOW 17"]);
+  });
+
+  test("a method can have another name if one function has all of it", () => {
+    const java = `package org.geysermc.geyser.util;\nclass Sample {\n    void run(Session session) {\n        session.send("some.text", 4711);\n    }\n}`;
+    const port = (body: string) => `//! Ported from: org/geysermc/geyser/util/Sample.java\n${body}\n`;
+    expect(compare(port(`fn start(session: &Session) { session.send("some.text", 4711); }`), {}, java)).toEqual([]);
+    // Two functions that share it are not this method
+    expect(compare(port(`fn start(session: &Session) { session.send("some.text", 1); }\nfn stop() -> i32 { 4711 }`), {}, java).length).toBeGreaterThan(0);
+  });
+
   test("a constant that only another file mentions was forgotten here", () => {
     const without = RUST.replace(" && session.has_permission(Permission::ServerSettings)", "");
     const other = { "crates/geyserite-core/src/command/settings.rs": "const PERMISSION: Permission = Permission::ServerSettings;" };
@@ -118,8 +151,11 @@ describe("findings that somebody has read", () => {
 
   test("only new findings stand out", () => {
     const unread = new Unread({ [PATH]: ["mayOpen: number 42", "mayOpen: condition level<43 / level<42", "gone: text old"] });
-    const { fresh, gone } = unread.compare(findings);
+    const elsewhere = findings.map((it) => ({ ...it, distance: "elsewhere" as const }));
+    const { fresh, gone } = unread.compare(elsewhere);
     expect([fresh.map((it) => it.value), gone]).toEqual([["SetTitlePacket"], 1]);
+    // Nobody can put off what is nowhere in the port
+    expect(unread.compare(findings).fresh.map((it) => it.value)).toEqual(["42", "SetTitlePacket"]);
   });
 });
 

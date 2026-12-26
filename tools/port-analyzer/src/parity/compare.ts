@@ -106,6 +106,7 @@ export class RustScope {
   private readonly names: Set<string>[] = [];
   private readonly numbers = new Set<string>();
   private readonly texts: string[] = [];
+  private dense: string[] | null = null;
   private readonly known = new Map<string, boolean>();
 
   constructor(facts: Iterable<RustFacts>) {
@@ -129,6 +130,14 @@ export class RustScope {
       }
       return false;
     });
+  }
+
+  /** Without spaces, which mean nothing in JSON */
+  private hasDense(text: string) {
+    if (!/^\s*[{["]/.test(text)) return false;
+    this.dense ??= this.texts.map((it) => it.replace(/\s/g, ""));
+    const wanted = text.replace(/\s/g, "");
+    return this.dense.some((it) => it.includes(wanted));
   }
 
   /** Whether Rust puts the text together, as in `format!("geyser.command.{name}")` */
@@ -160,8 +169,9 @@ export class RustScope {
     if (kind === "text") {
       const text = value.replace(/^minecraft:/, "");
       if (isWord(text) && this.isNamed(plainName(text))) return true;
-      // The parts around the arguments of a format
-      return this.hasPieces(text) || text.split(/%(?:\d+\$)?[sdxf]|\{\}/).every((part) => part.trim().length < 2 || this.hasText(part));
+      // The parts around the arguments of a format, line by line. `%disconnect` is a key, not a number and text.
+      const hasParts = () => text.split(/%(?:\d+\$)?[sdxf]|\{\}|\n/).every((part) => part.trim().length < 2 || this.hasText(part) || this.hasDense(part));
+      return this.hasText(text) || this.hasPieces(text) || hasParts();
     }
     if (kind === "packet") return this.hasName(value) || this.hasName(value.replace(/Packet$/, ""));
     // Rust has blocks, items and sounds by their identifiers
@@ -273,6 +283,7 @@ export class Comparison {
   private readonly calls = new Map<string, { all: number; same: number }>();
   /** Name of a method -> the methods that call it */
   private readonly callers = new Map<string, Unit[]>();
+  private readonly nearScopes = new Map<RustItem, RustScope>();
   private hasLearned = false;
 
   constructor(java: Map<string, string>, private readonly rust: RustIndex) {
@@ -367,13 +378,12 @@ export class Comparison {
 
   /** The facts of an enum value or a constant that don't stand next to its name in Rust */
   private missingInRow(unit: Unit): JavaFact[] {
-    const facts = unit.facts.filter((it) => ["number", "text", "constant"].includes(it.kind) && !this.isUnimportant(it, unit));
-    let missing = facts;
+    let missing = unit.facts.filter((it) => ["number", "text", "constant"].includes(it.kind) && !this.isUnimportant(it, unit));
     for (const file of this.rust.ports.get(unit.javaPath)!) {
       for (const row of this.rust.rowsOf(file).rowsOf(unit.member.name)) {
+        // Rust can have a match for each argument, with one of them next to the name
         const scope = new RustScope([factsOf(row)]);
-        const left = facts.filter((it) => !scope.has(it) && !this.hasValue(scope, it, unit));
-        if (left.length < missing.length) missing = left;
+        missing = missing.filter((it) => !scope.has(it) && !this.hasValue(scope, it, unit));
         if (missing.length === 0) return [];
       }
     }
@@ -434,15 +444,25 @@ export class Comparison {
     return { findings, state: findings.length > 0 ? "different" : compared > 0 ? "same" : "thin" };
   }
 
-  /** Whether a method that calls this one has everything that it mentions */
+  /**
+   * Whether a method that calls this one has everything that it mentions, or one function of the port has it, which
+   * then is this method under another name. What two methods share says too little for the second.
+   */
   private isInlined(unit: Unit): boolean {
-    const { member, facts } = unit;
+    const { member, facts, javaPath } = unit;
     const wanted = facts.filter((it) => ["constant", "text", "number", "packet"].includes(it.kind) || (it.kind === "call" && this.calls.has(it.value) && this.isExpected(it.value)));
     if (wanted.length < 2) return false;
-    return (this.callers.get(member.name) ?? []).some((it) => it.javaPath === unit.javaPath && it.functions.length > 0 && wanted.every((fact) => {
-      const scope = this.scopeOf(it);
-      return fact.kind === "call" ? this.hasCall(scope, fact.value) : scope.has(fact) || this.hasValue(scope, fact, unit);
-    }));
+    const hasAll = (scope: RustScope) => wanted.every((fact) => (fact.kind === "call" ? this.hasCall(scope, fact.value) : scope.has(fact) || this.hasValue(scope, fact, unit)));
+    if ((this.callers.get(member.name) ?? []).some((it) => it.javaPath === javaPath && it.functions.length > 0 && hasAll(this.scopeOf(it)))) return true;
+    if (wanted.filter((it) => it.kind !== "call").length < 2) return false;
+    const files = this.rust.ports.get(javaPath)!;
+    return this.rust.code.itemsOf(files).some((it) => it.kind === "function" && hasAll(this.nearScopeOf(it, files)));
+  }
+
+  private nearScopeOf(item: RustItem, files: string[]): RustScope {
+    let scope = this.nearScopes.get(item);
+    if (!scope) this.nearScopes.set(item, (scope = new RustScope(this.rust.code.reach([item], files, (it) => this.ported.has(it), 1).map((it) => this.rust.code.factsOf(it)))));
+    return scope;
   }
 
   /** Every class that a Rust file names, for `findLosses` */

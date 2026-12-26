@@ -100,7 +100,7 @@ comparison with Java Geyser and real clients show behavior.
 | File in `data/` | What it says |
 | --- | --- |
 | `explained.json` | findings that somebody has read, with the reason why they are none, or with `gap` that something is missing. If Java changes the method, the reason stops counting until `parity --confirm <class>` |
-| `unread.json` | findings from before the check existed, which nobody has read. It gets shorter with `parity --accept` |
+| `unread.json` | findings from before the check existed, which nobody has read. It gets shorter with `parity --accept`. What no Rust file mentions can't be in it, that needs a reason |
 | `copied.json` | the libraries of others that we have copied, and what was in them before our changes |
 | `coverage.json` | what has shown that a class works |
 | `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
