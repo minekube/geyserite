@@ -302,8 +302,6 @@ fn refresh_all_entities(scoreboard: &Scoreboard, session: &GeyserSession) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
-
     use super::*;
 
     #[test]
@@ -325,12 +323,13 @@ mod tests {
         assert_eq!(all, expected);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn large_teams_do_not_hold_up_the_session() {
         let session = GeyserSession::for_test().await;
         // The order that was the slowest for a sorted list
         let names: Vec<_> = (0..100_000).rev().map(|index| format!("{index:06}")).collect();
-        let started = Instant::now();
+        let before = crate::test_time::thread_time();
         let mut scoreboard = session.scoreboard();
         assert!(scoreboard.register_new_team(&session, "team", &names, "\"\"", "\"\"", None, None));
         let team = scoreboard.team("team").unwrap();
@@ -339,6 +338,7 @@ mod tests {
         assert!(scoreboard.team_for(&names[0]).is_none() && scoreboard.team_for(&names[99_999]).is_some());
         scoreboard.remove_team(&session, "team");
         assert!(scoreboard.team_for(&names[99_999]).is_none());
-        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+        let time = crate::test_time::thread_time() - before;
+        assert!(time.as_secs() < 3, "{time:?}");
     }
 }

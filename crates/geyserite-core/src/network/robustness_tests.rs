@@ -21,6 +21,7 @@ use crate::network::java_handler::JavaPacketHandler;
 use crate::network::login_packet_handler::LoginPacketHandler;
 use crate::network::DEFAULT_BEDROCK_PROTOCOL;
 use crate::session::{event_loop, GeyserSession};
+use crate::test_time::thread_time;
 
 thread_local! {
     /// Where something panicked in this thread, if it wants to know
@@ -86,15 +87,6 @@ fn readable(random: &mut StdRng, count: u64, read: impl Fn(&mut Bytes) -> bool) 
     found
 }
 
-/// How long this thread has worked. On a busy machine the clock would also count the time it had to wait.
-fn worked() -> Duration {
-    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: it only writes to `time`
-    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
-    assert_eq!(result, 0);
-    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
-}
-
 /// Handles the packets of all types mixed. Returns where that panicked or took too long.
 async fn handle_all(
     packets: Vec<(String, Bytes, i32)>,
@@ -110,9 +102,9 @@ async fn handle_all(
         }
         let (name, data, id) = &packets[random.gen_range(0..packets.len())];
         *handled.entry(name).or_default() += 1;
-        let before = worked();
+        let before = thread_time();
         handle(&session, *id, data.clone()).await;
-        let time = worked() - before;
+        let time = thread_time() - before;
         if time > Duration::from_secs(1) {
             problems.insert(format!("{name} took {time:?}"), format!("{data:02x?}"));
         }
