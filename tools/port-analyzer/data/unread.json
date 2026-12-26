@@ -434,7 +434,6 @@
  "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java": [
   "CommandRegistry: call entry.getValue",
   "CommandRegistry: call geyser.extensionManager",
-  "CommandRegistry: condition not empty / empty",
   "CommandRegistry: constant PlatformType.STANDALONE",
   "CommandRegistry: text Shows NetherNet signaling status and diagnostics",
   "CommandRegistry: text advancements",
@@ -949,9 +948,7 @@
   "bedrockPosition: method bedrockPosition",
   "despawnEntity: method despawnEntity",
   "moveAbsoluteImmediate: call boundingBox.getSizeY",
-  "moveAbsoluteImmediate: condition not collided / collided",
   "respawnIfRetrievedByClient: call getBoundingBoxHeight",
-  "respawnIfRetrievedByClient: condition hooked / not hooked",
   "respawnIfRetrievedByClient: constant EntityDataTypes.HEIGHT",
   "respawnIfRetrievedByClient: constant EntityDataTypes.OWNER_EID",
   "sendSplashSound: method sendSplashSound",
@@ -966,7 +963,6 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/InteractionEntity.java": [
   "despawnEntity: method despawnEntity",
   "setWidth: call setBoundingBoxWidth",
-  "updateBedrockMetadata: condition not valid / valid",
   "updateNameTag: constant NbtMap.EMPTY"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/ItemEntity.java": [
@@ -1036,7 +1032,6 @@
   "getCurrentLerpStep: method getCurrentLerpStep",
   "getCurrentLerpYaw: method getCurrentLerpYaw",
   "handleMinecartMovePacket: method handleMinecartMovePacket",
-  "interact: condition sneaking / not sneaking",
   "isLerping: method isLerping",
   "lerp: method lerp",
   "lerpRotation: method lerpRotation",
@@ -1106,8 +1101,6 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/living/ArmorStandEntity.java": [
   "despawnEntity: method despawnEntity",
   "getScale: method getScale",
-  "interactAt: condition not is / is",
-  "interactAt: condition not marker / marker",
   "onRotationUpdate: method onRotationUpdate",
   "setBoots: method setBoots",
   "setChestplate: method setChestplate",
@@ -1274,8 +1267,7 @@
   "getRiddenInput: method getRiddenInput",
   "getVehicleSpeed: method getVehicleSpeed",
   "setHorseFlags: packet EntityEventPacket",
-  "spawnEntity: method spawnEntity",
-  "undeadHorseInteract: condition sneaking / not sneaking"
+  "spawnEntity: method spawnEntity"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java": [
   "CamelEntity: method CamelEntity",
@@ -1332,7 +1324,6 @@
   "variantRegistry: method variantRegistry"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/AbstractMerchantEntity.java": [
-  "mobInteract: condition not is / is",
   "mobInteract: constant VanillaEntities.VILLAGER",
   "mobInteract: constant VanillaEntities.WANDERING_TRADER"
  ],
@@ -1571,7 +1562,6 @@
   "getFluidGravity: call motion.getX",
   "getFluidGravity: call motion.getZ",
   "getFluidGravity: call vehicle.getMotion",
-  "getFluidHeightAndApplyMovement: condition length<0.0045 / length<0.00001",
   "getFluidHeightAndApplyMovement: constant Direction.DOWN",
   "getFluidHeightAndApplyMovement: constant Vector3d.ZERO",
   "getGravity: call getY",
@@ -1594,8 +1584,6 @@
   "setHeight: method setHeight",
   "setStepHeight: method setStepHeight",
   "setWidth: method setWidth",
-  "tickVehicle: condition canwalkonlava / not canwalkonlava",
-  "tickVehicle: condition is / not is",
   "tickVehicle: constant EMPTY",
   "travel: call getPlayerEntity",
   "travel: call vehicle.bedrockRotation",
@@ -1864,7 +1852,6 @@
   "bedrockInputName: call getInput",
   "bedrockInputName: call input.getJavaId",
   "bedrockInputName: call session.getItemMappings",
-  "checkForRename: condition not nameunchanged / nameunchanged",
   "getInput: method getInput",
   "getMaterial: method getMaterial",
   "getResult: method getResult",
@@ -1922,7 +1909,6 @@
   "mergeBundleData: method mergeBundleData"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/Inventory.java": [
-  "getItem: condition size<slot / not slot<size",
   "incrementStateId: method incrementStateId",
   "resetNextStateId: method resetNextStateId",
   "setItem: call cacheInventoryItem",
@@ -2006,7 +1992,6 @@
   "executeForCreativeMode: packet ServerboundSetCreativeModeSlotPacket",
   "getAffectedSlots: constant ContainerActionType.MOVE_TO_HOTBAR_SLOT",
   "onSlotItemChange: method onSlotItemChange",
-  "reduceCraftingGrid: condition not makeall / makeall",
   "resetSimulation: call session.getPlayerInventory",
   "sendSelectedBundleSlot: method sendSelectedBundleSlot",
   "setAmount: method setAmount",
@@ -4151,7 +4136,6 @@
   "populate: call FIREWORK_ROCKET.translateComponentsToBedrock",
   "populate: call FIREWORK_ROCKET.translateNbtToJava",
   "populate: call customItem.model",
-  "populate: condition components=null / not components=null",
   "populate: constant Bedrock_v2168.CODEC",
   "populate: constant BlockRegistries.CUSTOM_BLOCKS",
   "populate: constant ConversionHelpers.TWENTY_SIX_FIFTY",
@@ -4946,7 +4930,6 @@
   "read: call MessageTranslator.componentFromNbtTag"
  ],
  "core/src/main/java/org/geysermc/geyser/session/dialog/DialogHolder.java": [
-  "closeDialog: condition canclosewithescape / not canclosewithescape",
   "convertText: method convertText",
   "showCommandConfirmation: text multiplayer.confirm_command.parse_errors",
   "showCommandConfirmation: text multiplayer.confirm_command.permissions_required",
@@ -5056,8 +5039,6 @@
   "ProvidedSkin.getData: method getData"
  ],
  "core/src/main/java/org/geysermc/geyser/skin/SkinManager.java": [
-  "buildEntryFromCachedSkin: condition cape=null / not cape=null",
-  "buildEntryFromCachedSkin: condition skin=null / not skin=null",
   "createOfflinePlayerUUID: method createOfflinePlayerUUID",
   "createOfflinePlayerUUID: text OfflinePlayer:",
   "getSkin: constant GEOMETRY",
@@ -5163,7 +5144,6 @@
   "onClientClosed: method onClientClosed",
   "onConverted: method onConverted",
   "onFailed: method onFailed",
-  "onOpen: condition not empty / empty",
   "onRejected: method onRejected",
   "onResubmit: method onResubmit",
   "reconnect: method reconnect",
@@ -5760,7 +5740,6 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockSetLocalPlayerAsInitializedTranslator.java": [
   "translate: call session.getEntityCache",
-  "translate: condition contains / not contains",
   "translate: constant ServerboundPlayerLoadedPacket.INSTANCE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockEmoteTranslator.java": [
@@ -6083,9 +6062,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/sound/BlockSoundInteractionTranslator.java": [
   "handleBlockInteraction: call interactionEntry.getKey",
-  "handleBlockInteraction: call interactionEntry.getValue",
-  "handleBlockInteraction: condition not ignoresneakingwhileholding / ignoresneakingwhileholding",
-  "handleBlockInteraction: condition sneaking / not sneaking"
+  "handleBlockInteraction: call interactionEntry.getValue"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/sound/block/BucketSoundInteractionTranslator.java": [
   "translate: text water["
@@ -6281,7 +6258,6 @@
   "getTotemOfUndying: method getTotemOfUndying",
   "getUnusableSpaceBlockDefinition: method getUnusableSpaceBlockDefinition",
   "getUpgradeTemplate: method getUpgradeTemplate",
-  "getValidRecipe: condition output=null / not output=null",
   "isEmpty: call itemStack.getId",
   "isEmpty: constant Items.AIR_ID",
   "openAndUpdateInventory: call holder.openInventory",

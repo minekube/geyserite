@@ -16,8 +16,8 @@ export interface Condition {
   /** What it has to be for the code in the condition, or behind a `return`. Null where that isn't clear. */
   needs: boolean | null;
   /**
-   * `then`: the code runs or not. The others can be turned around without a change of what they do, so they
-   * only say something if both languages have the same form.
+   * `then`: the code runs or not. The others have something to do in both cases, so they can be turned around
+   * without a change of what they do, and say nothing.
    */
   form: Form | null;
   /** The names or numbers on both sides */
@@ -262,7 +262,7 @@ export function compareConditions(java: Condition[], rust: Condition[]): Conditi
     if (own) {
       const [first, other] = [all[0]!, own[0]!];
       const isOne = (them: Condition[]) => them.every((it) => it.needs === them[0]!.needs && it.form === them[0]!.form);
-      if (isOne(all) && isOne(own) && first.form && first.form === other.form && first.needs !== other.needs) found.push({ java: show(first), rust: show(other) });
+      if (isOne(all) && isOne(own) && first.form === "then" && other.form === "then" && first.needs !== other.needs) found.push({ java: show(first), rust: show(other) });
       continue;
     }
     const { sides } = all[0]!;

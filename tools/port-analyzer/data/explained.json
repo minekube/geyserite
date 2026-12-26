@@ -371,5 +371,75 @@
   "value": "geometry.geyser.player_skull_floor_",
   "reason": "registry/custom_types/custom_skull.rs puts it together: format!(\"geometry.geyser.player_skull_{model}\")",
   "java": "8ad5a0e21ad3da79"
+ },
+ {
+  "class": "CommandRegistry",
+  "member": "CommandRegistry",
+  "kind": "condition",
+  "value": "not empty / empty",
+  "reason": "two different lists: command/defaults/mod.rs adds the command for extensions if there are any",
+  "java": "f28a477355dbe997"
+ },
+ {
+  "class": "FishingHookEntity",
+  "member": "respawnIfRetrievedByClient",
+  "kind": "condition",
+  "value": "hooked / not hooked",
+  "reason": "Java adds the target if the hook has one, fishing_hook.rs keeps all data and forgets the target if it has none",
+  "java": "132a12a4c6fe9675"
+ },
+ {
+  "class": "VehicleComponent",
+  "member": "getFluidHeightAndApplyMovement",
+  "kind": "condition",
+  "value": "length<0.0045 / length<0.00001",
+  "reason": "the direction has the length 1 here, so its length times the speed is the speed: push_by_fluid takes speed.max(0.0045)",
+  "java": "cdbce390521f6944"
+ },
+ {
+  "class": "Inventory",
+  "member": "getItem",
+  "kind": "condition",
+  "value": "size<slot / not slot<size",
+  "reason": "Java throws for the slot right behind the last one, Rust returns the empty stack there as well",
+  "java": "d7d528cccdc6757a"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "condition",
+  "value": "components=null / not components=null",
+  "reason": "stops the start if Geyser's own resource lacks an item. Rust takes the components that are there, from the same file",
+  "java": "986018becd61d935"
+ },
+ {
+  "class": "SkinManager",
+  "member": "buildEntryFromCachedSkin",
+  "kind": "condition",
+  "value": [
+   "skin=null / not skin=null",
+   "cape=null / not cape=null"
+  ],
+  "reason": "Java replaces what is null, skin/manager.rs uses what is Some and else the fallback",
+  "java": "11876448f86f3677"
+ },
+ {
+  "class": "BlockSoundInteractionTranslator",
+  "member": "handleBlockInteraction",
+  "kind": "condition",
+  "value": [
+   "sneaking / not sneaking",
+   "not ignoresneakingwhileholding / ignoresneakingwhileholding"
+  ],
+  "reason": "two nested ifs with a continue in Java are one if in Rust",
+  "java": "91b60dee035749a6"
+ },
+ {
+  "class": "InventoryUtils",
+  "member": "getValidRecipe",
+  "kind": "condition",
+  "value": "output=null / not output=null",
+  "reason": "Java skips a recipe if there is an output and it doesn't fit, Rust asks the same with if let Some(output_item)",
+  "java": "c85d6d23d289bf06"
  }
 ]
