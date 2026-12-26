@@ -9,6 +9,7 @@
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::size_in_batch;
@@ -20,6 +21,7 @@ use flate2::Compression;
 use parking_lot::Mutex;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit};
 
+use crate::session::waiting_budget::{Place, Share};
 use crate::util::byte_store::{self, StoredBytes};
 
 /// How long the first packet of a batch waits for others. Like in Cloudburst's `BedrockPeer`.
@@ -44,32 +46,6 @@ static LARGE_PACKETS: Semaphore = Semaphore::const_new(2);
 
 /// Writes a packet. Nothing if that fails.
 pub(super) type WriteLarge = Box<dyn FnOnce() -> Option<Bytes> + Send>;
-
-/// What waits to be sent to all players, before it is compressed
-///
-/// A chunk needs several times as much as the client gets of it. When many players need chunks at the same time
-/// the processor can't compress them as fast as the servers send them.
-struct AllWaiting {
-    bytes: AtomicUsize,
-    /// The players for whom something waits
-    players: AtomicUsize,
-}
-
-/// How many bytes that may be. One more packet of each player always fits, so that everybody gets on.
-const MAX_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
-
-/// With many players a share would get smaller than a chunk
-const LEAST_SHARE: usize = 64 * 1024;
-
-static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-
-impl AllWaiting {
-    /// How many bytes may wait for one player, or nothing as long as there is room
-    fn share(&self) -> Option<usize> {
-        let is_full = self.bytes.load(Ordering::Relaxed) > MAX_BYTES_OF_ALL;
-        is_full.then(|| (MAX_BYTES_OF_ALL / self.players.load(Ordering::Relaxed).max(1)).max(LEAST_SHARE))
-    }
-}
 
 enum Waiting {
     /// They may be in the same batch
@@ -209,26 +185,23 @@ pub(super) struct Outbox {
     bytes: AtomicUsize,
     /// The part of the bytes that is stored
     stored: AtomicUsize,
-    /// The part that isn't compressed, as `all` knows it
-    uncompressed: AtomicUsize,
-    all: &'static AllWaiting,
+    /// What isn't stored, but only waits for the client: a batch that can still get more, and what is hardly anything
+    waits_for_client: AtomicUsize,
+    /// Knows the rest of them, which isn't compressed yet
+    share: Arc<Share>,
 }
 
 impl Outbox {
-    pub fn new(max_batch_size: usize) -> Self {
-        Self::among(max_batch_size, &ALL)
-    }
-
-    fn among(max_batch_size: usize, all: &'static AllWaiting) -> Self {
+    pub fn new(max_batch_size: usize, share: Arc<Share>) -> Self {
         Self {
-            uncompressed: AtomicUsize::new(0),
-            all,
+            share,
             waiting: Mutex::default(),
             arrived: Notify::new(),
             max_batch_size: max_batch_size.min(MAX_BATCH_SIZE),
             packets: AtomicUsize::new(0),
             bytes: AtomicUsize::new(0),
             stored: AtomicUsize::new(0),
+            waits_for_client: AtomicUsize::new(0),
         }
     }
 
@@ -244,31 +217,20 @@ impl Outbox {
 
     /// Whether more than some small packets waits to be compressed
     pub fn has_uncompressed(&self) -> bool {
-        self.uncompressed.load(Ordering::Relaxed) > LARGEST_COPIED
+        self.share.bytes(Place::Uncompressed) > LARGEST_COPIED
     }
 
-    /// Whether as much waits for all players as may
-    pub fn is_full(&self) -> bool {
-        self.all.share().is_some()
-    }
-
-    /// Whether so much waits for all players that nothing more may come for this one, as they have more than
-    /// their share, which is at least so many bytes
-    pub fn has_more_than_share(&self, least: usize) -> bool {
-        self.all.share().is_some_and(|share| self.uncompressed.load(Ordering::Relaxed) > share.max(least))
+    /// The part of this player of what may wait for all players
+    pub fn share(&self) -> &Share {
+        &self.share
     }
 
     /// To be called after something has changed
     fn tell_all(&self) {
-        let now = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
-        let before = self.uncompressed.swap(now, Ordering::Relaxed);
-        // Wraps around if it is less now
-        self.all.bytes.fetch_add(now.wrapping_sub(before), Ordering::Relaxed);
-        match (before, now) {
-            (0, 1..) => _ = self.all.players.fetch_add(1, Ordering::Relaxed),
-            (1.., 0) => _ = self.all.players.fetch_sub(1, Ordering::Relaxed),
-            _ => {}
-        }
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        let uncompressed = not_stored.saturating_sub(self.waits_for_client.load(Ordering::Relaxed));
+        self.share.set(Place::Uncompressed, uncompressed);
+        self.share.set(Place::Stored, self.bytes_in_memory().saturating_sub(uncompressed));
     }
 
     /// Those of them that need memory, so without what is in the file or gets there soon
@@ -279,8 +241,15 @@ impl Outbox {
         self.bytes().saturating_sub(in_file)
     }
 
+    /// The client gets more now, so the processor has to do something with what waited for that
+    pub fn client_has_room(&self) {
+        if self.waits_for_client.swap(0, Ordering::Relaxed) > 0 {
+            self.tell_all();
+        }
+    }
+
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
-    pub fn store_waiting(&self) {
+    pub async fn store_waiting(&self) {
         let mut index = 0;
         loop {
             let batch = {
@@ -291,11 +260,11 @@ impl Outbox {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => batch.size >= LEAST_STORED,
                     _ => false,
                 });
-                let Some(found) = found else { return };
+                let Some(found) = found else { break };
                 index += found;
                 match &mut waiting[index] {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => std::mem::take(batch),
-                    _ => return,
+                    _ => break,
                 }
             };
             // Without the lock, as the session sends more meanwhile. That only comes behind it.
@@ -307,14 +276,20 @@ impl Outbox {
             self.waiting.lock()[index] = Waiting::Stored(stored);
             self.tell_all();
             index += 1;
+            // There can be megabytes, and the transport has to answer meanwhile
+            tokio::task::yield_now().await;
         }
+        // Nobody else should have to wait for the rest of it
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        self.waits_for_client.store(not_stored, Ordering::Relaxed);
+        self.tell_all();
     }
 
     /// Drops everything, as nobody gets it anymore
     pub fn clear(&self) {
         let waiting = std::mem::take(&mut *self.waiting.lock());
         drop(waiting);
-        for count in [&self.packets, &self.bytes, &self.stored] {
+        for count in [&self.packets, &self.bytes, &self.stored, &self.waits_for_client] {
             count.store(0, Ordering::Relaxed);
         }
         self.tell_all();
@@ -433,6 +408,14 @@ impl Drop for Outbox {
     }
 }
 
+/// Of a budget that nobody else has
+#[cfg(test)]
+pub(crate) fn share_for_test() -> Arc<Share> {
+    use crate::session::waiting_budget::Budget;
+    let budget: &Budget = Box::leak(Box::new(Budget::new(None)));
+    Arc::new(budget.share())
+}
+
 /// Bytes that no compression helps with
 #[cfg(test)]
 pub(crate) fn noise(seed: u64, size: usize) -> Bytes {
@@ -444,12 +427,15 @@ pub(crate) fn noise(seed: u64, size: usize) -> Bytes {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use bedrock_protocol_rs::network::PacketCodec;
 
+    use crate::session::waiting_budget::Budget;
     use super::*;
     use crate::test_allocator::is_alone;
+
+    fn outbox(max_batch_size: usize) -> Outbox {
+        Outbox::new(max_batch_size, share_for_test())
+    }
 
     fn packet(bytes: &'static [u8]) -> Packet<'static> {
         Packet::Borrowed(bytes)
@@ -476,7 +462,7 @@ mod tests {
 
     #[tokio::test]
     async fn some_packets_get_a_batch_of_their_own() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         outbox.push(packet(b"1"));
         outbox.push(packet(b"2"));
         outbox.push_alone(Bytes::from_static(b"3"));
@@ -489,64 +475,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_who_has_more_than_their_share_waits() {
-        static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-        const PACKET: usize = 100 * 1024;
-        const FULL: usize = MAX_BYTES_OF_ALL / PACKET;
-        let push = |outbox: &Outbox, packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![0; PACKET].into())));
-        let outboxes: Vec<_> = (0..4).map(|_| Outbox::among(usize::MAX, &ALL)).collect();
-        let too_much = || outboxes.iter().map(|outbox| outbox.has_more_than_share(0)).collect::<Vec<_>>();
-
-        // One alone may have everything
-        push(&outboxes[0], FULL);
-        assert_eq!(too_much(), [false; 4]);
-        push(&outboxes[1], 1);
-        push(&outboxes[2], FULL / 2);
-        // The share is a third, and the last one has nothing yet
-        assert_eq!(too_much(), [true, false, true, false]);
-        assert!(outboxes[3].is_full());
-
-        let mut in_a_row = false;
-        let batch = outboxes[1].next_batch(&mut in_a_row).await;
-        // It still needs its memory
-        assert_eq!(ALL.players.load(Ordering::Relaxed), 3);
-        outboxes[1].sent(&batch);
-        assert_eq!(ALL.players.load(Ordering::Relaxed), 2);
-        // What is compressed doesn't count, only the last batch still waits for more
-        outboxes[0].store_waiting();
-        assert_eq!(too_much(), [false; 4]);
-        drop(outboxes);
-        assert_eq!((ALL.players.load(Ordering::Relaxed), ALL.bytes.load(Ordering::Relaxed)), (0, 0));
-    }
-
-    /// Or the limit would soon always be exceeded
-    #[tokio::test]
-    async fn nothing_counts_for_a_player_who_left() {
-        static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-        let all = || (ALL.bytes.load(Ordering::Relaxed), ALL.players.load(Ordering::Relaxed));
-        let outbox = Outbox::among(usize::MAX, &ALL);
-        let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; 100_000].into())));
+    async fn the_budget_knows_what_waits() {
+        const PACKET: usize = 100_000;
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        let outbox = Outbox::new(usize::MAX, Arc::new(budget.share()));
+        let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; PACKET].into())));
+        let uncompressed = || (outbox.share().bytes(Place::Uncompressed), budget.for_processor());
         push(95);
-        assert_eq!(all(), (9_500_000, 1));
-        assert!(outbox.has_more_than_share(0));
-        assert!(!outbox.has_more_than_share(9_500_000));
+        assert_eq!(uncompressed(), (95 * PACKET, 95 * PACKET));
+        assert!(outbox.has_uncompressed() && outbox.share().is_full());
+
+        let batch = outbox.next_batch(&mut false).await;
+        // It still needs its memory
+        assert_eq!(uncompressed().0, 95 * PACKET);
+        outbox.sent(&batch);
+        assert_eq!(uncompressed().0, 94 * PACKET);
+
         // What is compressed is no work anymore. The last ones may still get more into their batch.
-        outbox.store_waiting();
-        assert!(outbox.stored.load(Ordering::Relaxed) > 0);
-        assert!(all().0 <= MAX_BATCH_SIZE && all().1 == 1, "{:?}", all());
+        outbox.store_waiting().await;
+        assert_eq!(uncompressed(), (0, 0));
+        assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory());
+        push(2);
+        assert_eq!(uncompressed(), (2 * PACKET, 2 * PACKET));
+        outbox.client_has_room();
+        assert_eq!(uncompressed(), (3 * PACKET, 3 * PACKET));
+        assert!(!outbox.share().is_full());
+
         push(20);
         outbox.clear();
-        assert_eq!(all(), (0, 0));
-        // It can still be asked, and somebody may send something late
-        assert!(!outbox.has_more_than_share(0));
+        assert_eq!((uncompressed(), outbox.share().bytes(Place::Stored)), ((0, 0), 0));
+        // Somebody may send something late
         push(1);
         drop(outbox);
-        assert_eq!(all(), (0, 0));
+        assert_eq!(budget.for_processor(), 0);
     }
 
     #[tokio::test]
     async fn what_was_stored_comes_back_in_order() {
-        let outbox = Outbox::new(1_000_000);
+        let outbox = outbox(1_000_000);
         // Of all sizes, also larger than a batch
         let packet = |index: usize| Bytes::from(vec![index as u8; [1, 200, 9000, 150_000][index % 4]]);
         let mut in_a_row = false;
@@ -560,7 +526,7 @@ mod tests {
                 }
                 sent += 1;
             }
-            outbox.store_waiting();
+            outbox.store_waiting().await;
             stored += outbox.stored.load(Ordering::Relaxed);
             for _ in 0..3 {
                 if outbox.packets() == 0 {
@@ -583,14 +549,14 @@ mod tests {
         if !is_alone("network::outbox::tests::only_much_is_stored_and_the_end_comes_last") {
             return;
         }
-        let outbox = Outbox::new(1_000_000);
+        let outbox = outbox(1_000_000);
         (0..10).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (50_000, 0));
         (0..1000).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
         outbox.push_large(Box::new(|| None));
         outbox.close();
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert!(outbox.bytes() < 200_000 && outbox.waiting.lock().len() < 60, "{}", outbox.bytes());
         // There is no file here, unlike in other tests
         assert_eq!(outbox.bytes_in_memory(), outbox.bytes());
@@ -600,7 +566,7 @@ mod tests {
 
     #[tokio::test]
     async fn large_packets_are_written_in_their_turn() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         let written = Arc::new(AtomicUsize::new(0));
         let large = |data: Option<&'static [u8]>| {
             let written = written.clone();
@@ -635,7 +601,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_batch_has_only_so_many_bytes_but_any_packet_goes_out() {
-        let outbox = Outbox::new(300);
+        let outbox = outbox(300);
         // With their lengths, 1 + 99 + 2 + 198 are exactly 300 bytes
         for size in [99, 198, 1, 5000, 1] {
             outbox.push(Packet::Owned(vec![0; size].into()));
@@ -648,7 +614,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn packets_sent_shortly_after_each_other_share_a_batch() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         let mut in_a_row = false;
         let (batch, ()) = tokio::join!(outbox.next_batch(&mut in_a_row), async {
             outbox.push(packet(b"1"));

@@ -14,7 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::{
-    set_max_unfinished_bytes, ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig, RakNetConfig, Throttle,
+    limit_unfinished_bytes, unfinished_bytes, ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig,
+    RakNetConfig, Throttle,
 };
 use tracing::{debug, warn};
 
@@ -42,7 +43,11 @@ pub(super) async fn bind(
 ) -> Result<Listener, ConnectionError> {
     let bedrock = &config.advanced.bedrock;
     if let Some(limit) = crate::memory::limit() {
-        set_max_unfinished_bytes(max_unfinished_bytes(limit));
+        // However little is free, they always get this much
+        limit_unfinished_bytes(max_unfinished_bytes(limit), || {
+            let most = crate::memory::limit().map_or(usize::MAX, |limit| max_unfinished_bytes(limit).saturating_mul(3));
+            crate::memory::room(unfinished_bytes(), most)
+        });
     }
     let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
     let transport = ListenerConfig {

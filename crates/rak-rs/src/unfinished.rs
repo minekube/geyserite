@@ -6,23 +6,22 @@
 //!
 //! - Above the limit it is the one with the most, but never one with at most [`ALWAYS_ALLOWED`]. A login has less,
 //!   and somebody with many small connections must not be able to end the larger ones of others.
-//! - Those can still be many. So above [`END`] times the limit it is the one that has been waiting for the longest,
-//!   however little it has. A login is complete after seconds, but who wants to fill the memory has to keep theirs.
-//!   So all of them together never have more than that, besides what arrives until the next tick. Only somebody who
-//!   sends all of it again while a player logs in, from many addresses, could still end that login.
+//! - Those can still be many. So above the end, which the program knows, it is the one that has been waiting for the
+//!   longest, however little it has. A login is complete after seconds, but who wants to fill the memory has to keep
+//!   theirs. So all of them together never have more than that, besides what arrives until the next tick. Only
+//!   somebody who sends all of it again while a player logs in, from many addresses, could still end that login.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 /// What a connection may have even if there is too much
 const ALWAYS_ALLOWED: usize = 512 * 1024;
 
-/// How many times the limit there can be at most
-const END: usize = 3;
-
 /// The connections, and how many bytes all of them may have
 pub(crate) struct Unfinished {
     max_bytes: AtomicUsize,
+    /// How many there can be at most. Only asked above the limit.
+    end: OnceLock<fn() -> usize>,
     bytes: AtomicUsize,
     /// Who has been waiting for the longest is the first
     connections: Mutex<Vec<Weak<AtomicUsize>>>,
@@ -31,14 +30,20 @@ pub(crate) struct Unfinished {
 pub(crate) static ALL: Unfinished = Unfinished::new(usize::MAX);
 
 /// Sets how many bytes of messages that are not complete, or not in order yet, all connections together may have before
-/// one with many of them has to end. At three times as many it is the oldest. There is no limit by default, besides
-/// those of each connection.
-pub fn set_max_unfinished_bytes(bytes: usize) {
+/// one with many of them has to end. Above `end` it is the oldest. That is asked often then, so it can depend on what
+/// is free. There is no limit by default, besides those of each connection. Only the first `end` counts.
+pub fn limit_unfinished_bytes(bytes: usize, end: fn() -> usize) {
+    let _ = ALL.end.set(end);
     ALL.max_bytes.store(bytes, Ordering::Relaxed);
 }
 
+/// How many bytes of messages that are not complete, or not in order yet, all connections together have
+pub fn unfinished_bytes() -> usize {
+    ALL.bytes.load(Ordering::Relaxed)
+}
+
 /// The part of one connection. Nothing is left of it when it is dropped.
-pub(crate) struct Share {
+pub struct Share {
     all: &'static Unfinished,
     /// Missing while there is nothing, as with almost every connection
     own: Option<Arc<AtomicUsize>>,
@@ -48,6 +53,7 @@ impl Unfinished {
     pub const fn new(max_bytes: usize) -> Self {
         Self {
             max_bytes: AtomicUsize::new(max_bytes),
+            end: OnceLock::new(),
             bytes: AtomicUsize::new(0),
             connections: Mutex::new(Vec::new()),
         }
@@ -55,6 +61,13 @@ impl Unfinished {
 
     pub fn share(&'static self) -> Share {
         Share { all: self, own: None }
+    }
+}
+
+impl Default for Share {
+    /// For another transport, whose connections are under the same limit
+    fn default() -> Self {
+        ALL.share()
     }
 }
 
@@ -79,8 +92,12 @@ impl Share {
             return false;
         }
         let (all, max) = (self.all.bytes.load(Ordering::Relaxed), self.all.max_bytes.load(Ordering::Relaxed));
-        let too_much = all.saturating_sub(max.saturating_mul(END));
-        if all <= max || (bytes <= ALWAYS_ALLOWED && too_much == 0) {
+        if all <= max {
+            return false;
+        }
+        let end = self.all.end.get().map_or(usize::MAX, |end| end().max(max));
+        let too_much = all.saturating_sub(end);
+        if bytes <= ALWAYS_ALLOWED && too_much == 0 {
             return false;
         }
         let connections = self.all.connections.lock().unwrap_or_else(PoisonError::into_inner);
@@ -122,6 +139,30 @@ mod tests {
     use super::*;
 
     const MIB: usize = 1024 * 1024;
+    const END: usize = 24 * MIB;
+
+    impl Unfinished {
+        fn with_end(end: fn() -> usize) -> &'static Self {
+            let all: &Self = Box::leak(Box::new(Self::new(8 * MIB)));
+            all.end.set(end).unwrap();
+            all
+        }
+    }
+
+    #[test]
+    fn the_end_follows_what_is_free() {
+        static FREE: AtomicUsize = AtomicUsize::new(END);
+        let all = Unfinished::with_end(|| FREE.load(Ordering::Relaxed));
+        let mut players: Vec<_> = (0..50).map(|_| all.share()).collect();
+        assert!(players.iter_mut().all(|share| !share.update(400_000)));
+        // Nothing is free, but the limit always stays
+        FREE.store(0, Ordering::Relaxed);
+        let ended = players.iter_mut().filter_map(|share| share.update(400_000).then(|| share.leave())).count();
+        let left = all.bytes.load(Ordering::Relaxed);
+        assert!((8 * MIB - 400_000..=8 * MIB).contains(&left), "{ended} ended, {left} bytes are left");
+        // Those that came first
+        assert!(players[..ended].iter().all(|share| share.own.is_none()));
+    }
 
     #[test]
     fn only_the_connection_with_the_most_has_to_end() {
@@ -167,22 +208,22 @@ mod tests {
 
     #[test]
     fn a_hundred_honest_players_log_in_at_once() {
-        static ALL: Unfinished = Unfinished::new(8 * MIB);
+        let all = Unfinished::with_end(|| END);
         // Together more than twice the limit
-        let (ended, most) = logins(&ALL, &[200_000; 100], || {});
+        let (ended, most) = logins(all, &[200_000; 100], || {});
         assert_eq!(ended, 0);
-        assert!((2 * 8 * MIB..END * 8 * MIB).contains(&most), "{most}");
+        assert!((2 * 8 * MIB..END).contains(&most), "{most}");
         // Large skins
-        assert_eq!(logins(&ALL, &[500_000; 40], || {}).0, 0);
+        assert_eq!(logins(all, &[500_000; 40], || {}).0, 0);
     }
 
     #[test]
     fn many_small_connections_end_no_honest_login() {
-        static ALL: Unfinished = Unfinished::new(8 * MIB);
+        let all = Unfinished::with_end(|| END);
         for (connections, bytes) in [(90, 91_000), (18, 460_000), (60, 460_000), (400, 91_000), (5000, 9000)] {
             // An address has 10 connections at most and can connect 3 times in 4 seconds, in which the logins are done
             let comes_back = |index: usize| index % 10 < 3;
-            let mut attackers: Vec<_> = (0..connections).map(|index| (ALL.share(), bytes, comes_back(index))).collect();
+            let mut attackers: Vec<_> = (0..connections).map(|index| (all.share(), bytes, comes_back(index))).collect();
             let hold = || {
                 attackers.retain_mut(|(share, has, comes_back)| {
                     // Three times as fast as the players
@@ -190,36 +231,36 @@ mod tests {
                     if !share.update(*has) {
                         return true;
                     }
-                    (*share, *has) = (ALL.share(), 0);
+                    (*share, *has) = (all.share(), 0);
                     std::mem::take(comes_back)
                 });
             };
-            let (ended, most) = logins(&ALL, &[200_000; 10], hold);
+            let (ended, most) = logins(all, &[200_000; 10], hold);
             assert_eq!(ended, 0, "{connections} connections with {bytes} bytes");
             // One round of parts can be above the end, as nobody looks before it arrived
-            assert!(most <= END * 8 * MIB + connections * bytes / 2, "{most}");
+            assert!(most <= END + connections * bytes / 2, "{most}");
             drop(attackers);
-            assert_eq!(ALL.bytes.load(Ordering::Relaxed), 0);
+            assert_eq!(all.bytes.load(Ordering::Relaxed), 0);
         }
     }
 
     #[test]
     fn there_is_an_end_however_many_there_are() {
-        static ALL: Unfinished = Unfinished::new(8 * MIB);
-        let mut attackers: Vec<_> = (0..1000).map(|_| Some(ALL.share())).collect();
+        let all = Unfinished::with_end(|| END);
+        let mut attackers: Vec<_> = (0..1000).map(|_| Some(all.share())).collect();
         let mut most = 0;
         for bytes in (0..=ALWAYS_ALLOWED).step_by(8 * 1024).skip(1) {
             for share in &mut attackers {
                 if share.as_mut().is_some_and(|share| share.update(bytes)) {
                     *share = None;
                 }
-                most = most.max(ALL.bytes.load(Ordering::Relaxed));
+                most = most.max(all.bytes.load(Ordering::Relaxed));
             }
         }
         let left = attackers.iter().flatten().count();
-        assert!(ALL.bytes.load(Ordering::Relaxed) <= END * 8 * MIB, "{left} are left");
+        assert!(all.bytes.load(Ordering::Relaxed) <= END, "{left} are left");
         println!("at most {most} bytes, {left} of 1000 are left");
         // What arrives until the oldest had their turn
-        assert!(most <= END * 8 * MIB + 1000 * 8 * 1024, "{most}");
+        assert!(most <= END + 1000 * 8 * 1024, "{most}");
     }
 }

@@ -14,6 +14,7 @@
 //!
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
+//! `--holders 40` adds connections with messages that never get complete, once everybody has joined.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
 //! to four times as much memory as those, as they can't be packed, and they come without light.
@@ -41,6 +42,7 @@
 #[allow(dead_code)]
 mod login;
 mod distance;
+mod holders;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
@@ -130,12 +132,14 @@ struct Settings {
     peaks: Option<Duration>,
     /// How long a round trip to the clients takes then
     distance: Duration,
+    /// How many connections keep a message that never gets complete then
+    holders: usize,
 }
 
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--holders"];
         ensure!(
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -172,6 +176,7 @@ impl Settings {
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
+            holders: number("--holders", 0)? as usize,
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
         ensure!(settings.mobs > 0, "--mobs takes at least 1");

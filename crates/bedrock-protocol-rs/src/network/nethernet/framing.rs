@@ -8,11 +8,19 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java (segment)
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java
 
+use std::time::{Duration, Instant};
+
 use bytes::{Bytes, BytesMut};
 use tracing::debug;
 
 use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_RECEIVED_MESSAGE_SIZE, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD};
 use crate::network::DisconnectReason;
+
+/// How long a message may take, as with RakNet. In Java it is as long as the connection lasts.
+const EXPIRES_AFTER: Duration = Duration::from_secs(30);
+
+/// Charged per segment on top of its payload.
+const SEGMENT_OVERHEAD: usize = 64;
 
 /// How many segments a message takes, or `None` when its countdown cannot number them.
 pub(super) fn segment_count(length: usize) -> Option<usize> {
@@ -46,7 +54,11 @@ pub(super) struct BrokenFraming {
 /// messages anyway, so it drops what it cannot deliver and resyncs.
 pub(super) struct MessageAssembler {
     reliable: bool,
-    assembly: BytesMut,
+    /// What arrived of the next message, each with its own memory. One that grows would need up to twice as much.
+    segments: Vec<Bytes>,
+    size: usize,
+    /// When the first of them came
+    since: Option<Instant>,
     /// The countdown the next segment must carry, or `None` between messages.
     expected: Option<u8>,
     dropping: bool,
@@ -56,7 +68,9 @@ impl MessageAssembler {
     pub fn new(reliable: bool) -> Self {
         Self {
             reliable,
-            assembly: BytesMut::new(),
+            segments: Vec::new(),
+            size: 0,
+            since: None,
             expected: None,
             dropping: false,
         }
@@ -90,7 +104,7 @@ impl MessageAssembler {
             self.dropping = remaining < expected;
         }
 
-        if !self.dropping && self.assembly.len() + payload.len() > MAX_RECEIVED_MESSAGE_SIZE {
+        if !self.dropping && self.size + payload.len() > MAX_RECEIVED_MESSAGE_SIZE {
             if self.reliable {
                 return Err(self.broken(
                     DisconnectReason::SplitQueueTooLong,
@@ -107,14 +121,45 @@ impl MessageAssembler {
             self.dropping = remaining != 0;
             return Ok(None);
         }
-        self.assembly.extend_from_slice(payload);
+        let segment = Bytes::copy_from_slice(payload);
         if remaining != 0 {
+            self.size += segment.len();
+            self.segments.push(segment);
+            self.since.get_or_insert_with(Instant::now);
             return Ok(None);
         }
-        // Without its buffer, which would stay as big as the largest message
-        let message = std::mem::take(&mut self.assembly).freeze();
+        let message = if self.segments.is_empty() {
+            segment
+        } else {
+            let mut message = BytesMut::with_capacity(self.size + segment.len());
+            self.segments.iter().for_each(|segment| message.extend_from_slice(segment));
+            message.extend_from_slice(&segment);
+            message.freeze()
+        };
+        self.clear();
         // Nothing but bare headers is no message
         Ok((!message.is_empty()).then_some(message))
+    }
+
+    /// What the message that is not complete yet needs
+    pub fn unfinished_bytes(&self) -> usize {
+        self.size + self.segments.len() * SEGMENT_OVERHEAD
+    }
+
+    /// Gives up a message that takes too long. The reliable channel can't go on without it.
+    pub fn expire(&mut self, now: Instant) -> Result<(), BrokenFraming> {
+        if self.since.is_none_or(|since| now.saturating_duration_since(since) < EXPIRES_AFTER) {
+            return Ok(());
+        }
+        if self.reliable {
+            return Err(self.broken(DisconnectReason::SplitQueueTooLong, "A message that is never complete".to_owned()));
+        }
+        debug!("Dropping a message on the unreliable channel that is never complete");
+        // What still comes of it is no message of its own
+        let expected = self.expected;
+        self.clear();
+        (self.expected, self.dropping) = (expected, true);
+        Ok(())
     }
 
     fn broken(&mut self, reason: DisconnectReason, what: String) -> BrokenFraming {
@@ -126,7 +171,9 @@ impl MessageAssembler {
     }
 
     fn clear(&mut self) {
-        self.assembly = BytesMut::new();
+        self.segments = Vec::new();
+        self.size = 0;
+        self.since = None;
         self.expected = None;
         self.dropping = false;
     }
@@ -187,13 +234,33 @@ mod tests {
             let message = vec![7; 1_000_000];
             let joined = segments(&message).find_map(|segment| assembler.decode(&segment).unwrap());
             assert_eq!(joined.unwrap(), message);
-            assert_eq!(assembler.assembly.capacity(), 0);
+            assert_eq!((assembler.unfinished_bytes(), assembler.segments.capacity()), (0, 0));
         }
         // Neither does one that never ends
         let mut assembler = MessageAssembler::new(true);
         assert!(assembler.decode(&[vec![9], vec![7; 200_000]].concat()).unwrap().is_none());
+        assert_eq!(assembler.unfinished_bytes(), 200_000 + SEGMENT_OVERHEAD);
         assert!(assembler.decode(&[9, 7]).is_err());
-        assert_eq!(assembler.assembly.capacity(), 0);
+        assert_eq!((assembler.unfinished_bytes(), assembler.segments.capacity()), (0, 0));
+    }
+
+    #[test]
+    fn a_message_that_is_never_complete_expires() {
+        for reliable in [true, false] {
+            let mut assembler = MessageAssembler::new(reliable);
+            let start = Instant::now();
+            assert!(assembler.expire(start + EXPIRES_AFTER * 9).is_ok());
+            assert!(join(&mut assembler, &[&[3, 1], &[2, 1]]).is_empty());
+            assert!(assembler.expire(start + EXPIRES_AFTER / 2).is_ok());
+            assert!(assembler.unfinished_bytes() > 0);
+            let expired = assembler.expire(Instant::now() + EXPIRES_AFTER);
+            assert_eq!(expired.is_err(), reliable);
+            assert_eq!(assembler.unfinished_bytes(), 0);
+            if !reliable {
+                // Its end is dropped, and the next one arrives
+                assert_eq!(join(&mut assembler, &[&[1, 1], &[0, 1], &[0, 9]]), [Bytes::from_static(&[9])]);
+            }
+        }
     }
 
     #[test]
