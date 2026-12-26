@@ -176,6 +176,12 @@ The results name functions and count things. They contain no names, addresses or
 
 To measure a change without a client, `cargo bench -p geyserite-core --bench session_load` runs real sessions with chunks, 120 moving mobs, block updates, a sidebar and player input. Its options are `-- --sessions 10 --mobs 120 --seconds 10`, and `--groups` puts 1 to 10 players at a time in the same world instead of all of them. `--profile` also shows which functions took the processor time.
 
+### Telemetry
+
+Geyserite can send metrics, the steps of each login and what each session used to an [OpenTelemetry](https://opentelemetry.io)
+collector: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, or `telemetry` in the config. It is off by default, and nothing in it
+tells who a player is. [docs/telemetry.md](docs/telemetry.md) lists all metrics and has an example with a collector.
+
 ### Test-only downstream lifecycle diagnostic
 
 For a one-run, PII-free view of downstream progress, pass an explicit new filename. The artifact
