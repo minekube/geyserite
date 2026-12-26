@@ -71,6 +71,9 @@ mod tests {
         assert_eq!(PARTICLES.len(), 125);
         // Bedrock has nothing like it
         assert_eq!(particle_mapping(ParticleType::BlockMarker), None);
+        let old = |particle| particle_mapping(particle).unwrap().particle_type();
+        assert_eq!(old(ParticleType::Sneeze), Some(BedrockParticleType::Sneeze));
+        assert_eq!(old(ParticleType::SonicBoom), None);
         let effect = |identifier: &str| ParticleMapping::Effect {
             identifier: identifier.to_string(),
             color: None,

@@ -35,6 +35,21 @@ pub enum ParticleMapping {
     BuiltIn,
 }
 
+impl ParticleMapping {
+    /// The particle for those who can only show one of the old numbered ones, such as area effect clouds
+    pub fn particle_type(&self) -> Option<BedrockParticle> {
+        match self {
+            // Most effects have the name of a particle
+            Self::Effect { identifier, .. } => {
+                let (_, name) = identifier.split_once(':')?;
+                BedrockParticle::value_of(&name.to_uppercase())
+            }
+            Self::Event(ParticleEventType::Particle(particle)) => Some(particle.clone()),
+            Self::Event(ParticleEventType::LevelEvent(_)) | Self::BuiltIn => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleColor {
     /// The Molang variable that the particle effect reads
