@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.96-bookworm@sha256:a339861ae23e9abb272cea45dfafde21760d2ce6577a70f8a926153677902663 AS build
+# The image only has to be Debian 12 with rustup, which installs the Rust of rust-toolchain.toml if this is another one
+FROM rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 WORKDIR /build
 COPY . .
 # For /geyser version and dumps, as the repository itself is not here
