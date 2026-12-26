@@ -766,9 +766,10 @@ mod tests {
     async fn chunks_that_are_useless_by_now_are_dropped() {
         use rand::{rngs::StdRng, Rng, SeedableRng};
         let mut random = StdRng::seed_from_u64(1);
-        let (mut sent, mut arrived) = (0, 0);
+        let (mut sent, mut arrived, mut dropped_of_stored) = (0, 0, 0);
         for round in 0..60 {
-            let outbox = outbox(1_000_000);
+            // Several batches, as the last one is never stored
+            let outbox = outbox(100_000);
             let mut all = vec![];
             for index in 0..80u64 {
                 let position = (random.gen_range(0..12), 0);
@@ -779,10 +780,12 @@ mod tests {
                     10 => [vec![9], noise(index, 3000).to_vec()].concat().into(),
                     _ => chunk(position.0, position.1, noise(index, 20_000)),
                 };
+                let stored = outbox.stored.load(Ordering::Relaxed);
                 outbox.push(Packet::Owned(packet.clone()));
+                dropped_of_stored += stored - outbox.stored.load(Ordering::Relaxed);
                 all.push(packet);
                 if random.gen_ratio(1, 15) {
-                    outbox.store_waiting();
+                    outbox.store_waiting().await;
                 }
             }
             let got = all_of(&outbox).await;
@@ -792,7 +795,7 @@ mod tests {
             assert!(got.iter().all(|packet| rest.any(|other| other == packet)));
             (sent, arrived) = (sent + all.len(), arrived + got.len());
         }
-        assert!(arrived * 10 < sent * 9, "{arrived} of {sent}");
+        assert!(arrived * 10 < sent * 9 && dropped_of_stored > 0, "{arrived} of {sent}, {dropped_of_stored}");
     }
 
     #[tokio::test]
@@ -808,16 +811,18 @@ mod tests {
 
     #[tokio::test]
     async fn what_is_dropped_needs_nothing_anymore() {
-        let outbox = outbox(1_000_000);
+        // Several batches, as the last one is never stored
+        let outbox = outbox(100_000);
         for x in 0..50 {
             outbox.push(Packet::Owned(chunk(x, 0, noise(x as u64, 10_000))));
         }
-        outbox.store_waiting();
-        assert!(outbox.bytes() > 500_000);
+        outbox.store_waiting().await;
+        assert!(outbox.bytes() > 500_000 && outbox.stored.load(Ordering::Relaxed) > 300_000);
         for x in 0..50 {
             outbox.push(Packet::Owned(chunk(x, 0, Bytes::from_static(b"empty"))));
         }
         assert!(outbox.bytes() < 50 * 40 && outbox.packets() == 100, "{}", outbox.bytes());
+        assert_eq!(outbox.stored.load(Ordering::Relaxed), 0);
         assert_eq!(all_of(&outbox).await.len(), 50);
     }
 
