@@ -63,10 +63,15 @@ downloaded once into `target/tmp/java-geyser`. The server is `geyserite-compare-
 pack has a dimension with every block there is. Both containers are removed at the end.
 
 What has no meaning is made equal before: ids of entities and scores, blocks and items by their
-names, the order of what Java takes out of hash maps, how many packets move an entity to its place.
+names, the order of what Java takes out of hash maps, how many packets move an entity to its place
+or set the scores.
 `tests/compare/known.rs` lists what is meant to differ, with the reason. Everything else is a
 finding: the Java source of the pin decides who is right. Three examples of each kind are printed,
 `--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
+
+The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every item a custom name on
+26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item.rs`), so
+there every packet with an item differs.
 
 The packets are only kept in memory and the players are made up, as `CAPTURE_ARTIFACT_POLICY.md`
 wants it. The report has values of single fields, so don't commit it.
