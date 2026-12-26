@@ -33,6 +33,7 @@ fn count(change: isize) {
     MOST.set(MOST.get().max(USED.get()));
 }
 
+// SAFETY: everything is done by the allocator of the system
 unsafe impl GlobalAlloc for Measuring {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // Ends only this test, before it takes all the memory of the machine
@@ -40,12 +41,14 @@ unsafe impl GlobalAlloc for Measuring {
             return std::ptr::null_mut();
         }
         count(layout.size() as isize);
-        System.alloc(layout)
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: Layout) {
         count(-(layout.size() as isize));
-        System.dealloc(memory, layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.dealloc(memory, layout) };
     }
 }
 

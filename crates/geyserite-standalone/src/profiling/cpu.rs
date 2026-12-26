@@ -127,14 +127,17 @@ impl Samples {
         if self.stacks.capacity() - start < MAXIMUM_DEPTH + 1 {
             return;
         }
-        let address = stack::interrupted(context);
+        // SAFETY: it is the one of the signal handler
+        let address = unsafe { stack::interrupted(context) };
         // All the others are return addresses, which are one instruction too far
         self.stacks.extend([0, address + 1]);
         if !self.no_callers.iter().any(|library| library.contains(&address)) {
-            stack::callers(context, |address| {
+            let next = |address| {
                 self.stacks.push(address);
                 self.stacks.len() - start <= MAXIMUM_DEPTH
-            });
+            };
+            // SAFETY: it is the one of the signal handler
+            unsafe { stack::callers(context, next) };
         }
         self.stacks[start] = self.stacks.len() - start - 1;
     }
@@ -156,12 +159,12 @@ impl Timer {
         if result != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Self::set(1_000_000 / FREQUENCY)?;
+        Self::set(Duration::from_secs(1) / FREQUENCY as u32)?;
         Ok(Self)
     }
 
-    fn set(microseconds: i32) -> std::io::Result<()> {
-        let interval = libc::timeval { tv_sec: 0, tv_usec: microseconds as _ };
+    fn set(interval: Duration) -> std::io::Result<()> {
+        let interval = libc::timeval { tv_sec: 0, tv_usec: interval.subsec_micros() as libc::suseconds_t };
         let timer = libc::itimerval { it_interval: interval, it_value: interval };
         // SAFETY: the timer lives until the call is over
         match unsafe { libc::setitimer(libc::ITIMER_PROF, &timer, std::ptr::null_mut()) } {
@@ -174,7 +177,7 @@ impl Timer {
 impl Drop for Timer {
     /// The handler stays, as the last signal can still be on its way and would end the process
     fn drop(&mut self) {
-        let _ = Self::set(0);
+        let _ = Self::set(Duration::ZERO);
     }
 }
 

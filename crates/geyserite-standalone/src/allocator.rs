@@ -16,7 +16,7 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 ///
 /// The size of its pages matters even more, but is a setting of the build, see `.cargo/config.toml`.
 #[cfg(not(target_os = "linux"))]
-#[export_name = "_rjem_malloc_conf"]
+#[unsafe(export_name = "_rjem_malloc_conf")]
 pub static OPTIONS: &[u8] =
     b"prof:true,prof_active:true,lg_prof_sample:19,narenas:2,tcache_max:4096,dirty_decay_ms:100,muzzy_decay_ms:0\0";
 

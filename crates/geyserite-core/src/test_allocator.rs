@@ -21,11 +21,13 @@ unsafe impl GlobalAlloc for CountingAllocator {
         let _ = ALLOCATIONS.try_with(|allocations| allocations.set(allocations.get() + 1));
         let bytes = add(layout.size() as isize);
         let _ = MOST_BYTES.try_with(|most| most.set(most.get().max(bytes)));
+        // SAFETY: the caller promised what the allocator of the system wants
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         add(-(layout.size() as isize));
+        // SAFETY: the caller promised what the allocator of the system wants
         unsafe { System.dealloc(pointer, layout) }
     }
 }

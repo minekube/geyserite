@@ -47,25 +47,29 @@ static HEAP: Counting = Counting;
 // SAFETY: everything is done by the allocator of the system
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.alloc(layout) };
         added(pointer, layout.size());
         pointer
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc_zeroed(layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.alloc_zeroed(layout) };
         added(pointer, layout.size());
         pointer
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         removed(pointer, layout.size());
-        System.dealloc(pointer, layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.dealloc(pointer, layout) };
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         removed(pointer, layout.size());
-        let pointer = System.realloc(pointer, layout, new_size);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.realloc(pointer, layout, new_size) };
         added(pointer, new_size);
         pointer
     }

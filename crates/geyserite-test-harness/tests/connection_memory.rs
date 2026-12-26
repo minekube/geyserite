@@ -50,15 +50,18 @@ fn count(change: isize) {
     }
 }
 
+// SAFETY: everything is done by the allocator of the system
 unsafe impl GlobalAlloc for ServerHeap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         count(layout.size() as isize);
-        System.alloc(layout)
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: Layout) {
         count(-(layout.size() as isize));
-        System.dealloc(memory, layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.dealloc(memory, layout) };
     }
 }
 

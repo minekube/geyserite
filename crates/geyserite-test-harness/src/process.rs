@@ -731,6 +731,7 @@ fn peak_memory(process: u32) -> Result<f64> {
 fn peak_memory(process: u32) -> Result<f64> {
     // SAFETY: a struct of numbers, of the size that belongs to this version
     let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    // SAFETY: it lives until the call is over
     let result = unsafe { libc::proc_pid_rusage(process as i32, libc::RUSAGE_INFO_V4, (&raw mut usage).cast()) };
     ensure!(result == 0, "the system tells no peak");
     Ok(usage.ri_lifetime_max_phys_footprint as f64 / (1024.0 * 1024.0))
