@@ -33,9 +33,14 @@ impl Drop for Hostile {
 
 impl Hostile {
     async fn start(name: &str) -> Result<Self> {
+        Self::start_with(name, "none").await
+    }
+
+    async fn start_with(name: &str, memory_limit: &str) -> Result<Self> {
         let server = Server::start().await?;
         let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hostile-{name}"));
-        let proxy = Geyserite::start(&proxy_binary()?, &directory, server.address.port()).await?;
+        let variables = [("GEYSER_MEMORY_LIMIT", memory_limit), ("GEYSER_OOM_SCORE_ADJ", "1000")];
+        let proxy = Geyserite::start_with(&proxy_binary()?, &directory, server.address.port(), &variables).await?;
         Ok(Self { server, proxy, log: directory.join("proxy.log") })
     }
 
@@ -251,6 +256,26 @@ async fn clients_that_flood() -> Result<()> {
     ensure!(logged < 100, "{logged} lines in the log");
     ensure!(most < memory + 300.0, "the proxy took {most:.0} MiB");
     hostile.check(1, &other).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
+    let mut hostile = Hostile::start_with("enough-memory", "4g").await?;
+    let other = hostile.join("Alex").await?;
+    hostile.check(1, &other).await?;
+    ensure!(hostile.proxy.log_since(0).iter().any(|line| line.contains("The memory limit is 4096 MiB")));
+
+    // Less than it needs without any player
+    let mut full = Hostile::start_with("little-memory", "8m").await?;
+    let other = full.join("Alex").await?;
+    // Nobody has to leave either
+    sleep(Duration::from_secs(12)).await;
+    full.check(1, &other).await?;
+    full.join("Steve").await?.leave().await;
+    full.check(1, &other).await?;
+    let log = full.proxy.log_since(0).join("\n");
+    ensure!(log.matches("What is free is given back").count() == 1, "{log}");
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread")]

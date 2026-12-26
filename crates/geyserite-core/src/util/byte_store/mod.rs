@@ -10,7 +10,6 @@
 
 mod disk;
 mod file;
-mod limit;
 mod space;
 mod table;
 #[cfg(test)]
@@ -42,7 +41,7 @@ pub fn start_file(config_folder: &Path) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
-    let Some(limit) = limit::memory_limit() else { return };
+    let Some(limit) = crate::memory::limit() else { return };
     let folders = [std::env::temp_dir(), config_folder.to_owned()];
     let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);

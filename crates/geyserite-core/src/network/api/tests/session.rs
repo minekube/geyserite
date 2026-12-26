@@ -109,6 +109,23 @@ async fn removed_scores_pass_the_handlers_in_every_version() {
 }
 
 #[tokio::test]
+async fn a_server_can_not_fill_the_memory_before_the_game_starts() {
+    let session = GeyserSession::shared_for_test().await;
+    let packet = Bytes::from(vec![5; 1_000_000]);
+    for _ in 0..4 {
+        session.queue_post_start_game_bytes(packet.clone());
+        assert!(!session.is_closed());
+    }
+    session.queue_post_start_game_bytes(packet.clone());
+    assert!(session.is_closed());
+    let [kick] = &session.take_sent::<DisconnectPacket>()[..] else { panic!("they don't know why") };
+    assert_eq!(kick.kick_message, "The server sent too much before the game started.");
+    // Nothing of it stays or comes back
+    session.queue_post_start_game_bytes(packet);
+    assert_eq!(session.upstream().write().next_post_start_game_packet(), None);
+}
+
+#[tokio::test]
 async fn an_immediate_packet_gets_a_batch_of_its_own() {
     let mut listener = listener_for_test().await;
     let (client, connection) = tokio::join!(Connection::connect_raknet(listener.address()), listener.accept());

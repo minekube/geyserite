@@ -26,6 +26,9 @@ pub trait GeyserBootstrap: Send + Sync {
         None
     }
 
+    /// Gives memory back to the system that is free but still kept, because there is little left. Can take a while.
+    fn release_memory(&self) {}
+
     /// Commands that only make sense for this program.
     fn commands(&self) -> Vec<GeyserCommand> {
         Vec::new()
