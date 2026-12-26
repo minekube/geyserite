@@ -11,7 +11,7 @@ import { type ModuleFile, readFunctions, readModuleFiles } from "../utils/rust-p
 
 const JAVA_ORIGIN = /ported\s+from:/i;
 /** Copies of Rust libraries. They have no Java source that a stub could be compared with. */
-export const RUST_FORKS = ["crates/bedrock/nbtx/", "crates/rak-rs/"];
+export const RUST_FORKS = ["crates/bedrock/nbtx/", "crates/rak-rs/", "crates/sctp-proto/"];
 /** Tools of this repository: they capture and compare packets, play the client in tests, or write codecs */
 const OWN_TOOLS = ["crates/geyserite-debug/", "crates/geyserite-test-harness/", "crates/bedrock-protocol-macros/"];
 const RUST_ONLY = /^\s*\/\/!\s*No Java counterpart:\s*(\S.*)$/;
