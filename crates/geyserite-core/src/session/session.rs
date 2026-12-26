@@ -126,8 +126,8 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
-/// Since 26.50 the client wants this before the start of the game. Java's jigsaws aren't sent, so all
-/// the lists are empty.
+/// Clients since 26.50 need this before the start of the game. Java's jigsaws aren't sent, so all the
+/// lists are empty.
 fn no_jigsaw_structures() -> Vec<u8> {
     use valence_nbt::{Compound, List, Value};
 
@@ -1973,9 +1973,7 @@ impl GeyserSession {
 
         self.extend_overworld();
 
-        if self.protocol_version() >= 2193 {
-            self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
-        }
+        self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
         self.send_packet(&VoxelShapesPacket::default());
 
         let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
@@ -4705,11 +4703,11 @@ mod connect_tests {
     async fn the_game_starts_with_what_the_version_needs() {
         crate::Geyser::init(crate::config::GeyserConfig::default(), None);
         crate::registry::Registries::load();
-        for (version, jigsaws, data_driven_blocks) in [(2169, 0, 0), (2193, 1, 98), (2225, 1, 98), (2259, 1, 125)] {
+        for (version, data_driven_blocks) in [(2169, 0), (2193, 98), (2225, 98), (2259, 125)] {
             let session = GeyserSession::for_test().await;
             session.upstream().write().set_protocol_version(version);
             session.connect();
-            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), jigsaws, "v{version}");
+            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), 1, "v{version}");
             assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
             let properties = session.take_sent::<bedrock_protocol_rs::packet::SyncEntityPropertyPacket>();
             let mut entities: Vec<_> = properties
