@@ -149,6 +149,8 @@ describe("the type of a variable", () => {
   test("is asked for if something looks like a lock", async () => {
     const { unknown } = await check("fn a(socket: &Socket) { unknown().lock(); socket.read(); socket.read(&mut buffer); }");
     expect(unknown.locks.map(({ id }) => id)).toEqual(["a"]);
+    // The one of the console is known, but not another function with its name
+    expect((await check("fn start() { unknown().lock(); }")).unknown.locks).toHaveLength(1);
     const calls = await check("fn a(it: &Alpha) { unknown().value(); it.value(); unknown().foreign(); }");
     expect([calls.unknown.calls, calls.unknown.allCalls]).toEqual([1, 2]);
   });
@@ -241,6 +243,6 @@ test("tests and the libraries of others are left out", () => {
 });
 
 test("every exception has a reason", () => {
-  const reasons = [...EXCEPTIONS.map((it) => it.reason), ...OTHER_LOCKS.values()];
+  const reasons = [...EXCEPTIONS, ...OTHER_LOCKS].map((it) => it.reason);
   expect(reasons.filter((it) => it.length < 20)).toEqual([]);
 });
