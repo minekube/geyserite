@@ -12,8 +12,8 @@ use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
 use crate::inventory::{GeyserItemStack, InventoryHolderRef};
 use crate::session::GeyserSession;
 use crate::translator::inventory::RequestInfo;
-use crate::translator::item::item_translator::MAXIMUM_BEDROCK_PAGE_LENGTH;
-use crate::translator::text::convert_incoming_to_plain_text;
+use crate::translator::item::item_translator::bounded_page;
+use crate::translator::text::{convert_incoming_to_plain_text, convert_legacy_message};
 use crate::translator::PacketTranslator;
 
 /// The limits of the server, from `WrittenBookItem`
@@ -59,7 +59,8 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             }
             BookEditAction::AddPage => pages.insert(page, text()),
             BookEditAction::ReplacePage => {
-                if pages[page].encode_utf16().count() > MAXIMUM_BEDROCK_PAGE_LENGTH {
+                let (_, is_whole) = bounded_page(&convert_legacy_message(&pages[page]));
+                if !is_whole {
                     // The client only knows the start of this page, so its edit would drop the
                     // rest. It gets the item again instead.
                     InventoryHolderRef::Player.update_slot(session, (36 + slot) as i32);
@@ -181,6 +182,28 @@ mod tests {
         session.set_player_inventory_item(38, GeyserItemStack::new(1, 1));
         translate(edit(BookEditAction::AddPage, 0, "text"));
         assert_eq!(session.player_inventory().read().item_in_hand().component_patch(), None);
+    }
+
+    #[tokio::test]
+    async fn the_client_knows_all_of_a_page_it_can_change() {
+        let shown = |session: &GeyserSession| {
+            let sent = session.take_sent::<bedrock_protocol_rs::packet::InventoryContentPacket>().pop().unwrap();
+            let tag: std::collections::HashMap<String, nbtx::Value> =
+                nbtx::from_le_bytes(&mut std::io::Cursor::new(&sent.items[2].nbt_data)).unwrap();
+            format!("{:?}", tag["pages"])
+        };
+        let session = with_book(&["one".to_string()]).await;
+        let full = "a".repeat(255) + "z";
+        BedrockBookEditTranslator.translate(&session, edit(BookEditAction::ReplacePage, 0, &full));
+        assert!(shown(&session).contains(&full));
+        BedrockBookEditTranslator.translate(&session, edit(BookEditAction::ReplacePage, 0, "new"));
+        assert_eq!(pages(&session), ["new"]);
+        assert!(shown(&session).contains("\u{a7}rnew"));
+        // What the client gets can be longer than the page, because every line has its codes
+        let lines = "\u{a7}lbold".to_string() + &"\n".repeat(249);
+        let session = with_book(&[lines.clone()]).await;
+        BedrockBookEditTranslator.translate(&session, edit(BookEditAction::ReplacePage, 0, "gone"));
+        assert_eq!(pages(&session), [lines]);
     }
 
     #[tokio::test]

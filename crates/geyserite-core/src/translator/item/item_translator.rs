@@ -698,7 +698,7 @@ pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
 ///
 /// See <https://github.com/GeyserMC/Geyser/issues/6098>
 const MAXIMUM_BEDROCK_PAGE_COUNT: usize = 50;
-pub const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
+const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
 /// The title and the author count as well. This is far more than any edition can write.
 const MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH: usize = 256;
 
@@ -714,6 +714,20 @@ fn bounded_text(text: &str, maximum: usize) -> String {
     text.chars().take_while(fits).collect()
 }
 
+/// What the client gets of a converted page, and whether that is all of it.
+///
+/// Unlike in Java, a page that is too long goes without the reset code at its start. Otherwise the
+/// client would not know the end of a page it filled itself, and drop it with the next edit.
+pub fn bounded_page(text: &str) -> (String, bool) {
+    if text.encode_utf16().count() <= MAXIMUM_BEDROCK_PAGE_LENGTH {
+        return (text.to_string(), true);
+    }
+    let text = text.strip_prefix("\u{a7}r").unwrap_or(text);
+    let bounded = bounded_text(text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+    let is_whole = bounded.len() == text.len();
+    (bounded, is_whole)
+}
+
 /// Ported from: `WritableBookItem.translateComponentsToBedrock`, `WrittenBookItem.translateComponentsToBedrock`
 fn apply_book_components_to_bedrock_nbt(
     java_identifier: &str,
@@ -723,7 +737,7 @@ fn apply_book_components_to_bedrock_nbt(
 ) {
     let string = |text: &str| nbtx::Value::String(text.to_string());
     let page = |text: String| {
-        let text = bounded_text(&text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+        let (text, _) = bounded_page(&text);
         nbtx::Value::Compound(HashMap::from([
             ("photoname".to_string(), string("")),
             ("text".to_string(), nbtx::Value::String(text)),
