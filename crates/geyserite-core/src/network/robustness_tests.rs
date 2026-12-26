@@ -178,7 +178,7 @@ fn of_a_server(random: &mut StdRng, state: ProtocolState) -> Vec<(String, Bytes,
 
 fn handle_of_a_server(session: &Arc<GeyserSession>, id: i32, data: Bytes) {
     event_loop::translate(session, "Nonsense", || {
-        JavaPacketHandler::new(session.clone()).handle_packet(&RawPacket::new(id, data));
+        JavaPacketHandler::new(session.clone()).handle_packet(RawPacket::new(id, data));
     });
 }
 

@@ -1,20 +1,23 @@
 #!/usr/bin/env bun
 
-import { readdir, readFile, writeFile, mkdir } from "fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "fs/promises";
 import { join, relative, resolve, extname, basename } from "path";
+import { Effect } from "effect";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
 import {
   extractPortedFromHeaders, buildJavaRefSet, JavaFiles, readJavaHistory, type UnknownJavaRef, type UnknownJavaRefReason,
 } from "./ported-from-parser.ts";
 
+import { unpackGeyser } from "./src/geyser-tree.js";
 import { classifyComment, extractComments } from "./src/scanner/comment-scanner.js";
 import { findMacroCalls } from "./src/scanner/macro-scanner.js";
 import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
 import { findJavaFiles } from "./src/analyzer/java-files.js";
-import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
+import { findCopied, readCopied } from "./src/analyzer/copied.js";
+import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
-import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
+import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_OF_OTHERS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
 import type {
   ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
 } from "./src/types.js";
@@ -91,7 +94,8 @@ interface PortingStats {
 function parseArgs(): {
   targetDir: string;
   outputDir: string;
-  geyserPath: string;
+  /** A directory or a commit */
+  geyser: string;
   verbose: boolean;
   isCustomTarget: boolean;
   checkMode: boolean;
@@ -101,7 +105,7 @@ function parseArgs(): {
   
   let targetDir: string | null = null;
   let outputDir: string | null = null;
-  let geyserDir: string | null = null;
+  let geyser = "target";
   let verbose = false;
   let checkMode = false;
   let uploadGist = false;
@@ -120,7 +124,7 @@ function parseArgs(): {
     } else if (arg === "--output" || arg === "-o") {
       outputDir = args[++i] ?? null;
     } else if (arg === "--geyser" || arg === "-g") {
-      geyserDir = args[++i] ?? null;
+      geyser = args[++i] ?? geyser;
     } else if (arg === "--help" || arg === "-h") {
       console.log(`
 Usage: bun run extract.ts [options]
@@ -128,8 +132,8 @@ Usage: bun run extract.ts [options]
 Options:
   -t, --target <dir>   Directory to analyze (default: ../../geyserite)
   -o, --output <dir>   Output directory (default: ./output, or /tmp/comment-extract-XXX if custom target)
-  -g, --geyser <dir>   Geyser sources to compare with (default: the upstream submodule), such as an extracted
-                       newer revision during a sync
+  -g, --geyser <what>  Geyser to compare with, a commit or a directory with its sources (default: the commit in
+                       data/target.json, which our code goes by)
   -c, --check          Check mode: exit with code 1 if incomplete work remains (for CI)
   -u, --upload-gist    Upload SVG progress badge to GitHub Gist (requires gh CLI)
   -v, --verbose        Show each file being scanned
@@ -153,7 +157,6 @@ Examples:
   
   // Default paths (relative to tools/port-analyzer inside geyserite)
   const defaultTarget = join(import.meta.dir, "../..");  // geyserite root
-  const defaultGeyser = join(import.meta.dir, "../../upstream/GeyserMC/Geyser");  // upstream submodule
   const defaultOutput = join(import.meta.dir, "output");
   
   // Resolve target
@@ -177,7 +180,7 @@ Examples:
   return {
     targetDir: resolvedTarget,
     outputDir: resolvedOutput,
-    geyserPath: geyserDir ? resolve(geyserDir) : defaultGeyser,
+    geyser,
     verbose,
     isCustomTarget,
     checkMode,
@@ -192,7 +195,11 @@ const CONFIG = parseArgs();
 // =============================================================================
 
 const GEYSERITE_PATH = CONFIG.targetDir;
-const GEYSER_PATH = CONFIG.geyserPath;
+const GEYSER_PATH = (await stat(CONFIG.geyser).catch(() => null))?.isDirectory() ? resolve(CONFIG.geyser)
+  : await Effect.runPromise(unpackGeyser(CONFIG.geyser)).catch((error) => {
+      console.error(String(error));
+      process.exit(1);
+    });
 const OUTPUT_DIR = CONFIG.outputDir;
 
 const VERBOSE = CONFIG.verbose;
@@ -1263,14 +1270,19 @@ async function main() {
 
   const sources = new Map<string, string>();
   for await (const filePath of walkDir(GEYSERITE_PATH)) {
+    if (LIBRARIES_OF_OTHERS.some((it) => filePath.startsWith(join(GEYSERITE_PATH, it, "/")))) continue;
     sources.set(filePath, await readFile(filePath, "utf-8"));
   }
   const testFiles = findTestFiles(sources);
   const orphanFiles = findOrphanFiles(sources);
   const functionValues = new Set([...sources.values()].flatMap(readFunctionValues));
 
+  const copiedLibraries = await Effect.runPromise(readCopied);
+
   for (const [filePath, content] of sources) {
     stats.filesScanned++;
+    // What the authors of a copied library left open isn't ours, what we have changed there is
+    const copied = findCopied(copiedLibraries, relative(GEYSERITE_PATH, filePath), content);
 
     if (VERBOSE) {
       console.log(`  Scanning: ${relative(GEYSERITE_PATH, filePath)}`);
@@ -1311,27 +1323,25 @@ async function main() {
           else stats.docComments++;
 
           const actionable = classifyComment(comment);
-          if (actionable) {
+          if (actionable && (copied?.isOurs("comment", actionable.content) ?? true)) {
             actionableComments.push(actionable);
           }
         }
       }
 
       // Test code doesn't port anything
-      if (isTestFile) continue;
+      if (isTestFile || copied?.isUnchanged) continue;
 
       // Find macro calls
       const fileMacroCalls = findMacroCalls(content, filePath);
-      macroCalls.push(...fileMacroCalls);
-
-      if (RUST_FORKS.some((it) => relative(GEYSERITE_PATH, filePath).startsWith(it))) continue;
+      macroCalls.push(...fileMacroCalls.filter((it) => copied?.isOurs("macro", `${it.macro} ${it.message}`) ?? true));
 
       // Find underscore args
       const underscoreArgs = findUnderscoreArgs(content, filePath, functionValues);
-      actionableComments.push(...underscoreArgs);
+      actionableComments.push(...underscoreArgs.filter((it) => copied?.isOurs("parameter", it.content) ?? true));
 
       // Check for missing headers
-      const missingHeader = checkForPortedHeader(content, filePath, GEYSERITE_PATH);
+      const missingHeader = copied?.original ? null : checkForPortedHeader(content, filePath, GEYSERITE_PATH);
       if (missingHeader) {
         missingHeaders.push(missingHeader);
       }
@@ -1342,7 +1352,7 @@ async function main() {
 
       // Find stub functions
       const fileStubs = findStubFunctions(content, filePath);
-      stubFunctions.push(...fileStubs);
+      stubFunctions.push(...fileStubs.filter((it) => copied?.isOurs("function", it.name) ?? true));
     } catch (err) {
       console.error(`  ⚠️  Error reading ${filePath}:`, err);
     }
@@ -1607,7 +1617,7 @@ async function main() {
       console.log("\nRun without --check to see full reports.");
       process.exit(1);
     } else {
-      console.log("✅ PORT COMPLETE: No issues found!");
+      console.log("✅ Every Java file of Geyser has a port or a reason. bun run sync:check looks at those of the libraries, bun run parity and the tests at whether the ports do the same.");
       process.exit(0);
     }
   }

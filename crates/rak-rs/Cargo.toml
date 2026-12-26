@@ -8,9 +8,10 @@ license = "Apache-2.0"
 
 [dependencies]
 bytes.workspace = true
-hmac = "0.12"
+hmac.workspace = true
 rand.workspace = true
 sha2.workspace = true
+small-queue = { path = "../small-queue" }
 socket2 = "0.6"
 thiserror.workspace = true
 tokio = { workspace = true }

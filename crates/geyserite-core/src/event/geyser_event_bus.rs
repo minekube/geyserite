@@ -64,8 +64,10 @@ impl EventRegistrar for GeyserEventBus {
     }
 
     fn unregister_all(&self) {
+        // They may use the bus when they are dropped, so not while it is locked
+        let mut gone = Vec::new();
         for subscribers in self.subscribers.write().values_mut() {
-            subscribers.retain(|subscriber| subscriber.owner() != &*self.owner);
+            gone.extend(subscribers.extract_if(.., |subscriber| subscriber.owner() == &*self.owner));
         }
     }
 }
@@ -199,6 +201,30 @@ mod tests {
         one.unregister_all();
         assert_eq!(fire(&bus), ["two"]);
         assert_eq!(bus.subscribers::<TestEvent>().len(), 1);
+    }
+
+    #[test]
+    fn a_handler_can_use_the_bus_when_it_is_dropped() {
+        struct Goodbye(GeyserEventBus);
+
+        impl Drop for Goodbye {
+            fn drop(&mut self) {
+                // Waiting for the lock would never end in the thread that has it
+                assert!(self.0.subscribers.try_write().is_some(), "the bus is locked");
+                self.0.subscribe(|event: &mut TestEvent| event.calls.push("goodbye"));
+            }
+        }
+
+        let bus = GeyserEventBus::new();
+        let extension = bus.owned_by("extension");
+        let goodbye = Goodbye(bus.clone());
+        extension.subscribe(move |event: &mut TestEvent| {
+            let _ = &goodbye;
+            event.calls.push("extension");
+        });
+        assert_eq!(fire(&bus), ["extension"]);
+        extension.unregister_all();
+        assert_eq!(fire(&bus), ["goodbye"]);
     }
 
     #[test]

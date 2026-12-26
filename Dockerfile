@@ -11,7 +11,7 @@ ARG CARGO_BUILD_JOBS
 ARG AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
     if [ -z "$CARGO_BUILD_JOBS" ]; then unset CARGO_BUILD_JOBS; fi \
-    && cargo build --locked --release -p geyserite-standalone -p geyserite-health \
+    && tools/function-order/build.sh -p geyserite-health \
     # Small images do not have these libraries, also the ones that only take the binary
     && ! readelf -d target/release/geyserite target/release/geyserite-health | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)' \
     && install -D --strip -t /image/usr/local/bin target/release/geyserite-health \

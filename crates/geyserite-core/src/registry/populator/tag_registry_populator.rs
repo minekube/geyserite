@@ -105,6 +105,14 @@ mod tests {
     }
 
     #[test]
+    fn the_last_tag_with_the_same_items_counts() {
+        let tags = read_tags(2169);
+        let has = |name: &str| tags.values().any(|tag| tag == name);
+        assert!(has("minecraft:wool") && !has("minecraft:sulfur_cube_archetype_light"));
+        assert!(has("minecraft:stone_tool_materials") && !has("minecraft:stone_crafting_materials"));
+    }
+
+    #[test]
     fn planks_are_a_tag() {
         for (palette, protocol_version) in PALETTES {
             let mappings = ItemRegistries::vanilla(protocol_version);

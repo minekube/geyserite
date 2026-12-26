@@ -7,6 +7,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use super::disk::Disk;
+use super::space::PAGE;
 use super::*;
 
 const BUDGET: usize = 64 * 1024;
@@ -16,6 +17,7 @@ const BUDGET: usize = 64 * 1024;
 struct TestDisk {
     data: Mutex<Vec<u8>>,
     writes: AtomicUsize,
+    written_bytes: AtomicUsize,
     reads: AtomicUsize,
     /// Reads wait until it isn't anymore
     is_stuck: AtomicBool,
@@ -48,10 +50,13 @@ impl Disk for Arc<TestDisk> {
 
     fn write(&self, bytes: &[u8], position: u64) -> io::Result<()> {
         self.writes.fetch_add(1, Ordering::Relaxed);
+        // The system would have to read the other part of the page first
+        assert_eq!((position % u64::from(PAGE), bytes.len() % PAGE as usize), (0, 0));
         fail_if(&self.fails_to_write)?;
         if self.is_full.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::StorageFull.into());
         }
+        self.written_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
         let position = position as usize;
         let mut data = self.data.lock();
         let end = data.len().max(position + bytes.len());
@@ -105,6 +110,30 @@ fn nothing_is_written_while_there_is_room() {
 }
 
 #[test]
+fn a_file_that_does_not_keep_up_frees_no_memory() {
+    assert!(!ByteStore::default().frees_memory());
+    let (store, disk) = store(u32::MAX);
+    assert!(store.frees_memory());
+    // Nothing was written yet
+    add(&store, 0..500);
+    assert!(!store.frees_memory());
+    store.sweep();
+    assert!(store.frees_memory());
+    disk.fails_to_write.store(true, Ordering::Relaxed);
+    add(&store, 500..1000);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
+fn a_full_file_frees_no_memory() {
+    let (store, _) = store(100_000);
+    add(&store, 0..500);
+    store.sweep();
+    assert!(!store.frees_memory());
+}
+
+#[test]
 fn all_bytes_are_the_same_after_they_were_in_the_file() {
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..500);
@@ -136,7 +165,11 @@ fn everything_is_written_only_once() {
         numbers.iter().for_each(|(number, _)| assert!(store.read(*number).is_some()));
     }
     store.sweep();
-    assert_eq!(disk.writes.load(Ordering::Relaxed), 200);
+    let all: usize = numbers.iter().map(|(_, seed)| bytes(*seed).len()).sum();
+    let written = disk.written_bytes.load(Ordering::Relaxed);
+    assert!((all..all + PAGE as usize * 6).contains(&written), "{written} for {all}");
+    // Many of them at once
+    assert!(disk.writes.load(Ordering::Relaxed) < 20);
 }
 
 #[test]
@@ -291,7 +324,6 @@ fn the_file_gets_smaller_when_players_leave() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn nobody_else_waits_for_a_slow_disk() {
     const TURNS: usize = 20;
-    /// Only over if somebody waits forever, so a busy machine makes no difference
     const PATIENCE: Duration = Duration::from_secs(60);
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..200);
@@ -323,12 +355,18 @@ async fn nobody_else_waits_for_a_slow_disk() {
             }
         }
     });
-    let others = tokio::time::timeout(PATIENCE, others).await;
+    // A timeout of the runtime would never come, as the blocked worker is the one that looks at the clock
+    let started = Instant::now();
+    while !others.is_finished() && started.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let went_on = others.is_finished();
     let is_somebody_done = readers.iter().any(|reader| reader.is_finished());
     // Before anything can fail, as the runtime waits for all threads at its end
     disk.is_stuck.store(false, Ordering::Release);
-    others.expect("somebody waits for the disk of another player").unwrap();
+    assert!(went_on, "somebody waits for the disk of another player");
     assert!(!is_somebody_done);
+    others.await.unwrap();
     for reader in readers {
         reader.await.unwrap();
     }

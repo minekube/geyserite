@@ -236,7 +236,7 @@ mod tests {
         // and this crate's `component_from_nbt_tag`/`convert_message` handling of that exact
         // shape (`translator::text::tests::test_convert_message_bare_json_string_literal`).
         assert_eq!(
-            converted.custom_name(),
+            converted.custom_name().as_deref(),
             Some("\"Test Sword\""),
             "CustomName component should have survived the conversion"
         );

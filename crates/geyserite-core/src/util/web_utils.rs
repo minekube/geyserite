@@ -596,7 +596,7 @@ fn check_and_extract_nested_zip(
     let all_zips = (0..archive.len()).all(|i| {
         archive
             .by_index(i)
-            .map(|f| f.name().ends_with(".zip"))
+            .and_then(|f| Ok(f.name()?.ends_with(".zip")))
             .unwrap_or(false)
     });
 

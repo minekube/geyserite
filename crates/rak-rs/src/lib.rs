@@ -15,10 +15,12 @@ mod session;
 mod sliding_window;
 mod split_packet;
 mod ticks;
+mod unfinished;
 
 pub use client::Client;
 pub use connection::{Connection, DisconnectReason, SendError};
 pub use protocol::Reliability;
 pub use server::cookie::{CookieMode, Cookies};
-pub use server::{Listener, ListenerConfig, ServerHandler, Throttle};
+pub use server::{Listener, ListenerConfig, ServerHandler, Throttle, Throttled};
 pub use session::{Priority, Session};
+pub use unfinished::set_max_unfinished_bytes;

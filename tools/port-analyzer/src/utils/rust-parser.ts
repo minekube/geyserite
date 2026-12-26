@@ -23,6 +23,8 @@ export interface RustFunction {
   /** The comments right above the function and in its body */
   comments: string;
   owner: FunctionOwner;
+  /** Has `#[cfg(...)]`, so it can be one of several with this name */
+  isForSome: boolean;
   isTest: boolean;
 }
 
@@ -40,7 +42,7 @@ const TEST_ATTRIBUTE = /#\[\s*(?:cfg\s*\(\s*(?:all|any)?\s*\(?\s*test\b|(?:\w+::
 const TRAIT_MACRO = /\bentity_methods!\s*$/;
 
 /** Replaces what is in comments and strings with spaces, so that only code is left. */
-function readTokens(source: string): { code: string; comments: (RustComment & { offset: number })[] } {
+export function readTokens(source: string): { code: string; comments: (RustComment & { offset: number })[] } {
   const code = source.split("");
   const comments: (RustComment & { offset: number })[] = [];
   const blank = (from: number, to: number) => {
@@ -162,6 +164,7 @@ export function readFunctions(source: string): RustFunction[] {
         .map((it) => it.content)
         .join("\n"),
       owner: ownerOf(block.parent),
+      isForSome: /#\[cfg\(/.test(block.header),
       isTest: testRanges.some(([from, to]) => from <= at && at <= to),
     });
   }

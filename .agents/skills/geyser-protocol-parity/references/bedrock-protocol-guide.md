@@ -254,7 +254,7 @@ touch src/packet/your_packet_v{version}.rs
 
 **This step is not optional when a packet has more than one `#[since]`/`#[until]`/Tier-3-override boundary.**
 
-The single-struct-plus-attributes model here is less code than Java's one-serializer-class-per-version approach, but it means a field's behavior across many protocol versions is expressed in one place instead of N isolated files. A wrong `#[since(N)]` boundary, or a field that changed *type or meaning* (not just presence) getting handled as a Tier 1 attribute instead of a Tier 3 override, can silently break serialization for a whole range of versions at once - and this repo's day-to-day verification (`cargo test --workspace` plus `e2e/auto-client/converge.sh --mock`) only exercises one connection at roughly the *latest* supported protocol version. It will not catch a regression in an older version's wire path.
+The single-struct-plus-attributes model here is less code than Java's one-serializer-class-per-version approach, but it means a field's behavior across many protocol versions is expressed in one place instead of N isolated files. A wrong `#[since(N)]` boundary, or a field that changed *type or meaning* (not just presence) getting handled as a Tier 1 attribute instead of a Tier 3 override, can silently break serialization for a whole range of versions at once - and most tests only exercise the *latest* supported protocol version. The `versions::` scenarios of the live test join with every version, but don't see every packet.
 
 So: whenever a packet gets a new version boundary (a new `#[since(N)]`, `#[until(N)]`, or `#[serializer_override(since = N, ...)]`), add or extend a serialize/deserialize round-trip test that covers **each distinct version range** the packet now spans - not just the newest one. This matters most right now while the upstream protocol gap (`v924` -> `v2168+`) is being ported across several versions in sequence - each version jump is an opportunity to silently regress an earlier one if only the newest path gets exercised.
 
@@ -262,7 +262,7 @@ So: whenever a packet gets a new version boundary (a new `#[since(N)]`, `#[until
 
 ## Current Packets (70 of 106)
 
-See `PACKETS_TO_PORT.md` for the full status. Examples of each tier:
+Examples of each tier:
 
 ### Tier 1 Examples (Derive Macro)
 

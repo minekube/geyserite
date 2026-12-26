@@ -10,6 +10,7 @@ use bedrock_protocol_rs::packet::{AuthPayload, AuthType, LoginPacket};
 use p384::ecdh::diffie_hellman;
 use p384::ecdsa::signature::{Signer, Verifier};
 use p384::ecdsa::{Signature, SigningKey, VerifyingKey};
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::{DecodePublicKey, EncodePublicKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -51,7 +52,7 @@ impl Player {
         Self {
             name: name.to_owned(),
             xuid: format!("2535{number:012}"),
-            key: SigningKey::random(&mut rand::rngs::OsRng),
+            key: SigningKey::generate(),
             skin_color: [hash[0], hash[1], hash[2], 255],
             skin: None,
         }

@@ -83,6 +83,12 @@ pub trait SlotTranslator: Send + Sync {
         None
     }
 
+    /// Usually Bedrock's number of a slot doesn't matter if the window has only one of its kind. For
+    /// these Java uses it anyway.
+    fn numbered_slots(&self) -> &[ContainerSlotType] {
+        &[]
+    }
+
     fn window_slot(&self, slot: i32) -> Option<WindowSlot> {
         let offset = self.player_offset();
         if (0..offset).contains(&slot) {
@@ -101,17 +107,13 @@ pub trait SlotTranslator: Send + Sync {
             HotbarAndInventory | Hotbar | Inventory => slot + self.hotbar_offset(),
             CreatedOutput if self.output_slot().is_some() => self.output_slot().unwrap_or(slot),
             _ => {
-                let same_kind = |own: &&BedrockContainerSlot| own.container == container;
-                let own = self.own_slots();
-                // Only the kind matters, unless there are more of it
-                let mut matches = own.iter().filter(same_kind);
-                let found = match (matches.next(), matches.next()) {
-                    (Some(only), None) => Some(only),
-                    _ => own.iter().filter(same_kind).find(|own| own.slot == slot),
-                };
-                found
-                    .and_then(|found| own.iter().position(|own| own == found))
-                    .map_or(slot, |index| index as i32)
+                let mut same_kind = (0..).zip(self.own_slots()).filter(|(_, own)| own.container == container);
+                match (same_kind.next(), same_kind.next()) {
+                    (None, _) => slot,
+                    (Some((only, _)), None) if !self.numbered_slots().contains(&container) => only,
+                    // Slots that don't exist have a number as well
+                    (Some((first, own)), _) => slot - own.slot + first,
+                }
             }
         }
     }

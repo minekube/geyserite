@@ -92,7 +92,9 @@ impl PandaEntity {
         cx.set_flag(EntityFlag::Eating, count > 0);
         cx.put_int(entity_data_id::EATING_COUNTER, count);
         if count != 0 {
-            cx.play_eating(cx.bedrock_item_id(&cx.main_hand()));
+            // Also air has a number that isn't 0
+            let item = cx.session.item_mappings().get_mapping(cx.main_hand().java_id());
+            cx.play_eating(item.map_or(0, |item| item.bedrock_runtime_id));
         }
     }
 

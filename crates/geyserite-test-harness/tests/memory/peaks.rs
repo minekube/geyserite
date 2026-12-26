@@ -154,11 +154,15 @@ fn still_there(clients: &[Client]) {
 
 pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, moves: &watch::Sender<i32>, traffic: &Traffic) -> Result<()> {
     let process = proxy.process_id()?;
+    let server = match settings.distance {
+        Duration::ZERO => proxy.address,
+        distance => distance::far_from(proxy.address, distance).await?,
+    };
     let options = Options {
-        server: proxy.address,
+        server,
         transport: settings.transport,
         version: NEWEST,
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
     };

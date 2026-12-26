@@ -1,4 +1,6 @@
 //! Decompresses packets without a new state for each of them
+//!
+//! No Java counterpart: Java has an `Inflater` for every connection, here they share a few.
 
 use std::sync::{Mutex, PoisonError};
 

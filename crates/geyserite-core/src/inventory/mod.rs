@@ -24,6 +24,7 @@ pub mod recipe;
 pub mod recipe_cache;
 pub mod recipe_util;
 pub mod slot;
+mod stored_components;
 pub mod trim_recipe;
 pub mod updater;
 

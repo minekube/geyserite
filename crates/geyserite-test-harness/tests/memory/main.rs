@@ -13,7 +13,13 @@
 //! `GEYSER_RAK_RATE_LIMITING_DISABLED=true`, as everybody comes from the same address.
 //!
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
-//! dimension, leaves and comes back.
+//! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
+//!
+//! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
+//! to four times as much memory as those, as they can't be packed, and they come without light.
+//!
+//! `--walk yes` lets the players start one after the other, `--walk together` all in the same moment. Results from before
+//! `together` existed compare with it, even if they say `yes`.
 //!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
@@ -34,6 +40,7 @@
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
 #[allow(dead_code)]
 mod login;
+mod distance;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
@@ -49,6 +56,7 @@ mod traffic;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -58,14 +66,14 @@ use bytes::Bytes;
 use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
     ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
 };
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
-use geyserite_test_harness::client::{Client, Options, Player, ClientState, Skin, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Skin, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
@@ -90,6 +98,8 @@ const TICK: Duration = Duration::from_millis(50);
 const CHUNKS_BETWEEN_WORLDS: i32 = 100;
 /// How far everybody walks before they turn around, in chunks
 const WALKS: i32 = 40;
+/// How long it takes to walk through a chunk
+const CHUNK_WALK: Duration = Duration::from_secs(4);
 /// The players that the player list has besides those of the benchmark
 const CROWD: u128 = 90;
 /// Nothing that was needed to join counts as what a player needs
@@ -109,19 +119,25 @@ struct Settings {
     /// Before the first player and after the last one
     rest: Duration,
     walks: bool,
+    /// All start in the same moment, and so all always need new chunks in the same moment
+    in_step: bool,
+    /// A folder with the region files of a real world
+    chunks: Option<PathBuf>,
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
     /// Within how many seconds everybody joins, to measure the peaks instead
     peaks: Option<Duration>,
+    /// How long a round trip to the clients takes then
+    distance: Duration,
 }
 
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance"];
         ensure!(
-            args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
+            args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
         let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
@@ -148,14 +164,19 @@ impl Settings {
             rest: Duration::from_secs(number("--rest", 5)?.into()),
             walks: match value("--walk").as_deref() {
                 None | Some("no") => false,
-                Some("yes") => true,
-                Some(_) => bail!("--walk takes yes or no"),
+                Some("yes" | "together") => true,
+                Some(_) => bail!("--walk takes yes, no or together"),
             },
+            in_step: value("--walk").as_deref() == Some("together"),
+            chunks: value("--chunks").map(PathBuf::from),
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
+            distance: Duration::from_millis(number("--distance", 0)?.into()),
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
         ensure!(settings.mobs > 0, "--mobs takes at least 1");
+        let is_near = settings.distance.is_zero();
+        ensure!(is_near || settings.peaks.is_some() && settings.transport == Transport::RakNet, "--distance needs --peaks and RakNet");
         ensure!(settings.players.is_sorted(), "--players takes the smallest number first");
         Ok(settings)
     }
@@ -164,6 +185,9 @@ impl Settings {
 #[tokio::main]
 async fn main() -> Result<()> {
     let settings = Settings::from_args()?;
+    if let Some(folder) = &settings.chunks {
+        println!("{} real chunks", traffic::real::load(folder)?);
+    }
     let trips = Trips::default();
     let traffic = Arc::new(Traffic::new(&settings));
     let (moves, moved) = watch::channel(0);
@@ -244,7 +268,7 @@ async fn measure(
         server: address,
         transport: settings.transport,
         version: NEWEST,
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
     };
@@ -273,6 +297,9 @@ async fn measure(
             for client in clients.iter().skip(walking) {
                 let at = { let at = client.state().position; (at.x, at.z) };
                 client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
+                if !settings.in_step {
+                    sleep(CHUNK_WALK / (count - walking) as u32).await;
+                }
             }
             walking = clients.len();
         }
@@ -326,7 +353,8 @@ struct Traffic {
     mobs: i32,
     /// Whether everybody walks
     walks: bool,
-    worlds: Mutex<HashMap<Place, Bytes>>,
+    /// A batch of chunks each, as a vanilla server sends them, and the rest last
+    worlds: Mutex<HashMap<Place, Arc<Vec<Bytes>>>>,
     /// The chunks with the same x that somebody saw last, for each world
     columns: Mutex<HashMap<(Place, i32), Bytes>>,
     ticks: Mutex<HashMap<(Place, i32), Bytes>>,
@@ -346,8 +374,29 @@ impl Traffic {
         }
     }
 
-    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Bytes> {
-        encoded(&self.worlds, place, codec, || traffic::join(place, VIEW_DISTANCE, self.mobs))
+    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<Vec<Bytes>>> {
+        let mut worlds = self.worlds.lock().unwrap();
+        if let Some(world) = worlds.get(&place) {
+            return Ok(world.clone());
+        }
+        let packets = traffic::join(place, VIEW_DISTANCE, self.mobs);
+        let (chunks, others) = packets.split_at(CHUNKS);
+        let mut parts = Vec::new();
+        let mut encode = |packets: &[RawPacket]| -> Result<()> {
+            let mut bytes = Vec::new();
+            for packet in packets {
+                bytes.extend_from_slice(&codec.encode(packet)?);
+            }
+            parts.push(bytes.into());
+            Ok(())
+        };
+        for chunks in chunks.chunks(CHUNKS_PER_TICK) {
+            let start = traffic::packet(ClientboundChunkBatchStartPacket);
+            let end = traffic::packet(ClientboundChunkBatchFinishedPacket { batch_size: chunks.len() as i32 });
+            encode(&[&[start], chunks, &[end]].concat())?;
+        }
+        encode(others)?;
+        Ok(worlds.entry(place).or_insert(Arc::new(parts)).clone())
     }
 
     fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {
@@ -449,13 +498,26 @@ fn world(player: usize, players: usize, worlds: usize) -> i32 {
     world as i32
 }
 
-/// As many chunks in each tick as a vanilla server
+/// As many chunks in each tick as a vanilla server, and as many batches without an answer: one until the client
+/// has answered, then ten (`PlayerChunkSender`)
 async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place) -> Result<()> {
+    let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
+    let answer = game.get_serverbound_id::<ServerboundChunkBatchReceivedPacket>().context("a packet of the game")?;
     let world = traffic.join(place, &mut player.codec)?;
     let mut ticks = interval(TICK);
-    for part in world.chunks(world.len() / (CHUNKS / CHUNKS_PER_TICK)) {
+    let (mut unanswered, mut most) = (0, 1);
+    for part in world.iter() {
         ticks.tick().await;
+        while unanswered >= most {
+            ensure!(player.stream.read_buf(&mut player.received).await? > 0, "the player left");
+            while let Some(packet) = player.codec.decode(&mut player.received)? {
+                if packet.id == answer {
+                    (unanswered, most) = (unanswered - 1, 10);
+                }
+            }
+        }
         player.stream.write_all(part).await?;
+        unanswered += 1;
     }
     Ok(())
 }

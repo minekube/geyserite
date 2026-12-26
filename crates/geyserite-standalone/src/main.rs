@@ -6,8 +6,11 @@ mod allocator;
 mod arguments;
 mod bootstrap;
 mod console;
+#[cfg(feature = "deadlock-detection")]
+mod deadlocks;
 mod geyser_standalone_logger;
 mod log_file;
+mod oom_score;
 mod printing;
 mod profiling;
 
@@ -20,7 +23,7 @@ use geyserite_core::text::GeyserLocale;
 use geyserite_core::util::build_data::{self, BuildData};
 use geyserite_core::{Geyser, GeyserBootstrap};
 use tokio::sync::Notify;
-use tracing::error;
+use tracing::{error, info};
 
 use arguments::{Arguments, Exit};
 use bootstrap::GeyserStandaloneBootstrap;
@@ -51,6 +54,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Before there is a second thread that could read them
+    for (name, value) in &arguments.variables {
+        std::env::set_var(name, value);
+    }
     let logger = match GeyserStandaloneLogger::install(Path::new(bootstrap::FOLDER)) {
         Ok(logger) => logger,
         Err(error) => {
@@ -60,6 +67,18 @@ fn main() -> ExitCode {
     };
     GeyserLocale::init(Path::new("languages"), Some(Path::new(bootstrap::FOLDER)));
     bootstrap::report_folders(&arguments.config);
+    oom_score::apply();
+
+    if !arguments.ignored.is_empty() {
+        info!("Ignored options for the JVM: {}", arguments.ignored.join(" "));
+    }
+
+    #[cfg(feature = "deadlock-detection")]
+    if let Err(error) = deadlocks::watch() {
+        error!("Could not start: {error}");
+        logger.finish();
+        return ExitCode::FAILURE;
+    }
 
     let terminal = TerminalState::save();
     let runtime = match tokio::runtime::Runtime::new() {

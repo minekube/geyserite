@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+use bedrock_protocol_rs::types::trig_math;
 
 use crate::entity::class::living::{HappyGhastEntity, StriderEntity};
 use crate::entity::class::{Cx, Rotation};
@@ -17,7 +18,7 @@ use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
 use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
-use crate::util::math::wrap_degrees_f32;
+use crate::util::math::{direction, wrap_degrees_f32, RADIANS_PER_DEGREE};
 
 use super::{
     BoatVehicleComponent, BoostableVehicleComponent, CamelVehicleComponent, ClientVehicle,
@@ -94,6 +95,10 @@ impl VehicleComponent {
         self.bounding_box.set_middle_z(z);
     }
 
+    pub fn move_relative(&mut self, [x, y, z]: [f64; 3]) {
+        self.bounding_box.translate(x, y, z);
+    }
+
     pub fn set_effect(&mut self, effect: VehicleEffect, amplifier: i32) {
         match effect {
             VehicleEffect::Levitation => self.effect_levitation = amplifier + 1,
@@ -122,8 +127,8 @@ impl VehicleComponent {
         if length_squared < 1.0e-7 { return Vec3f::zero(); }
         let scale = if length_squared > 1.0 { length_squared.sqrt() } else { 1.0 };
         let (x, y, z) = (input.0 / scale * speed, input.1 / scale * speed, input.2 / scale * speed);
-        let radians = yaw.to_radians();
-        let (sin, cos) = radians.sin_cos();
+        let radians = f64::from(yaw).to_radians();
+        let (sin, cos) = (trig_math::sin(radians), trig_math::cos(radians));
         Vec3f::new(x * cos - z * sin, y, z * cos + x * sin)
     }
 
@@ -264,7 +269,6 @@ impl VehicleController {
     pub fn mount(&mut self, vehicle: &dyn Entity) {
         let base = vehicle.base();
         self.resize(base.bounding_box_width(), base.bounding_box_height());
-        self.component.move_absolute(base.position().to_f64());
         self.input = (0.0, 0.0);
         self.jump_strength = 0.0;
     }
@@ -709,15 +713,15 @@ impl VehicleController {
             VehicleKind::Horse if is_on_ground => {
                 velocity.y = self.horse.jump_velocity(self.jump_multiplier(cx));
                 if input.2 > 0.0 {
-                    let leap = view_vector(0.0, base.yaw()).mul(0.4 * strength);
-                    velocity = velocity.add(leap);
+                    let radians = f64::from(base.yaw() * RADIANS_PER_DEGREE);
+                    velocity.x += -0.4 * trig_math::sin(radians) * strength;
+                    velocity.z += 0.4 * trig_math::cos(radians) * strength;
                 }
             }
             VehicleKind::Camel if is_on_ground => {
                 let dash = 22.2222 * strength * self.component.move_speed * self.velocity_multiplier(cx);
                 let jump = 1.4285 * strength * self.camel.jump_velocity(self.jump_multiplier(cx));
-                let forward = view_vector(0.0, player.yaw());
-                velocity = velocity.add(forward.mul(dash)).up(jump);
+                velocity = velocity.add(direction(-player.yaw()).mul(dash).up(jump));
             }
             VehicleKind::Nautilus => {
                 let multiplier = self.velocity_multiplier(cx);
@@ -726,7 +730,7 @@ impl VehicleController {
                     * strength
                     * self.component.move_speed
                     * (multiplier + efficiency * (1.0 - multiplier));
-                let view = view_vector(player.pitch(), player.yaw());
+                let view = Vec3f::from(calculate_view_vector(player.pitch(), player.yaw()));
                 velocity = velocity.add(view.mul(dash));
                 self.nautilus.set_dash_cooldown(NautilusVehicleComponent::DASH_COOLDOWN);
                 cx.set_flag(EntityFlag::HasDashCooldown, true);
@@ -1073,10 +1077,6 @@ fn blocks_flow(fluid: Fluid, state: i32) -> bool {
         && BlockUtils::get_collision(state).is_some_and(|collision| collision.is_solid())
 }
 
-fn view_vector(pitch: f32, yaw: f32) -> Vec3f {
-    calculate_view_vector(pitch, yaw).into()
-}
-
 /// How strong a jump is, which the player charged from 0 to 100
 fn jump_scale(charge: f32) -> f32 {
     if charge >= 90.0 { 1.0 } else { 0.4 + 0.4 * charge / 90.0 }
@@ -1126,7 +1126,8 @@ fn flying_input((x, forward): (f32, f32), pitch: f32) -> (f32, f32, f32) {
     if forward == 0.0 {
         return (x, 0.0, 0.0);
     }
-    let (sin, cos) = pitch.to_radians().sin_cos();
+    let radians = f64::from(pitch).to_radians();
+    let (sin, cos) = (trig_math::sin(radians), trig_math::cos(radians));
     let speed = if forward < 0.0 { -0.5 } else { 1.0 };
     (x, -sin * speed, cos * speed)
 }

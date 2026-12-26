@@ -5,19 +5,22 @@
 //!
 //! Provides mathematical utility functions.
 
+use bedrock_protocol_rs::types::trig_math;
+
 /// Wrap degrees to the range [-180, 180)
 ///
 /// Based on Java's MathUtils.wrapDegrees(double)
 #[inline]
 pub fn wrap_degrees(value: f64) -> f64 {
-    let mut result = value % 360.0;
+    // Java makes a float of it first
+    let mut result = value as f32 % 360.0;
     if result >= 180.0 {
         result -= 360.0;
     }
     if result < -180.0 {
         result += 360.0;
     }
-    result
+    result.into()
 }
 
 /// Wrap degrees to the range [-180, 180) for f32
@@ -33,15 +36,31 @@ pub fn decimal_f32_as_f64(value: f32) -> f64 {
     value.to_string().parse().unwrap_or(value as f64)
 }
 
+/// The float with which Java makes radians of some angles. Others are calculated with doubles.
+pub const RADIANS_PER_DEGREE: f32 = 0.017_453_292;
+
+/// The direction of an angle in degrees, where 0 is south and 90 east.
+///
+/// Ported from: `Vector3f.createDirectionDeg(0, float)`
+pub fn direction(degrees: f32) -> crate::entity::Vec3f {
+    let angle = f64::from(java_radians(degrees));
+    crate::entity::Vec3f::new(trig_math::sin(angle), 0.0, trig_math::cos(angle))
+}
+
+/// `(float) Math.toRadians(float)` in Java, which has other last digits than [`f32::to_radians`]
+pub fn java_radians(degrees: f32) -> f32 {
+    f64::from(degrees).to_radians() as f32
+}
+
 /// Rotate velocity by pitch and then yaw.
 ///
 /// Ported exactly from Java Geyser's `MathUtils.xYRot`.
 pub fn x_y_rot(velocity: crate::entity::Vec3f, pitch: f32, yaw: f32) -> crate::entity::Vec3f {
-    let (pitch_sin, pitch_cos) = pitch.sin_cos();
+    let (pitch_sin, pitch_cos) = (trig_math::sin(pitch.into()), trig_math::cos(pitch.into()));
     let rotated_y = velocity.y * pitch_cos + velocity.z * pitch_sin;
     let rotated_z = velocity.z * pitch_cos - velocity.y * pitch_sin;
 
-    let (yaw_sin, yaw_cos) = yaw.sin_cos();
+    let (yaw_sin, yaw_cos) = (trig_math::sin(yaw.into()), trig_math::cos(yaw.into()));
     crate::entity::Vec3f::new(
         velocity.x * yaw_cos + rotated_z * yaw_sin,
         rotated_y,
@@ -179,6 +198,8 @@ mod tests {
         assert!((wrap_degrees(-180.0) - (-180.0)).abs() < 0.001);
         assert!((wrap_degrees(-360.0) - 0.0).abs() < 0.001);
         assert!((wrap_degrees(90.0) - 90.0).abs() < 0.001);
+        // As exact as Java, and not more: -261.069626 is a float with fewer digits after the point
+        assert_eq!(wrap_degrees(-261.069626) as f32, -261.069626f32 + 360.0);
         assert!((wrap_degrees(-90.0) - (-90.0)).abs() < 0.001);
     }
 
@@ -190,9 +211,10 @@ mod tests {
             std::f32::consts::FRAC_PI_2,
         );
 
-        assert!((rotated.x + 2.0).abs() < 1.0e-6);
-        assert!((rotated.y - 3.0).abs() < 1.0e-6);
-        assert!((rotated.z + 1.0).abs() < 1.0e-6);
+        // The table of Java isn't more exact than this
+        assert!((rotated.x + 2.0).abs() < 1.0e-5);
+        assert!((rotated.y - 3.0).abs() < 1.0e-5);
+        assert!((rotated.z + 1.0).abs() < 1.0e-5);
     }
 
     #[test]

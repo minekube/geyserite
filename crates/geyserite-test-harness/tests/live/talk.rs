@@ -152,7 +152,7 @@ pub async fn transfer(live: &Live) -> Result<()> {
     Ok(())
 }
 
-async fn reads(client: &Client, since: Moment, text: &str) -> Result<()> {
+pub async fn reads(client: &Client, since: Moment, text: &str) -> Result<()> {
     client
         .packet::<TextPacket>(since, &format!("they read \"{text}\""), |it| {
             it.message.contains(text) || it.parameters.iter().any(|it| it.contains(text))

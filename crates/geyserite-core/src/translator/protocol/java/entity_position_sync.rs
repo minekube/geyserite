@@ -28,7 +28,7 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
         let position = Vec3f::new(x as f32, y as f32, z as f32);
         // Java clients don't move the entity smoothly either if it's further away
         let teleported = entity.position().distance_squared(position) > 64.0 * 64.0;
-        session.sync_client_vehicle_position(entity.geyser_id(), [x, y, z]);
+        session.sync_client_vehicle_position(entity.cx(session).entity, [x, y, z]);
 
         // The head looks where the body does
         let rotation = Rotation { yaw: packet.yaw, pitch: packet.pitch, head_yaw: packet.yaw };

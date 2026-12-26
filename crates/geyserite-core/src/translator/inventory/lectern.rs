@@ -47,6 +47,10 @@ impl SlotTranslator for LecternTranslator {
     fn own_slots(&self) -> &[BedrockContainerSlot] {
         &self.slots
     }
+
+    fn numbered_slots(&self) -> &[ContainerSlotType] {
+        &[ContainerSlotType::LevelEntity]
+    }
 }
 
 impl InventoryTranslator for LecternTranslator {

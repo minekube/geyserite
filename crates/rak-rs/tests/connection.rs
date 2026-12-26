@@ -68,7 +68,8 @@ async fn a_peer_that_sends_more_than_is_read_has_to_wait() {
     server.send(message(100_000), Reliability::ReliableOrdered).unwrap();
     assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(100_000));
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(server.unread_bytes() < LIMIT + 1_000_000, "{}", server.unread_bytes());
+    // What waited behind a lost part comes at once, so it can be more than the limit, but not everything
+    assert!(server.unread_bytes() < LIMIT + 2_000_000, "{}", server.unread_bytes());
     // Nothing is lost once somebody reads
     for _ in 0..MESSAGES {
         assert_eq!(timeout(a_while, server.recv()).await.unwrap().unwrap(), message(100_000));
@@ -216,6 +217,28 @@ async fn steps_down_to_an_mtu_that_gets_through() {
     server.send(message(200_000), Reliability::ReliableOrdered).unwrap();
     assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(200_000));
     assert_eq!(largest.load(Ordering::Relaxed), 1200);
+}
+
+#[tokio::test]
+async fn connects_although_the_session_begins_before_the_last_reply() {
+    let mut listener = listen(ListenerConfig::default()).await;
+    let mut replies = 0;
+    let path = relay(listener.address(), move |datagram, from_server| {
+        replies += u32::from(from_server);
+        match replies {
+            // Packets of a session, and an empty datagram, instead of the first replies
+            1 if from_server => vec![vec![0x84, 0, 0, 0, 0x40, 0, 0x90, 0, 0, 0, 9]],
+            2 if from_server => vec![Vec::new()],
+            3 | 4 if from_server => vec![vec![0xc0, 0, 1, 1, 0, 0, 0], datagram.to_vec()],
+            _ => vec![datagram.to_vec()],
+        }
+    })
+    .await;
+    let client = Client { time_between_attempts: Duration::from_millis(50), ..Default::default() };
+    let client = timeout(SOON, client.connect(path)).await.unwrap().unwrap();
+    let server = timeout(SOON, listener.accept()).await.unwrap().unwrap();
+    server.send(message(5_000), Reliability::ReliableOrdered).unwrap();
+    assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(5_000));
 }
 
 #[tokio::test]

@@ -411,9 +411,10 @@ impl JavaBlock {
             .flatten()
     }
 
-    /// The identifier of the plant in a flower pot, without its namespace. `air` if it's empty.
+    /// The identifier of the plant in a flower pot, without its namespace
     pub fn flower(&self) -> Option<&'static str> {
-        text(self.argument).filter(|_| self.class == BlockClass::FlowerPotBlock)
+        // An empty one has air in the table
+        text(self.argument).filter(|flower| self.class == BlockClass::FlowerPotBlock && *flower != "air")
     }
 
     /// Whether this is the head of a player, on the ground or at a wall
@@ -940,6 +941,7 @@ mod tests {
         assert_eq!(block("minecraft:red_wall_banner").dye_color(), Some(14));
         assert_eq!(block("minecraft:red_wool").dye_color(), None);
         assert_eq!(block("minecraft:potted_azalea_bush").flower(), Some("azalea"));
+        assert_eq!(block("minecraft:flower_pot").flower(), None);
         assert!(block("minecraft:player_wall_head").is_player_head());
         assert!(!block("minecraft:zombie_head").is_player_head());
         assert_eq!(block("oak_shelf").block_entity_type(), Some(BlockEntityType::Shelf));

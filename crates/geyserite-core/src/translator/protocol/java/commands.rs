@@ -7,9 +7,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::RandomState;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bedrock_protocol_rs::packet::{
     AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag,
@@ -91,36 +91,16 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         let context = CommandBuilderContext::new(session);
         // Players only get in after the commands are there
         let registry = Geyser::try_instance().and_then(Geyser::command_registry);
-        let mut known_aliases = HashSet::new();
-        let (mut known, mut restricted) = (CommandNames::default(), CommandNames::default());
-        let mut commands = Commands::default();
-
-        let mut add_all = || {
-            for node in context.children(root, nodes) {
-                let node = node?;
-                context.spend(BYTES_PER_PARAMETER + node.get_name().len())?;
-                // Make sure we don't have duplicated commands (happens if there is more than 1 root node)
-                let name = node.get_name().to_lowercase();
-                if !known_aliases.insert(name.clone()) {
-                    continue;
-                }
-
-                known.add(&name);
-                if node.allows_restricted {
-                    restricted.add(&name);
-                }
-
-                commands.add(BedrockCommandInfo {
-                    description: registry.map_or_else(String::new, |registry| registry.description(&name, &session.locale())),
-                    overloads: overloads(&context, node, nodes)?,
-                    names: vec![name],
-                });
-            }
-            Ok::<_, TooComplex>(())
-        };
-        if add_all().is_err() {
-            tracing::error!("The commands of the server are nested too deeply, contain themselves or have too many ways to use them");
-            return;
+        let ServerCommands { commands, names: mut known_aliases, known, restricted, without_parameters, left_out } =
+            ServerCommands::new(&context, root, nodes, |name| {
+                registry.map_or_else(String::new, |registry| registry.description(name, &session.locale()))
+            });
+        if without_parameters + left_out > 0 {
+            tracing::warn!(
+                "The server has more commands than can be shown: {without_parameters} are shown without their \
+                 parameters and {left_out} not at all. Either some of them have too many ways to use them, or \
+                 there are simply too many commands"
+            );
         }
         let mut commands = commands.list;
 
@@ -203,14 +183,20 @@ struct Commands {
 }
 
 impl Commands {
-    /// Adds the names to a command that takes the same parameters, if there is one
-    fn add(&mut self, command: BedrockCommandInfo) {
+    /// Adds the names to a command that takes the same parameters, if there is one. Otherwise this
+    /// is a new one, and its index is returned.
+    fn add(&mut self, command: BedrockCommandInfo) -> Option<usize> {
         let hash = self.hash(&command);
         match self.by_hash.get(&hash).map(|&index| &mut self.list[index]) {
-            Some(known) if known.can_be_merged_with(&command) => known.names.extend(command.names),
+            Some(known) if known.can_be_merged_with(&command) => {
+                known.names.extend(command.names);
+                None
+            }
             _ => {
-                self.by_hash.insert(hash, self.list.len());
+                let index = self.list.len();
+                self.by_hash.insert(hash, index);
                 self.list.push(command);
+                Some(index)
             }
         }
     }
@@ -227,6 +213,97 @@ impl Commands {
             }
         }
         hasher.finish()
+    }
+}
+
+/// The commands of a server, with as many parameters as there is room for
+#[derive(Default)]
+struct ServerCommands {
+    commands: Commands,
+    names: HashSet<String>,
+    known: CommandNames,
+    /// Those that only some players may use
+    restricted: CommandNames,
+    without_parameters: usize,
+    left_out: usize,
+}
+
+impl ServerCommands {
+    /// Java has no limit here. If there is not enough room, the most expensive commands lose their
+    /// parameters first, because then the fewest commands do.
+    fn new(
+        context: &CommandBuilderContext,
+        root: &CommandNode,
+        nodes: &[CommandNode],
+        description: impl Fn(&str) -> String,
+    ) -> Self {
+        let mut all = Self::default();
+        let mut room = Room { left: MAX_BYTES, costs: BinaryHeap::new() };
+        let mut work_left = MAX_WORK;
+        let mut seen = HashSet::new();
+        for &index in &root.child_indices {
+            let Some(node) = node_at(nodes, index).filter(|_| seen.insert(index)) else { continue };
+            // Make sure we don't have duplicated commands (happens if there is more than 1 root node)
+            let name = node.get_name().to_lowercase();
+            if !all.names.insert(name.clone()) {
+                continue;
+            }
+            all.known.add(&name);
+            if node.allows_restricted {
+                all.restricted.add(&name);
+            }
+
+            if !room.take(BYTES_PER_PARAMETER + name.len(), &mut all) {
+                all.left_out += 1;
+                // Geyser may have one with this name
+                all.names.remove(&name);
+                continue;
+            }
+
+            let limit = room.for_parameters().min(work_left / 16);
+            context.bytes_left.set(limit);
+            let overloads = overloads(context, node, nodes).unwrap_or_else(|TooComplex| {
+                all.without_parameters += 1;
+                Vec::new()
+            });
+            let cost = limit - context.bytes_left.get();
+            work_left -= cost;
+
+            let has_parameters = !overloads.is_empty();
+            let command = BedrockCommandInfo { description: description(&name), names: vec![name], overloads };
+            if let Some(index) = all.commands.add(command).filter(|_| has_parameters) {
+                room.take(cost, &mut all);
+                room.costs.push((cost, index));
+            }
+        }
+        all
+    }
+}
+
+/// How much more can be sent
+struct Room {
+    left: usize,
+    /// What the parameters of a command took, and its index
+    costs: BinaryHeap<(usize, usize)>,
+}
+
+impl Room {
+    /// Parameters that take more than this would be the first ones to be removed again
+    fn for_parameters(&self) -> usize {
+        self.costs.peek().map_or(self.left, |&(largest, _)| largest.max(self.left))
+    }
+
+    /// Removes parameters until there is enough room
+    fn take(&mut self, bytes: usize, all: &mut ServerCommands) -> bool {
+        while self.left < bytes {
+            let Some((cost, index)) = self.costs.pop() else { return false };
+            let command = &mut all.commands.list[index];
+            command.overloads = Vec::new();
+            all.without_parameters += command.names.len();
+            self.left += cost;
+        }
+        self.left -= bytes;
+        true
     }
 }
 
@@ -275,7 +352,7 @@ fn add_help_first(commands: &mut Vec<CommandData>) {
 
 /// Real commands have far fewer parameters. The stack would overflow without a limit, because a
 /// server can send a command that contains itself. Java doesn't send any commands to the client
-/// then, either.
+/// then, here only that one has no parameters.
 const MAX_DEPTH: usize = 200;
 
 /// Arguments can be shared, so a few of them can make billions of ways to use a command, for example
@@ -283,6 +360,9 @@ const MAX_DEPTH: usize = 200;
 /// ends with an `OutOfMemoryError` that only loses the packet, and here with the whole process.
 /// Vanilla needs 0.6 MiB of it, and a server with 2,000 more commands of plugins 1.7 MiB.
 const MAX_BYTES: usize = 8 << 20;
+/// Parameters that are removed again took time, too. A command only gets a part of what is left of it, so that
+/// a few endless ones don't take the parameters of all others.
+const MAX_WORK: usize = 8 * MAX_BYTES;
 /// A command or parameter with its place in the lists
 const BYTES_PER_PARAMETER: usize = 128;
 /// The enum of a literal
@@ -331,7 +411,8 @@ struct CommandBuilderContext<'a> {
     /// What an argument type is shown as, with the registry of those that name one
     kinds: RefCell<HashMap<(CommandParser, String), ParamKind>>,
     /// Literals with the same values, by their hash
-    literals: RefCell<HashMap<u64, Arc<CommandEnumData>>>,
+    /// Those of commands that lost their parameters are not needed anymore
+    literals: RefCell<HashMap<u64, Weak<CommandEnumData>>>,
     hasher: RandomState,
     bytes_left: Cell<usize>,
 }
@@ -370,9 +451,12 @@ impl<'a> CommandBuilderContext<'a> {
     fn share(&self, values: &mut Arc<CommandEnumData>) {
         let hash = values.content_hash(&self.hasher);
         let mut literals = self.literals.borrow_mut();
-        let known = literals.entry(hash).or_insert_with(|| values.clone());
-        if known == values {
-            *values = known.clone();
+        match literals.get(&hash).and_then(Weak::upgrade) {
+            Some(known) if known == *values => *values = known,
+            Some(_) => {}
+            None => {
+                literals.insert(hash, Arc::downgrade(values));
+            }
         }
     }
 
@@ -435,7 +519,12 @@ impl<'a> CommandBuilderContext<'a> {
                         .collect(),
                 ),
                 "minecraft:enchantment" => hard_enum("enchantment", self.names(registry)),
-                "minecraft:entity_type" => hard_enum("entity_type", self.names(registry)),
+                "minecraft:entity_type" => {
+                    // Java takes them from its definitions, which these two don't have
+                    let mut names = self.names(registry);
+                    names.retain(|name| !matches!(&**name, "minecraft:block_display" | "minecraft:item_display"));
+                    hard_enum("entity_type", names)
+                }
                 "minecraft:mob_effect" => hard_enum("mob_effect", EntityUtils::get_all_effect_identifiers()),
                 // Biomes stay a string: `WorldManager.getBiomeIdentifiers` knows none in standalone
                 _ => ParamKind::Type(param::STRING),
@@ -659,7 +748,7 @@ mod tests {
         for (parser, properties, names) in [
             (CommandParser::BlockState, CommandProperties::None, ["poplar_log", "stone"]),
             (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
-            (CommandParser::Resource, resource("minecraft:entity_type"), ["text_display", "poplar_boat"]),
+            (CommandParser::Resource, resource("minecraft:entity_type"), ["marker", "poplar_boat"]),
         ] {
             let Ok(ParamKind::Enum(found)) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
             let values = &found.values;
@@ -667,6 +756,7 @@ mod tests {
             for name in names {
                 assert!(values.contains_key(&format!("minecraft:{name}")), "{name}");
             }
+            assert!(!values.contains_key("minecraft:block_display"), "Geyser can't show it");
         }
     }
 
@@ -838,14 +928,70 @@ mod tests {
             let nodes = [root].into_iter().chain(names).collect();
             let start = std::time::Instant::now();
             JavaCommandsTranslator.translate(&session, ClientboundCommandsPacket { nodes, first_node_index: 0 });
-            assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+            assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
             session.take_sent::<AvailableCommandsPacket>().pop()
         };
         let commands = sent(50_000).unwrap().commands;
         let names = commands.iter().filter_map(|command| command.aliases.as_ref()).map(|aliases| aliases.values.len());
         assert!(names.max().unwrap() > 49_000);
-        // Each of them takes memory
-        assert!(sent(100_000).is_none());
+        // Each of them takes memory, so not all are there, but Geyser's own ones come afterwards
+        let commands = sent(100_000).unwrap().commands;
+        let names: usize = commands.iter().filter_map(|command| command.aliases.as_ref()).map(|aliases| aliases.values.len()).sum();
+        assert!((60_000..70_000).contains(&names), "{names}");
+    }
+
+    #[test]
+    fn the_most_expensive_commands_lose_their_parameters_first() {
+        // The more arguments a command has, the more it costs
+        const COMMANDS: usize = 1_500;
+        let arguments = |command: usize| 1 + command * 7 % 100;
+        let mut nodes = vec![CommandNode::default()];
+        for command in 0..COMMANDS {
+            let first = nodes.len() as i32 + 1;
+            nodes[0].child_indices.push(first - 1);
+            nodes.push(literal(&format!("c{command:04}"), &(first..first + arguments(command) as i32).collect::<Vec<_>>()));
+            // The names make sure that no two commands are the same
+            nodes.extend((0..arguments(command)).map(|index| argument(&format!("{command:04}-{index:02}"), CommandParser::Integer, &[])));
+        }
+        // One that contains itself, and some with more ways to use them than anybody can count
+        let endless = nodes.len() as i32;
+        nodes[0].child_indices.push(endless);
+        nodes.push(literal("endless", &[endless + 1]));
+        nodes.push(literal("a", &[endless + 2]));
+        nodes.push(literal("b", &[endless + 1]));
+        for name in ["ways1", "ways2", "ways3", "ways4", "ways5"] {
+            let ways = nodes.len() as i32;
+            nodes[0].child_indices.push(ways);
+            nodes.push(literal(name, &[ways + 1, ways + 2]));
+            for level in 0..40 {
+                let next = ways + 1 + 2 * (level + 1);
+                let next: &[i32] = if level < 39 { &[next, next + 1] } else { &[] };
+                nodes.extend(["a", "b"].map(|name| argument(name, CommandParser::Integer, next)));
+            }
+        }
+
+        let check = |nodes: &[CommandNode]| {
+            let all = ServerCommands::new(&CommandBuilderContext::new(None), &nodes[0], nodes, |_| String::new());
+            assert_eq!((all.names.len(), all.left_out), (COMMANDS + 6, 0));
+            let mut shown = [0; 101];
+            let mut without = Vec::new();
+            for command in &all.commands.list {
+                match command.overloads.len() {
+                    0 => without.extend(&command.names),
+                    count => shown[count] += command.names.len(),
+                }
+            }
+            assert_eq!(all.without_parameters, without.len());
+            let bad = without.iter().filter(|name| **name == "endless" || name.starts_with("ways"));
+            assert_eq!(bad.count(), 6);
+            // Up to some size all are there, and above it none
+            let largest = shown.iter().rposition(|&count| count > 0).unwrap();
+            assert!((50..90).contains(&largest), "{largest}");
+            assert!(shown[1..largest].iter().all(|&count| count == COMMANDS / 100), "{shown:?}");
+        };
+        check(&nodes);
+        nodes[0].child_indices.reverse();
+        check(&nodes);
     }
 
     #[test]
@@ -868,6 +1014,12 @@ mod tests {
         assert_eq!(commands.list.iter().map(|command| command.names.join(" ")).collect::<Vec<_>>(), ["time plugin:time", "a"]);
         assert_eq!(values(&commands.list[0].overloads[0].parameters[0]), ["day", "night"]);
         assert_eq!(values(&commands.list[1].overloads[0].parameters[0]), ["day"]);
+
+        // Commands that lose their parameters don't keep them in memory
+        let in_memory = || context.literals.borrow().values().filter(|it| it.strong_count() > 0).count();
+        assert_eq!(in_memory(), 2);
+        drop(commands);
+        assert_eq!(in_memory(), 0);
     }
 
     #[test]

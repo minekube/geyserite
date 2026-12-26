@@ -143,6 +143,9 @@ impl RunningServer {
         port: Option<Arc<WebRtcPort>>,
     ) -> anyhow::Result<()> {
         let capacity = bedrock_ping_handler::on_query(geyser, SocketAddr::from(([127, 0, 0, 1], 0))).max_players;
+        // First, so that no port is open and the health check doesn't ask for one if they are wrong
+        let settings =
+            external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses.clone(), capacity)?;
         let port = match port {
             Some(port) => port,
             None => {
@@ -152,8 +155,6 @@ impl RunningServer {
                 port
             }
         };
-        let settings =
-            external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses, capacity)?;
         let external = self.nethernet.external.clone();
         let accepting = self.accepting(geyser);
         let broken = port.broken();
@@ -557,20 +558,25 @@ mod tests {
 
     #[tokio::test]
     async fn raknet_alone_is_healthy() {
-        // Signaling cannot start
         let (taken, folder) = (take_signaling_port(), tempfile::tempdir().unwrap());
-        let config: GeyserConfig = serde_yaml::from_str(&format!(
-            "bedrock: {{ address: 127.0.0.1, port: {}, transport: both, signaling: {{ stun-discovery: false }} }}",
-            taken.local_addr().unwrap().port()
-        ))
-        .unwrap();
-        let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
-        let server = RunningServer::start(geyser, &config).await.unwrap();
-        assert!(server.nethernet().builtin.is_none());
-        health::announce(folder.path(), server.probe());
-        health::check(folder.path()).unwrap();
-        server.shutdown().await;
-        assert!(health::check(folder.path()).is_err());
+        std::fs::write(folder.path().join("empty"), "").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let webrtc_port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // Signaling cannot start: its port is taken, or the file with the token is empty
+        for signaling in ["mode: builtin", "mode: nxs, nxs: { token: 'file:empty' }"] {
+            let config: GeyserConfig = serde_yaml::from_str(&format!(
+                "bedrock: {{ address: 127.0.0.1, port: {port}, webrtc-port: {webrtc_port}, transport: both, \
+                 signaling: {{ stun-discovery: false, {signaling} }} }}"
+            ))
+            .unwrap();
+            let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+            let server = RunningServer::start(geyser, &config).await.unwrap();
+            assert!(server.nethernet().builtin.is_none());
+            health::announce(folder.path(), server.probe());
+            health::check(folder.path()).expect(signaling);
+            server.shutdown().await;
+            assert!(health::check(folder.path()).is_err(), "{signaling}");
+        }
     }
 
     #[tokio::test]

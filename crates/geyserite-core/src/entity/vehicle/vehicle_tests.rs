@@ -4,6 +4,10 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 use geyserite_protocol_java::data::EntityType;
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundEntityPositionSyncPacket, ClientboundMoveEntityPosPacket, ClientboundMoveEntityRotPacket,
+    ClientboundTeleportEntityPacket, EntityDelta, PositionElement, SyncedPosition,
+};
 use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
 
 use super::*;
@@ -11,6 +15,11 @@ use crate::entity::vehicle::VehicleAttribute;
 use crate::inventory::GeyserItemStack;
 use crate::level::java_dimension::JavaDimension;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+use crate::translator::protocol::java::{
+    JavaEntityPositionSyncTranslator, JavaMoveEntityPosTranslator, JavaMoveEntityRotTranslator,
+    JavaTeleportEntityTranslator,
+};
+use crate::translator::PacketTranslator;
 
 /// The player steers a vehicle at this place. The ground is at 64.
 async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (Arc<GeyserSession>, Arc<dyn Entity>) {
@@ -34,6 +43,26 @@ async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (Arc<GeyserSessi
     session.take_sent::<MoveEntityDeltaPacket>();
     session.sent_java_packets.lock().clear();
     (session, vehicle)
+}
+
+/// Here an `f32` only knows steps of 1/16 block
+const FAR: [f64; 3] = [1_000_000.3, 64.1, -1_000_000.7];
+
+/// Where the simulation of the vehicle goes on from
+fn feet(session: &GeyserSession) -> [f64; 3] {
+    let bounding_box = session.with_mounted_vehicle(|it| it.component().bounding_box).unwrap();
+    [bounding_box.middle_x(), bounding_box.min_y(), bounding_box.middle_z()]
+}
+
+fn position_sync(entity: &dyn Entity, position: [f64; 3]) -> ClientboundEntityPositionSyncPacket {
+    ClientboundEntityPositionSyncPacket {
+        id: entity.entity_id(),
+        position: SyncedPosition::End(position),
+        yaw: 0.0,
+        pitch: 0.0,
+        head_yaw: 0.0,
+        on_ground: true,
+    }
 }
 
 fn set_speed(session: &GeyserSession, vehicle: &dyn Entity, speed: f64) {
@@ -219,6 +248,27 @@ async fn a_camel_that_sits_does_not_listen() {
     assert!(!camel.base().get_flag(EntityFlag::CanDash));
 }
 
+/// Only commands can put a saddle on a llama. Then the player steers it like a horse, but the server
+/// never gets a move that comes from the client.
+#[tokio::test]
+async fn we_move_llamas_with_a_saddle() {
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{standing, tick};
+    use bedrock_protocol_rs::packet::PlayerAuthInputData;
+
+    for (kind, client_may_move) in [(EntityType::Horse, true), (EntityType::Llama, false), (EntityType::TraderLlama, false)] {
+        let (session, vehicle) = riding(kind, (8.5, 64.0, 8.5)).await;
+        set_speed(&session, vehicle.as_ref(), 0.2);
+        session.set_vehicle_input((0.0, 1.0));
+        session.tick();
+        assert!(vehicle.position().z > 8.5, "{kind:?}");
+        session.sent_java_packets.lock().clear();
+
+        let input = standing(&session, &[PlayerAuthInputData::InClientPredictedInVehicle]);
+        let has_moved = tick(&session, input).iter().any(|(id, _)| *id == ServerboundMoveVehiclePacket::PACKET_ID);
+        assert_eq!(has_moved, client_may_move, "{kind:?}");
+    }
+}
+
 #[tokio::test]
 async fn pigs_walk_up_a_block() {
     let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
@@ -354,7 +404,6 @@ async fn dashes_of_a_nautilus_have_a_cooldown() {
 #[tokio::test]
 async fn vehicles_that_ride_something_are_not_steered() {
     use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
-    use crate::translator::PacketTranslator;
 
     const MINECART: i32 = 8;
     for is_removed in [false, true] {
@@ -439,7 +488,9 @@ async fn a_boost_and_a_moved_vehicle_are_known_when_the_player_gets_on_again() {
     let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 2.5)).await;
     session.change_vehicle(pig.as_ref(), |it| it.start_boost(20));
     session.dismount_client_vehicle(pig.as_ref());
-    pig.base().set_position(Vec3f::new(4.5, 64.0, 4.5));
+    session.player_entity().base().set_vehicle(None);
+    pig.base().set_passengers(Vec::new());
+    JavaEntityPositionSyncTranslator.translate(&session, position_sync(pig.as_ref(), [4.5, 64.0, 4.5]));
     set_speed(&session, pig.as_ref(), 0.4);
     session.mount_client_vehicle(VehicleKind::Pig, pig.as_ref());
     let (speed, center, boost) = session
@@ -453,7 +504,6 @@ async fn a_boost_and_a_moved_vehicle_are_known_when_the_player_gets_on_again() {
 async fn a_boost_runs_out_while_somebody_else_rides() {
     use crate::entity::PlayerEntity;
     use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
-    use crate::translator::PacketTranslator;
     use geyserite_protocol_java::packets::{
         ClientboundSetEquipmentPacket, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
     };
@@ -505,7 +555,6 @@ async fn a_boost_runs_out_while_somebody_else_rides() {
 #[tokio::test]
 async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
     use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
-    use crate::translator::PacketTranslator;
     use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
     const OLD: i32 = 7;
@@ -547,17 +596,10 @@ async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
 /// Otherwise the server says far away from the center of the world that the vehicle moved wrongly
 #[tokio::test]
 async fn a_vehicle_is_exactly_where_the_server_put_it() {
-    use crate::translator::protocol::java::entity_position_sync::JavaEntityPositionSyncTranslator;
     use crate::translator::protocol::java::move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
-    use crate::translator::PacketTranslator;
-    use geyserite_protocol_java::packets::{ClientboundEntityPositionSyncPacket, SyncedPosition};
 
-    const FAR: [f64; 3] = [1_000_000.3, 64.1, -1_000_000.7];
     let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
-    let feet = || {
-        let bounding_box = session.with_mounted_vehicle(|it| it.component().bounding_box).unwrap();
-        [bounding_box.middle_x(), bounding_box.min_y(), bounding_box.middle_z()]
-    };
+    let feet = || feet(&session);
     let [x, y, z] = FAR;
     JavaMoveVehicleTranslator.translate(&session, ClientboundMoveVehiclePacket { x, y, z, y_rot: 0.0, x_rot: 0.0 });
     let is_exact = |feet: [f64; 3]| (0..3).all(|i| (feet[i] - FAR[i]).abs() < 1e-9);
@@ -565,15 +607,125 @@ async fn a_vehicle_is_exactly_where_the_server_put_it() {
 
     // Without the stick the server moves the pig
     session.player_inventory().write().set_item(36, GeyserItemStack::EMPTY);
-    session.sync_client_vehicle_position(pig.geyser_id(), [0.0; 3]);
-    let packet = ClientboundEntityPositionSyncPacket {
+    session.sync_client_vehicle_position(pig.as_ref(), [0.0; 3]);
+    JavaEntityPositionSyncTranslator.translate(&session, position_sync(pig.as_ref(), FAR));
+    assert!(is_exact(feet()), "{:?}", feet());
+
+    session.sync_client_vehicle_position(pig.as_ref(), [0.0; 3]);
+    let mut packet = ClientboundTeleportEntityPacket {
         id: pig.entity_id(),
-        position: SyncedPosition::End(FAR),
-        yaw: 0.0,
-        pitch: 0.0,
-        head_yaw: 0.0,
+        x,
+        y,
+        z,
+        delta_x: 0.0,
+        delta_y: 0.0,
+        delta_z: 0.0,
+        y_rot: 0.0,
+        x_rot: 0.0,
+        relatives: 0,
         on_ground: true,
     };
-    JavaEntityPositionSyncTranslator.translate(&session, packet);
+    JavaTeleportEntityTranslator.translate(&session, packet.clone());
     assert!(is_exact(feet()), "{:?}", feet());
+
+    // This is less than a step of an `f32` there
+    (packet.x, packet.relatives) = (0.02, PositionElement::X.bit() as i32);
+    JavaTeleportEntityTranslator.translate(&session, packet);
+    let moved = feet()[0] - x;
+    assert!((moved - 0.02).abs() < 1e-9, "it moved {moved} blocks");
+}
+
+/// Each step would be rounded otherwise, also while the player doesn't ride it yet
+#[tokio::test]
+async fn a_vehicle_stays_exact_when_the_server_moves_and_turns_it() {
+    const STEPS: i16 = 10;
+    for is_ridden in [true, false] {
+        for is_near in [true, false] {
+            let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
+            session.player_inventory().write().set_item(36, GeyserItemStack::EMPTY);
+            if !is_ridden {
+                session.dismount_client_vehicle(pig.as_ref());
+            }
+            // Only animals close to the player move smoothly
+            if is_near {
+                session.player_entity().base().set_position(Vec3f::new(FAR[0] as f32, FAR[1] as f32, FAR[2] as f32));
+            }
+            JavaEntityPositionSyncTranslator.translate(&session, position_sync(pig.as_ref(), FAR));
+            let entity_id = pig.entity_id();
+            for step in 1..=STEPS {
+                let delta = EntityDelta::Move([410, 0, -410]);
+                let packet = ClientboundMoveEntityPosPacket { entity_id, delta, on_ground: true };
+                JavaMoveEntityPosTranslator.translate(&session, packet);
+                let yaw = f32::from(step);
+                let packet = ClientboundMoveEntityRotPacket { entity_id, yaw, pitch: 0.0, on_ground: true };
+                JavaMoveEntityRotTranslator.translate(&session, packet);
+            }
+            if !is_ridden {
+                session.mount_client_vehicle(VehicleKind::Pig, pig.as_ref());
+            }
+
+            let way = f64::from(STEPS) * 410.0 / 4096.0;
+            let expected = [FAR[0] + way, FAR[1], FAR[2] - way];
+            let feet = feet(&session);
+            let is_exact = (0..3).all(|i| (feet[i] - expected[i]).abs() < 1e-6);
+            assert!(is_exact, "ridden: {is_ridden}, near: {is_near}, {feet:?} instead of {expected:?}");
+        }
+    }
+}
+
+/// Every vehicle that nobody steers follows the server, and the client hears where it is
+#[tokio::test]
+async fn only_what_the_player_steers_does_not_follow_the_server() {
+    for definition in crate::entity::ENTITY_DEFINITIONS.values() {
+        let kind = definition.entity_type;
+        if VehicleKind::from_java_type(kind).is_none() {
+            continue;
+        }
+        let position = (900.5, 64.0, 2.5);
+        for is_steered in [true, false] {
+            let (session, vehicle) = riding(kind, position).await;
+            if !is_steered {
+                vehicle.base().set_passengers(Vec::new());
+            }
+            // Nobody steers a happy ghast without a harness
+            let is_steered = is_steered && kind != EntityType::HappyGhast;
+            assert_eq!(session.should_simulate_vehicle(vehicle.geyser_id()), is_steered, "{kind:?}");
+            assert_eq!(Cx::new(&session, vehicle.as_ref()).is_simulated(), is_steered, "{kind:?}");
+            let delta = EntityDelta::Move([4096, 0, -2048]);
+            let packet = ClientboundMoveEntityPosPacket { entity_id: vehicle.entity_id(), delta, on_ground: true };
+            JavaMoveEntityPosTranslator.translate(&session, packet);
+            let moved = Vec3f::new(901.5, 64.0, 2.0);
+            assert_eq!(vehicle.position() == moved, !is_steered, "{kind:?}");
+            let sent = session.take_sent::<MoveEntityDeltaPacket>();
+            let expected = (!is_steered).then(|| vehicle.bedrock_position());
+            assert_eq!(sent.first().map(|it| (it.x, it.z)), expected.map(|it| (it.x, it.z)), "{kind:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_boat_stays_where_the_server_put_it() {
+    use crate::translator::protocol::java::teleport_entity::JavaTeleportEntityTranslator;
+    use crate::translator::PacketTranslator;
+    use geyserite_protocol_java::packets::clientbound::ClientboundTeleportEntityPacket;
+
+    let (session, boat) = riding(EntityType::OakBoat, (8.5, 64.0, 8.5)).await;
+    let packet = ClientboundTeleportEntityPacket {
+        id: boat.entity_id(),
+        x: 4.5,
+        y: 64.0,
+        z: 6.5,
+        delta_x: 0.0,
+        delta_y: 0.0,
+        delta_z: 0.0,
+        y_rot: 90.0,
+        x_rot: 0.0,
+        relatives: 0,
+        on_ground: true,
+    };
+    JavaTeleportEntityTranslator.translate(&session, packet);
+    session.tick();
+    let position = boat.position();
+    assert_near(position.x, 4.5);
+    assert_near(position.z, 6.5);
 }

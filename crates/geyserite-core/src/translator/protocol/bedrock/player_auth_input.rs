@@ -8,7 +8,7 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::packets::serverbound::PlayerState;
 
 use super::move_player::move_player;
-use crate::entity::class::living::{AbstractHorseEntity, AbstractNautilusEntity};
+use crate::entity::class::living::{AbstractHorseEntity, AbstractNautilusEntity, LlamaEntity};
 use crate::entity::class::vehicle::BoatEntity;
 use crate::entity::class::{Cx, Rotation};
 use crate::entity::spectate::EntitySpectateHelper;
@@ -242,7 +242,7 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
     let client_moves_vehicle = session.in_client_predicted_vehicle()
         && vehicle.base().vehicle().is_none()
         && match kind {
-            Some(VehicleKind::Horse | VehicleKind::Camel) => true,
+            Some(VehicleKind::Horse | VehicleKind::Camel) => !class.is::<LlamaEntity>(),
             // Only the one in front steers
             Some(VehicleKind::Boat) => {
                 vehicle.base().passengers().len() == 1 || player.is_riding_in_front()
@@ -299,7 +299,7 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
     }
 
     base.set_position(new_position);
-    session.sync_client_vehicle_position(vehicle.geyser_id(), new_position.to_f64());
+    session.sync_client_vehicle_position(vehicle, new_position.to_f64());
     let (vehicle_pitch, vehicle_yaw) = packet.vehicle_rotation;
     session.send_vehicle_move(
         new_position.x as f64,

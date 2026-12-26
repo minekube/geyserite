@@ -10,7 +10,6 @@
 
 mod disk;
 mod file;
-mod limit;
 mod space;
 mod table;
 #[cfg(test)]
@@ -45,7 +44,7 @@ pub fn start_file(config_folder: &Path) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
-    let Some(limit) = limit::memory_limit() else { return };
+    let Some(limit) = crate::memory::limit() else { return };
     let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
         Ok(opened) => opened,
         Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
@@ -72,6 +71,11 @@ pub fn start_file(config_folder: &Path) {
             Err(error) => warn!("Rarely used data stays in memory: {error}"),
         }
     }
+}
+
+/// Whether what is stored leaves the memory when that is short
+pub fn frees_memory() -> bool {
+    STORE.frees_memory()
 }
 
 /// How many bytes are in memory, and how long the file is
@@ -114,6 +118,15 @@ impl StoredBytes {
         STORE.table.lock().is_loaded(self.0)
     }
 
+    pub fn length(&self) -> usize {
+        STORE.table.lock().length(self.0) as usize
+    }
+
+    /// Whether they can't be read anymore. Whoever stores the same again brings them back.
+    pub fn is_lost(&self) -> bool {
+        STORE.table.lock().is_lost(self.0)
+    }
+
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0
@@ -132,6 +145,13 @@ impl StoredBytes {
         });
         STORE.file.get().unwrap().move_one(&STORE.table, self.0);
         assert!(!self.is_in_memory());
+    }
+
+    /// As if the disk had broken, so that they can't be read
+    pub(crate) fn lose(&self) {
+        self.move_to_file();
+        STORE.table.lock().lose(self.0);
+        assert!(self.is_lost());
     }
 }
 
@@ -199,6 +219,11 @@ impl ByteStore {
         let number = table.add(content, bytes);
         self.wake_file(table.has_work());
         number
+    }
+
+    /// Not without a file, and not if it is full or slower than what comes
+    fn frees_memory(&self) -> bool {
+        self.file.get().is_some_and(|file| !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget().saturating_mul(2))
     }
 
     fn read(&self, number: u32) -> Option<Arc<[u8]>> {

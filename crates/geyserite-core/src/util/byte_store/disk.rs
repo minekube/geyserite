@@ -1,4 +1,6 @@
 //! The file itself, which has no name and is gone with the process
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::fs::File;
 use std::io;

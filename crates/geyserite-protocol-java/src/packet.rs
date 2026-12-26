@@ -30,8 +30,9 @@ pub struct RawPacket {
     /// Raw packet data (after ID)
     pub data: Bytes,
     diagnostic_kind: OutboundDiagnosticKind,
-    /// What the connection uses once this packet was sent
-    settings_after: Option<ConnectionSettings>,
+    /// What the connection uses once this packet was sent. Boxed, as only packets of the login have it, but
+    /// thousands of others wait at the same time after the processor was busy.
+    settings_after: Option<Box<ConnectionSettings>>,
 }
 
 impl RawPacket {
@@ -47,12 +48,12 @@ impl RawPacket {
 
     /// Everything after this packet is sent with the settings
     pub fn with_settings_after(mut self, settings: ConnectionSettings) -> Self {
-        self.settings_after = Some(settings);
+        self.settings_after = Some(Box::new(settings));
         self
     }
 
     pub fn settings_after(&self) -> Option<&ConnectionSettings> {
-        self.settings_after.as_ref()
+        self.settings_after.as_deref()
     }
 
     /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only
@@ -378,6 +379,11 @@ pub fn write_varlong(buf: &mut impl BufMut, value: i64) {
 mod tests {
     use super::{OutboundDiagnosticKind, RawPacket};
     use bytes::Bytes;
+
+    #[test]
+    fn a_waiting_packet_takes_little_more_than_its_data() {
+        assert!(size_of::<RawPacket>() <= size_of::<Bytes>() + 16);
+    }
 
     #[test]
     fn diagnostic_tag_is_explicit_and_defaults_to_none() {

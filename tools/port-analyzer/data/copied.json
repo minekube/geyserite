@@ -1,0 +1,403 @@
+[
+ {
+  "path": "crates/bedrock/nbtx/",
+  "name": "nbtx",
+  "version": "0.1.0",
+  "source": "https://github.com/bedrock-crustaceans/nbtx",
+  "commit": "551c38ac74f2e68a07d3dbdd354faac0c0ac966e",
+  "licence": "Apache-2.0",
+  "files": {
+   "examples/custom.rs": {
+    "id": "299ed51f699213007d1b279d6128322f04d224d4"
+   },
+   "examples/hello_world.rs": {
+    "id": "a8a3525cb09c0c9c9834eac9357b1fe6d830c0fe"
+   },
+   "examples/in_writer.rs": {
+    "id": "b83dc20816a0c637ea0892d1b2472525517aa634"
+   },
+   "examples/serde.rs": {
+    "id": "28913e0ea248750216887de31590c06a356aeb4f"
+   },
+   "examples/server_dat.rs": {
+    "id": "e8f238cd2c5a3be94a4c2bf8288ae15c8818f413"
+   },
+   "fuzz/fuzz_targets/nbtx_be.rs": {
+    "id": "a05e8ac583667790d8278c0d68c6b52427ef7470"
+   },
+   "fuzz/fuzz_targets/nbtx_le.rs": {
+    "id": "2c4a8fdd274845dab8188258c3b4dbbbfdd07499"
+   },
+   "fuzz/fuzz_targets/nbtx_var.rs": {
+    "id": "1eb0e2467baa211e3bcad6e4695d4f670d7ec5e2"
+   },
+   "src/de.rs": {
+    "id": "8c254ca4d73b3b97bdf61af91319b81f28ecf7e2",
+    "findings": [
+     "comment: todo!(\"Obtain slice from cursor directly without copying to heap\");",
+     "function: is_human_readable",
+     "parameter: Unused parameter _visitor in function deserialize_str - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_bytes - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_unit - may indicate missing port",
+     "parameter: Unused parameter _name in function deserialize_unit_struct - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_unit_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function deserialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function deserialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _len in function deserialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function deserialize_struct - may indicate missing port",
+     "parameter: Unused parameter _fields in function deserialize_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function deserialize_enum - may indicate missing port",
+     "parameter: Unused parameter _variants in function deserialize_enum - may indicate missing port",
+     "parameter: Unused parameter _visitor in function deserialize_enum - may indicate missing port"
+    ]
+   },
+   "src/error.rs": {
+    "id": "73c6bc083ed395ae1c3b013a6c4e3c598d4b5a7c",
+    "findings": [
+     "comment: TODO: std::io::Error does not implement Clone while the ProtoCodec error type requires it."
+    ]
+   },
+   "src/lib.rs": {
+    "id": "c1d075283781d29ac86b73fbdf0f3d1d8e25c570"
+   },
+   "src/ser.rs": {
+    "id": "d7c48b54c67e53696fa04daa1e9cc30c079eab14",
+    "findings": [
+     "function: end",
+     "function: end",
+     "function: serialize_element",
+     "function: serialize_element",
+     "function: serialize_key",
+     "function: serialize_value",
+     "function: serialize_field",
+     "parameter: Unused parameter _value in function serialize_some - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_unit_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _value in function serialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _value in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_map - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _key in function serialize_key - may indicate missing port",
+     "parameter: Unused parameter _value in function serialize_value - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_bool - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_i8 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_i16 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_i32 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_i64 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_f32 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_f64 - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_str - may indicate missing port",
+     "parameter: Unused parameter _v in function serialize_bytes - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_unit_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_unit_variant - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _value in function serialize_newtype_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _value in function serialize_newtype_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_seq - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_tuple - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_tuple_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_tuple_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_map - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_struct - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_struct - may indicate missing port",
+     "parameter: Unused parameter _name in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _variant_index in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _variant in function serialize_struct_variant - may indicate missing port",
+     "parameter: Unused parameter _len in function serialize_struct_variant - may indicate missing port"
+    ]
+   },
+   "src/test.rs": {
+    "id": "4ec2eecb964fb92a45dfd1cc61e38e69fa687429"
+   },
+   "src/value.rs": {
+    "id": "faaf165ad0e2450ce508ae557648faadfc2d96a6"
+   }
+  }
+ },
+ {
+  "path": "crates/sctp-proto/",
+  "name": "sctp-proto",
+  "version": "0.10.9",
+  "source": "https://github.com/algesten/sctp-proto",
+  "commit": "2f930d1071622adce51c592a71c010eb6c619231",
+  "licence": "MIT or Apache-2.0",
+  "files": {
+   "src/association/association_test.rs": {
+    "id": "4745979d094b0f7f7cfb8727a406487208023a96",
+    "findings": [
+     "comment: temporarily makes the stream non-writable for protocol reasons."
+    ]
+   },
+   "src/association/mod.rs": {
+    "id": "18d29ee04c08236110831749aa88c92ae3b0d998",
+    "findings": [
+     "comment: TODO: if let Some(event) = self.streams.poll() {\nreturn Some(Event::Stream(event));\n}",
+     "comment: TODO:if remote != self.remote && self.server_config.as_ref().map_or(true, |x| !x.migration)\n{\ntrace!(\"discarding packet from unrecognized peer {}\", remote);\nreturn;\n}",
+     "comment: TODO:",
+     "comment: report which stream identifier it skipped for unordered chunks.",
+     "function: awake_write_loop"
+    ]
+   },
+   "src/association/state.rs": {
+    "id": "09677dcb3a0a22ad06a18098de4ac0ab5ca54cde"
+   },
+   "src/association/stats.rs": {
+    "id": "41ea7368adefbd3be883fda94983f2a8c145bfaa"
+   },
+   "src/association/stream.rs": {
+    "id": "6e8923779146c2f1883ad3757f3c0caa4a82d184",
+    "findings": [
+     "comment: NOTE: a stream closed without a queued reset never produces"
+    ]
+   },
+   "src/association/timed_reliability_test.rs": {
+    "id": "6b45255f604cbe5fef14ad187a39ff124593f2fd"
+   },
+   "src/association/timer.rs": {
+    "id": "41de4719e02c54092138aaeddcff84be1a03c4e2"
+   },
+   "src/chunk/chunk_abort.rs": {
+    "id": "29f1d5453b5f586dee6eea4268ff9742a39d767b",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_cookie_ack.rs": {
+    "id": "db8fe6b707585077a8b89eb919072dbb93ff0622",
+    "findings": [
+     "function: check",
+     "function: value_length"
+    ]
+   },
+   "src/chunk/chunk_cookie_echo.rs": {
+    "id": "3c1f1a452a5f550ea36ec84f54578fe9be048859",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_error.rs": {
+    "id": "17be307dea70f252f3ab0c2352ffc159c7595193",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_forward_tsn.rs": {
+    "id": "95867a9ace1ec680a22be76be2a97338c5cfb5cd",
+    "findings": [
+     "function: check",
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_header.rs": {
+    "id": "47075fd14c4825115ef52067a4e8ea04f6ba7ebe",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_heartbeat.rs": {
+    "id": "c6232aa4cef1ab71fad21bbbedb2e1f178dc2923",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_heartbeat_ack.rs": {
+    "id": "f5270084c07aa8ab909e6042a9773e6d4145b9ba",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_i_forward_tsn.rs": {
+    "id": "cb96599b7e49359cf6d338a89df882edbb4773df",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_init.rs": {
+    "id": "c65f80b3781076ba21b90e937c08a786c3d56518"
+   },
+   "src/chunk/chunk_payload_data.rs": {
+    "id": "67b9cad930cc5cd1a5b2dafce2105cb7c1e845ca",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_reconfig.rs": {
+    "id": "7c5b839c407751b6e31b6acc21fd832954b7e704"
+   },
+   "src/chunk/chunk_selective_ack.rs": {
+    "id": "4e63d04979203d1032a3b68e3b36342dcadcdb60",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_shutdown.rs": {
+    "id": "b64cfe6b71c0cc6ddf4e8352e08a496c5caad1cd",
+    "findings": [
+     "function: check"
+    ]
+   },
+   "src/chunk/chunk_shutdown_ack.rs": {
+    "id": "0b98c13d4e580e9faded106532a1fddbc60fff52",
+    "findings": [
+     "function: check",
+     "function: value_length"
+    ]
+   },
+   "src/chunk/chunk_shutdown_complete.rs": {
+    "id": "7a5223c7ddc623bec1db20ce769dea9d9aa77d01",
+    "findings": [
+     "function: check",
+     "function: value_length"
+    ]
+   },
+   "src/chunk/chunk_test.rs": {
+    "id": "070a95a41de4ec475719ccfc4069ff669366c81e"
+   },
+   "src/chunk/chunk_type.rs": {
+    "id": "418ff674fe7f0c4e3e1be28237668123b85010f4"
+   },
+   "src/chunk/mod.rs": {
+    "id": "07a35c5e80a829c562331e204887d98b997703f0"
+   },
+   "src/config.rs": {
+    "id": "b54fe4027b9dc886946480ebd502adccc44dbe95"
+   },
+   "src/endpoint/endpoint_test.rs": {
+    "id": "83cdc6b17ca094d7c7e8736ff973547e6d7f4697",
+    "findings": [
+     "comment: TODO:\n// Close client\ntokio::spawn(async move {\nclient.close().await?;\nlet _ = handshake0ch_tx.send(()).await;\nlet _ = closed_rx0.recv().await;\nResult::<()>::Ok(())\n});\n// Close server\ntokio::spawn(async move {\nserver.close().await?;\nlet _ = handshake1ch_tx.send(()).await;\nlet _ = closed_rx1.recv().await;\nResult::<()>::Ok(())\n});",
+     "comment: TODO: TestAssocT1InitTimer",
+     "comment: TODO: TestAssocT1CookieTimer",
+     "comment: TODO: TestAssocT3RtxTimer",
+     "comment: FIXME\n// 1) Send 4 packets. drop the first one.\n// 2) Last 3 packet will be received, which triggers fast-retransmission\n// 3) The first one is retransmitted, which makes s1 readable\n// Above should be done before RTO occurs (fast recovery)\n#[test]\nfn test_assoc_congestion_control_fast_retransmission() -> Result<()> {\nlet _guard = subscribe();\nlet si: u16 = 6;\nlet mut sbuf = vec![0u8; 1000];\nfor i in 0..sbuf.len() {\nsbuf[i] = (i & 0xff) as u8;\n}\nlet (mut pair, client_ch, server_ch) = create_association_pair(AckMode::Normal, 0)?;\nestablish_session_pair(&mut pair, client_ch, server_ch, si)?;\n//br.drop_next_nwrites(0, 1).await; // drop the first packet (second one should be sacked)\nfor i in 0..4u32 {\nsbuf[0..4].copy_from_slice(&i.to_be_bytes());\nlet n = pair.client_stream(client_ch, si)?.write_sctp(\n&Bytes::from(sbuf.clone()),\nPayloadProtocolIdentifier::Binary,\n)?;\nassert_eq!(sbuf.len(), n, \"unexpected length of received data\");\npair.client.drive(pair.time, pair.server.addr);\nif i == 0 {\n//drop the first packet\npair.client.outbound.clear();\n}\n}\n// process packets for 500 msec, assuming that the fast retrans/recover\n// should complete within 500 msec.\n/*for _ in 0..50 {\nbr.tick().await;\ntokio::time::sleep(Duration::from_millis(10)).await;\n}*/\ndebug!(\"advance 500ms\");\npair.time += Duration::from_millis(500);\npair.step();\nlet mut buf = vec![0u8; 3000];\n// Try to read all 4 packets\nfor i in 0..4 {\n{\nlet q = &pair\n.server_conn_mut(server_ch)\n.streams\n.get(&si)\n.unwrap()\n.reassembly_queue;\nassert!(q.is_readable(), \"should be readable at {}\", i);\n}\nlet chunks = pair.server_stream(server_ch, si)?.read_sctp()?.unwrap();\nlet (n, ppi) = (chunks.len(), chunks.ppi);\nchunks.read(&mut buf)?;\nassert_eq!(n, sbuf.len(), \"unexpected length of received data\");\nassert_eq!(ppi, PayloadProtocolIdentifier::Binary, \"unexpected ppi\");\nassert_eq!(\nu32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]),\ni,\n\"unexpected received data\"\n);\n}\npair.drive();\n//br.process().await;\n{\nlet a = pair.client_conn_mut(client_ch);\nassert!(!a.in_fast_recovery, \"should not be in fast-recovery\");\ndebug!(\"nSACKs      : {}\", a.stats.get_num_sacks());\ndebug!(\"nFastRetrans: {}\", a.stats.get_num_fast_retrans());\nassert_eq!(1, a.stats.get_num_fast_retrans(), \"should be 1\");\n}\n{\nlet b = pair.server_conn_mut(server_ch);\ndebug!(\"nDATAs      : {}\", b.stats.get_num_datas());\ndebug!(\"nAckTimeouts: {}\", b.stats.get_num_ack_timeouts());\n}\nclose_association_pair(&mut pair, client_ch, server_ch, si);\nOk(())\n}",
+     "comment: TODO: The following tests will be moved to sctp-async tests:\nstruct FakeEchoConn {\nwr_tx: Mutex<mpsc::Sender<Vec<u8>>>,\nrd_rx: Mutex<mpsc::Receiver<Vec<u8>>>,\nbytes_sent: AtomicUsize,\nbytes_received: AtomicUsize,\n}\nimpl FakeEchoConn {\nfn new() -> impl Conn + AsAny {\nlet (wr_tx, rd_rx) = mpsc::channel(1);\nFakeEchoConn {\nwr_tx: Mutex::new(wr_tx),\nrd_rx: Mutex::new(rd_rx),\nbytes_sent: AtomicUsize::new(0),\nbytes_received: AtomicUsize::new(0),\n}\n}\n}\ntrait AsAny {\nfn as_any(&self) -> &(dyn std::any::Any + Send + Sync);\n}\nimpl AsAny for FakeEchoConn {\nfn as_any(&self) -> &(dyn std::any::Any + Send + Sync) {\nself\n}\n}\ntype UResult<T> = std::result::Result<T, util::Error>;\n#[async_trait]\nimpl Conn for FakeEchoConn {\nfn connect(&self, _addr: SocketAddr) -> UResult<()> {\nErr(io::Error::new(io::ErrorKind::Other, \"Not applicable\").into())\n}\nfn recv(&self, b: &mut [u8]) -> UResult<usize> {\nlet mut rd_rx = self.rd_rx.lock().await;\nlet v = match rd_rx.recv().await {\nSome(v) => v,\nNone => {\nreturn Err(io::Error::new(io::ErrorKind::UnexpectedEof, \"Unexpected EOF\").into())\n}\n};\nlet l = std::cmp::min(v.len(), b.len());\nb[..l].copy_from_slice(&v[..l]);\nself.bytes_received.fetch_add(l, Ordering::SeqCst);\nOk(l)\n}\nfn recv_from(&self, _buf: &mut [u8]) -> UResult<(usize, SocketAddr)> {\nErr(io::Error::new(io::ErrorKind::Other, \"Not applicable\").into())\n}\nfn send(&self, b: &[u8]) -> UResult<usize> {\nlet wr_tx = self.wr_tx.lock().await;\nmatch wr_tx.send(b.to_vec()).await {\nOk(_) => {}\nErr(err) => return Err(io::Error::new(io::ErrorKind::Other, err.to_string()).into()),\n};\nself.bytes_sent.fetch_add(b.len(), Ordering::SeqCst);\nOk(b.len())\n}\nfn send_to(&self, _buf: &[u8], _target: SocketAddr) -> UResult<usize> {\nErr(io::Error::new(io::ErrorKind::Other, \"Not applicable\").into())\n}\nfn local_addr(&self) -> UResult<SocketAddr> {\nErr(io::Error::new(io::ErrorKind::AddrNotAvailable, \"Addr Not Available\").into())\n}\nfn remote_addr(&self) -> Option<SocketAddr> {\nNone\n}\nfn close(&self) -> UResult<()> {\nOk(())\n}\n}\n//use std::io::Write;\n#[test]\nfn test_stats() -> Result<()> {\n/*env_logger::Builder::new()\n.format(|buf, record| {\nwriteln!(\nbuf,\n\"{}:{} [{}] {} - {}\",\nrecord.file().unwrap_or(\"unknown\"),\nrecord.line().unwrap_or(0),\nrecord.level(),\nchrono::Local::now().format(\"%H:%M:%S.%6f\"),\nrecord.args()\n)\n})\n.filter(None, log::LevelFilter::Trace)\n.init();*/\nlet conn = Arc::new(FakeEchoConn::new());\nlet a = Association::client(Config {\nnet_conn: Arc::clone(&conn) as Arc<dyn Conn + Send + Sync>,\nmax_receive_buffer_size: 0,\nmax_message_size: 0,\nname: \"client\".to_owned(),\n})\n.await?;\nif let Some(conn) = conn.as_any().downcast_ref::<FakeEchoConn>() {\nassert_eq!(\nconn.bytes_received.load(Ordering::SeqCst),\na.bytes_received()\n);\nassert_eq!(conn.bytes_sent.load(Ordering::SeqCst), a.bytes_sent());\n} else {\nassert!(false, \"must be FakeEchoConn\");\n}\nOk(())\n}\nfn create_assocs() -> Result<(Association, Association)> {\nlet addr1 = SocketAddr::from_str(\"0.0.0.0:0\").unwrap();\nlet addr2 = SocketAddr::from_str(\"0.0.0.0:0\").unwrap();\nlet udp1 = UdpSocket::bind(addr1).await.unwrap();\nlet udp2 = UdpSocket::bind(addr2).await.unwrap();\nudp1.connect(udp2.local_addr().unwrap()).await.unwrap();\nudp2.connect(udp1.local_addr().unwrap()).await.unwrap();\nlet (a1chan_tx, mut a1chan_rx) = mpsc::channel(1);\nlet (a2chan_tx, mut a2chan_rx) = mpsc::channel(1);\ntokio::spawn(async move {\nlet a = Association::client(Config {\nnet_conn: Arc::new(udp1),\nmax_receive_buffer_size: 0,\nmax_message_size: 0,\nname: \"client\".to_owned(),\n})\n.await?;\nlet _ = a1chan_tx.send(a).await;\nResult::<()>::Ok(())\n});\ntokio::spawn(async move {\nlet a = Association::server(Config {\nnet_conn: Arc::new(udp2),\nmax_receive_buffer_size: 0,\nmax_message_size: 0,\nname: \"server\".to_owned(),\n})\n.await?;\nlet _ = a2chan_tx.send(a).await;\nResult::<()>::Ok(())\n});\nlet timer1 = tokio::time::sleep(Duration::from_secs(1));\ntokio::pin!(timer1);\nlet a1 = tokio::select! {\n_ = timer1.as_mut() =>{\nassert!(false,\"timed out waiting for a1\");\nreturn Err(Error::Other(\"timed out waiting for a1\".to_owned()).into());\n},\na1 = a1chan_rx.recv() => {\na1.unwrap()\n}\n};\nlet timer2 = tokio::time::sleep(Duration::from_secs(1));\ntokio::pin!(timer2);\nlet a2 = tokio::select! {\n_ = timer2.as_mut() =>{\nassert!(false,\"timed out waiting for a2\");\nreturn Err(Error::Other(\"timed out waiting for a2\".to_owned()).into());\n},\na2 = a2chan_rx.recv() => {\na2.unwrap()\n}\n};\nOk((a1, a2))\n}\n//use std::io::Write;\n//TODO: remove this conditional test\n#[cfg(not(target_os = \"windows\"))]\n#[test]\nfn test_association_shutdown() -> Result<()> {\n/*env_logger::Builder::new()\n.format(|buf, record| {\nwriteln!(\nbuf,\n\"{}:{} [{}] {} - {}\",\nrecord.file().unwrap_or(\"unknown\"),\nrecord.line().unwrap_or(0),\nrecord.level(),\nchrono::Local::now().format(\"%H:%M:%S.%6f\"),\nrecord.args()\n)\n})\n.filter(None, log::LevelFilter::Trace)\n.init();*/\nlet (a1, a2) = create_assocs().await?;\nlet s11 = a1.open_stream(1, PayloadProtocolIdentifier::String).await?;\nlet s21 = a2.open_stream(1, PayloadProtocolIdentifier::String).await?;\nlet test_data = Bytes::from_static(b\"test\");\nlet n = s11.write(&test_data).await?;\nassert_eq!(test_data.len(), n);\nlet mut buf = vec![0u8; test_data.len()];\nlet n = s21.read(&mut buf).await?;\nassert_eq!(test_data.len(), n);\nassert_eq!(&test_data, &buf[0..n]);\nif let Ok(result) = tokio::time::timeout(Duration::from_secs(1), a1.shutdown()).await {\nassert!(result.is_ok(), \"shutdown should be ok\");\n} else {\nassert!(false, \"shutdown timeout\");\n}\n{\nlet mut close_loop_ch_rx = a2.close_loop_ch_rx.lock().await;\n// Wait for close read loop channels to prevent flaky tests.\nlet timer2 = tokio::time::sleep(Duration::from_secs(1));\ntokio::pin!(timer2);\ntokio::select! {\n_ = timer2.as_mut() =>{\nassert!(false,\"timed out waiting for a2 read loop to close\");\n},\n_ = close_loop_ch_rx.recv() => {\nlog::debug!(\"recv a2.close_loop_ch_rx\");\n}\n};\n}\nOk(())\n}\nfn test_association_shutdown_during_write() -> Result<()> {\n//let _guard = subscribe();\nlet (a1, a2) = create_assocs().await?;\nlet s11 = a1.open_stream(1, PayloadProtocolIdentifier::String).await?;\nlet s21 = a2.open_stream(1, PayloadProtocolIdentifier::String).await?;\nlet (writing_done_tx, mut writing_done_rx) = mpsc::channel::<()>(1);\nlet ss21 = Arc::clone(&s21);\ntokio::spawn(async move {\nlet mut i = 0;\nwhile ss21.write(&Bytes::from(vec![i])).await.is_ok() {\nif i == 255 {\ni = 0;\n} else {\ni += 1;\n}\nif i % 100 == 0 {\ntokio::time::sleep(Duration::from_millis(20)).await;\n}\n}\ndrop(writing_done_tx);\n});\nlet test_data = Bytes::from_static(b\"test\");\nlet n = s11.write(&test_data).await?;\nassert_eq!(test_data.len(), n);\nlet mut buf = vec![0u8; test_data.len()];\nlet n = s21.read(&mut buf).await?;\nassert_eq!(test_data.len(), n);\nassert_eq!(&test_data, &buf[0..n]);\n{\nlet mut close_loop_ch_rx = a1.close_loop_ch_rx.lock().await;\ntokio::select! {\nres = tokio::time::timeout(Duration::from_secs(1), a1.shutdown()) => {\nif let Ok(result) = res {\nassert!(result.is_ok(), \"shutdown should be ok\");\n} else {\nassert!(false, \"shutdown timeout\");\n}\n}\n_ = writing_done_rx.recv() => {\nlog::debug!(\"writing_done_rx\");\nlet result = close_loop_ch_rx.recv().await;\nlog::debug!(\"a1.close_loop_ch_rx.recv: {:?}\", result);\n},\n};\n}\n{\nlet mut close_loop_ch_rx = a2.close_loop_ch_rx.lock().await;\n// Wait for close read loop channels to prevent flaky tests.\nlet timer2 = tokio::time::sleep(Duration::from_secs(1));\ntokio::pin!(timer2);\ntokio::select! {\n_ = timer2.as_mut() =>{\nassert!(false,\"timed out waiting for a2 read loop to close\");\n},\n_ = close_loop_ch_rx.recv() => {\nlog::debug!(\"recv a2.close_loop_ch_rx\");\n}\n};\n}\nOk(())\n}",
+     "function: close_association_pair"
+    ]
+   },
+   "src/endpoint/mod.rs": {
+    "id": "afb9dd09cf30cdd27088863721d1054be47852a9",
+    "findings": [
+     "comment: TODO: improve INIT handling for DoS attack",
+     "comment: TODO: self.initial_close();"
+    ]
+   },
+   "src/error.rs": {
+    "id": "39894de465a26f15173099554fa947062384905d"
+   },
+   "src/lib.rs": {
+    "id": "e72839f3281c351930859716de42ab055c4723c3"
+   },
+   "src/packet.rs": {
+    "id": "74c45bec7500126bd8ef61fda4b9fb4ca0b9ba38"
+   },
+   "src/param/mod.rs": {
+    "id": "176c76e51d1ee24c7d41e2308381edd1ca706d65"
+   },
+   "src/param/param_chunk_list.rs": {
+    "id": "74ff9502651191c566156efafc2aca88d9954b32"
+   },
+   "src/param/param_forward_tsn_supported.rs": {
+    "id": "7e483121a43969634dddade099f1a7b85987924b",
+    "findings": [
+     "function: value_length"
+    ]
+   },
+   "src/param/param_header.rs": {
+    "id": "fc857e8751d11d052673cb6978b6302a3d7dadf7"
+   },
+   "src/param/param_heartbeat_info.rs": {
+    "id": "8079cc350ffeb213e86d90bef3a868ded6241173"
+   },
+   "src/param/param_outgoing_reset_request.rs": {
+    "id": "2ff4f4e9e903954caee32e0b5b3997cab3ea4aa1"
+   },
+   "src/param/param_random.rs": {
+    "id": "4db3dd29259ad94f71ec913f477c7ebc16781cdf"
+   },
+   "src/param/param_reconfig_response.rs": {
+    "id": "6e4025a3176cf7fcc2495b67b113b7defda973a2"
+   },
+   "src/param/param_requested_hmac_algorithm.rs": {
+    "id": "6f4f21ea55756c71cd18b064fd9674624047efaa"
+   },
+   "src/param/param_state_cookie.rs": {
+    "id": "335fd80c8517215b8d33868a63b35290a04a6aaf"
+   },
+   "src/param/param_supported_address_types.rs": {
+    "id": "c2795f8463dd2c2c457b94271c88a8e2c794e94c"
+   },
+   "src/param/param_supported_extensions.rs": {
+    "id": "cd31e5e2edcc6fae75fcf66d02e061098fbcaf0a"
+   },
+   "src/param/param_test.rs": {
+    "id": "dd38d22298344d75c6c5c26640f00162b9f4f2b4"
+   },
+   "src/param/param_type.rs": {
+    "id": "2204ea0d88f1cfbc2a52d9c7bae3c796144015e4"
+   },
+   "src/param/param_uknown.rs": {
+    "id": "70383bc3a0308c88780c2a7d0922342656dc8843"
+   },
+   "src/queue/mod.rs": {
+    "id": "28092dfef8877410fd54b8e2f8bc7e789e2f1000"
+   },
+   "src/queue/outbound_queue.rs": {
+    "id": "0278fb202a5d9bf8b522d85ece44cc40c0374126"
+   },
+   "src/queue/outbound_queue_test.rs": {
+    "id": "f392d026b06c99d35ab94376a0c370ce8ce68ddb"
+   },
+   "src/queue/payload_queue.rs": {
+    "id": "f310348ff9c07d16f9d6fa8c073931d33eb23707"
+   },
+   "src/queue/pending_queue.rs": {
+    "id": "2e38b867483e8263a633a37fd5a042d9097c8408"
+   },
+   "src/queue/queue_test.rs": {
+    "id": "808868b7d9a300a84d7170434e4014ebeddb44ca",
+    "findings": [
+     "comment: NOTE: TSN is not used in pendingQueue in the actual usage."
+    ]
+   },
+   "src/queue/reassembly_queue.rs": {
+    "id": "b384a78986d03c1c4dd66063380159c6ae4ecec8"
+   },
+   "src/shared.rs": {
+    "id": "c3785027ae9303a51c44d98e016a4efad7887cfe"
+   },
+   "src/util.rs": {
+    "id": "dc4b120a20e3f19a0b07d66b1c080e64e9e89cd7"
+   },
+   "tests/partial_reliability.rs": {
+    "id": "72e0ad5138d08036a65ab1162abab8d86a7109a4"
+   }
+  }
+ }
+]

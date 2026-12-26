@@ -12,6 +12,7 @@ use bedrock_protocol_rs::types::{entity_data_id, ParticleType};
 use super::super::super::{Cx, EntityClass, Field, Root, Rotation};
 use super::super::{LivingEntity, MobEntity};
 use crate::entity::{vanilla_entities::ENDER_DRAGON_PART, Entity, EntityFlag, NetworkEntity, SpawnContext, Vec3f};
+use crate::util::math::{direction, java_radians};
 
 /// What the dragon does, in the ids of Java
 mod phase {
@@ -165,15 +166,14 @@ impl EnderDragonEntity {
         let history = self.history.get();
         let base = history[5];
         // Neck and tail bend while the dragon flies up or down
-        let pitch = (10.0 * (base.y - history[10].y)).to_radians();
-        let (pitch_y, pitch_xz) = pitch.sin_cos();
+        let pitch = f64::from(java_radians(10.0 * (base.y - history[10].y)));
+        let (pitch_y, pitch_xz) = (pitch.sin() as f32, pitch.cos() as f32);
         // The head is lower while the dragon doesn't fly
         let head_duck = if self.is_flying() { base.y - history[0].y } else { -1.0 };
 
         let facing = direction(yaw);
         let in_front = |distance: f32| {
-            let across = pitch_xz * distance;
-            Vec3f::new(facing.x * across, pitch_y * distance + head_duck, -facing.z * across)
+            Vec3f::new(facing.x * pitch_xz * distance, pitch_y * distance + head_duck, facing.z * -pitch_xz * distance)
         };
         let wing = direction(90.0 - yaw);
         let tail = |index: usize| {
@@ -266,11 +266,6 @@ impl EnderDragonEntity {
 
 fn current_segment(cx: Cx) -> Segment {
     Segment { yaw: cx.base().head_yaw(), y: cx.base().position().y }
-}
-
-fn direction(yaw: f32) -> Vec3f {
-    let (sin, cos) = yaw.to_radians().sin_cos();
-    Vec3f::new(sin, 0.0, cos)
 }
 
 /// Mostly less than half a block, with a normal distribution
