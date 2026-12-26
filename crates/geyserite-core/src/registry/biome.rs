@@ -240,6 +240,6 @@ mod tests {
         assert_eq!(ocean.name, "minecraft:deep_ocean".into());
         assert_eq!(ocean.definition.depth, -1.8);
         assert_eq!(ocean.definition.map_water_color, 0xA5_17_87_D4);
-        assert_eq!(ocean.definition.tags, None);
+        assert!(biomes.definitions.iter().all(|biome| biome.definition.tags.is_none()));
     }
 }

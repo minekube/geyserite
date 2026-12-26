@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, ensure, Result};
 use bedrock_protocol_rs::packet::MovePlayerPacket;
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use geyserite_test_harness::client::{Client, Keeps, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -73,7 +73,7 @@ impl Live {
             server: self.proxy.address,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: true,
+            keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
         }

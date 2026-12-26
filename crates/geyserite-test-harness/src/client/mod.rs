@@ -27,10 +27,10 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
 pub use body::{Body, Keys, Shape};
-pub use chunk::read_nbt;
+pub use chunk::{read_nbt, Contents, Palette};
 pub use login::{Player, Skin, SKIN_SIZE};
 pub use screen::Screen;
-pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
+pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY};
 
 /// A version of the game
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,8 +88,8 @@ pub struct Options {
     pub server: SocketAddr,
     pub transport: Transport,
     pub version: Version,
-    /// Whether to remember every packet, which costs memory in long runs
-    pub keeps_history: bool,
+    /// Which packets to remember, which costs memory in long runs
+    pub keeps: Keeps,
     /// Whether to remember the blocks, 108 MiB for a view distance of 8. Without it the chunks are read, counted
     /// and forgotten.
     pub keeps_blocks: bool,
@@ -154,7 +154,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps_history, options.keeps_blocks);
+        let mut state = ClientState::new(options.version, options.keeps, options.keeps_blocks);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {
@@ -414,7 +414,9 @@ impl LostClient {
 impl Drop for LostClient {
     fn drop(&mut self) {
         // Dropping the connection first would say goodbye
-        self.runtime.take().map(tokio::runtime::Runtime::shutdown_background);
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
     }
 }
 

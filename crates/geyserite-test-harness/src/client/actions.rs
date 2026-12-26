@@ -99,6 +99,21 @@ impl Client {
         self.send(&click).await
     }
 
+    /// Presses or releases the sneak button.
+    pub fn sneak(&self, starts: bool) {
+        self.input(move |input| {
+            if starts {
+                input.input_data.extend([
+                    PlayerAuthInputData::StartSneaking,
+                    PlayerAuthInputData::SneakDown,
+                    PlayerAuthInputData::Sneaking,
+                ]);
+            } else {
+                input.input_data.insert(PlayerAuthInputData::StopSneaking);
+            }
+        });
+    }
+
     /// Hits a block for some ticks until it breaks.
     pub fn break_block(&self, x: i32, y: i32, z: i32, ticks: u32) {
         use PlayerActionType::{BlockContinueDestroy, BlockPredictDestroy, StartBreak};

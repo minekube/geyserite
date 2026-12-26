@@ -739,6 +739,7 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true,"color":"red"},"b"]"#), "§ca§rb");
         // They only end with a reset if there was another format before
         assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
         assert_eq!(raw(r#"["",{"text":"a","color":"red","underlined":true},{"text":"b","color":"red"}]"#), "§cab");

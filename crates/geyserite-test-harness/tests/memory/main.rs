@@ -66,7 +66,7 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
-use geyserite_test_harness::client::{Client, Options, Player, ClientState, Skin, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Skin, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
@@ -250,7 +250,7 @@ async fn measure(
         server: address,
         transport: settings.transport,
         version: NEWEST,
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
     };

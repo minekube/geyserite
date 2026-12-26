@@ -11,7 +11,7 @@ use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
 use bytes::{Bytes, BytesMut};
 use futures::future::join_all;
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, LostClient, Options, Player, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite};
 
 use rand::Rng;
@@ -49,7 +49,7 @@ impl Hostile {
             server: self.proxy.address,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: true,
+            keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
         }

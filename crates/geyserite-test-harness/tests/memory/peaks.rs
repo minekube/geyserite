@@ -162,7 +162,7 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
         server,
         transport: settings.transport,
         version: NEWEST,
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
     };

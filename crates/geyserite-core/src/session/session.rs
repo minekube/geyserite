@@ -2173,13 +2173,9 @@ impl GeyserSession {
         }
     }
 
-    /// Send entity property definitions to the Bedrock client.
+    /// Tells the client which properties the entities have. It has to know them before the items.
     ///
-    /// Ported from: org/geysermc/geyser/session/GeyserSession.java:1841 - syncEntityProperties()
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
-    ///
-    /// Sends one SyncEntityPropertyPacket per entity type that has custom properties.
-    /// These packets must be sent right after StartGame and before ItemComponentPacket.
+    /// Ported from: `GeyserSession.syncEntityProperties`
     fn sync_entity_properties(&self) {
         let codec = self.upstream.read().codec_version();
         for packet in Geyser::current_entity_definitions().property_packets(codec).iter() {
@@ -4812,16 +4808,6 @@ mod connect_tests {
         assert_eq!((session.ticks(), TICKED.load(Ordering::Relaxed)), (ticks + 2, 2));
     }
 
-    fn entity_type(properties: &[u8]) -> String {
-        match nbtx::from_net_bytes(&mut &*properties).unwrap() {
-            nbtx::Value::Compound(tag) => match &tag["type"] {
-                nbtx::Value::String(name) => name.clone(),
-                other => panic!("{other:?}"),
-            },
-            other => panic!("{other:?}"),
-        }
-    }
-
     #[tokio::test]
     async fn the_game_starts_with_what_the_version_needs() {
         crate::Geyser::init(crate::config::GeyserConfig::default(), None);
@@ -4831,10 +4817,24 @@ mod connect_tests {
             session.upstream().write().set_protocol_version(version);
             session.connect();
             assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), 1, "v{version}");
-            let properties: Vec<_> = session.take_sent::<SyncEntityPropertyPacket>().into_iter().map(|it| it.data).collect();
-            let different: std::collections::HashSet<_> = properties.iter().map(|data| entity_type(data)).collect();
-            assert_eq!((properties.len(), different.len()), (13, 13), "each entity type once in v{version}");
             assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
+            let properties = session.take_sent::<bedrock_protocol_rs::packet::SyncEntityPropertyPacket>();
+            let mut entities: Vec<_> = properties
+                .iter()
+                .map(|packet| {
+                    let data: nbtx::Value = nbtx::from_net_bytes(&mut packet.data.as_slice()).unwrap();
+                    data.as_compound().unwrap()["type"].as_string().unwrap().to_owned()
+                })
+                .collect();
+            entities.sort_unstable();
+            // Each entity is there only once
+            assert_eq!(
+                entities.iter().map(|entity| entity.trim_start_matches("minecraft:")).collect::<Vec<_>>(),
+                [
+                    "armadillo", "bee", "chicken", "copper_golem", "cow", "creaking", "egg", "frostbite",
+                    "happy_ghast", "pig", "sulfur_cube", "wolf", "zombie_nautilus",
+                ]
+            );
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");

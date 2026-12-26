@@ -4,7 +4,7 @@ use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
     AbilityCommandPermission, ContainerType, ModalFormCancelReason, ModalFormResponsePacket, TextPacket,
 };
-use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment, Options, Screen, INVENTORY};
+use geyserite_test_harness::client::{Client, ClientState, EntityClick, Keeps, Moment, Options, Screen, INVENTORY};
 use tokio::time::{sleep, Duration, Instant};
 
 use crate::stage::{Server, Stage, GROUND, SWITCH_PATIENCE};
@@ -442,7 +442,7 @@ pub async fn quickly(stage: &Stage) -> Result<()> {
 pub async fn thirty_times(stage: &Stage) -> Result<()> {
     /// A switch keeps nothing, but the allocator does
     const MAX_GROWTH: f64 = 10.0;
-    let steve = stage.join_with("Steve", &Options { keeps_history: false, ..stage.options() }).await?;
+    let steve = stage.join_with("Steve", &Options { keeps: Keeps::Nothing, ..stage.options() }).await?;
     let mut samples = Vec::new();
     for _ in 0..30 {
         let on = if samples.len() % 2 == 0 { Server::Two } else { Server::One };

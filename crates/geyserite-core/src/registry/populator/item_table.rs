@@ -414,7 +414,11 @@ impl ItemMappingsBuilder {
                 items.creative_items[index].item.block_runtime_id = block;
                 items.creative_item_blocks[index] = Some(block);
             }
-            // The client gets another item, with the name of this one
+            // The client gets another item, with the name of this one.
+            //
+            // On purpose not like Java for the newest palette: Geyser c1372cf gives it `JavaItemRemapper.identity()`,
+            // and as that returns every item, its `isJavaOnly` says that none of them exists on Bedrock. So all items
+            // get their Java name as a custom name in 26.70, which none of the older palettes does.
             let is_java_only = JAVA_ONLY.contains(&java_identifier)
                 || java_only.contains(&java_identifier)
                 || helper.is_some_and(|helper| helper.is_java_only(java_identifier));
@@ -828,6 +832,13 @@ fn rockets_in_the_creative_menu_show_their_fireworks() {
         });
         let mut shown: Vec<_> = shown.collect();
         assert_eq!(shown.len(), 17, "{palette}");
+        // Java changes the rockets after it made the groups
+        let icons = mappings.creative_item_groups().map(|group| group.icon);
+        let icons: Vec<_> = icons.filter(|icon| icon.runtime_id == rocket).collect();
+        assert_eq!(icons.len(), 1, "{palette}");
+        let icon: Value = nbtx::from_le_bytes(&mut icons[0].nbt_data.as_slice()).unwrap();
+        let Value::Compound(icon) = icon else { panic!("{icon:?}") };
+        assert!(icon.contains_key("Fireworks") && !icon.contains_key("display"), "{palette}: {icon:?}");
         assert_eq!(shown[0], (vec![flight.clone()], None), "{palette}");
         let black = line(&["§r  ", "item.fireworksCharge.black", " "]);
         let black = (vec![flight.clone(), shape.clone(), black], Some(vec![FireworkColor::Black.rgb_value()]));

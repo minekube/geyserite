@@ -194,14 +194,7 @@ impl InventoryTranslator for DoubleChestTranslator {
             for position in [position, beside(position)] {
                 let block = session.bedrock_block_id(block_at(session, position));
                 let (x, y, z) = position;
-                // Java has no flags here
-                session.send_packet(&UpdateBlockPacket {
-                    block_position_x: x,
-                    block_position_y: y,
-                    block_position_z: z,
-                    definition_runtime_id: block,
-                    ..Default::default()
-                });
+                session.send_packet(&UpdateBlockPacket::new(x, y, z, block).without_flags());
             }
         }
     }

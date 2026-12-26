@@ -956,11 +956,6 @@ impl EntityBase {
         ] {
             data.entries.insert(id, value);
         }
-        // Java says nothing about the name before somebody sets it
-        let nametag = self.nametag();
-        if !nametag.is_empty() {
-            data.entries.insert(entity_data_id::NAME, EntityDataValue::String(nametag));
-        }
         self.extra_entity_data.apply_all(&mut data);
         data.flags = self.flags();
         data

@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Every block there is, for the comparison with the Java Geyser",
+    "min_format": 94,
+    "max_format": 1000
+  }
+}

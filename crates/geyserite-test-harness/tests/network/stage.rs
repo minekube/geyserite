@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Result};
-use geyserite_test_harness::client::{Client, ClientState, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, timeout, Instant};
 
@@ -174,7 +174,7 @@ advanced:
             server: self.relay.address,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: true,
+            keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
         }

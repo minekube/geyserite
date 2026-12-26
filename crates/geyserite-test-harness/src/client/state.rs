@@ -12,7 +12,7 @@ use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
 use super::body::Body;
-use super::chunk::{read_nbt, Chunk, Height, Palette};
+use super::chunk::{read_nbt, Chunk, Contents, Height, Palette};
 use super::screen::Screen;
 use super::Version;
 use crate::process::is_original;
@@ -42,6 +42,15 @@ pub struct SeenEntity {
     pub hand: ItemData,
     /// From the helmet to the boots
     pub armor: Vec<ItemData>,
+}
+
+/// Which packets a client remembers
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Keeps {
+    #[default]
+    Nothing,
+    AllButChunks,
+    Everything,
 }
 
 #[derive(Default)]
@@ -78,12 +87,12 @@ pub struct ClientState {
     pub metadata: EntityDataMap,
     pub players: HashMap<Uuid, PlayerListEntry>,
     pub chunks: HashMap<(i32, i32), Chunk>,
-    palette: Option<Palette>,
+    pub palette: Option<Palette>,
     /// Block entities that were sent on their own, by where they are
     pub block_entities: HashMap<(i32, i32, i32), nbtx::NbtMap>,
-    /// Everything received, without the chunks. Empty if nobody wants to look at it.
+    /// Everything received. Empty if nobody wants to look at it.
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
-    pub keeps_history: bool,
+    pub keeps: Keeps,
     keeps_blocks: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
@@ -93,8 +102,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps_history: bool, keeps_blocks: bool) -> Self {
-        Self { version, keeps_history, keeps_blocks, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
+        Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {
@@ -155,7 +164,12 @@ impl ClientState {
         let packet: Arc<dyn BedrockPacket> = packet.into();
         self.apply(name, packet.as_ref());
         // Chunks are big, and the world has them
-        if self.keeps_history && id != LevelChunkPacket::packet_id() {
+        let is_kept = match self.keeps {
+            Keeps::Nothing => false,
+            Keeps::AllButChunks => id != LevelChunkPacket::packet_id(),
+            Keeps::Everything => true,
+        };
+        if is_kept {
             self.history.push((name, packet.clone()));
         }
         Some(packet)
@@ -279,6 +293,15 @@ impl ClientState {
                 slots[slot] = p.item.clone();
             };
             ContainerOpenPacket => |p| self.open_container = Some(p.clone());
+            // Opens the screen of a merchant
+            UpdateTradePacket => |p| self.open_container =
+                Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
+            // and that of an animal
+            UpdateEquipPacket => |p| if let Some(kind) = ContainerType::from_id(p.window_type as i8) {
+                self.open_container = Some(ContainerOpenPacket::for_entity(p.window_id as i8, kind, p.unique_entity_id));
+            } else {
+                self.problem(format!("UpdateEquip opens a window of the type {}", p.window_type));
+            };
             ContainerClosePacket => |_p| self.open_container = None;
             PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {
@@ -382,16 +405,11 @@ impl ClientState {
             self.problem(format!("{place} came while the player was in {}", self.dimension));
             return;
         }
-        let height = match packet.dimension_id {
-            0 => Height { lowest: -4, count: 24 },
-            1 => Height { lowest: 0, count: 8 },
-            _ => Height { lowest: 0, count: 16 },
-        };
         let Some(palette) = &self.palette else {
             self.problem(format!("{place} came before the blocks were known"));
             return;
         };
-        match Chunk::read(packet, height, palette) {
+        match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
             Ok(mut chunk) => {
                 if !self.keeps_blocks {
                     chunk.forget_blocks();
@@ -469,6 +487,12 @@ impl ClientState {
 
     pub fn block_id(&self, x: i32, y: i32, z: i32) -> Option<u32> {
         self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z)
+    }
+
+    /// Everything that is in a chunk
+    pub fn contents(&self, packet: &LevelChunkPacket) -> anyhow::Result<Contents> {
+        let palette = self.palette.as_ref().ok_or_else(|| anyhow::anyhow!("the blocks are not known"))?;
+        Contents::read(packet, Height::of(packet.dimension_id), palette)
     }
 
     pub fn item_name(&self, item: &ItemData) -> &str {

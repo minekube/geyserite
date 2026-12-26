@@ -87,6 +87,45 @@ login, is not part of this.
 | `GEYSER_JAR` | With `GEYSERITE_BIN=e2e/network/java-geyser.sh`, the jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
 | `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
 
+## The same as the Java Geyser
+
+The same players do the same things through Geyserite and through the original Geyser Standalone, on
+the same Paper server, and every packet they get is compared, field by field:
+
+```bash
+cargo test -p geyserite-test-harness --test compare                          # everything, about half an hour
+cargo test -p geyserite-test-harness --test compare -- join containers       # only scenarios with these in their names
+cargo test -p geyserite-test-harness --test compare -- --list
+cargo test -p geyserite-test-harness --test compare -- join --show=PlayerList  # both versions of a packet
+```
+
+The Java Geyser runs as the container `geyserite-compare-java`. It is the build that speaks to the
+Java version of this checkout, `JavaBuild` in `src/process.rs` names it and its hash, and it is
+downloaded once into `target/tmp/java-geyser`. The server is `geyserite-compare-paper`, whose data
+pack has a dimension with every block there is. Both containers are removed at the end.
+
+What has no meaning is made equal before: ids of entities and scores, blocks and items by their
+names, the order of what Java takes out of hash maps, how many packets move an entity to its place
+or set the scores.
+`tests/compare/known.rs` lists what is meant to differ, with the reason. Everything else is a
+finding: the Java source of the pin decides who is right. Three examples of each kind are printed,
+`--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
+
+The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every item a custom name on
+26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item.rs`), so
+there every packet with an item differs.
+
+The packets are only kept in memory and the players are made up, see
+[what a trace may contain](../crates/geyserite-debug/README.md#what-a-trace-may-contain). The report has
+values of single fields, so don't commit it.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_BIN` | Another binary of the proxy instead of the one of this checkout |
+| `GEYSERITE_LIVE_KEEP_PAPER` | Lets both servers run at the end and uses the Paper server again |
+| `GEYSERITE_COMPARE_PAPER_NAME`, `GEYSERITE_COMPARE_JAVA_NAME` | Other names for the containers |
+| `GEYSERITE_COMPARE_PAPER_PORT`, `GEYSERITE_COMPARE_RCON_PORT` | The ports of the Paper server, 25582 and 25583 |
+
 ## Clients and servers that misbehave
 
 These need no Docker, only the proxy and a small Java server of their own:

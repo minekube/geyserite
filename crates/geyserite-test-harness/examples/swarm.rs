@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
-use geyserite_test_harness::client::{Client, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::sleep;
@@ -38,7 +38,7 @@ async fn main() -> Result<()> {
         server,
         transport,
         version: NEWEST,
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
     };
