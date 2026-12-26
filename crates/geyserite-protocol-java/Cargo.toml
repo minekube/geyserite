@@ -7,7 +7,8 @@ description = "Java Edition protocol implementation for Geyserite"
 
 [dependencies]
 # Serialization
-serde_json.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth"] }
 bytes.workspace = true
 nbtx.workspace = true
 

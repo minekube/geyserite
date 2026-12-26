@@ -17,6 +17,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use nbtx::Value as Nbt;
+use serde::Deserialize;
 use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
@@ -67,11 +68,38 @@ impl NbtComponentSerializer {
 
     /// Convert the JSON text of a component to NBT. Text that is no JSON is a plain string.
     pub fn json_component_to_tag(json: &str) -> Nbt {
-        match serde_json::from_str(json) {
-            Ok(json) => serialize(&json),
-            Err(_) => Nbt::String(json.to_string()),
+        match component_from_json::<Json>(json) {
+            Some(json) => serialize(&json),
+            None => Nbt::String(json.to_string()),
         }
     }
+}
+
+/// Parses a component in JSON.
+///
+/// serde stops at 128 levels, and every `extra` takes two. In Java components are NBT, which can
+/// have 513 levels.
+pub fn component_from_json<'a, T: Deserialize<'a>>(json: &'a str) -> Option<T> {
+    const MAX_LEVELS: usize = 513;
+    let (mut levels, mut in_text, mut escaped) = (0usize, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => in_text = !in_text,
+            b'{' | b'[' if !in_text => levels += 1,
+            b'}' | b']' if !in_text => levels = levels.saturating_sub(1),
+            _ => {}
+        }
+        if levels > MAX_LEVELS {
+            return None;
+        }
+    }
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let component = T::deserialize(&mut deserializer).ok()?;
+    deserializer.end().ok()?;
+    Some(component)
 }
 
 fn error(message: String) -> JavaProtocolError {
@@ -984,6 +1012,29 @@ mod tests {
         assert!(deserialize_argb(&floats(&[0.2, 0.4])).is_err());
         assert!(deserialize_argb(&Nbt::List(vec![Nbt::Double(0.2); 4])).is_err());
         assert!(deserialize_argb(&string("0")).is_err());
+    }
+
+    #[test]
+    fn components_nest_as_deep_as_in_nbt() {
+        let nest = |count: usize| {
+            format!(r#"{}"a"{}"#, r#"{"extra":["#.repeat(count), r#"],"text":""}"#.repeat(count))
+        };
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                for count in [1, 64, 256] {
+                    let tag = NbtComponentSerializer::json_component_to_tag(&nest(count));
+                    assert!(matches!(tag, Nbt::Compound(_)), "{count}");
+                    let json = NbtComponentSerializer::tag_component_to_json(&tag).unwrap();
+                    assert_eq!(
+                        component_from_json::<Json>(&json).unwrap(),
+                        component_from_json::<Json>(&nest(count)).unwrap()
+                    );
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Cases of `HeterogeneousNbtListTest`

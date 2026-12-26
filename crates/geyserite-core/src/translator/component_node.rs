@@ -6,10 +6,9 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use geyserite_protocol_java::data::component_from_json;
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Number, Value};
-
-use super::text::from_json;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Node<'a> {
@@ -40,7 +39,7 @@ impl<'a> Node<'a> {
     /// A text that isn't JSON is the text of the component, see `text::parse_component`
     pub fn parse(message: &'a str) -> Self {
         let is_json = message.starts_with(['{', '[', '"']);
-        let parsed = if is_json { from_json(message) } else { None };
+        let parsed = if is_json { component_from_json(message) } else { None };
         parsed.unwrap_or(Node::String(message.into()))
     }
 
