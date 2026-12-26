@@ -223,8 +223,8 @@ impl ItemMappingsBuilder {
         let mut blocks = Vec::new();
 
         for item_json in &file.items {
-            // Java wants to leave out the empty map that shows the player, but it looks at the data value
-            // before it has read it. So that map is there, and all items after it have the same ids as in Java.
+            // Java's JAVA_ONLY_ITEM_FILTER wants to leave out the `empty_map` with a damage of 2, but it
+            // is asked before the damage is read and never matches. So players of Geyser see both.
             let Some(&bedrock_runtime_id) = self.bedrock_name_to_id.get(&item_json.id) else {
                 panic!("Unknown item definition with identifier {} in the creative items", item_json.id);
             };
@@ -256,7 +256,6 @@ impl ItemMappingsBuilder {
                 Some(b64) => STANDARD.decode(b64).unwrap(),
                 None => Vec::new(),
             };
-            let nbt_data = if item_json.id == "minecraft:firework_rocket" { rocket_nbt(&nbt_data) } else { nbt_data };
 
             net_id += 1;
             let item_data = BedrockItemData {
@@ -303,6 +302,13 @@ impl ItemMappingsBuilder {
             icons.push(icon.map(|icon| (icon, blocks[icon])));
             let icon = icon.map_or_else(BedrockItemData::air, |icon| items[icon].item.clone());
             groups.push(CreativeItemGroup::new(category, group_json.name.clone(), icon));
+        }
+
+        // After the groups, as in Java, so their icons stay without the lore
+        for (entry, identifier) in items.iter_mut().zip(&item_identifiers) {
+            if identifier == "minecraft:firework_rocket" {
+                entry.item.nbt_data = rocket_nbt(&entry.item.nbt_data);
+            }
         }
 
         drop(states_by_name);
@@ -408,7 +414,8 @@ impl ItemMappingsBuilder {
                 items.creative_items[index].item.block_runtime_id = block;
                 items.creative_item_blocks[index] = Some(block);
             }
-            // The client gets another item, with the name of this one
+            // The client gets another item, with the name of this one.
+            //
             // On purpose not like Java for the newest palette: Geyser c1372cf gives it `JavaItemRemapper.identity()`,
             // and as that returns every item, its `isJavaOnly` says that none of them exists on Bedrock. So all items
             // get their Java name as a custom name in 26.70, which none of the older palettes does.
@@ -646,6 +653,7 @@ fn make_version(palette: &str, version: usize, names: &[String], shared: &mut Sh
         making::numbers::<1>(groups.iter().map(|group| group.category as usize)),
         making::numbers::<2>(icons.iter().map(|icon| icon.map_or(0, |(place, _)| place + 1))),
         making::numbers::<2>(icons.iter().map(|icon| block_number(icon.and_then(|(_, block)| block)))),
+        making::numbers::<1>(groups.iter().map(|group| shared.creative_nbt.number_of(&group.icon.nbt_data))),
     ])
 }
 
@@ -824,6 +832,13 @@ fn rockets_in_the_creative_menu_show_their_fireworks() {
         });
         let mut shown: Vec<_> = shown.collect();
         assert_eq!(shown.len(), 17, "{palette}");
+        // Java changes the rockets after it made the groups
+        let icons = mappings.creative_item_groups().map(|group| group.icon);
+        let icons: Vec<_> = icons.filter(|icon| icon.runtime_id == rocket).collect();
+        assert_eq!(icons.len(), 1, "{palette}");
+        let icon: Value = nbtx::from_le_bytes(&mut icons[0].nbt_data.as_slice()).unwrap();
+        let Value::Compound(icon) = icon else { panic!("{icon:?}") };
+        assert!(icon.contains_key("Fireworks") && !icon.contains_key("display"), "{palette}: {icon:?}");
         assert_eq!(shown[0], (vec![flight.clone()], None), "{palette}");
         let black = line(&["§r  ", "item.fireworksCharge.black", " "]);
         let black = (vec![flight.clone(), shape.clone(), black], Some(vec![FireworkColor::Black.rgb_value()]));
