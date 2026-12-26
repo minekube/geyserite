@@ -449,7 +449,11 @@ impl WebUtils {
         }
 
         // Check if this is a zip containing a zip (some servers do this)
-        let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
+        // A pack can have hundreds of megabytes, and players may be online
+        let unpacking = tokio::task::spawn_blocking(move || {
+            check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp)
+        });
+        let final_path = match unpacking.await.unwrap_or_else(|error| Err(error.to_string())) {
             Ok(extracted_path) => extracted_path,
             Err(e) => {
                 return Err(format!("Encountered exception while reading downloaded resource pack at url: {url}: {e}"));
