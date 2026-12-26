@@ -344,6 +344,12 @@ async fn receive(
                 }
                 // The packet is done, and everybody else with a large one would wait for this client as well
                 reader.let_others_go_on();
+                // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
+                // a task may wait for the next packet.
+                if !session.erosion().is_active() {
+                    let share = session.upstream().read().wait_for_share();
+                    share.await;
+                }
                 if session.wait_for_client(reader.caught_up().last()).await {
                     reader.caught_up().start_over();
                 }
