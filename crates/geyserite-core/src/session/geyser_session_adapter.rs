@@ -333,7 +333,9 @@ async fn receive(
                 handle_game_packet(session, &game, packet).await;
                 // The packet is done, and everybody else with a large one would wait for this client as well
                 reader.let_others_go_on();
-                session.wait_for_client(reader.caught_up()).await;
+                if session.wait_for_client(reader.caught_up().last()).await {
+                    reader.caught_up().start_over();
+                }
             }
         }
     }
