@@ -13,7 +13,7 @@ use crate::wire::{BlockPos, Codec, VarInt, VarUint};
 struct Eighths;
 impl Codec<Vector3f> for Eighths {
     fn write(position: &Vector3f, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        let [x, y, z] = [position.x, position.y, position.z].map(|value| (value * 8.0) as i32);
+        let [x, y, z] = [position.x, position.y, position.z].map(|value| (value * 8.0).floor() as i32);
         BlockPos::write(&Vector3i::new(x, y, z), buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Vector3f> {
@@ -64,5 +64,17 @@ pub struct PlaySoundPacket {
 impl PlaySoundPacket {
     pub fn new(sound: impl Into<String>, position: Vector3f, volume: f32, pitch: f32) -> Self {
         Self { sound: sound.into(), position, volume, pitch, ..Default::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_is_rounded_down_as_in_java() {
+        let mut buf = BytesMut::new();
+        Eighths::write(&Vector3f::new(-0.01, -58.38, 61.62), &mut buf, 2259).unwrap();
+        assert_eq!(Eighths::read(&mut buf.freeze(), 2259).unwrap(), Vector3f::new(-0.125, -58.5, 61.5));
     }
 }
