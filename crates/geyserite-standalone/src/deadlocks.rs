@@ -3,6 +3,8 @@
 //!
 //! Only the proxy of the hostile and the live tests has this, as every lock writes down who has it. It knows the
 //! locks of `parking_lot`, but neither those of `std` and `tokio` nor what waits for a channel.
+//!
+//! No Java counterpart: the JVM shows such threads itself, in a thread dump.
 
 #[cfg(not(debug_assertions))]
 compile_error!("`deadlock-detection` is only for tests, a release must not have it");
