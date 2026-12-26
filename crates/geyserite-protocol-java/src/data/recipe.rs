@@ -12,7 +12,7 @@ use super::component_codec::{
 };
 use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
-use crate::nesting;
+use crate::{memory, nesting};
 use crate::packet::{
     read_list, read_varint, write_list, write_varint,
 };
@@ -55,6 +55,18 @@ pub enum RecipeDisplayData {
 }
 
 impl RecipeDisplayData {
+    /// The display as a server sends it, the same for the same display
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = BytesMut::new();
+        self.write(&mut buf);
+        buf.to_vec()
+    }
+
+    /// Reads what [`to_bytes`](Self::to_bytes) gives
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        Self::read(&mut Bytes::copy_from_slice(bytes))
+    }
+
     /// Ported from: `MinecraftTypes.readRecipeDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let slot = SlotDisplayData::read;
@@ -196,10 +208,20 @@ pub enum SlotDisplayData {
 }
 
 impl SlotDisplayData {
+    /// How many bytes it has in a packet
+    pub fn written_len(&self) -> usize {
+        let mut buf = BytesMut::new();
+        self.write(&mut buf);
+        buf.len()
+    }
+
     /// Ported from: `MinecraftTypes.readSlotDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let _level = nesting::enter()?;
-        let slot = |buf: &mut Bytes| Self::read(buf).map(Box::new);
+        let slot = |buf: &mut Bytes| {
+            memory::spend(size_of::<Self>())?;
+            Self::read(buf).map(Box::new)
+        };
         Ok(match read_varint(buf)? {
             0 => Self::Empty,
             1 => Self::AnyFuel,
@@ -392,8 +414,8 @@ mod tests {
             }
         );
 
-        // A pattern in place: "a", the text "b", decal
-        read(&[4, 8, 0, 0, 0, 1, b'a', 8, 0, 1, b'b', 1, 0, 0, 0, 0]).unwrap();
+        // A pattern in place: "m:a", the text "b", decal
+        read(&[4, 8, 0, 0, 0, 3, b'm', b':', b'a', 8, 0, 1, b'b', 1, 0, 0, 0, 0]).unwrap();
     }
 
     #[test]

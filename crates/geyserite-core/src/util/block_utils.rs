@@ -205,7 +205,7 @@ fn is_correct_item_for_drops(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(stack.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return false;
     };
@@ -237,7 +237,7 @@ fn get_item_destroy_speed(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(stack.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return 1.0;
     };

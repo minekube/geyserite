@@ -7,12 +7,13 @@ description = "Java Edition protocol implementation for Geyserite"
 
 [dependencies]
 # Serialization
-serde_json.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth"] }
 bytes.workspace = true
 nbtx.workspace = true
 
 # Compression
-flate2 = "1.0"
+flate2.workspace = true
 
 # Encryption (X25519, HKDF and AES/CFB8 for the Java protocol)
 aes.workspace = true
@@ -29,3 +30,4 @@ thiserror.workspace = true
 # Utilities
 uuid.workspace = true
 once_cell.workspace = true
+parking_lot.workspace = true

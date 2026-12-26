@@ -558,6 +558,8 @@ pub mod entity_data_id {
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+// Without the gaps that numbers of 16 bytes leave around them in every entity
+#[repr(packed(8))]
 pub struct EntityFlags {
     known: u128,
     on: u128,

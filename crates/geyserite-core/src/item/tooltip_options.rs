@@ -81,11 +81,11 @@ mod tests {
         let mut hidden = DataComponents::new();
         hidden.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Unbreakable],
-            }),
+            })),
         );
         let options = from_components(&hidden);
         assert!(!options.show_in_tooltip(DataComponentType::Unbreakable));
@@ -94,11 +94,11 @@ mod tests {
         let mut all_hidden = DataComponents::new();
         all_hidden.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: true,
                 hidden_components: Vec::new(),
-            }),
+            })),
         );
         assert!(hide_tooltip(&all_hidden));
         assert!(!from_components(&all_hidden).show_in_tooltip(DataComponentType::Lore));

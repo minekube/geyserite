@@ -2,25 +2,23 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/spawn/EntitySpawnContext.java
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{GeyserEntityDefinition, Identifier};
 use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
-use parking_lot::RwLock;
 use uuid::Uuid;
 
 use super::class::living::RabbitEntity;
 use super::class::projectile::FishingHookEntity;
 use super::class::{Cx, EntityClass, Rotation};
-use super::{Entity, EntityBase, EntityDefinition, Vec3f};
+use super::{Entity, EntityBase, EntityDefinition, Vec3f, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
 
 /// An entity whose behavior comes from the class in its definition
 pub struct NetworkEntity {
     base: EntityBase,
     definition: &'static EntityDefinition,
-    /// Plugins and some of the classes can show it as another entity
-    bedrock_definition: RwLock<Arc<dyn GeyserEntityDefinition>>,
     class: Box<dyn EntityClass>,
 }
 
@@ -71,11 +69,21 @@ impl SpawnContext {
 
 /// All definitions of vanilla are registered before the first session starts.
 pub fn vanilla_definition(identifier: &str) -> Arc<dyn GeyserEntityDefinition> {
-    let identifier = Identifier::parse(identifier).expect("the identifiers of vanilla are valid");
-    crate::geyser::Geyser::instance()
-        .entity_definitions()
-        .get(&identifier)
-        .expect("all entities of vanilla are registered")
+    /// Every spawn looks for one several times
+    static IDENTIFIERS: LazyLock<HashMap<&'static str, Identifier>> = LazyLock::new(|| {
+        let all = ENTITY_DEFINITIONS.values().map(|definition| definition.identifier);
+        all.filter(|identifier| !identifier.is_empty()).map(|identifier| (identifier, parse(identifier))).collect()
+    });
+    fn parse(identifier: &str) -> Identifier {
+        Identifier::parse(identifier).expect("the identifiers of vanilla are valid")
+    }
+
+    let definitions = crate::geyser::Geyser::instance().entity_definitions();
+    let definition = match IDENTIFIERS.get(identifier) {
+        Some(identifier) => definitions.get(identifier),
+        None => definitions.get(&parse(identifier)),
+    };
+    definition.expect("all entities of vanilla are registered")
 }
 
 impl NetworkEntity {
@@ -89,19 +97,24 @@ impl NetworkEntity {
         base.set_offset(context.definition.offset);
         base.register_entity_properties(context.bedrock_definition.properties());
 
+        let usual = vanilla_definition(context.definition.identifier);
+        if !Arc::ptr_eq(&usual, &context.bedrock_definition) {
+            base.set_bedrock_definition(Some(context.bedrock_definition));
+        }
+
         let entity = Arc::new(Self {
             base,
             definition: context.definition,
-            bedrock_definition: RwLock::new(context.bedrock_definition),
             class: (context.definition.class)(),
         });
         entity.class.initialize_metadata(Cx::new(session, entity.as_ref()));
         entity
     }
 
-    /// Shows it as another entity of Bedrock the next time it is spawned.
+    /// Shows it as another entity of Bedrock the next time it is spawned. Plugins and some of the classes
+    /// do that.
     pub fn set_bedrock_definition(&self, definition: Arc<dyn GeyserEntityDefinition>) {
-        *self.bedrock_definition.write() = definition;
+        self.base.set_bedrock_definition(Some(definition));
     }
 }
 
@@ -123,7 +136,7 @@ impl Entity for NetworkEntity {
     }
 
     fn bedrock_definition(&self) -> Arc<dyn GeyserEntityDefinition> {
-        self.bedrock_definition.read().clone()
+        self.base.bedrock_definition().unwrap_or_else(|| vanilla_definition(self.definition.identifier))
     }
 
     fn bedrock_position(&self) -> Vec3f {

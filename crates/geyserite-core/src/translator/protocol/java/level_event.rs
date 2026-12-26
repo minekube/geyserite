@@ -113,7 +113,9 @@ fn translate_effect(
             };
             effect(kind, add(pos, x, y, z), smoke)
         }
-        // Geyser drops the one with a sound, which a server sends when others break a block
+        // Servers send the one with a sound (2001) when others break a block. Geyser lost it by
+        // mistake: MCProtocolLib renamed 2001 for 26.3 and gave its old name to the new 2014, which
+        // is the only one Geyser handles since then. Nobody would see or hear blocks break.
         Java::PARTICLES_DESTROY_BLOCK | Java::PARTICLES_AND_SOUND_DESTROY_BLOCK => {
             effect(LevelEvent::ParticleDestroyBlock, pos, session.bedrock_block_id(data) as i32)
         }
@@ -348,6 +350,19 @@ mod tests {
             assert_eq!((*event_type, *data), (id, bedrock_data), "{event:?}");
             let distance = (at.x - position.0).abs() + (at.y - position.1).abs() + (at.z - position.2).abs();
             assert!(distance < 0.001, "{event:?} is at {at:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn blocks_that_others_break_are_seen_and_heard() {
+        let session = GeyserSession::for_test().await;
+        let block = 9;
+        for event in [2001, 2014] {
+            let event = LevelEventType::from_id(event).unwrap();
+            let sent: Vec<LevelEventPacket> = send(&session, event, block);
+            let [LevelEventPacket { event_type, data, .. }] = sent.as_slice() else { panic!("{sent:?}") };
+            let expected = (LevelEvent::ParticleDestroyBlock.id(), session.bedrock_block_id(block) as i32);
+            assert_eq!((*event_type, *data), expected);
         }
     }
 

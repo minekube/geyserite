@@ -30,7 +30,7 @@ impl GeyserImpl {
         Geyser::try_instance().map_or_else(Arc::default, Geyser::config)
     }
 
-    /// The folder of the config, which also has the packs, the extensions and the caches.
+    /// The folder with the packs, the extensions, the caches and everything else that is no config.
     pub fn config_folder(&self) -> PathBuf {
         Geyser::try_instance().map_or_else(|| PathBuf::from("."), |geyser| geyser.config_folder().to_owned())
     }

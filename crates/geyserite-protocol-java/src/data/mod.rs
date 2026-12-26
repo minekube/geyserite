@@ -16,6 +16,7 @@ pub mod nbt_component;
 pub mod particle;
 pub(crate) mod recipe;
 mod resource_key;
+mod shared_components;
 mod sound;
 
 pub use attribute::AttributeType;
@@ -81,7 +82,7 @@ pub use entity_type::EntityType;
 pub use level::{
     BlockEntityInfo, BlockEntityType, ClockNetworkState, HeightmapTypes, LightUpdateData,
 };
-pub use nbt_component::NbtComponentSerializer;
+pub use nbt_component::{component_from_json, NbtComponentSerializer};
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, PositionSource, WeightedList};
 pub use resource_key::ResourceKey;
 pub use sound::{Sound, SoundCategory};

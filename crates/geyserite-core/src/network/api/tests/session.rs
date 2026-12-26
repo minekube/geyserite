@@ -2,14 +2,16 @@
 
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{
-    CameraInstructionPacket, DisconnectPacket, ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket,
+    CameraInstructionPacket, DisconnectPacket, ScoreInfo, SetScorePacket, SetTimePacket, ToastRequestPacket,
+    VersionedPacket,
 };
 use bytes::Bytes;
 use geyserite_api::network::message::PacketMessage;
 use geyserite_api::{CameraData, GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
+use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 use geyserite_protocol_java::packets::serverbound::{ServerboundCustomPayloadPacket, ServerboundKeepAlivePacket};
-use geyserite_protocol_java::MinecraftPacket;
+use geyserite_protocol_java::{MinecraftPacket, MINECRAFT_CODEC};
 use parking_lot::Mutex;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
@@ -193,6 +195,41 @@ async fn handlers_can_ask_for_what_is_locked_while_a_packet_is_sent() {
     // The id of the camera has two bytes
     let camera = camera as u8 | 0x80;
     assert_eq!(sent, [camera, time as u8, camera, camera, time as u8]);
+}
+
+/// These handlers run on the tasks of the connections, not in the event loop
+#[tokio::test]
+async fn handlers_of_received_packets_send_in_order() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let connection = SessionConnection::shared(session.clone());
+    let send_two = move || {
+        connection.send_toast("first", "");
+        let time = bedrock_channel::<SetTimePacket>("test");
+        connection.network().send_packet(&time, &SetTimePacket { time: 2 }, MessageDirection::Clientbound, &[])
+    };
+    let send_two_as_well = send_two.clone();
+    let from_client = event(&session).define_packet(&bedrock_channel::<SetTimePacket>("test"));
+    from_client.serverbound(move |_| Ok(send_two().map(|()| HandlerState::Unhandled)?)).register().unwrap();
+    let from_server = event(&session).define_packet(&java_channel::<ClientboundKeepAlivePacket>("test"));
+    from_server.clientbound(move |_| Ok(send_two_as_well().map(|()| HandlerState::Unhandled)?)).register().unwrap();
+
+    let sent = || session.sent_packets.lock().drain(..).map(|packet| packet[..2].to_vec()).collect::<Vec<_>>();
+    let toast = ToastRequestPacket::packet_id();
+    let expected = [vec![toast as u8 | 0x80, (toast >> 7) as u8], vec![SetTimePacket::packet_id() as u8, 4]];
+
+    let received = session.bedrock_packet_received(SetTimePacket::packet_id(), Bytes::from_static(&[2]));
+    assert!(received.is_some());
+    assert_eq!(sent(), expected);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+    downstream.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
+    let packets = MINECRAFT_CODEC.get_registry(geyserite_protocol_java::ProtocolState::Game).unwrap();
+    let id = packets.get_clientbound_id::<ClientboundKeepAlivePacket>().unwrap();
+    let packet = RawPacket::new(id, Bytes::from_static(&[0; 8]));
+    assert!(session.java_packet_received(&downstream, packet).is_some());
+    assert_eq!(sent(), expected);
 }
 
 #[tokio::test]

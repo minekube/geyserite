@@ -26,6 +26,21 @@ pub struct Player {
     pub key: SigningKey,
     /// Every pixel of the skin has this color, so that nobody can be mistaken for somebody else.
     pub skin_color: [u8; 4],
+    /// Something else instead of the color
+    pub skin: Option<Skin>,
+}
+
+/// As the game makes them, with a shape of its own
+#[derive(Clone)]
+pub struct Skin {
+    pub pixels: Vec<u8>,
+    /// Width and height
+    pub size: usize,
+    pub geometry: String,
+    /// Made of parts in the game, instead of chosen as a picture
+    pub is_persona: bool,
+    /// The pixels of pictures with a width and height of 32, such as eyes that blink
+    pub animations: Vec<Vec<u8>>,
 }
 
 impl Player {
@@ -38,10 +53,14 @@ impl Player {
             xuid: format!("2535{number:012}"),
             key: SigningKey::random(&mut rand::rngs::OsRng),
             skin_color: [hash[0], hash[1], hash[2], 255],
+            skin: None,
         }
     }
 
-    pub fn skin(&self) -> Vec<u8> {
+    pub fn skin_pixels(&self) -> Vec<u8> {
+        if let Some(skin) = &self.skin {
+            return skin.pixels.clone();
+        }
         self.skin_color.repeat(SKIN_SIZE / 4)
     }
 
@@ -79,8 +98,16 @@ impl Player {
 
     fn client_data(&self, version: Version) -> Value {
         let patch = json!({ "geometry": { "default": "geometry.humanoid.custom" } });
+        let size = self.skin.as_ref().map_or(64, |skin| skin.size);
+        let geometry = self.skin.as_ref().map_or("null", |skin| &skin.geometry);
+        let pictures = self.skin.iter().flat_map(|skin| &skin.animations);
+        let animations: Vec<Value> = pictures
+            .map(|pixels| {
+                json!({ "Image": STANDARD.encode(pixels), "ImageWidth": 32, "ImageHeight": 32, "Type": 1, "Frames": 1.0, "AnimationExpression": 0 })
+            })
+            .collect();
         json!({
-            "AnimatedImageData": [],
+            "AnimatedImageData": animations,
             "ArmSize": "wide",
             "CapeData": "",
             "CapeId": "",
@@ -101,7 +128,7 @@ impl Player {
             "MemoryTier": 4,
             "OverrideSkin": false,
             "PersonaPieces": [],
-            "PersonaSkin": false,
+            "PersonaSkin": self.skin.as_ref().is_some_and(|skin| skin.is_persona),
             "PieceTintColors": [],
             "PlatformOfflineId": "",
             "PlatformOnlineId": "",
@@ -110,12 +137,12 @@ impl Player {
             "ServerAddress": "127.0.0.1",
             "SkinAnimationData": "",
             "SkinColor": "#0",
-            "SkinData": STANDARD.encode(self.skin()),
-            "SkinGeometryData": STANDARD.encode("null"),
+            "SkinData": STANDARD.encode(self.skin_pixels()),
+            "SkinGeometryData": STANDARD.encode(geometry),
             "SkinGeometryDataEngineVersion": STANDARD.encode("0.0.0"),
             "SkinId": self.skin_id(),
-            "SkinImageHeight": 64,
-            "SkinImageWidth": 64,
+            "SkinImageHeight": size,
+            "SkinImageWidth": size,
             "SkinResourcePatch": STANDARD.encode(patch.to_string()),
             "ThirdPartyName": self.name,
             "TrustedSkin": false,
