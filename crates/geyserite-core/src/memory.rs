@@ -200,6 +200,14 @@ enum Setting {
     Bytes(u64),
 }
 
+/// Reads a size like Docker does
+pub(crate) fn parse_bytes(text: &str) -> Option<u64> {
+    match parse(text)? {
+        Setting::Bytes(bytes) => Some(bytes),
+        Setting::Unlimited => None,
+    }
+}
+
 /// Reads a size like Docker does, with `b`, `k`, `m` or `g` behind the number
 fn parse(text: &str) -> Option<Setting> {
     let text = text.trim().to_ascii_lowercase();

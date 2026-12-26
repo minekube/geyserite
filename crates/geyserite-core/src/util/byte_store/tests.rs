@@ -24,6 +24,8 @@ struct TestDisk {
     /// Where somebody reads while it is stuck
     waiting: Mutex<BTreeSet<u64>>,
     is_full: AtomicBool,
+    /// 0 if nobody knows it
+    size: AtomicUsize,
     fails_to_write: AtomicBool,
     fails_to_sync: AtomicBool,
     fails_to_read: AtomicBool,
@@ -73,6 +75,39 @@ impl Disk for Arc<TestDisk> {
         self.data.lock().resize(length as usize, 0);
         Ok(())
     }
+
+    fn free(&self) -> io::Result<u64> {
+        match self.size.load(Ordering::Relaxed) {
+            0 => Err(io::ErrorKind::Unsupported.into()),
+            size => Ok(size.saturating_sub(self.data.lock().len()) as u64),
+        }
+    }
+}
+
+#[test]
+fn the_file_leaves_most_of_the_disk_to_others() {
+    let (store, disk) = store(u32::MAX);
+    disk.size.store(4 * 1024 * 1024, Ordering::Relaxed);
+    let owned: Vec<_> = (0..4000u32).map(|index| store.add(&noise(index))).collect();
+    store.sweep();
+    let length = disk.data.lock().len();
+    assert!(length > 900 * 1024 && length <= 1024 * 1024, "{length}");
+    // Everything is still there, the rest in memory
+    for (index, number) in owned.iter().enumerate() {
+        assert!(store.read(*number).unwrap()[..] == noise(index as u32)[..]);
+    }
+}
+
+/// 1000 bytes that nobody else has
+fn noise(seed: u32) -> Vec<u8> {
+    let mut noise = seed;
+    std::iter::repeat_with(|| {
+        noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (noise >> 24) as u8
+    })
+    .take(996)
+    .chain(seed.to_le_bytes())
+    .collect()
 }
 
 /// Nothing sweeps by itself here
@@ -481,4 +516,11 @@ fn cold_reads() {
         times.sort_unstable();
         println!("cold: {is_cold}, median {:?}, 90 % {:?}, 99 % {:?}, slowest {:?}", times[500], times[900], times[990], times[999]);
     }
+}
+
+#[test]
+fn the_file_can_get_a_size() {
+    const LIMIT: u64 = 64 << 20;
+    let maximum = |setting| super::maximum_length(setting, LIMIT);
+    assert_eq!([None, Some("true"), Some("nonsense"), Some("1g"), Some("9g")].map(maximum), [256 << 20, 256 << 20, 256 << 20, 1 << 30, u32::MAX]);
 }

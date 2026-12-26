@@ -28,7 +28,7 @@ use crate::erosion::off_workers;
 use file::ByteFile;
 use table::{Found, Table};
 
-/// Turns the file off if it is `false`
+/// Turns the file off if it is `false`, or is how large it may get, such as `1g`
 const SWITCH: &str = "GEYSER_MEMORY_FILE";
 /// The part of the container's memory that stored bytes may use before they move to the file
 const MEMORY_SHARE: u64 = 16;
@@ -40,17 +40,18 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 /// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
 /// the system can move memory to the disk by itself then.
 pub fn start_file(config_folder: &Path) {
-    if std::env::var(SWITCH).is_ok_and(|value| value.eq_ignore_ascii_case("false")) {
+    let setting = std::env::var(SWITCH).ok();
+    if setting.as_ref().is_some_and(|value| value.eq_ignore_ascii_case("false")) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
     let Some(limit) = crate::memory::limit() else { return };
+    let maximum = maximum_length(setting.as_deref(), limit);
     let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
         Ok(opened) => opened,
         Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
     };
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
-    let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
     let (file, woken) = ByteFile::new(budget, Box::new(file));
     if STORE.use_file(file, maximum) {
         let sweeping = std::thread::Builder::new()
@@ -71,6 +72,19 @@ pub fn start_file(config_folder: &Path) {
             Err(error) => warn!("Rarely used data stays in memory: {error}"),
         }
     }
+}
+
+/// No more than 4 GiB, as the places in the file have 32 bits
+fn maximum_length(setting: Option<&str>, limit: u64) -> u32 {
+    let set = setting.filter(|value| !value.eq_ignore_ascii_case("true"));
+    let bytes = set.and_then(|value| {
+        let bytes = crate::memory::parse_bytes(value);
+        if bytes.is_none() {
+            warn!("{SWITCH} is ignored: it is no size such as 512m or 1g, and not false");
+        }
+        bytes
+    });
+    u32::try_from(bytes.unwrap_or(limit.saturating_mul(FILE_SHARE))).unwrap_or(u32::MAX)
 }
 
 /// Whether what is stored leaves the memory when that is short

@@ -311,6 +311,10 @@ impl Table {
         self.space.file_length()
     }
 
+    pub fn allow_file(&mut self, length: u64) {
+        self.space.allow(length);
+    }
+
     pub fn has_too_much_loaded(&self) -> bool {
         self.loaded_bytes > self.wake_at
     }
