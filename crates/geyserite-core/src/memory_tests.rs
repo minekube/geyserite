@@ -356,6 +356,10 @@ fn life_of_a_mob(entity_id: i32) -> [(&'static str, Vec<RawPacket>); 6] {
 /// What is only there for a moment decides how much the allocator keeps around the rest.
 #[tokio::test]
 async fn a_mob_that_comes_and_goes_allocates_little() {
+    // Other tests listen to spawned mobs, for which the list of the handlers is copied each time
+    if !is_alone("memory_tests::a_mob_that_comes_and_goes_allocates_little") {
+        return;
+    }
     let session = session().await;
     session.player_entity().base().set_valid(true);
     let java = JavaPacketHandler::new(session.clone());

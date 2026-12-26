@@ -12,8 +12,7 @@ The analyzer is porting evidence, not a scoreboard to manipulate.
   truthful findings, add fake headers, or create empty shells.
 - LOW/MEDIUM stub findings require review, not automatic implementation. HIGH
   findings block a complete-port claim.
-- Treat generated `output/` files as deliberate checkpoints. Do not mix incidental
-  report churn into unrelated commits.
+- `output/` is written on demand and never committed. What people decide is in `data/`.
 
 Use `$geyser-analyzer-triage` for the complete workflow. Its detailed guide is
 `../../.agents/skills/geyser-analyzer-triage/references/port-analyzer-guide.md`.

@@ -387,6 +387,101 @@ mod tests {
         assert!((0..5000).all(|id| !session.recipe_cache().bedrock_ids(&[id]).is_empty()));
     }
 
+    /// The client gets no item of a recipe that its version doesn't have
+    #[tokio::test]
+    async fn old_clients_get_recipes_with_items_that_they_have() {
+        use bedrock_protocol_rs::packet::{ItemComponentPacket, ItemData};
+
+        /// For every version what is new, and what the client gets instead
+        type Replaced = &'static [(&'static str, &'static str)];
+        const NONE: Replaced = &[("snow_bricks", "snow_bricks"), ("ice_ball", "ice_ball"), ("pink_wool_slab", "pink_wool_slab")];
+        const TWENTY_SIX_SIXTY: Replaced =
+            &[("snow_bricks", "quartz_bricks"), ("ice_ball", "snowball"), ("icicle", "icicle")];
+        const TWENTY_SIX_FIFTY: Replaced =
+            &[("snow_bricks", "quartz_bricks"), ("icicle", "pointed_dripstone"), ("pink_wool_slab", "pink_wool_slab")];
+        const TWENTY_SIX_FORTY: Replaced = &[
+            ("snow_bricks", "quartz_bricks"),
+            ("icicle", "pointed_dripstone"),
+            ("pink_wool_slab", "granite_slab"),
+            ("red_cushion", "red_carpet"),
+            ("poplar_planks", "pale_oak_planks"),
+        ];
+        for (protocol, game_version, replaced) in [
+            (2168, "1.26.40", TWENTY_SIX_FORTY),
+            (2168, "1.26.44", TWENTY_SIX_FORTY),
+            (2169, "1.26.45", TWENTY_SIX_FORTY),
+            (2193, "1.26.50", TWENTY_SIX_FIFTY),
+            (2225, "1.26.60", TWENTY_SIX_SIXTY),
+            (2259, "1.26.70", NONE),
+        ] {
+            let session = GeyserSession::for_test_with(protocol, game_version).await;
+            session.connect();
+            let items = session.take_sent::<ItemComponentPacket>().remove(0).items;
+            let names: std::collections::HashMap<_, _> =
+                items.into_iter().map(|item| (i32::from(item.runtime_id), item.identifier)).collect();
+            let blocks = session.block_mappings().unwrap();
+            session.sent_packets.lock().clear();
+
+            // Every item, made out of itself and a stick
+            let java_items: Vec<_> = session.item_mappings().iter().filter(|item| item.java_id != 0).collect();
+            let entries = java_items.iter().map(|java_item| RecipeBookEntry {
+                id: java_item.java_id,
+                display: shapeless(
+                    vec![SlotDisplay::Item(java_item.java_id), item(&session, "stick")],
+                    SlotDisplay::Item(java_item.java_id),
+                ),
+                group: None,
+                category: 0,
+                crafting_requirements: None,
+                notify: false,
+                highlight: false,
+            });
+            let packet = ClientboundRecipeBookAddPacket { entries: entries.collect(), replace: true };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+            let recipes = session.take_sent::<CraftingDataPacket>().remove(0).crafting_data;
+            let unlocked = session.take_sent::<UnlockedRecipesPacket>().remove(0);
+            assert_eq!((recipes.len(), unlocked.unlocked_recipes.len()), (java_items.len(), java_items.len()), "{game_version}");
+
+            let name_of = |output: &ItemData| match output.runtime_id {
+                // In a stack air has always this number
+                0 => Some("minecraft:air"),
+                id => names.get(&id).map(String::as_str),
+            };
+            let (mut different, mut nothing) = (Vec::new(), Vec::new());
+            for (java_item, recipe) in java_items.iter().zip(&recipes) {
+                let why = format!("{game_version} {}", java_item.java_identifier);
+                let [output] = &recipe.outputs[..] else { panic!("{why} {recipe:?}") };
+                let name = name_of(output).unwrap_or_else(|| panic!("{why} isn't in the game: {output:?}"));
+                let [(input, _), stick] = identifiers(&recipe.inputs)[..] else { panic!("{why} {recipe:?}") };
+                assert_eq!(stick, ("minecraft:stick", 0), "{why}");
+                assert!(names.values().any(|name| name == input), "{why} isn't in the game: {input:?}");
+                if input != name {
+                    different.push([java_item.java_identifier, input, name]);
+                }
+                if name == "minecraft:air" {
+                    nothing.push(java_item.java_identifier);
+                }
+                assert!(blocks.block(output.block_runtime_id).is_some(), "{why} {output:?}");
+            }
+            // Its level is in the item, but not in the ingredient, as in Java
+            let light = ["minecraft:light", "minecraft:light_block", "minecraft:light_block_15"];
+            assert_eq!(different, [light], "{game_version}");
+            // It becomes frosted ice, which is no item in Java. So it is air for the client, there as well.
+            let brittle_ice = ["minecraft:brittle_ice"];
+            assert_eq!(nothing, brittle_ice[..if protocol < 2259 { 1 } else { 0 }], "{game_version}");
+            for (new, shown) in replaced {
+                let new = id(&session, new);
+                let index = java_items.iter().position(|item| item.java_id == new).unwrap();
+                let output = &recipes[index].outputs[0];
+                assert_eq!(name_of(output), Some(&*format!("minecraft:{shown}")), "{game_version}");
+                if output.block_runtime_id != 0 {
+                    let block = blocks.block(output.block_runtime_id).unwrap();
+                    assert_eq!(block.identifier, format!("minecraft:{shown}"), "{game_version}");
+                }
+            }
+        }
+    }
+
     /// The writer of Java leaves out a negative color, but a server can send one
     #[tokio::test]
     async fn an_ingredient_is_the_same_as_the_server_sent_it() {

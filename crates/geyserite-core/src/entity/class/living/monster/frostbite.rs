@@ -23,7 +23,6 @@ impl EntityClass for FrostbiteEntity {
     fn use_arm_swing_attack(&self, cx: Cx) -> bool {
         // The client needs to know the mode before the animation starts
         cx.set_property(IS_RANGED_MODE, EntityPropertyValue::Boolean(self.ranged_attack_pending.replace(false)));
-        cx.update_bedrock_metadata();
         true
     }
 }

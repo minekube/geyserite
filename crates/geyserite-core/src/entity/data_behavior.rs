@@ -164,7 +164,7 @@ fn hitboxes_to_nbt(hitboxes: Option<&[Hitbox]>) -> Result<Vec<u8>, String> {
         None => nbtx::Value::Compound(Default::default()),
         Some([]) => hitbox_to_nbt(&Hitbox::default()),
         Some(hitboxes) => {
-            let list = nbtx::Value::List(hitboxes.iter().map(hitbox_to_nbt).collect());
+            let list = nbtx::Value::list(nbtx::FieldType::Compound, hitboxes.iter().map(hitbox_to_nbt).collect());
             nbtx::Value::Compound([("Hitboxes".to_string(), list)].into_iter().collect())
         }
     };

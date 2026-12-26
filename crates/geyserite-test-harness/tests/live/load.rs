@@ -66,7 +66,7 @@ fn average(samples: &[f64]) -> f64 {
 async fn play(live: &Live, index: usize, end: Instant) -> Result<usize> {
     let name = format!("Bot{index}");
     let options = Options {
-        transport: if index / GUEST % 2 == 0 { Transport::RakNet } else { Transport::NetherNet },
+        transport: if (index / GUEST).is_multiple_of(2) { Transport::RakNet } else { Transport::NetherNet },
         version: VERSIONS[index % VERSIONS.len()],
         keeps: Keeps::Nothing,
         ..live.options()
@@ -81,7 +81,7 @@ async fn play(live: &Live, index: usize, end: Instant) -> Result<usize> {
     while Instant::now() < end {
         round(live, &client, &other, (x, z)).await.with_context(|| format!("in round {rounds}"))?;
         rounds += 1;
-        if index % GUEST == 0 {
+        if index.is_multiple_of(GUEST) {
             client.leave().await;
             client = live.join_at_with(&name, &options, x, z).await?;
         }

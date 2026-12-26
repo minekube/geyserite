@@ -134,7 +134,7 @@ impl WaypointKind {
     /// `AzimuthWaypoint.WAYPOINT_DISTANCE` - the fixed distance (in blocks)
     /// azimuth waypoints are placed at from the player, so they read
     /// accurately on the locator bar and don't jitter as the player moves.
-    const AZIMUTH_DISTANCE: f64 = i32::MAX as f64;
+    const AZIMUTH_DISTANCE: f64 = i32::MAX as f32 as f64;
 }
 
 /// A single tracked waypoint's Bedrock-side send state.

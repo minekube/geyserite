@@ -238,7 +238,7 @@ impl Entity for SessionPlayerEntity {
         player_definition()
     }
 
-    fn bedrock_offset(&self) -> f32 {
+    fn bedrock_offset_from(&self, _offset: f32) -> f32 {
         self.offset()
     }
 }

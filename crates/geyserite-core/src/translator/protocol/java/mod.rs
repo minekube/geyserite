@@ -243,7 +243,7 @@ pub use registry_data::{
 };
 pub use update_recipes::{ClientboundUpdateRecipesPacket, JavaUpdateRecipesTranslator};
 pub use resource_pack_push::{
-    ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator, ResourcePackStatus,
+    ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator,
 };
 pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAckTranslator};
 pub use clear_dialog::JavaClearDialogTranslator;

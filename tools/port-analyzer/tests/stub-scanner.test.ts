@@ -42,6 +42,21 @@ fn panics(&self) { unimplemented!("not {}", "now") }`)).toEqual([
     expect(find('/// As in Java\nfn tick(&self) { panic!("no parent") }')).toEqual([["tick", 'panic!("no parent")', "low"]]);
   });
 
+  test("another system can do what this one can't", () => {
+    const linux = '#[cfg(target_os = "linux")]\nfn read(it: &File) -> Option<usize> { it.read() }';
+    const others = '#[cfg(not(target_os = "linux"))]\nfn read(_: &File) -> Option<usize> { None }';
+    expect(find(`${linux}\n${others}`)).toEqual([["read", "None", "low"]]);
+    expect(find(others)).toEqual([["read", "None", "high"]]);
+    expect(find(`${linux.replace("it.read()", "None")}\n${others}`).map((it) => it[2])).toEqual(["high", "high"]);
+    // Without a condition it is another function
+    expect(find(`${linux}\nimpl A { fn read(&self) -> Option<usize> { None } }`)).toEqual([["read", "None", "high"]]);
+  });
+
+  test("a hash can be the same for all values", () => {
+    expect(find("impl Hash for A { fn hash<H: Hasher>(&self, _: &mut H) {} }")).toEqual([["hash", "empty", "low"]]);
+    expect(find("impl A { fn hash(&self) {} }")).toEqual([["hash", "empty", "high"]]);
+  });
+
   test("a comment has to say what Java does", () => {
     expect(find("/// Sends it to the Java server\nfn tick(&self) {}")).toEqual([["tick", "empty", "high"]]);
     expect(find("/// The Java inventory ID\nfn id(&self) -> i32 { 0 }")).toEqual([["id", "0", "medium"]]);

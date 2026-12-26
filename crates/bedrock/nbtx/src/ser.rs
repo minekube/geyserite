@@ -13,6 +13,8 @@ use crate::{EndiannessImpl, FieldType, NbtError, NetworkLittleEndian, Variant};
 /// tells the serializer that the sequence in it is an array.
 pub(crate) const INT_ARRAY: &str = "nbtx::IntArray";
 pub(crate) const LONG_ARRAY: &str = "nbtx::LongArray";
+/// Its value is the type of the entries
+pub(crate) const EMPTY_LIST: &str = "nbtx::EmptyList";
 
 /// Returns a `not supported` error.
 macro_rules! forward_unsupported {
@@ -489,7 +491,7 @@ where
         ))
     }
 
-    /// Only [`INT_ARRAY`] and [`LONG_ARRAY`] are supported.
+    /// Only [`INT_ARRAY`], [`LONG_ARRAY`] and [`EMPTY_LIST`] are supported.
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
         name: &'static str,
@@ -498,6 +500,10 @@ where
         if matches!(name, INT_ARRAY | LONG_ARRAY) {
             self.is_array = true;
             return value.serialize(self);
+        }
+        if name == EMPTY_LIST {
+            value.serialize(&mut *self)?;
+            return self.write_len(0);
         }
         Err(NbtError::Unsupported(
             "Serializing newtype structs is not supported",
@@ -897,6 +903,7 @@ where
         let ty = match name {
             INT_ARRAY => FieldType::IntArray,
             LONG_ARRAY => FieldType::LongArray,
+            EMPTY_LIST => FieldType::List,
             _ => {
                 return Err(NbtError::Unsupported(
                     "Serializing newtype structs is not supported",

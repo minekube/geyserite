@@ -560,6 +560,9 @@ impl ItemMappings {
                         || VARYING_DAMAGE.contains(&mapping.java_identifier)
                 }
             })
+            // The client never means an item that it doesn't have and only sees as this one. Java leaves out just
+            // the few that no version of Bedrock has, so a player with 26.66 who takes quartz bricks out of the
+            // creative menu gets polished calcite bricks there, which have the lowest ID.
             .filter(|mapping| mapping.translation_string.is_none() || self.is_non_vanilla(mapping.java_id))
             // Java gives players the furnace instead of the hopper minecart they took, unless custom
             // content is turned off

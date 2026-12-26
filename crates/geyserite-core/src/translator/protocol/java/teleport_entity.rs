@@ -13,7 +13,7 @@ use crate::entity::class::Rotation;
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use crate::util::math::x_y_rot;
+use crate::util::math::{java_radians, x_y_rot};
 
 pub struct JavaTeleportEntityTranslator;
 
@@ -62,6 +62,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         } else {
             cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
         }
+        // The Java Geyser forgets this, and the next tick brings a boat back to where it was
         if !interpolate || !has_relative && !session.should_simulate_vehicle(entity.geyser_id()) {
             session.sync_client_vehicle_position(cx.entity, [x, y, z]);
         }
@@ -72,11 +73,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if relatives.is_delta_y_relative() { motion.y += old_motion.y; }
         if relatives.is_delta_z_relative() { motion.z += old_motion.z; }
         if relatives.is_rotate_delta() {
-            motion = x_y_rot(
-                motion,
-                (last_pitch - new_pitch).to_radians(),
-                (last_yaw - new_yaw).to_radians(),
-            );
+            motion = x_y_rot(motion, java_radians(last_pitch - new_pitch), java_radians(last_yaw - new_yaw));
         }
         cx.class().set_motion(cx, motion);
         if motion.distance_squared(Vec3f::zero()) > 1.0e-8 {

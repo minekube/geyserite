@@ -16,7 +16,10 @@
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
-//! to four times as much memory as those, as they can't be packed.
+//! to four times as much memory as those, as they can't be packed, and they come without light.
+//!
+//! `--walk yes` lets the players start one after the other, `--walk together` all in the same moment. Results from before
+//! `together` existed compare with it, even if they say `yes`.
 //!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
@@ -134,7 +137,7 @@ impl Settings {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance"];
         ensure!(
-            args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
+            args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
         let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());

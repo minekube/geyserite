@@ -2,6 +2,8 @@
 //!
 //! That is for a parent process that runs Geyserite as its child and wants to stay itself. It is off unless
 //! `GEYSER_OOM_SCORE_ADJ` is set, as the kernel would end others first otherwise that need more.
+//!
+//! No Java counterpart: Java Geyser leaves this to whoever starts it.
 
 use std::path::Path;
 

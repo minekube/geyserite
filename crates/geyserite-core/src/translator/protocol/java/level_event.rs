@@ -456,6 +456,83 @@ mod tests {
         assert!(send::<ClientboundUpdateSoundDataPacket>(&session, STOP, 0).is_empty());
     }
 
+    /// Everything that a version gets, in the order in which it gets it
+    #[tokio::test]
+    async fn every_version_gets_the_packets_of_records_that_it_knows() {
+        use bedrock_protocol_rs::codec::codec;
+        use bedrock_protocol_rs::types::VarIntRead;
+        use bytes::Buf;
+
+        const PLAY_SOUND: u32 = 86;
+        const STOP_SOUND: u32 = 87;
+        const UPDATE_SOUND: u32 = 348;
+        const RECORD_STARTED: u32 = 352;
+
+        for (protocol, game_version, has_handles) in [
+            (2168, "1.26.40", false),
+            (2168, "1.26.44", false),
+            (2169, "1.26.45", false),
+            (2193, "1.26.50", true),
+            (2225, "1.26.60", true),
+            (2259, "1.26.70", true),
+        ] {
+            let session = session_with_records().await;
+            session.upstream().write().set_protocol_version(protocol);
+            session.upstream().write().update_codec(game_version);
+            session.sent_packets.lock().clear();
+            let version = session.upstream().read().codec_version();
+            let sent = |event, x| {
+                let packet = ClientboundLevelEventPacket { event_id: event as i32, x, y: 2, z: 3, data: 0, broadcast: true };
+                JavaLevelEventTranslator.translate(&session, packet);
+                let sent = std::mem::take(&mut *session.sent_packets.lock());
+                let ids = sent.into_iter().map(|mut packet| {
+                    let id = packet.read_unsigned_var_int().unwrap();
+                    assert!(codec(version).unwrap().definition(id).is_some(), "{game_version} has no packet {id}");
+                    let handle = match id {
+                        PLAY_SOUND => {
+                            let sound = PlaySoundPacket::deserialize(&mut packet, version).unwrap();
+                            assert_eq!(sound.sound, "record.cat");
+                            sound.server_sound_handle
+                        }
+                        STOP_SOUND => {
+                            let sound = StopSoundPacket::deserialize(&mut packet, version).unwrap();
+                            assert_eq!(sound.sound_name, "record.cat");
+                            None
+                        }
+                        UPDATE_SOUND => {
+                            let handle = packet.get_i64_le();
+                            // Up to 26.52 every kind of change has its place, and all of them are to stop. Since
+                            // then there is one change, whose number comes twice.
+                            assert_eq!(packet.split_off(0), [0; 7][..if version < 2225 { 7 } else { 2 }], "{game_version}");
+                            Some(handle)
+                        }
+                        RECORD_STARTED => {
+                            let record = RecordStartedPacket::deserialize(&mut packet, version).unwrap();
+                            assert_eq!(record.block_pos, Vector3i::new(x, 2, 3));
+                            Some(record.server_sound_handle)
+                        }
+                        _ => panic!("{game_version} got packet {id}"),
+                    };
+                    assert!(packet.is_empty(), "{game_version} {id}");
+                    (id, handle)
+                });
+                ids.collect::<Vec<_>>()
+            };
+
+            // Two jukeboxes at once, the first one is emptied first
+            if has_handles {
+                assert_eq!(sent(PLAY, 1), [(PLAY_SOUND, Some(0)), (RECORD_STARTED, Some(0))], "{game_version}");
+                assert_eq!(sent(PLAY, 5), [(PLAY_SOUND, Some(1)), (RECORD_STARTED, Some(1))], "{game_version}");
+                assert_eq!(sent(STOP, 1), [(UPDATE_SOUND, Some(0))], "{game_version}");
+                assert_eq!(sent(STOP, 5), [(UPDATE_SOUND, Some(1))], "{game_version}");
+            } else {
+                for (event, id) in [(PLAY, PLAY_SOUND), (STOP, STOP_SOUND)] {
+                    assert_eq!([sent(event, 1), sent(event, 5)], [[(id, None)], [(id, None)]], "{game_version}");
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     async fn only_custom_records_show_their_name() {
         let session = session_with_records().await;

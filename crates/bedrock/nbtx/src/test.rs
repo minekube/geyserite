@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     from_be_bytes, from_le_bytes, from_net_bytes,
     ser::{to_be_bytes, to_bytes, to_le_bytes, to_net_bytes},
-    NbtError, NetworkLittleEndian, Value,
+    FieldType, NbtError, NetworkLittleEndian, Value,
 };
 
 const BIG_TEST_NBT: &[u8] = include_bytes!("../test/bigtest.nbt");
@@ -242,6 +242,9 @@ fn arrays_are_no_lists() {
         (Value::LongArray(vec![7]), &[12, 2, 14]),
         (Value::IntArray(vec![]), &[11, 0]),
         (Value::List(vec![int(7), int(8)]), &[9, 3, 4, 14, 16]),
+        (Value::List(vec![]), &[9, 0, 0]),
+        (Value::EmptyList(FieldType::Compound), &[9, 10, 0]),
+        (Value::List(vec![Value::EmptyList(FieldType::Int), Value::List(vec![])]), &[9, 9, 4, 3, 0, 0, 0]),
         // The type of the arrays stands in front of the list
         (Value::List(vec![Value::IntArray(vec![7]), Value::IntArray(vec![])]), &[9, 11, 4, 2, 14, 0]),
     ] {
