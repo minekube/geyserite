@@ -62,6 +62,11 @@ impl Chunk {
         Ok(Self { sections, block_entities })
     }
 
+    pub fn forget_blocks(&mut self) {
+        self.sections = HashMap::new();
+        self.block_entities = Vec::new();
+    }
+
     /// The runtime id of a block, or nothing where the server sent no section
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<u32> {
         Some(self.sections.get(&(y >> 4))?.blocks[index(x, y, z)])

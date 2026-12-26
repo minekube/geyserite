@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/util/WebUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
+use crate::util::background::in_background;
 use crate::util::web::{
     get_user_agent, ConnectError, PostError, PostResponse, RemotePackMetadata, SrvRecord, WebError, WebResult,
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT,
@@ -21,6 +22,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 use tracing::debug;
 
 const JAVA_DEFAULT_PORT: u16 = 25565;
@@ -243,36 +245,10 @@ impl WebUtils {
         })
     }
 
-    /// Get body as string from a URL (blocking)
+    /// Get body as string from a URL
     ///
     /// Based on Java's WebUtils.getBody()
-    pub fn get_body(url: &str) -> Result<String, String> {
-        // Use tokio runtime if available, otherwise create one
-        let rt = tokio::runtime::Handle::try_current()
-            .map(|h| {
-                std::thread::scope(|s| {
-                    s.spawn(|| {
-                        h.block_on(async {
-                            Self::get_body_async(url).await
-                        })
-                    })
-                    .join()
-                    .expect("Thread panicked")
-                })
-            })
-            .unwrap_or_else(|_| {
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("Failed to create tokio runtime")
-                    .block_on(Self::get_body_async(url))
-            });
-
-        rt.map_err(|e| e.to_string())
-    }
-
-    /// Get body as string from a URL (async)
-    async fn get_body_async(url: &str) -> WebResult<String> {
+    async fn get_body(url: &str) -> WebResult<String> {
         let client = get_client();
         let response = client
             .get(url)
@@ -333,7 +309,7 @@ impl WebUtils {
     ///
     /// Based on Java's WebUtils.getLineStream()
     pub async fn get_lines(url: &str) -> WebResult<Vec<String>> {
-        let body = Self::get_body_async(url).await?;
+        let body = Self::get_body(url).await?;
         Ok(body.lines().map(String::from).collect())
     }
 
@@ -354,7 +330,8 @@ impl WebUtils {
         let cache_dir = get_remote_pack_cache_dir();
 
         // Ensure cache directory exists
-        fs::create_dir_all(&cache_dir)
+        tokio::fs::create_dir_all(&cache_dir)
+            .await
             .map_err(|e| format!("Failed to create cache directory: {}", e))?;
 
         let client = get_client();
@@ -420,28 +397,14 @@ impl WebUtils {
         let metadata_path = cache_dir.join(format!("{}.metadata", url_hash));
 
         // Check if we have cached metadata and the pack hasn't changed
-        if !force && metadata_path.exists() {
-            if let Ok(cached) = load_pack_metadata(&metadata_path) {
-                if cached.matches(content_length, etag.as_deref(), last_modified)
-                    && cached.file_path.exists()
-                {
-                    debug!(
-                        "Using cached pack ({}) for {}.",
-                        cached.file_path.display(),
-                        url
-                    );
-                    // Touch files to update last modified
-                    let _ = touch_file(&cached.file_path);
-                    let _ = touch_file(&metadata_path);
-                    return Ok(cached.file_path);
-                } else {
-                    debug!(
-                        "Deleting cached pack/metadata ({}) as it appears to have changed!",
-                        url
-                    );
-                    let _ = fs::remove_file(&metadata_path);
-                    let _ = fs::remove_file(&cached.file_path);
-                }
+        if !force {
+            let (metadata_path, etag) = (metadata_path.clone(), etag.clone());
+            let find = move || {
+                find_cached_pack(&metadata_path, |cached| cached.matches(content_length, etag.as_deref(), last_modified))
+            };
+            if let Some(cached) = in_background(find).await.map_err(|e| e.to_string())? {
+                debug!("Using cached pack ({}) for {}.", cached.display(), url);
+                return Ok(cached);
             }
         }
 
@@ -454,19 +417,23 @@ impl WebUtils {
         let download_path = cache_dir.join(format!("{}_{}.zip", url_hash, timestamp));
 
         // Never in memory as a whole, as a pack can be larger than what a small container has
-        let mut file = File::create(&download_path)
+        let mut file = tokio::fs::File::create(&download_path)
+            .await
             .map_err(|e| format!("Failed to create pack file: {}", e))?;
         let mut size = 0;
         while let Some(part) =
             response.chunk().await.map_err(|e| format!("Failed to download pack from {}: {}", url, e))?
         {
-            file.write_all(&part).map_err(|e| format!("Failed to write pack file: {}", e))?;
+            file.write_all(&part).await.map_err(|e| format!("Failed to write pack file: {}", e))?;
             size += part.len();
         }
+        // Only this tells whether the last part was written
+        file.flush().await.map_err(|e| format!("Failed to write pack file: {}", e))?;
+        drop(file);
 
         // Verify size
         if size != content_length {
-            let _ = fs::remove_file(&download_path);
+            let _ = tokio::fs::remove_file(&download_path).await;
             return Err(format!(
                 "Size mismatch with resource pack at url: {}. Downloaded pack has {} bytes, expected {} bytes!",
                 url,
@@ -475,32 +442,22 @@ impl WebUtils {
             ));
         }
 
-        // Check if this is a zip containing a zip (some servers do this)
         // A pack can have hundreds of megabytes, and players may be online
-        let unpacking = tokio::task::spawn_blocking(move || {
-            check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp)
-        });
-        let final_path = match unpacking.await.unwrap_or_else(|error| Err(error.to_string())) {
-            Ok(extracted_path) => extracted_path,
-            Err(e) => {
-                return Err(format!("Encountered exception while reading downloaded resource pack at url: {url}: {e}"));
+        let finish = move || {
+            // Check if this is a zip containing a zip (some servers do this)
+            let final_path = check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp)
+                .map_err(|e| format!("Encountered exception while reading downloaded resource pack: {e}"))?;
+
+            let metadata = RemotePackMetadata::new(content_length, etag, last_modified, final_path.clone());
+            if let Err(e) = save_pack_metadata(&metadata_path, &metadata) {
+                // Clean up on failure
+                let _ = fs::remove_file(&metadata_path);
+                let _ = fs::remove_file(&final_path);
+                return Err(format!("Failed to write cached pack metadata: {}", e));
             }
+            Ok(final_path)
         };
-
-        // Save metadata
-        let metadata = RemotePackMetadata::new(
-            content_length,
-            etag,
-            last_modified,
-            final_path.clone(),
-        );
-
-        if let Err(e) = save_pack_metadata(&metadata_path, &metadata) {
-            // Clean up on failure
-            let _ = fs::remove_file(&metadata_path);
-            let _ = fs::remove_file(&final_path);
-            return Err(format!("Failed to write cached pack metadata: {}", e));
-        }
+        let final_path = in_background(finish).await.map_err(|e| e.to_string())??;
 
         debug!(
             "Successfully downloaded remote pack! URL: {} (to: {})",
@@ -568,6 +525,21 @@ fn touch_file(path: &Path) -> std::io::Result<()> {
     let file = OpenOptions::new().write(true).open(path)?;
     file.set_modified(std::time::SystemTime::now())?;
     Ok(())
+}
+
+/// The pack in the cache, which is deleted if the one at the URL is another one now
+fn find_cached_pack(metadata_path: &Path, is_same: impl Fn(&RemotePackMetadata) -> bool) -> Option<PathBuf> {
+    let cached = load_pack_metadata(metadata_path).ok()?;
+    if is_same(&cached) && cached.file_path.exists() {
+        // Touch files to update last modified
+        let _ = touch_file(&cached.file_path);
+        let _ = touch_file(metadata_path);
+        return Some(cached.file_path);
+    }
+    debug!("Deleting cached pack ({}) as it appears to have changed!", cached.file_path.display());
+    let _ = fs::remove_file(metadata_path);
+    let _ = fs::remove_file(&cached.file_path);
+    None
 }
 
 /// Load pack metadata from cache file
@@ -792,6 +764,19 @@ mod tests {
         // Should be consistent
         assert_eq!(simple_hash("test"), simple_hash("test"));
         assert_ne!(simple_hash("test"), simple_hash("other"));
+    }
+
+    #[test]
+    fn a_pack_in_the_cache_is_used_until_it_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let (metadata, pack) = (folder.path().join("5.metadata"), folder.path().join("5_1.zip"));
+        assert_eq!(find_cached_pack(&metadata, |_| true), None);
+        fs::write(&pack, "pack").unwrap();
+        save_pack_metadata(&metadata, &RemotePackMetadata::new(4, Some("a".to_owned()), 7, pack.clone())).unwrap();
+        let find = |etag| find_cached_pack(&metadata, |cached| cached.matches(4, Some(etag), 7));
+        assert_eq!(find("a"), Some(pack.clone()));
+        assert_eq!(find("b"), None);
+        assert!(!metadata.exists() && !pack.exists());
     }
 
     #[test]

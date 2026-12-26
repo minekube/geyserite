@@ -15,6 +15,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
 use super::translations::{Translations, Writer};
+use crate::erosion::off_workers;
 
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
@@ -67,7 +68,7 @@ impl GeyserLocale {
         if LOCALE_MAPPINGS.read().contains_key(&*locale) {
             return Some(locale.into_owned());
         }
-        let translations = read_translations(&locale);
+        let translations = off_workers(|| read_translations(&locale));
         if translations.is_empty() {
             tracing::debug!("Missing locale: {locale}");
             return None;

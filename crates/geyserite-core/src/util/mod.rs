@@ -7,6 +7,7 @@ pub mod asset_utils;
 pub mod attribute;
 pub mod block_entity_utils;
 pub mod block_utils;
+pub(crate) mod background;
 pub mod build_data;
 pub mod byte_store;
 pub mod chunk;

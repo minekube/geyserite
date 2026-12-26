@@ -10,6 +10,6 @@ pub(crate) mod reassembly_queue;
 /// keep room for the most it ever held until the association ends. By an eighth and a half, elements are
 /// rarely moved, no matter how the queue grows and shrinks.
 fn capacity_to_shrink_to(len: usize, capacity: usize) -> Option<usize> {
-    const LEAST: usize = 8;
-    (capacity > LEAST * 4 && len < capacity / 8).then(|| LEAST.max(len * 2))
+    const LEAST: usize = 4;
+    (capacity > LEAST * 2 && len < capacity.div_ceil(8)).then(|| LEAST.max(len * 2))
 }
