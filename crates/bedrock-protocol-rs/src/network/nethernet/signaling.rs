@@ -789,7 +789,8 @@ mod tests {
             let request = post("/v1/join/1", &format!("Host: {host}\r\n"), &signed_offer());
             exchange(&mut connect(server).await, &request).await.1
         }
-        let everywhere = || NetherNetConfig { signaling_address: "0.0.0.0:0".parse().unwrap(), ..config() };
+        let free: SocketAddr = "0.0.0.0:0".parse().unwrap();
+        let everywhere = || NetherNetConfig { signaling_address: free, webrtc_address: free, ..config() };
 
         // On a port of its own, signaling's outside port says nothing about media
         let server = bind(everywhere()).await;
@@ -806,7 +807,7 @@ mod tests {
             tries += 1;
             assert!(tries < 100, "there is no port that is free for both");
             let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
-            let config = NetherNetConfig { signaling_address: shared, webrtc_port: shared.port(), ..config() };
+            let config = NetherNetConfig { signaling_address: shared, webrtc_address: shared, ..config() };
             // Something else can have the same port over TCP
             if let Ok(server) = NetherNetListener::bind(config).await {
                 break server;
@@ -822,6 +823,14 @@ mod tests {
             let answer = answer(&bind(config).await, "11.22.33.44:19132").await;
             assert!(!answer.contains("11.22.33.44"), "{answer}");
         }
+    }
+
+    #[tokio::test]
+    async fn announces_where_media_arrives_and_not_signaling() {
+        let elsewhere = NetherNetConfig { signaling_address: "0.0.0.0:0".parse().unwrap(), ..config() };
+        let server = bind(elsewhere).await;
+        assert!(server.signaling_address().ip().is_unspecified());
+        assert_eq!(server.advertised(), [SocketAddr::from(([127, 0, 0, 1], server.webrtc_port()))]);
     }
 
     /// Ported from: org/cloudburstmc/netty/util/http/HttpLoggingHandlerTest.java

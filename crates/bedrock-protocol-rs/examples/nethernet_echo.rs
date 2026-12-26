@@ -17,7 +17,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address = std::env::args().nth(1).unwrap_or("0.0.0.0:19140".to_owned()).parse()?;
     let mut listener = NetherNetListener::bind(NetherNetConfig {
         signaling_address: address,
-        webrtc_port: address.port(),
+        webrtc_address: address,
         advertised_addresses: std::env::args().skip(2).collect(),
         stun_servers: StunServers::default(),
         https: None,

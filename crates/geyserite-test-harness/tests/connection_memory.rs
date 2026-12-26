@@ -77,7 +77,7 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
     if nethernet {
         let config = NetherNetConfig {
             signaling_address: any,
-            webrtc_port: 0,
+            webrtc_address: any,
             advertised_addresses: Vec::new(),
             stun_servers: StunServers::default(),
             https: None,

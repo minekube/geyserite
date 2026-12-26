@@ -43,7 +43,7 @@ pub(in crate::network) const SOON: Duration = Duration::from_secs(10);
 pub(super) fn config() -> NetherNetConfig {
     NetherNetConfig {
         signaling_address: "127.0.0.1:0".parse().unwrap(),
-        webrtc_port: 0,
+        webrtc_address: "127.0.0.1:0".parse().unwrap(),
         advertised_addresses: Vec::new(),
         stun_servers: StunServers::default(),
         https: None,
@@ -604,7 +604,7 @@ async fn refuses_settings_that_leave_players_outside() {
     // The relay it names is this very server
     let port = UdpSocket::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
     let refused = bind(NetherNetConfig {
-        webrtc_port: port,
+        webrtc_address: SocketAddr::from(([127, 0, 0, 1], port)),
         advertised_addresses: vec![format!("127.0.0.1:{port}")],
         media_relays: localhost().await,
         ..config()

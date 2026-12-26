@@ -37,8 +37,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct NetherNetConfig {
     /// Where signaling listens over TCP. Port 0 takes a free one.
     pub signaling_address: SocketAddr,
-    /// The UDP port every connection shares, on the same address. Port 0 takes a free one.
-    pub webrtc_port: u16,
+    /// Where every connection arrives over UDP, on a port they share. Port 0 takes a free one.
+    pub webrtc_address: SocketAddr,
     /// Addresses to announce besides what this host holds, as IP literals or host names, either
     /// with a port. When empty, the address the client typed in is announced as well.
     pub advertised_addresses: Vec<String>,
@@ -161,7 +161,7 @@ impl NetherNetListener {
                  answers to name the relays."
             );
         }
-        let bound = config.signaling_address.ip();
+        let bound = config.webrtc_address.ip();
         if advertised.is_empty() && config.stun_servers.is_empty() && !relayed && !bound.is_unspecified() {
             advertised.push(SocketAddr::new(bound, 0));
         }
@@ -170,8 +170,7 @@ impl NetherNetListener {
             .map_err(|error| cannot_bind("TCP", config.signaling_address, error))?;
         let http = TcpListener::from_std(http.into())?;
         let signaling_address = http.local_addr()?;
-        let media = SocketAddr::new(bound, config.webrtc_port);
-        let port = WebRtcPort::bind(media, config.media_relays)?;
+        let port = WebRtcPort::bind(config.webrtc_address, config.media_relays)?;
         let mux = port.mux.clone();
         let webrtc_port = mux.port();
         if let Some(own) = advertised.iter().find(|endpoint| relayed && mux.is_at(**endpoint)) {
