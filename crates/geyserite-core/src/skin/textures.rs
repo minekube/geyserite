@@ -24,19 +24,31 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(from = "NamedTexture")]
 pub struct Texture {
     pub url: String,
+    is_slim: bool,
+}
+
+/// As Mojang writes it
+#[derive(Deserialize)]
+struct NamedTexture {
+    url: String,
     #[serde(default)]
     metadata: Option<HashMap<String, serde_json::Value>>,
 }
 
+impl From<NamedTexture> for Texture {
+    fn from(texture: NamedTexture) -> Self {
+        let model = texture.metadata.as_ref().and_then(|metadata| metadata.get("model"));
+        Self { is_slim: model.is_some_and(|model| model == "slim"), url: texture.url }
+    }
+}
+
 impl Texture {
     pub fn is_slim(&self) -> bool {
-        self.metadata
-            .as_ref()
-            .and_then(|metadata| metadata.get("model"))
-            .is_some_and(|model| model == "slim")
+        self.is_slim
     }
 
     /// The last part of the URL, which is what Mojang calls a texture.
@@ -47,7 +59,7 @@ impl Texture {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub struct Textures {
     pub skin: Option<Texture>,
@@ -98,7 +110,7 @@ mod tests {
     use super::*;
 
     fn texture(url: &str) -> Texture {
-        Texture { url: url.to_string(), metadata: None }
+        Texture { url: url.to_string(), is_slim: false }
     }
 
     #[test]

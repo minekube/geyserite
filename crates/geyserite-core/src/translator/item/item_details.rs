@@ -556,7 +556,7 @@ mod tests {
         let bottle = with(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(4));
         assert_eq!(data("minecraft:ominous_bottle", &bottle), Some(4));
         // An instrument that the registry doesn't have
-        let holder = DataComponentValue::Instrument(InstrumentHolder::RegistryId(3));
+        let holder = DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(3)));
         assert_eq!(data("minecraft:goat_horn", &with(DataComponentType::Instrument, holder)), None);
     }
 
@@ -576,7 +576,7 @@ mod tests {
         );
         assert_eq!(bedrock_identifier("minecraft:compass", &none), None);
         let tracker =
-            DataComponentValue::LodestoneTracker(LodestoneTracker { target: None, tracked: true });
+            DataComponentValue::LodestoneTracker(Box::new(LodestoneTracker { target: None, tracked: true }));
         let compass = with(DataComponentType::LodestoneTracker, tracker);
         assert_eq!(
             bedrock_identifier("minecraft:compass", &compass).unwrap(),

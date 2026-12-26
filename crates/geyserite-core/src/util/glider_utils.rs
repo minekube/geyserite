@@ -71,10 +71,10 @@ mod tests {
         else {
             panic!("a chestplate can be worn")
         };
-        let equippable = Equippable { slot, ..equippable.clone() };
+        let equippable = Equippable { slot, ..equippable.as_ref().clone() };
         let mut components = DataComponents::new();
         components.put(DataComponentType::Glider, DataComponentValue::Unit);
-        components.put(DataComponentType::Equippable, DataComponentValue::Equippable(equippable));
+        components.put(DataComponentType::Equippable, DataComponentValue::Equippable(Box::new(equippable)));
         components.put(DataComponentType::Damage, DataComponentValue::Int(damage));
         *item.components_mut() = components;
         item

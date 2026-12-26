@@ -3,13 +3,16 @@
 //! Ported from: org/geysermc/geyser/session/cache/AdvancementsCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/AdvancementsCache.java
 
-use std::collections::HashMap;
+use std::borrow::Borrow;
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+use std::sync::LazyLock;
 
 use geyserite_protocol_java::packets::{
     ClientboundUpdateAdvancementsPacket, ServerboundSeenAdvancementsPacket,
 };
 use geyserite_protocol_java::MinecraftPacket;
-use indexmap::IndexMap;
+use indexmap::IndexSet;
 use parking_lot::Mutex;
 
 use crate::level::GeyserAdvancement;
@@ -17,6 +20,57 @@ use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
+use crate::util::interner::{Interned, Interner};
+
+/// Everybody on a server has the same advancements, and many have made the same progress
+static ADVANCEMENTS: LazyLock<Interner<GeyserAdvancement>> = LazyLock::new(Interner::default);
+static PROGRESS: LazyLock<Interner<Progress>> = LazyLock::new(Interner::default);
+
+/// The criteria that a player met for an advancement
+#[derive(PartialEq, Eq, Hash)]
+struct Progress {
+    id: String,
+    met: Vec<String>,
+}
+
+trait HasId {
+    fn id(&self) -> &str;
+}
+
+impl HasId for GeyserAdvancement {
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+impl HasId for Progress {
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// Is found by its id in a set
+struct ById<T: 'static>(Interned<T>);
+
+impl<T: HasId> Hash for ById<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.id().hash(state);
+    }
+}
+
+impl<T: HasId> PartialEq for ById<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.id() == other.0.id()
+    }
+}
+
+impl<T: HasId> Eq for ById<T> {}
+
+impl<T: HasId> Borrow<str> for ById<T> {
+    fn borrow(&self) -> &str {
+        self.0.id()
+    }
+}
 
 #[derive(Default)]
 pub struct AdvancementsCache(Mutex<Advancements>);
@@ -24,9 +78,9 @@ pub struct AdvancementsCache(Mutex<Advancements>);
 #[derive(Default)]
 struct Advancements {
     /// In the order of the server, so that the lists don't change from one form to the next
-    stored: IndexMap<String, GeyserAdvancement>,
-    /// The criteria that the player met, for each advancement
-    progress: HashMap<String, Vec<String>>,
+    stored: IndexSet<ById<GeyserAdvancement>>,
+    /// The progress of the player, for each advancement with any
+    progress: HashSet<ById<Progress>>,
     /// The category that the player looked at last
     category: Option<String>,
     form_open: bool,
@@ -34,20 +88,25 @@ struct Advancements {
 
 impl AdvancementsCache {
     /// Returns the advancements that the player just got.
-    pub fn update(&self, packet: ClientboundUpdateAdvancementsPacket) -> Vec<GeyserAdvancement> {
+    pub fn update(&self, packet: ClientboundUpdateAdvancementsPacket) -> Vec<Interned<GeyserAdvancement>> {
         let mut cache = self.0.lock();
         if packet.reset {
             cache.stored.clear();
             cache.progress.clear();
         }
         for removed in &packet.removed {
-            cache.stored.shift_remove(removed);
+            cache.stored.shift_remove(removed.as_str());
         }
 
         let mut changed = Vec::new();
         for (id, criteria) in packet.progress {
             let met = criteria.into_iter().filter(|criterion| criterion.achieved.is_some());
-            cache.progress.insert(id.clone(), met.map(|criterion| criterion.criterion).collect());
+            let met: Vec<_> = met.map(|criterion| criterion.criterion).collect();
+            if met.is_empty() {
+                cache.progress.remove(id.as_str());
+            } else {
+                cache.progress.replace(ById(PROGRESS.intern(Progress { id: id.clone(), met })));
+            }
             changed.push(id);
         }
 
@@ -56,16 +115,21 @@ impl AdvancementsCache {
         for advancement in packet.advancements {
             let id = advancement.id.clone();
             match GeyserAdvancement::from(advancement) {
-                Some(advancement) => cache.stored.insert(id, advancement),
-                None => cache.stored.shift_remove(&id),
-            };
+                Some(advancement) => _ = cache.stored.replace(ById(ADVANCEMENTS.intern(advancement))),
+                None => _ = cache.stored.shift_remove(id.as_str()),
+            }
+        }
+        if packet.reset {
+            // Most of them come at once and none later
+            cache.stored.shrink_to_fit();
+            cache.progress.shrink_to_fit();
         }
 
         // After a reset these are the advancements that the player already had
         if packet.reset {
             return Vec::new();
         }
-        let changed = changed.iter().filter_map(|id| cache.stored.get(id));
+        let changed = changed.iter().filter_map(|id| cache.advancement(id));
         changed.filter(|advancement| cache.is_earned(advancement)).cloned().collect()
     }
 
@@ -91,7 +155,7 @@ impl AdvancementsCache {
         // The server may have removed the category since then
         let has_category = {
             let cache = self.0.lock();
-            cache.category.as_ref().is_some_and(|category| cache.stored.contains_key(category))
+            cache.category.as_ref().is_some_and(|category| cache.advancement(category).is_some())
         };
         if has_category {
             self.show_category(session);
@@ -105,12 +169,12 @@ impl AdvancementsCache {
         let (ids, titles): (Vec<_>, Vec<_>) = {
             let mut cache = self.0.lock();
             cache.form_open = true;
-            let categories = cache.stored.values().filter(|advancement| {
+            let categories = cache.advancements().filter(|advancement| {
                 advancement.parent_id.is_none() && cache.is_visible(advancement)
             });
             categories
                 .map(|category| {
-                    let title = convert_message(&category.display.title, &locale);
+                    let title = convert_message(&category.title, &locale);
                     (category.id.clone(), title)
                 })
                 .unzip()
@@ -139,25 +203,25 @@ impl AdvancementsCache {
         let locale = session.locale();
         let (title, content, ids, titles) = {
             let cache = self.0.lock();
-            let category = cache.category.as_ref().and_then(|category| cache.stored.get(category));
+            let category = cache.category.as_ref().and_then(|category| cache.advancement(category));
             let Some(category) = category else { return };
 
-            let listed = cache.stored.values().filter(|advancement| {
+            let listed = cache.advancements().filter(|advancement| {
                 advancement.parent_id.is_some()
                     && cache.is_visible(advancement)
-                    && advancement.root_id(&cache.stored) == category.id
+                    && advancement.root_id(cache.stored.len(), |id| cache.advancement(id).map(|advancement| &**advancement)) == category.id
             });
             let (ids, titles): (Vec<_>, Vec<_>) = listed
                 .map(|advancement| {
                     let earned = cache.is_earned(advancement);
                     let color = if earned { advancement.display_color() } else { "" };
-                    let title = convert_message(&advancement.display.title, &locale);
+                    let title = convert_message(&advancement.title, &locale);
                     (advancement.id.clone(), format!("{color}{title}\n"))
                 })
                 .unzip();
             (
-                convert_message(&category.display.title, &locale),
-                convert_message(&category.display.description, &locale),
+                convert_message(&category.title, &locale),
+                convert_message(&category.description, &locale),
                 ids,
                 titles,
             )
@@ -199,10 +263,10 @@ impl AdvancementsCache {
         };
         let (title, content) = {
             let cache = self.0.lock();
-            let Some(advancement) = cache.stored.get(id) else { return };
+            let Some(advancement) = cache.advancement(id) else { return };
 
             let color = if advancement.is_challenge() { chat_color::DARK_PURPLE } else { chat_color::GREEN };
-            let description = convert_message(&advancement.display.description, &locale);
+            let description = convert_message(&advancement.description, &locale);
             let earned = if cache.is_earned(advancement) { "gui.yes" } else { "gui.no" };
             let earned = MinecraftLocale::get_locale_string(earned, &locale);
             let earned = geyser_text("geyser.advancements.earned", &earned);
@@ -218,13 +282,13 @@ impl AdvancementsCache {
             }
 
             if advancement.parent_id != cache.category {
-                let parent = advancement.parent_id.as_ref().and_then(|parent| cache.stored.get(parent));
+                let parent = advancement.parent_id.as_ref().and_then(|parent| cache.advancement(parent));
                 if let Some(parent) = parent {
-                    let parent = convert_message(&parent.display.title, &locale);
+                    let parent = convert_message(&parent.title, &locale);
                     content += &geyser_text("geyser.advancements.parentid", &parent);
                 }
             }
-            (convert_message(&advancement.display.title, &locale), content)
+            (convert_message(&advancement.title, &locale), content)
         };
 
         let form = Form::simple(&title).content(&content).button(&back(&locale));
@@ -244,6 +308,14 @@ impl AdvancementsCache {
 }
 
 impl Advancements {
+    fn advancement(&self, id: &str) -> Option<&Interned<GeyserAdvancement>> {
+        self.stored.get(id).map(|ById(advancement)| advancement)
+    }
+
+    fn advancements(&self) -> impl Iterator<Item = &Interned<GeyserAdvancement>> {
+        self.stored.iter().map(|ById(advancement)| advancement)
+    }
+
     fn is_visible(&self, advancement: &GeyserAdvancement) -> bool {
         self.is_earned(advancement) || !advancement.is_hidden()
     }
@@ -254,8 +326,8 @@ impl Advancements {
     }
 
     fn progress(&self, advancement: &GeyserAdvancement) -> usize {
-        let Some(met) = self.progress.get(&advancement.id) else { return 0 };
-        advancement.requirements.iter().flatten().filter(|criterion| met.contains(criterion)).count()
+        let Some(ById(progress)) = self.progress.get(advancement.id.as_str()) else { return 0 };
+        advancement.requirements.iter().flatten().filter(|criterion| progress.met.contains(criterion)).count()
     }
 }
 
@@ -472,6 +544,28 @@ mod tests {
         assert!(session.form_cache().has_form_open());
         respond(&session, id, None);
         assert!(!session.form_cache().has_form_open());
+    }
+
+    #[tokio::test]
+    async fn players_share_equal_advancements() {
+        let (one, other) = (session().await, session().await);
+        for (session, title) in [(&one, "Stone Age"), (&other, "Steinzeit")] {
+            let mut stone = advancement("shared stone", Some("shared"), 0, 0);
+            stone.display.as_mut().unwrap().title = format!(r#"{{"text":"{title}"}}"#);
+            let progress = vec![progress("shared", &["a"]), progress("shared stone", &[])];
+            send(session, true, vec![advancement("shared", None, 0, 0), stone], progress);
+        }
+        let advancement = |session: &GeyserSession, id| session.advancements_cache().0.lock().advancement(id).cloned().unwrap();
+        assert!(Interned::ptr_eq(&advancement(&one, "shared"), &advancement(&other, "shared")));
+        assert_eq!(advancement(&one, "shared stone").title, r#"{"text":"Stone Age"}"#);
+        assert_eq!(advancement(&other, "shared stone").title, r#"{"text":"Steinzeit"}"#);
+        let met = |session: &GeyserSession| session.advancements_cache().0.lock().progress.get("shared").unwrap().0.clone();
+        assert!(Interned::ptr_eq(&met(&one), &met(&other)));
+
+        // What one of them gets later is only for them
+        send(&one, false, vec![], vec![progress("shared", &["a", "b"])]);
+        assert_eq!((&met(&one).met[..], &met(&other).met[..]), (&["a".into(), "b".into()][..], &["a".into()][..]));
+
     }
 
     #[tokio::test]
