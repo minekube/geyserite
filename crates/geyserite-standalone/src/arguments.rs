@@ -89,7 +89,8 @@ impl Arguments {
                             parsed.overrides.push(((*option).to_owned(), value));
                         }
                     } else {
-                        parsed.ignored.push(text.into_owned());
+                        // Without the value, which can be a password
+                        parsed.ignored.push(name.to_owned());
                     }
                 }
                 _ => {
@@ -178,6 +179,7 @@ mod tests {
             "-Xmx512m",
             "-XX:MaxHeapFree=4m",
             "-Dio.netty.eventLoopThreads=2",
+            "-Djavax.net.ssl.keyStorePassword=secret",
             "-DgeyserSignalingAddress=0.0.0.0",
             "-DgeyserStunServers",
             "-DgeyserTransport=BOTH",
@@ -185,7 +187,9 @@ mod tests {
             "--nogui",
         ])
         .unwrap();
-        assert_eq!(parsed.ignored, ["-Xmx512m", "-XX:MaxHeapFree=4m", "-Dio.netty.eventLoopThreads=2"]);
+        let ignored =
+            ["-Xmx512m", "-XX:MaxHeapFree=4m", "-Dio.netty.eventLoopThreads", "-Djavax.net.ssl.keyStorePassword"];
+        assert_eq!(parsed.ignored, ignored);
         let variables = [("GEYSER_SIGNALING_ADDRESS", "0.0.0.0"), ("GEYSER_STUN_SERVERS", "")];
         assert_eq!(parsed.variables, variables.map(|(name, value)| (name, value.to_owned())));
         assert_eq!(parsed.overrides, [("bedrock.transport".to_owned(), "BOTH".to_owned())]);
