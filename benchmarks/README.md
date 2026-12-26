@@ -72,7 +72,8 @@ Nothing else differs. The heavy one is an extra: it runs once, so nothing is kno
   earlier container has read would be missing in the numbers and in the limits, for Geyserite up to 28 MB.
 - **The warm-up:** the first 20 players walk for more than 5 minutes, and only the 30 seconds after that count, as a JVM compiles most of its
   code when the first players come. When the others have joined, everybody walks for 35 seconds before the next 30 count. `cpu_by_step` has the
-  processor time of all of these steps, and `settled` says whether the last two differ by less than 5 %. `join_median` is without a warm-up.
+  processor time of all of these steps, and `settled` says whether the last two differ by less than 5 %. `join_median` of
+  the first 20 is without a warm-up.
 - **The start:** the clients have loaded their world before the proxy starts, and try to join as soon as it answers.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
 
@@ -86,7 +87,7 @@ MB are 1,000,000 bytes everywhere, also in the limits.
 | `smallest_limit` | The smallest container that is enough in every round, see below. This is the number for a headline, together with the number of players |
 | `cpu_per_player_second` | Processor time of the container while everybody walks, for one player in one second |
 | `round_trip_median`, `round_trip_p99` | From the Java server through the proxy to the client and back again: a keep-alive packet, twice a second for each player. It goes through the proxy twice, and the simulated client is in it as well. Missing if the clients had too little processor time themselves (`clients_held_back` over 5 %) |
-| `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client |
+| `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client. The first 20 come to a proxy that has just started, the other 80 to one that has run for more than 5 minutes, which helps a JVM. So don't compare the two |
 | `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run and its files in memory, as after a restart |
 | `program`, `image`, `image_download` | The binary or the jar, the files of the whole image, and these with gzip |
 
@@ -134,6 +135,7 @@ later. `run.ts` and `show.ts` list what is missing.
 | `memory_*` | "With 2048 MB available. A JVM uses the heap that it may have." Never `java` alone, as most of it is its `-Xms1024M` |
 | `cpu_per_player_second` | For how long it had run. |
 | `round_trip_*` | "Twice through the proxy, without a network, with `forward-player-ping`, which is off by default" |
+| `join_median` | With 100 players: "the proxy had run for more than 5 minutes". Never next to the one of 20 |
 | `ready`, `first_player` | Empty folder or restart, and whether with an AOT cache |
 | `program` | "Without the JRE" |
 
