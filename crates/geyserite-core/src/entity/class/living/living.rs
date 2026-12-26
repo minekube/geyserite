@@ -273,6 +273,7 @@ impl EntityClass for LivingEntity {
             head_yaw: rotation.head_yaw,
             ..Default::default()
         };
+        // Without `force_move`, as in Java, clients since 26.40 move it smoothly between the steps
         packet.set_flag(MoveEntityDeltaFlag::Teleporting, true);
         packet.set_flag(MoveEntityDeltaFlag::OnGround, base.is_on_ground());
         packet.set_flag(MoveEntityDeltaFlag::HasX, position.x != previous.x);
