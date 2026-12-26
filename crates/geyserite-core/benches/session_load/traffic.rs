@@ -236,17 +236,10 @@ pub fn scores(tick: i32) -> Vec<RawPacket> {
 
 /// The one of a real world if there is one, and this terrain otherwise
 pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
-    packet(ClientboundLevelChunkWithLightPacket {
-        x,
-        z,
-        chunk_data: real::data(x, z).unwrap_or_else(|| made_up(x, z, terrain)),
-        heightmaps: Default::default(),
-        block_entities: Vec::new(),
-        light_data: Default::default(),
-    })
+    packet(real::chunk(x, z).unwrap_or_else(|| made_up(x, z, terrain)))
 }
 
-fn made_up(x: i32, z: i32, terrain: Terrain) -> Vec<u8> {
+fn made_up(x: i32, z: i32, terrain: Terrain) -> ClientboundLevelChunkWithLightPacket {
     let mut data = BytesMut::new();
     for section in 0..SECTIONS {
         let palette_size = match terrain {
@@ -256,7 +249,14 @@ fn made_up(x: i32, z: i32, terrain: Terrain) -> Vec<u8> {
         };
         write_section(&mut data, x * 31 + z * 17 + section, palette_size, terrain);
     }
-    data.to_vec()
+    ClientboundLevelChunkWithLightPacket {
+        x,
+        z,
+        chunk_data: data.to_vec(),
+        heightmaps: Default::default(),
+        block_entities: Vec::new(),
+        light_data: Default::default(),
+    }
 }
 
 fn natural_states() -> &'static [i32] {
