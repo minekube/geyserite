@@ -2834,6 +2834,7 @@ impl GeyserSession {
                         session.tick();
                         crate::statistics::record_tick(start.elapsed());
                         crate::memory::check();
+                        super::waiting_budget::check();
                     }
                 });
             }

@@ -27,7 +27,8 @@ const FLUSH_DELAY: Duration = Duration::from_millis(1);
 /// How long a client has to leave after it was told to. Like in Cloudburst's `BedrockPeer`.
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How much may wait for the game to start. Normally these are the recipes, with less than 1 MiB.
+/// How much may wait for the game to start. Normally these are only the recipes that Geyser itself always sends, with
+/// far less than 1 MiB. Those of the server come after the start.
 const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 
 /// A large packet is only written once the transport has no more than this to send
