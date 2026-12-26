@@ -590,8 +590,10 @@ impl ClientState {
     }
 
     fn link(&mut self, link: &EntityLinkData) {
-        self.get_off(|rider, _| rider == link.to);
-        if link.link_type != EntityLinkType::Remove {
+        let rides = link.link_type != EntityLinkType::Remove;
+        // The proxy repeats the links of all passengers when one of them changes, as Java does. Nobody gets off then.
+        self.get_off(|rider, vehicle| rider == link.to && !(rides && vehicle == link.from));
+        if rides {
             self.vehicles.insert(link.to, link.from);
         }
     }
