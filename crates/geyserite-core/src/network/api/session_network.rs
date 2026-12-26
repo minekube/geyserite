@@ -231,9 +231,15 @@ impl GeyserSession {
 
     /// Queues a written packet for when the client knows the game, or sends it if it does
     pub(crate) fn queue_post_start_game_bytes(&self, packet: Bytes) {
+        if self.is_closed() {
+            return;
+        }
         let not_queued = self.upstream().write().queue_post_start_game_packet(packet);
         if let Some(packet) = not_queued {
             self.send_packet_bytes(packet, UpstreamSession::send);
+        } else if self.upstream().read().has_too_much_before_game() {
+            self.disconnect("The server sent too much before the game started.");
+            while self.upstream().write().next_post_start_game_packet().is_some() {}
         }
     }
 
