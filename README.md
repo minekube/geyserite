@@ -117,7 +117,9 @@ together are about 39 MiB over NetherNet and 63 MiB over RakNet. With a memory l
 for the clients and servers of all players. Above that, the servers of the players with the most have to wait earlier, so that this
 gets less. They only wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send
 can still get above the budget. Messages of RakNet clients that are not complete have an eighth of the limit, at least 8 MiB:
-if all of them together have more, the client with the most has to leave.
+if all of them together have more, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB. Whoever has been waiting for the longest
+has to leave then.
 
 Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
 system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and

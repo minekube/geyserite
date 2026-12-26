@@ -337,6 +337,29 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
 }
 
 #[test]
+fn whoever_has_parts_looks_at_the_common_limit_often() {
+    let mut session = session();
+    session.tick(0);
+    assert!(session.due() > 1000, "{}", session.due());
+    let part = |index| Part { count: 2, id: 1, index };
+    session.receive(5, datagram(0, vec![Frame { part: Some(part(0)), ..frame(0, vec![0x42; 10]) }])).unwrap();
+    session.tick(10);
+    assert_eq!(session.due(), 10 + UNFINISHED_INTERVAL);
+    session.tick(110);
+    assert_eq!(session.due(), 110 + UNFINISHED_INTERVAL);
+    // Not once it is complete
+    session.receive(115, datagram(1, vec![Frame { part: Some(part(1)), ..frame(1, vec![0x42; 10]) }])).unwrap();
+    session.tick(120);
+    assert!(session.due() > 1000, "{}", session.due());
+
+    // The same for a message that waits for the one before it
+    let ordered = Frame { reliability: Reliability::ReliableOrdered, ordering_index: 1, ..frame(2, vec![0x42; 10]) };
+    session.receive(125, datagram(2, vec![ordered])).unwrap();
+    session.tick(130);
+    assert_eq!(session.due(), 130 + UNFINISHED_INTERVAL);
+}
+
+#[test]
 fn a_part_of_another_message_does_not_end_the_one_in_progress() {
     let mut session = session();
     let part = |count, id, index| Part { count, id, index };

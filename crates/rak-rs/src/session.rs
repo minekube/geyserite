@@ -37,6 +37,8 @@ const IDLE_SPLITS: usize = 4;
 /// A join needs far more room for datagrams than the game after it.
 const IDLE_TRANSMITS: usize = 32;
 const PING_INTERVAL: i64 = 2000;
+/// How often to look at the limit of all sessions together if this one has something that counts for it.
+const UNFINISHED_INTERVAL: i64 = 100;
 
 /// How soon a message is sent among those waiting.
 ///
@@ -98,6 +100,7 @@ pub struct Session {
     /// What this session has of the limit for all of them
     unfinished: unfinished::Share,
 
+    last_tick: i64,
     last_ping_sent: Option<i64>,
     ping: i64,
 }
@@ -140,6 +143,7 @@ impl Session {
             splits: HashMap::new(),
             split_queued_bytes: 0,
             unfinished: unfinished::ALL.share(),
+            last_tick: now,
             last_ping_sent: None,
             ping: 0,
         }
@@ -235,6 +239,7 @@ impl Session {
         if self.closed.is_some() {
             return;
         }
+        self.last_tick = now;
         if self.queued_bytes > MAX_QUEUED_BYTES {
             return self.disconnect(now, DisconnectReason::QueueTooLong);
         }
@@ -267,11 +272,15 @@ impl Session {
     /// When to tick next, right after a tick, if nothing is sent or received until then.
     pub fn due(&self) -> i64 {
         // Unreliable messages only take up the bandwidth of one tick, so more can go in the next one. Everything else
-        // that is queued waits for acknowledgements, and the limits only change with what comes and goes.
+        // that is queued waits for acknowledgements, and the limits of this session only change with what comes and
+        // goes. The one for all sessions also changes with what others get, so whoever has a part of it looks again.
         if self.outgoing.values().next().is_some_and(|frame| self.can_send(frame, self.window.transmission_bandwidth())) {
             return 0;
         }
-        let ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);
+        let mut ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);
+        if self.split_queued_bytes > 0 || self.ordering_queued_bytes > 0 {
+            ping = ping.min(self.last_tick + UNFINISHED_INTERVAL);
+        }
         let timeout = self.last_received + SESSION_TIMEOUT.as_millis() as i64;
         let resends = self.sent.values().map(|datagram| datagram.next_send);
         let splits = self.splits.values().map(SplitPacket::expires);
