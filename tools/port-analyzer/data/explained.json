@@ -1,0 +1,335 @@
+[
+ {
+  "class": "BuildData",
+  "kind": "text",
+  "reason": "placeholders that Gradle fills while it builds"
+ },
+ {
+  "class": [
+   "RakConnectionRequestHandler",
+   "RakPingHandler",
+   "NetherNetFrameCodec",
+   "GameOutcomeReporter",
+   "InvalidPacketHandler"
+  ],
+  "kind": "text",
+  "value": [
+   "rak-connection-request-handler",
+   "rak-ping-handler",
+   "nethernet-frame-codec",
+   "nethernet-game-outcome",
+   "rak-error-handler"
+  ],
+  "reason": "names of handlers in a Netty pipeline, which Rust doesn't have"
+ },
+ {
+  "class": [
+   "RaknetServer",
+   "RakServerInitializer",
+   "NetherNetChannelInitialiser",
+   "GeyserLegacyPingPassthrough",
+   "PendingMicrosoftAuthentication",
+   "SkinConversionUploader"
+  ],
+  "kind": "text",
+  "value": [
+   "GeyserServer",
+   "GeyserServerChild",
+   "Geyser player thread",
+   "Geyser NetherNet player thread",
+   "Geyser LegacyPingPassthrough Thread",
+   "Geyser Microsoft Login",
+   "Geyser Skin Uploader"
+  ],
+  "reason": "names of Java threads"
+ },
+ {
+  "class": "CommandRegistry",
+  "member": "CommandRegistry",
+  "kind": "text",
+  "value": [
+   "geyser.commands.offhand.desc",
+   "geyser.commands.settings.desc",
+   "geyser.commands.statistics.desc",
+   "geyser.commands.advancements.desc",
+   "geyser.commands.ping.desc",
+   "geyser.commands.options.desc",
+   "geyser.commands.quickactions.desc",
+   "geyser.commands.gamerules.desc"
+  ],
+  "reason": "crates/geyserite-core/src/command/defaults/player.rs puts them together: format!(\"geyser.commands.{name}.desc\")"
+ },
+ {
+  "class": "NetherNetCommand",
+  "member": "nxsPublished",
+  "kind": "text",
+  "value": "External signaling publishes no addresses.",
+  "reason": "crates/geyserite-core/src/command/defaults/nethernet.rs puts it together, its test has the whole text"
+ },
+ {
+  "class": "ConnectionTestCommand",
+  "member": "execute",
+  "kind": "text",
+  "value": "You have `clone-remote-port` enabled. This option ignores the `bedrock` `port` in the config, and uses the Java server port instead.",
+  "reason": "clone-remote-port is @PluginSpecific, Standalone doesn't have it"
+ },
+ {
+  "class": "DumpCommand",
+  "member": "execute",
+  "value": "geyser.commands.dump.collect_error",
+  "reason": "for exceptions while the dump is collected, that can't fail in Rust"
+ },
+ {
+  "class": "SessionDisconnectListener",
+  "member": "onSessionDisconnect",
+  "value": "geyser.network.remote.outdated.proxy",
+  "reason": "for BungeeCord, Velocity and ViaProxy"
+ },
+ {
+  "class": "ConfigMigrations",
+  "member": "TRANSFORMER",
+  "kind": "text",
+  "value": [
+   "integrated-ping-passthrough",
+   "disable-compression",
+   "use-direct-connection"
+  ],
+  "reason": "options of plugins, the migration removes them for Standalone"
+ },
+ {
+  "class": "BoatVehicleComponent",
+  "member": "getGroundFriction",
+  "kind": "number",
+  "value": "0.0005",
+  "reason": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs builds the same box from its corners: 0.001 high, below the boat"
+ },
+ {
+  "class": [
+   "BlockInventoryHolder",
+   "BlockUtils"
+  ],
+  "kind": "constant",
+  "value": "FLAG_ALL_PRIORITY",
+  "reason": "UpdateBlockPacket::with_flag_all_priority and UpdateBlockFlag::Priority, a test in block_utils.rs checks the packets"
+ },
+ {
+  "class": "DoubleChestInventoryTranslator",
+  "member": "prepareInventory",
+  "value": "FLAG_ALL_PRIORITY",
+  "reason": "crates/geyserite-core/src/inventory/holder/block.rs places the blocks with UpdateBlockPacket::with_flag_all_priority"
+ },
+ {
+  "class": "ServerLinksDialog",
+  "member": "linkDisplayName",
+  "value": "BUG_REPORT",
+  "reason": "crates/geyserite-core/src/session/dialog/dialog.rs has the names by their number, a test compares report_bug"
+ },
+ {
+  "class": "ItemRegistryPopulator",
+  "member": "populate",
+  "kind": "text",
+  "value": [
+   "item.armor_stand.name",
+   "item.fireworks.name"
+  ],
+  "reason": "crates/geyserite-core/src/registry/populator/item.rs puts the name together from armor_stand and fireworks"
+ },
+ {
+  "class": "GeyserWaypoint",
+  "kind": "number",
+  "value": "110224",
+  "reason": "332 * 332, geyserite-api/src/waypoint/vanilla_waypoint_style.rs has the distance itself"
+ },
+ {
+  "class": [
+   "VanillaWaypoint",
+   "GeyserWaypoint"
+  ],
+  "kind": "text",
+  "value": [
+   "ui/locator_bar_dot_0",
+   "ui/locator_bar_dot_1",
+   "ui/locator_bar_dot_2",
+   "ui/locator_bar_dot_3"
+  ],
+  "reason": "vanilla_waypoint_style.rs puts them together: format!(\"ui/locator_bar_dot_{index}\")"
+ },
+ {
+  "class": "GeyserLocale",
+  "member": "formatLocale",
+  "value": "nn_no",
+  "reason": "crates/geyserite-core/src/text/geyser_locale.rs compares the language nn and the country NO"
+ },
+ {
+  "class": "GeyserIntegratedPackUtil",
+  "kind": "text",
+  "value": [
+   "e5f5c938-a701-11eb-b2a3-047d7bb283ba",
+   "2254393d-8430-45b0-838a-bd397828c765"
+  ],
+  "reason": "crates/geyserite-core/src/util/geyser_integrated_pack_util.rs writes the UUIDs as numbers"
+ },
+ {
+  "class": "ComponentConverters",
+  "member": "static",
+  "kind": "constant",
+  "value": [
+   "ENTITY_GENERIC_EAT",
+   "ITEM_ARMOR_EQUIP_GENERIC"
+  ],
+  "reason": "crates/geyserite-core/src/item/component_converters.rs has them as entity.generic.eat and item.armor.equip_generic"
+ },
+ {
+  "class": "JavaSoundTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": [
+   "ITEM_BRUSH_BRUSHING_GENERIC",
+   "ITEM_BRUSH_BRUSHING_SAND",
+   "ITEM_BRUSH_BRUSHING_GRAVEL"
+  ],
+  "reason": "the sounds are compared by their identifier, item.brush.brushing.*"
+ },
+ {
+  "class": "JavaEntityEventTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": [
+   "PLAYER_SET_MODERATOR",
+   "PLAYER_SET_GAMEMASTER",
+   "PLAYER_SET_ADMIN"
+  ],
+  "reason": "crates/geyserite-core/src/translator/protocol/java/entity_event.rs takes the range from PLAYER_SET_NO_PERMISSIONS to PLAYER_SET_OWNER"
+ },
+ {
+  "class": "CopperGolemEntity",
+  "member": "setGolemState",
+  "kind": "constant",
+  "value": [
+   "GETTING_ITEM",
+   "GETTING_NO_ITEM",
+   "DROPPING_ITEM",
+   "DROPPING_NO_ITEM"
+  ],
+  "reason": "CHEST_INTERACTIONS in copper_golem.rs is in the order of the Java states"
+ },
+ {
+  "class": "CopperGolemEntity",
+  "member": "setWeatheringState",
+  "kind": "constant",
+  "value": "UNAFFECTED",
+  "reason": "OXIDATION_LEVELS in copper_golem.rs is in the order of the Java states"
+ },
+ {
+  "class": "GeyserboundPacketHandlerImpl",
+  "member": "onConnect",
+  "kind": "packet",
+  "value": "BackendboundInitializePacket",
+  "reason": "BackendboundPacket::Initialize in erosion/handler.rs"
+ },
+ {
+  "class": "GeyserWorldManager",
+  "kind": "packet",
+  "value": [
+   "BackendboundBlockRequestPacket",
+   "BackendboundBatchBlockRequestPacket"
+  ],
+  "reason": "variants of BackendboundPacket in erosion/handler.rs"
+ },
+ {
+  "class": "SidebarDisplaySlot",
+  "value": "CASE_INSENSITIVE_ORDER",
+  "reason": "case_insensitive in sidebar_display_slot.rs, with the cases that Java knows"
+ },
+ {
+  "class": "SkinConversionWatcher",
+  "member": "connect",
+  "kind": "number",
+  "value": "15000",
+  "reason": "HANDSHAKE_TIMEOUT in skin/uploader/watcher.rs is in seconds"
+ },
+ {
+  "class": "JavaLevelEventTranslator",
+  "member": "translate",
+  "value": "HAS_SOUND",
+  "reason": "compared as 1, a test in level_event.rs checks both values"
+ },
+ {
+  "class": "CrafterInventoryTranslator",
+  "member": "javaSlotToBedrockContainer",
+  "value": "CRAFTER_BLOCK_CONTAINER",
+  "reason": "ContainerSlotType::Crafter = 62, as in Bedrock_v630 of Protocol"
+ },
+ {
+  "class": "BedrockInventoryTransactionTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": "DROP_ALL_ITEMS",
+  "reason": "PlayerActionStatus::DropItemStack"
+ },
+ {
+  "class": "BedrockInventoryTransactionTranslator",
+  "member": "translate",
+  "kind": "text",
+  "value": "GOAT_CALL_",
+  "reason": "inventory_transaction.rs counts from sound_events::GOAT_CALL_0"
+ },
+ {
+  "class": "JavaClientboundResourcePackPushPacket",
+  "member": "translate",
+  "kind": "packet",
+  "value": "ServerboundResourcePackPacket",
+  "reason": "resource_pack_push.rs, the packet is one for all states there"
+ },
+ {
+  "class": "MinecraftLocale",
+  "member": "loadLocale",
+  "value": "overrides/",
+  "reason": "crates/geyserite-core/src/text/minecraft_locale.rs joins the folder overrides"
+ },
+ {
+  "class": "Registries",
+  "member": "populate",
+  "kind": "text",
+  "value": [
+   "minecraft:multinoise_generation_rules",
+   "minecraft:surface_material_adjustments",
+   "minecraft:surface_parameters"
+  ],
+  "reason": "Java removes them from the biomes, stripped_biome_definitions.json doesn't have them"
+ },
+ {
+  "class": "BucketSoundInteractionTranslator",
+  "member": "translate",
+  "value": "lava[",
+  "reason": "crates/geyserite-core/src/translator/sound/block/bucket.rs asks for the block, and plays BUCKET_FILL_LAVA"
+ },
+ {
+  "class": "CodeOfConductManager",
+  "value": "cache/codeofconducts.json",
+  "reason": "crates/geyserite-core/src/util/code_of_conduct.rs joins the parts"
+ },
+ {
+  "class": "GeyserCustomBiomeAppearance",
+  "member": "fromJavaBiome",
+  "reason": "only CustomBiomeRegistryPopulator.registerServerBiomes reads the look of an unknown biome, and it says that Standalone has no server registries"
+ },
+ {
+  "class": "GeyserCustomBiomePrecipitation",
+  "member": "TYPES",
+  "reason": "for GeyserCustomBiomeAppearance.fromJavaBiome, which has no effect in Standalone"
+ },
+ {
+  "class": "GeyserSessionAdapter",
+  "member": "connected",
+  "value": "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
+  "gap": true,
+  "reason": "GeyserSessionAdapter.java:155 tells the player that the first download takes a while"
+ },
+ {
+  "class": "CustomSkull",
+  "member": "addFloorPermutations",
+  "value": "geometry.geyser.player_skull_floor_",
+  "reason": "registry/custom_types/custom_skull.rs puts it together: format!(\"geometry.geyser.player_skull_{model}\")"
+ }
+]

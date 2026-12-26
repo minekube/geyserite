@@ -12,9 +12,17 @@
   "scripts": {
     "extract": "bun run extract.ts",
     "extract:verbose": "bun run extract.ts --verbose",
+    "parity": "bun run parity.ts",
+    "sync:plan": "bun run sync.ts plan",
+    "sync:done": "bun run sync.ts done",
+    "sync:check": "bun run sync.ts check",
+    "sync:resources": "bun run sync.ts resources",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "typecheck": "bun run tsc --noEmit"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "effect": "4.2.2"
+  }
 }

@@ -1,0 +1,76 @@
+#!/usr/bin/env bun
+/**
+ * Compares what each Java method, field and enum value mentions with its port, and the registered packets. See README.md.
+ */
+
+import { basename, join, relative } from "path";
+import { parseArgs } from "util";
+import { Console, Effect } from "effect";
+import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
+import { describe, readUnread, writeUnread } from "./src/parity/unread.js";
+import { findRevisions } from "./src/sync/upstreams.js";
+import { findGeyserCommit, OUTPUT, readExplanations, readRustSources, ROOT, runCommand } from "./src/workspace.js";
+
+const USAGE = `Usage: bun run parity [Java class...] [options]
+
+Without a class it lists all findings in output/parity.json and fails if there are new ones.
+A finding is a place to read. Port what is missing, or say in data/explained.json why nothing is.
+
+  --to <commit>     Geyser commit to compare with (default: the newest one that is fetched)
+  --rust <commit>   Compare an older commit of this repository instead of the working tree
+  --map             Show which Rust function belongs to each Java method of the classes
+  --accept          Put the findings that nobody has read yet into data/unread.json`;
+
+const { values: options, positionals: classes } = parseArgs({
+  allowPositionals: true,
+  options: {
+    to: { type: "string", default: "newest" }, rust: { type: "string" }, map: { type: "boolean", default: false },
+    accept: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
+  },
+});
+
+const compare = Effect.gen(function* () {
+  const commit = yield* findGeyserCommit(options.to);
+  const [java, rust, explanations, revisions, unread] = yield* Effect.all([
+    readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread,
+  ], { concurrency: 5 });
+  const report = compareMembers(java, rust, explanations);
+  const registrations = yield* compareRegistrations(java, rust, revisions);
+
+  if (classes.length > 0) {
+    const isWanted = (path: string) => classes.includes(basename(path, ".java"));
+    const findings = [...report.open, ...report.gaps].filter((it) => isWanted(it.javaPath));
+    for (const it of findings) yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}: ${it.kind} ${it.owner ? `${it.owner}.` : ""}${it.value} is ${it.distance === "nowhere" ? "nowhere in Rust" : "only in Rust files of other classes"}`);
+    if (options.map) for (const it of report.members.filter((member) => isWanted(member.javaPath))) {
+      yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}(${it.parameters}) -> ${it.rust.join(", ") || "no function with this name"}`);
+    }
+    yield* Console.log(`${findings.length} findings`);
+    return findings.length === 0;
+  }
+
+  if (options.accept) {
+    yield* writeUnread(report.open);
+    yield* Console.log(`${report.open.length} findings are in data/unread.json`);
+    return true;
+  }
+  const { fresh, gone } = unread.compare(report.open);
+  const file = join(OUTPUT, "parity.json");
+  yield* Effect.promise(() => Bun.write(file, `${JSON.stringify({ geyser: commit, registrations, fresh, ...report }, null, 1)}\n`));
+  const explained = report.explained.reduce((sum, it) => sum + it.count, 0);
+  const mapped = report.members.filter((it) => it.rust.length > 0).length;
+  yield* Console.log(`Geyser ${commit}
+${report.members.length} Java methods of ported classes, ${mapped} have a Rust function with the same name
+${report.open.length + explained + report.gaps.length} differences: ${explained} explained, ${report.open.length - fresh.length} nobody has read yet, ${fresh.length} new
+${registrations.length} differences of registered packets, ${report.gaps.length} confirmed gaps`);
+  for (const it of registrations) yield* Console.log(`  ${it.subject}: ${it.problem} (${it.rust})`);
+  const gaps = Map.groupBy(report.gaps, (it) => it.reason);
+  for (const [reason, [first]] of gaps) yield* Console.log(`  ${first!.javaPath}:${first!.line} ${first!.member}: ${reason}`);
+  for (const it of fresh.slice(0, 60)) yield* Console.log(`  ${it.javaPath}:${it.line} ${describe(it)}`);
+  if (gone > 0) yield* Console.log(`${gone} findings of data/unread.json are gone, --accept takes them out`);
+  for (const it of explanations.unused()) yield* Console.log(`  explains nothing any more: ${[it.class].flat().join(", ")} ${it.member ?? ""} ${[it.value ?? ""].flat().join(", ")}`);
+  yield* Console.log(`Written to ${relative(process.cwd(), file)}`);
+  return fresh.length + report.gaps.length === 0 && registrations.length === 0 && explanations.unused().length === 0;
+});
+
+if (options.help) console.log(USAGE);
+else runCommand(compare);

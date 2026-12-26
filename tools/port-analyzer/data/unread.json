@@ -1,0 +1,2647 @@
+{
+ "api/src/main/java/org/geysermc/geyser/api/GeyserApi.java": [
+  "geyserApiVersion: constant BuildData.API_VERSION"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraEaseType.java": [
+  "EASE_IN_BACK: text in_back",
+  "EASE_IN_BOUNCE: text in_bounce",
+  "EASE_IN_CIRC: text in_circ",
+  "EASE_IN_CUBIC: text in_cubic",
+  "EASE_IN_ELASTIC: text in_elastic",
+  "EASE_IN_EXPO: text in_expo",
+  "EASE_IN_OUT_BACK: text in_out_back",
+  "EASE_IN_OUT_BOUNCE: text in_out_bounce",
+  "EASE_IN_OUT_CIRC: text in_out_circ",
+  "EASE_IN_OUT_CUBIC: text in_out_cubic",
+  "EASE_IN_OUT_ELASTIC: text in_out_elastic",
+  "EASE_IN_OUT_EXPO: text in_out_expo",
+  "EASE_IN_OUT_QUAD: text in_out_quad",
+  "EASE_IN_OUT_QUART: text in_out_quart",
+  "EASE_IN_OUT_QUINT: text in_out_quint",
+  "EASE_IN_OUT_SINE: text in_out_sine",
+  "EASE_IN_QUAD: text in_quad",
+  "EASE_IN_QUART: text in_quart",
+  "EASE_IN_QUINT: text in_quint",
+  "EASE_IN_SINE: text in_sine",
+  "EASE_OUT_BACK: text out_back",
+  "EASE_OUT_BOUNCE: text out_bounce",
+  "EASE_OUT_CIRC: text out_circ",
+  "EASE_OUT_CUBIC: text out_cubic",
+  "EASE_OUT_ELASTIC: text out_elastic",
+  "EASE_OUT_EXPO: text out_expo",
+  "EASE_OUT_QUAD: text out_quad",
+  "EASE_OUT_QUART: text out_quart",
+  "EASE_OUT_QUINT: text out_quint",
+  "EASE_OUT_SINE: text out_sine"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java": [
+  "geometry: text {\"geometry\" :{\"default\" :\""
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/network/message/MessageCodec.java": [
+  "EncoderOptions.LITTLE_ENDIAN: name LITTLE_ENDIAN"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/network/message/MessageHandler.java": [
+  "State.replace: text REPLACED"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/skin/SkinGeometry.java": [
+  "getLegacy: text {\"geometry\" :{\"default\" :\"geometry.humanoid.custom"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/util/Unit.java": [
+  "INSTANCE: name INSTANCE"
+ ],
+ "api/src/main/java/org/geysermc/geyser/api/waypoint/CustomWaypointStyle.java": [
+  "VanillaBuilder.withTexture: text /locator_bar_dot/",
+  "VanillaBuilder.withTexture: text ui/"
+ ],
+ "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java": [
+  "getServerPlatform: constant PlatformType.STANDALONE",
+  "isHeadless: text isHeadless",
+  "isHeadless: text java.awt.GraphicsEnvironment",
+  "main: constant Level.DISABLED",
+  "main: text     --gui, --nogui         ",
+  "main: text [java -jar] Geyser.jar [opts]",
+  "main: text \\.",
+  "main: text geyser.bootstrap.args.config_specified",
+  "main: text geyser.bootstrap.args.gui",
+  "main: text java.util.logging.manager",
+  "main: text org.apache.logging.log4j.jul.LogManager",
+  "platformType: constant PlatformType.STANDALONE"
+ ],
+ "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java": [
+  "logger: text GeyserConsole"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/crypto/AesCipher.java": [
+  "CIPHER_NAME: text AES/GCM/NoPadding"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/crypto/AesKeyProducer.java": [
+  "secureRandom: text NativePRNGNonBlocking",
+  "secureRandom: text Windows",
+  "secureRandom: text Windows-PRNG"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/news/NewsItemMessage.java": [
+  "DOWNTIME_GENERIC: name DOWNTIME_GENERIC",
+  "DOWNTIME_TIMEFRAME: constant DOWNTIME_WITH_START",
+  "DOWNTIME_TIMEFRAME: name DOWNTIME_TIMEFRAME",
+  "DOWNTIME_WITH_START: name DOWNTIME_WITH_START",
+  "UPDATE_ANCIENT_VERSION: constant UPDATE_AVAILABLE",
+  "UPDATE_ANCIENT_VERSION: name UPDATE_ANCIENT_VERSION",
+  "UPDATE_AVAILABLE: name UPDATE_AVAILABLE",
+  "UPDATE_HIGHLY_RECOMMENDED: constant UPDATE_AVAILABLE",
+  "UPDATE_HIGHLY_RECOMMENDED: name UPDATE_HIGHLY_RECOMMENDED",
+  "UPDATE_RECOMMENDED: constant UPDATE_AVAILABLE",
+  "UPDATE_RECOMMENDED: name UPDATE_RECOMMENDED"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/util/DeviceOs.java": [
+  "AMAZON: name AMAZON",
+  "GOOGLE: name GOOGLE",
+  "NX: name NX",
+  "PS4: name PS4",
+  "UWP: name UWP"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/util/InputMode.java": [
+  "KEYBOARD_MOUSE: name KEYBOARD_MOUSE",
+  "VR: name VR"
+ ],
+ "common/src/main/java/org/geysermc/floodgate/util/WebsocketEventType.java": [
+  "ADDED_TO_QUEUE: name ADDED_TO_QUEUE",
+  "CREATOR_DISCONNECTED: name CREATOR_DISCONNECTED",
+  "LOG_MESSAGE: name LOG_MESSAGE",
+  "NEWS_ADDED: name NEWS_ADDED",
+  "SKIN_UPLOADED: name SKIN_UPLOADED",
+  "SUBSCRIBER_COUNT: name SUBSCRIBER_COUNT",
+  "SUBSCRIBER_CREATED: name SUBSCRIBER_CREATED"
+ ],
+ "core/src/main/java/org/geysermc/geyser/Constants.java": [
+  "SKIN_CONVERT_LEGACY_WS_URI: constant URI",
+  "SKIN_CONVERT_URI: constant URI",
+  "SKIN_CONVERT_WATCH_URI: constant URI"
+ ],
+ "core/src/main/java/org/geysermc/geyser/GeyserBootstrap.java": [
+  "getLogsPath: text logs/latest.log"
+ ],
+ "core/src/main/java/org/geysermc/geyser/GeyserImpl.java": [
+  "IP_REGEX: text \\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b",
+  "OAUTH_CONFIG: text 204cefd1-4818-4de1-b98d-513fae875d88",
+  "disable: constant Registries.WAYPOINT_STYLE_MAPPINGS",
+  "initialize: text #.###",
+  "isProductionEnvironment: text ${gitVersion}",
+  "isProductionEnvironment: text git-local/dev-0000000",
+  "provider: constant Registries.PROVIDERS",
+  "setupMetrics: text \\.",
+  "setupMetrics: text \\d+",
+  "setupMetrics: text javaVersion",
+  "setupMetrics: text minecraftServerVersion",
+  "startInstance: constant InternalPlatformType.GAMETEST",
+  "startInstance: constant PlatformType.VIAPROXY",
+  "startInstance: constant Registries.WAYPOINT_STYLE_MAPPINGS",
+  "startInstance: text -1",
+  "startInstance: text Broadcast",
+  "startInstance: text Geyser Scheduled Thread",
+  "startInstance: text NetherNet (WebRTC)",
+  "startInstance: text geyserBroadcastPort",
+  "startInstance: text geyserRaknetPort",
+  "startInstance: text geyserSignalingPort",
+  "startInstance: text geyserWebrtcPort",
+  "startRaknet: text io.netty.eventLoopThreads"
+ ],
+ "core/src/main/java/org/geysermc/geyser/GeyserLogger.java": [
+  "name: text CONSOLE",
+  "playerUuid: constant UUID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/biome/custom/GeyserCustomBiomeAppearance.java": [
+  "precipitation: text append",
+  "precipitation: text argument",
+  "precipitation: text modifier",
+  "precipitation: text override",
+  "precipitation: text particle",
+  "precipitation: text probability"
+ ],
+ "core/src/main/java/org/geysermc/geyser/biome/custom/GeyserCustomBiomeDefinition.java": [
+  "BEDROCK_IDENTIFIER: text ^[a-z0-9._-]+:[a-z0-9._-]+$",
+  "BIOME_TAG: text ^[a-z0-9_.]+(:[a-z0-9_.]+)?$"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java": [
+  "CommandRegistry: constant PlatformType.STANDALONE",
+  "CommandRegistry: text Shows NetherNet signaling status and diagnostics",
+  "CommandRegistry: text advancements",
+  "CommandRegistry: text connectiontest",
+  "CommandRegistry: text dump",
+  "CommandRegistry: text gamerules",
+  "CommandRegistry: text geyser.command.advancements",
+  "CommandRegistry: text geyser.command.connectiontest",
+  "CommandRegistry: text geyser.command.dump",
+  "CommandRegistry: text geyser.command.extensions",
+  "CommandRegistry: text geyser.command.gamerules",
+  "CommandRegistry: text geyser.command.help",
+  "CommandRegistry: text geyser.command.list",
+  "CommandRegistry: text geyser.command.nethernet",
+  "CommandRegistry: text geyser.command.offhand",
+  "CommandRegistry: text geyser.command.options",
+  "CommandRegistry: text geyser.command.ping",
+  "CommandRegistry: text geyser.command.quickactions",
+  "CommandRegistry: text geyser.command.reload",
+  "CommandRegistry: text geyser.command.settings",
+  "CommandRegistry: text geyser.command.statistics",
+  "CommandRegistry: text geyser.command.stop",
+  "CommandRegistry: text geyser.command.tooltips",
+  "CommandRegistry: text geyser.command.version",
+  "CommandRegistry: text geyser.commands.advancedtooltips.desc",
+  "CommandRegistry: text geyser.commands.connectiontest.desc",
+  "CommandRegistry: text geyser.commands.dump.desc",
+  "CommandRegistry: text geyser.commands.extensions.desc",
+  "CommandRegistry: text geyser.commands.help.desc",
+  "CommandRegistry: text geyser.commands.list.desc",
+  "CommandRegistry: text geyser.commands.reload.desc",
+  "CommandRegistry: text geyser.commands.stop.desc",
+  "CommandRegistry: text geyser.commands.version.desc",
+  "CommandRegistry: text nethernet",
+  "CommandRegistry: text offhand",
+  "CommandRegistry: text options",
+  "CommandRegistry: text ping",
+  "CommandRegistry: text quickactions",
+  "CommandRegistry: text reload",
+  "CommandRegistry: text statistics",
+  "CommandRegistry: text stop",
+  "CommandRegistry: text tooltips",
+  "CommandRegistry: text version",
+  "STANDALONE_COMMAND_MANAGER: constant PlatformType.STANDALONE",
+  "STANDALONE_COMMAND_MANAGER: constant PlatformType.VIAPROXY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/ExceptionHandlers.java": [
+  "handleNoPermission: constant Meta.NOT_BEDROCK",
+  "handleNoPermission: constant Meta.NOT_PLAYER",
+  "register: text geyser.command.invalid_argument",
+  "register: text geyser.command.invalid_sender"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/GeyserPermission.java": [
+  "Result.Meta.NOT_BEDROCK: name NOT_BEDROCK",
+  "Result.Meta.NOT_PLAYER: name NOT_PLAYER",
+  "testPermission: constant Meta.NOT_BEDROCK",
+  "testPermission: constant Meta.NOT_PLAYER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/defaults/ConnectionTestCommand.java": [
+  "execute: text \\s+"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/defaults/NetherNetCommand.java": [
+  "diagnostics: text bind",
+  "diagnostics: text native",
+  "status: text \\s+"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/defaults/StatisticsCommand.java": [
+  "execute: constant ClientCommand.REQUEST_STATS",
+  "execute: packet ServerboundClientCommandPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/defaults/VersionCommand.java": [
+  "execute: constant PlatformType.STANDALONE",
+  "execute: text geyser.core.dev_build",
+  "execute: text https://discord.gg/geysermc",
+  "static: constant GameProtocol.SUPPORTED_BEDROCK_VERSIONS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/command/standalone/StandaloneCloudCommandManager.java": [
+  "fireRegisterPermissionsEvent: constant TriState.NOT_SET"
+ ],
+ "core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java": [
+  "ConfigLoader: text config.yml",
+  "HEADER: text \n        --------------------------------\n        Geyser Configuration File\n        \n        A bridge between Minecraft: Bedrock Edition and Minecraft: Java Edition.\n        \n        GitHub: https://github.com/GeyserMC/Geyser\n        Discord: https://discord.gg/geysermc\n        Wiki: https://geysermc.org/wiki\n        \n        NOTICE: See https://geysermc.org/wiki/geyser/setup/ for the setup guide. Many video tutorials are outdated.\n        In most cases, especially with server hosting providers, further hosting-specific configuration is required.\n        --------------------------------",
+  "createLoader: constant NodeStyle.BLOCK",
+  "createLoader: constant PlatformType.STANDALONE",
+  "load0: constant ConfigMigrations.TRANSFORMER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/configuration/ConfigMigrations.java": [
+  "OLD_HAPROXY_LIST_COMMENT: text \n        A list of allowed HAPROXY protocol speaking proxy IP addresses/subnets. Only effective when \"use-proxy-protocol\" is enabled, and\n        should really only be used when you are not able to use a proper firewall (usually true with shared hosting providers etc.).\n        Keeping this list empty means there is no IP address whitelist.\n        IP addresses, subnets, and links to plain text files are supported."
+ ],
+ "core/src/main/java/org/geysermc/geyser/dump/DumpInfo.java": [
+  "DumpInfo: constant BlockRegistries.CUSTOM_BLOCKS",
+  "DumpInfo: constant GeyserImpl.REPOSITORY",
+  "DumpInfo: constant Registries.ITEMS",
+  "MCInfo.MCInfo: constant GameProtocol.SUPPORTED_BEDROCK_VERSIONS",
+  "NetworkInfo.checkDockerBasic: text aix",
+  "PackInfo.PackInfo: text %.2f MB"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/BedrockEntityDefinitions.java": [
+  "static: text armor_stand",
+  "static: text arrow",
+  "static: text boat",
+  "static: text chest_boat",
+  "static: text evocation_illager",
+  "static: text llama",
+  "static: text minecart",
+  "static: text splash_potion",
+  "static: text zombie"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/EntityDataBehaviorRegistry.java": [
+  "static: constant GeyserEntityDataTypes.ROTATE_RIDER_DEGREES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/EntityTypeBase.java": [
+  "Builder.addTranslator: constant EM"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/EntityTypeDefinition.java": [
+  "Builder.addTranslator: constant EM"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/GeyserEntityType.java": [
+  "UNREGISTERED: constant Constants.GEYSER_CUSTOM_NAMESPACE",
+  "UNREGISTERED: text unregistered_sadface"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/VanillaEntities.java": [
+  "static: constant BoatVariant.ACACIA",
+  "static: constant BoatVariant.BAMBOO",
+  "static: constant BoatVariant.BIRCH",
+  "static: constant BoatVariant.CHERRY",
+  "static: constant BoatVariant.DARK_OAK",
+  "static: constant BoatVariant.JUNGLE",
+  "static: constant BoatVariant.MANGROVE",
+  "static: constant BoatVariant.OAK",
+  "static: constant BoatVariant.PALE_OAK",
+  "static: constant BoatVariant.POPLAR",
+  "static: constant BoatVariant.SPRUCE",
+  "static: constant EntityDataTypes.COMMAND_BLOCK_LAST_OUTPUT",
+  "static: constant EntityDataTypes.COMMAND_BLOCK_NAME",
+  "static: constant MetadataTypes.CAT_VARIANT",
+  "static: constant MetadataTypes.CHICKEN_VARIANT",
+  "static: constant MetadataTypes.COW_VARIANT",
+  "static: constant MetadataTypes.FROG_VARIANT",
+  "static: constant MetadataTypes.PIG_VARIANT",
+  "static: constant MetadataTypes.WOLF_VARIANT",
+  "static: constant MetadataTypes.ZOMBIE_NAUTILUS_VARIANT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/VanillaEntityType.java": [
+  "Builder.addTranslator: constant EM"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/properties/GeyserEntityProperties.java": [
+  "ENTITY_PROPERTY_PATTERN: text ^[a-z0-9_.:-]*:[a-z0-9_.:-]*$"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/properties/type/AbstractEnumProperty.java": [
+  "VALUE_VALIDATION_REGEX: text ^[A-Za-z][A-Za-z0-9_]{0,31}$"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/AreaEffectCloudEntity.java": [
+  "setParticle: constant Registries.PARTICLES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/BoatEntity.java": [
+  "BUOYANCY_DATA: text \"big_wave_speed\":10.0,\"drag_down_on_buoyancy_removed\":0.0,\"liquid_blocks\":[\"minecraft:water\",",
+  "tick: packet ServerboundPaddleBoatPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/DisplayBaseEntity.java": [
+  "baseScale: constant Vector3f.ONE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/Entity.java": [
+  "updateInteractiveTag: constant EntityDataTypes.INTERACT_TEXT",
+  "updateInteractiveTag: constant EntityUtils.HANDS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/FireworkEntity.java": [
+  "sendElytraBoost: constant MovementEffectType.GLIDE_BOOST",
+  "sendElytraBoost: packet MovementEffectPacket",
+  "setFireworkItem: constant Items.FIREWORK_ROCKET"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/ItemFrameEntity.java": [
+  "buildBlockDefinition: text facing_direction",
+  "buildBlockDefinition: text item_frame_map_bit",
+  "buildBlockDefinition: text item_frame_photo_bit",
+  "buildBlockDefinition: text minecraft:frame",
+  "buildBlockDefinition: text minecraft:glow_frame",
+  "buildBlockDefinition: text states",
+  "setItemInFrame: text Count",
+  "setItemInFrame: text Damage"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/Leashable.java": [
+  "setLeashHolder: constant EntityEventType.REMOVE_LEASH",
+  "setLeashHolder: constant EntityFlag.LEASHED"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java": [
+  "checkInteractWithNameTag: constant DataComponentTypes.CUSTOM_NAME"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/ProjectileEntity.java": [
+  "getDrag: constant SHULKER_BULLET",
+  "getGravity: constant SHULKER_BULLET"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/TextDisplayEntity.java": [
+  "applyTransformation: constant LSR"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/CopperGolemEntity.java": [
+  "setGolemState: constant IDLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/MobEntity.java": [
+  "canShearEquipment: constant GameMode.CREATIVE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/SquidEntity.java": [
+  "tick: constant Flag.HAS_PITCH",
+  "tick: constant Flag.HAS_YAW",
+  "tick: packet MoveEntityDeltaPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/ArmadilloEntity.java": [
+  "armadilloState: constant ArmadilloState.IDLE",
+  "setArmadilloState: constant IDLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/GoatEntity.java": [
+  "mobInteract: constant Items.BUCKET"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java": [
+  "getRiddenInput: constant TrigMath.DEG_TO_RAD",
+  "updateAttribute: constant Builtin.CAMERA_DISTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HoglinEntity.java": [
+  "HoglinEntity: constant EntityFlag.SHAKING",
+  "setImmuneToZombification: constant EntityFlag.SHAKING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/MooshroomEntity.java": [
+  "mobInteract: constant Registries.SUSPICIOUS_EFFECT_HOLDERS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/SnifferEntity.java": [
+  "pose: constant Pose.STANDING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/StriderEntity.java": [
+  "getRiddenInput: constant Vector3f.UNIT_Z",
+  "mobInteract: constant InteractionResult.SUCCESS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/TropicalFishEntity.java": [
+  "COLOR_NAMES: text black",
+  "COLOR_NAMES: text blue",
+  "COLOR_NAMES: text brown",
+  "COLOR_NAMES: text cyan",
+  "COLOR_NAMES: text gray",
+  "COLOR_NAMES: text green",
+  "COLOR_NAMES: text light_blue",
+  "COLOR_NAMES: text light_gray",
+  "COLOR_NAMES: text lime",
+  "COLOR_NAMES: text magenta",
+  "COLOR_NAMES: text orange",
+  "COLOR_NAMES: text pink",
+  "COLOR_NAMES: text purple",
+  "COLOR_NAMES: text red",
+  "COLOR_NAMES: text white",
+  "COLOR_NAMES: text yellow",
+  "VARIANT_NAMES: text betty",
+  "VARIANT_NAMES: text blockfish",
+  "VARIANT_NAMES: text brinely",
+  "VARIANT_NAMES: text clayfish",
+  "VARIANT_NAMES: text dasher",
+  "VARIANT_NAMES: text flopper",
+  "VARIANT_NAMES: text glitter",
+  "VARIANT_NAMES: text kob",
+  "VARIANT_NAMES: text snooper",
+  "VARIANT_NAMES: text spotty",
+  "VARIANT_NAMES: text stripey",
+  "VARIANT_NAMES: text sunstreak"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/ChickenEntity.java": [
+  "variantRegistry: constant JavaRegistries.CHICKEN_VARIANT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/CowEntity.java": [
+  "variantRegistry: constant JavaRegistries.COW_VARIANT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/PigEntity.java": [
+  "getRiddenInput: constant Vector3f.UNIT_Z",
+  "mobInteract: constant InteractionResult.SUCCESS",
+  "variantRegistry: constant JavaRegistries.PIG_VARIANT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/AbstractHorseEntity.java": [
+  "calculateAttribute: constant Builtin.JUMP_STRENGTH",
+  "setHorseFlags: constant EntityEventType.EATING_ITEM",
+  "testUndeadHorseInteraction: constant InteractiveTag.RIDE_HORSE",
+  "updateSaddled: constant InputLocksFlag.JUMP"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java": [
+  "calculateAttribute: constant Builtin.JUMP_STRENGTH",
+  "getVehicleSpeed: constant EntityFlag.SPRINTING",
+  "setHorseFlags: constant EntityDataTypes.HORSE_FLAGS",
+  "setHorseFlags: constant EntityEventType.EATING_ITEM",
+  "setHorseFlags: constant EntityFlag.EATING",
+  "setHorseFlags: constant EntityFlag.STANDING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ChestedHorseEntity.java": [
+  "testForChest: constant EntityFlag.CHESTED",
+  "testForChest: constant Items.CHEST"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java": [
+  "getRiddenInput: constant TrigMath.DEG_TO_RAD",
+  "setBody: constant DataComponentTypes.REPAIRABLE",
+  "setBody: constant EnchantmentComponent.PREVENT_ARMOR_CHANGE",
+  "updateSaddled: constant InputLocksFlag.JUMP"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java": [
+  "setBody: constant DataComponentTypes.REPAIRABLE",
+  "setBody: constant EnchantmentComponent.PREVENT_ARMOR_CHANGE",
+  "testMobInteraction: constant GameMode.CREATIVE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/AbstractMerchantEntity.java": [
+  "mobInteract: constant VanillaEntities.WANDERING_TRADER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/BasePiglinEntity.java": [
+  "BasePiglinEntity: constant EntityFlag.SHAKING",
+  "setImmuneToZombification: constant EntityFlag.SHAKING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/PiglinEntity.java": [
+  "setHand: constant ItemData.AIR",
+  "setHand: packet MobEquipmentPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/SkeletonEntity.java": [
+  "setConvertingToStray: constant EntityFlag.SHAKING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/VexEntity.java": [
+  "setVexFlags: constant EntityDataTypes.TARGET_EID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/WitherEntity.java": [
+  "setTarget1: constant EntityDataTypes.WITHER_TARGET_A",
+  "setTarget2: constant EntityDataTypes.WITHER_TARGET_B",
+  "setTarget3: constant EntityDataTypes.WITHER_TARGET_C"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZoglinEntity.java": [
+  "ZoglinEntity: constant EntityDataTypes.TARGET_EID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZombieEntity.java": [
+  "setConvertingToDrowned: constant EntityFlag.SHAKING",
+  "setConvertingToFrostbite: constant EntityFlag.SHAKING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ZombieVillagerEntity.java": [
+  "setTransforming: constant EntityFlag.SHAKING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/cubemob/SulfurCubeEntity.java": [
+  "setBody: packet MobEquipmentPacket",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_BOUNCY",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_EXPLOSIVE",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_FAST_FLAT",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_FAST_SLIDING",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_HOT",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_LIGHT",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_REGULAR",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_SLOW_BOUNCY",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_SLOW_FLAT",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_SLOW_SLIDING",
+  "static: constant ItemTag.SULFUR_CUBE_ARCHETYPE_STICKY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java": [
+  "showEmote: constant EmoteFlag.MUTE_EMOTE_CHAT",
+  "showEmote: packet EmotePacket",
+  "spawnEntity: constant GameType.SURVIVAL",
+  "spawnEntity: constant PlayerPermission.MEMBER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/player/PlayerEntity.java": [
+  "getDesiredPose: constant EntityFlag.DAMAGE_NEARBY_MOBS",
+  "getDesiredPose: constant Pose.STANDING",
+  "setAbsorptionHearts: constant GeyserAttributeType.ABSORPTION"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java": [
+  "canStartGliding: constant DataComponentTypes.EQUIPPABLE",
+  "hasEnderEye: constant Items.ENDER_EYE",
+  "hasShield: constant Items.SHIELD",
+  "isOnClimbableBlock: constant GameMode.SPECTATOR",
+  "setFlags: constant GameMode.SPECTATOR"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java": [
+  "checkInWater: constant Fluid.WATER",
+  "getWaterLevelAbove: constant Fluid.WATER",
+  "isUnderwater: constant Fluid.WATER",
+  "sendServerboundMoveVehiclePacket: packet ServerboundMoveVehiclePacket",
+  "tickVehicle: constant Blocks.SLIME_BLOCK",
+  "tickVehicle: constant Vector3f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java": [
+  "getEyeHeight: constant EntityFlag.STANDING",
+  "getInputVector: constant Vector3f.ZERO",
+  "onDismount: constant EntityFlag.HAS_DASH_COOLDOWN",
+  "removeEffect: constant Effect.JUMP_BOOST",
+  "setEffect: constant Effect.JUMP_BOOST",
+  "tickVehicle: constant EntityFlag.CAN_DASH",
+  "tickVehicle: constant EntityFlag.HAS_DASH_COOLDOWN",
+  "tickVehicle: constant EntityFlag.SADDLED"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/HappyGhastVehicleComponent.java": [
+  "onDismount: constant EntityDataTypes.CONTROLLING_RIDER_SEAT_INDEX",
+  "onDismount: constant EntityDataTypes.SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING",
+  "onDismount: constant EntityDataTypes.SEAT_THIRD_PERSON_CAMERA_RADIUS",
+  "onMount: constant EntityDataTypes.CONTROLLING_RIDER_SEAT_INDEX",
+  "onMount: constant EntityDataTypes.SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING",
+  "onMount: constant EntityDataTypes.SEAT_LOCK_RIDER_ROTATION",
+  "onMount: constant EntityDataTypes.SEAT_LOCK_RIDER_ROTATION_DEGREES",
+  "onMount: constant EntityDataTypes.SEAT_THIRD_PERSON_CAMERA_RADIUS",
+  "tickVehicle: constant EMPTY",
+  "tickVehicle: constant LAVA",
+  "tickVehicle: constant WATER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/HorseVehicleComponent.java": [
+  "getInputVector: constant EntityFlag.STANDING",
+  "getInputVector: constant Vector3f.ZERO",
+  "removeEffect: constant Effect.JUMP_BOOST",
+  "setEffect: constant Effect.JUMP_BOOST",
+  "tickVehicle: constant EntityFlag.STANDING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/NautilusVehicleComponent.java": [
+  "onDismount: constant EntityFlag.HAS_DASH_COOLDOWN",
+  "setDashCooldown: constant EntityFlag.HAS_DASH_COOLDOWN",
+  "tickVehicle: constant EntityFlag.HAS_DASH_COOLDOWN"
+ ],
+ "core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java": [
+  "MAX_LOGICAL_FLUID_HEIGHT: constant BlockStateValues.NUM_FLUID_LEVELS",
+  "getInputVector: constant TrigMath.DEG_TO_RAD",
+  "sendServerboundMoveVehiclePacket: packet ServerboundMoveVehiclePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/event/type/SessionLoadResourcePacksEventImpl.java": [
+  "infoPacketEntries: packet ResourcePacksInfoPacket",
+  "orderedPacks: packet ResourcePackStackPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionDescription.java": [
+  "ID_PATTERN: text [a-z][a-z0-9-_]{0,63}",
+  "NAME_PATTERN: text ^[A-Za-z_.-]+$"
+ ],
+ "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionLoader.java": [
+  "EXTENSION_FILTER: text ^.+\\.jar$",
+  "extensionDescription: text extension.yml",
+  "loadAllExtensions: constant Compatibility.COMPATIBLE",
+  "loadAllExtensions: constant Compatibility.HUMAN_DIFFER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/impl/camera/CameraPresetRegistry.java": [
+  "builtInRoot: constant CameraDefinitions.CAMERA_PRESETS",
+  "create: constant CameraDefinitions.CAMERA_PRESETS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java": [
+  "Builder.checkTime: text  key frame time"
+ ],
+ "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java": [
+  "lookAt: text lookAt offset"
+ ],
+ "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraSet.java": [
+  "CommonBuilder.fov: text fov ease seconds",
+  "Free.Builder.lookAt: text lookAt offset"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/AnvilContainer.java": [
+  "checkForRename: packet ServerboundRenameItemPacket",
+  "typedName: constant ChatColor.ESCAPE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/Container.java": [
+  "getIntegratedPackTitlePrefix: text §z§1§r",
+  "getIntegratedPackTitlePrefix: text §z§2§r",
+  "getIntegratedPackTitlePrefix: text §z§3§r",
+  "getIntegratedPackTitlePrefix: text §z§4§r",
+  "getIntegratedPackTitlePrefix: text §z§5§r",
+  "getIntegratedPackTitlePrefix: text §z§6§r"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/CrafterContainer.java": [
+  "resultItem: constant GeyserItemStack.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java": [
+  "asIngredient: constant EmptySlotDisplay.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/PlayerInventory.java": [
+  "getEquipment: constant EquipmentSlot.BOOTS",
+  "getEquipment: constant EquipmentSlot.CHESTPLATE",
+  "getEquipment: constant EquipmentSlot.HELMET",
+  "getEquipment: constant EquipmentSlot.LEGGINGS",
+  "getEquipment: constant EquipmentSlot.MAIN_HAND",
+  "setItem: constant EntityEventType.FINISHED_CHARGING_ITEM",
+  "setItem: constant EntityFlag.USING_ITEM",
+  "setItem: constant Hand.MAIN_HAND",
+  "setItem: constant Items.CROSSBOW"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/click/Click.java": [
+  "DROP_ALL: constant DropItemAction.DROP_SELECTED_STACK",
+  "DROP_ONE: constant DropItemAction.DROP_FROM_SELECTED",
+  "LEFT: constant ClickItemAction.LEFT_CLICK",
+  "LEFT_BUNDLE: constant ClickItemAction.LEFT_CLICK",
+  "LEFT_BUNDLE_FROM_CURSOR: constant ClickItemAction.LEFT_CLICK",
+  "LEFT_OUTSIDE: constant ClickItemAction.LEFT_CLICK",
+  "LEFT_SHIFT: constant ShiftClickItemAction.LEFT_CLICK",
+  "RIGHT: constant ClickItemAction.RIGHT_CLICK",
+  "RIGHT_BUNDLE: constant ClickItemAction.RIGHT_CLICK",
+  "RIGHT_OUTSIDE: constant ClickItemAction.RIGHT_CLICK",
+  "SWAP_TO_HOTBAR_1: constant MoveToHotbarAction.SLOT_1",
+  "SWAP_TO_HOTBAR_1: name SWAP_TO_HOTBAR_1",
+  "SWAP_TO_HOTBAR_2: constant MoveToHotbarAction.SLOT_2",
+  "SWAP_TO_HOTBAR_2: name SWAP_TO_HOTBAR_2",
+  "SWAP_TO_HOTBAR_3: constant MoveToHotbarAction.SLOT_3",
+  "SWAP_TO_HOTBAR_3: name SWAP_TO_HOTBAR_3",
+  "SWAP_TO_HOTBAR_4: constant MoveToHotbarAction.SLOT_4",
+  "SWAP_TO_HOTBAR_4: name SWAP_TO_HOTBAR_4",
+  "SWAP_TO_HOTBAR_5: constant MoveToHotbarAction.SLOT_5",
+  "SWAP_TO_HOTBAR_5: name SWAP_TO_HOTBAR_5",
+  "SWAP_TO_HOTBAR_6: constant MoveToHotbarAction.SLOT_6",
+  "SWAP_TO_HOTBAR_6: name SWAP_TO_HOTBAR_6",
+  "SWAP_TO_HOTBAR_7: constant MoveToHotbarAction.SLOT_7",
+  "SWAP_TO_HOTBAR_7: name SWAP_TO_HOTBAR_7",
+  "SWAP_TO_HOTBAR_8: constant MoveToHotbarAction.SLOT_8",
+  "SWAP_TO_HOTBAR_8: name SWAP_TO_HOTBAR_8",
+  "SWAP_TO_HOTBAR_9: constant MoveToHotbarAction.SLOT_9",
+  "SWAP_TO_HOTBAR_9: name SWAP_TO_HOTBAR_9"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java": [
+  "ClickLimitException.ClickLimitException: text Too many inventory clicks this tick",
+  "execute: constant ContainerActionType.DROP_ITEM",
+  "getAffectedSlots: constant ContainerActionType.MOVE_TO_HOTBAR_SLOT",
+  "simulateAction: constant SWAP_TO_HOTBAR_1",
+  "simulateAction: constant SWAP_TO_HOTBAR_2",
+  "simulateAction: constant SWAP_TO_HOTBAR_3",
+  "simulateAction: constant SWAP_TO_HOTBAR_4",
+  "simulateAction: constant SWAP_TO_HOTBAR_5",
+  "simulateAction: constant SWAP_TO_HOTBAR_6",
+  "simulateAction: constant SWAP_TO_HOTBAR_7",
+  "simulateAction: constant SWAP_TO_HOTBAR_8",
+  "simulateAction: constant SWAP_TO_HOTBAR_9",
+  "stateIdHack: constant ContainerActionType.MOVE_TO_HOTBAR_SLOT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java": [
+  "combinations: constant ItemDescriptorWithCountComparator.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/updater/AnvilInventoryUpdater.java": [
+  "updateInventory: constant ContainerId.UI",
+  "updateInventory: packet InventorySlotPacket",
+  "updateInventoryState: packet ServerboundRenameItemPacket",
+  "updateSlot: constant ContainerId.UI",
+  "updateSlot: packet InventorySlotPacket",
+  "updateTargetSlot: constant ContainerId.UI",
+  "updateTargetSlot: packet InventorySlotPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/inventory/updater/CrafterInventoryUpdater.java": [
+  "updateInventory: constant CrafterInventoryTranslator.JAVA_RESULT_SLOT",
+  "updateSlot: constant CrafterInventoryTranslator.JAVA_RESULT_SLOT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/Items.java": [
+  "CAULDRON: constant Blocks.WATER_CAULDRON",
+  "GLOW_BERRIES: constant Blocks.CAVE_VINES",
+  "MELON_SEEDS: constant Blocks.MELON_STEM",
+  "OAK_HANGING_SIGN: constant Blocks.OAK_WALL_HANGING_SIGN",
+  "OAK_SIGN: constant Blocks.OAK_WALL_SIGN",
+  "PALE_OAK_HANGING_SIGN: constant Blocks.PALE_OAK_WALL_HANGING_SIGN",
+  "PALE_OAK_SIGN: constant Blocks.PALE_OAK_WALL_SIGN",
+  "POPLAR_HANGING_SIGN: constant Blocks.POPLAR_WALL_HANGING_SIGN",
+  "POPLAR_SIGN: constant Blocks.POPLAR_WALL_SIGN",
+  "PUMPKIN_SEEDS: constant Blocks.PUMPKIN_STEM",
+  "REDSTONE: constant Blocks.REDSTONE_WIRE",
+  "SWEET_BERRIES: constant Blocks.SWEET_BERRY_BUSH"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/TooltipOptions.java": [
+  "fromComponents: constant DataComponentTypes.TOOLTIP_DISPLAY",
+  "hideTooltip: constant DataComponentTypes.TOOLTIP_DISPLAY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/custom/ComponentConverters.java": [
+  "RESOLVABLE_NUMBER_DUMMY_KEY: text dummy",
+  "RESOLVABLE_NUMBER_DUMMY_KEY: text geyser"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/custom/GeyserCustomItemBedrockOptions.java": [
+  "Builder.iconData: constant CustomItemIcons.EMPTY",
+  "protectionValue: constant BODY",
+  "protectionValue: constant BOOTS",
+  "protectionValue: constant Builtin.ARMOR",
+  "protectionValue: constant CHESTPLATE",
+  "protectionValue: constant DataComponentTypes.ATTRIBUTE_MODIFIERS",
+  "protectionValue: constant DataComponentTypes.EQUIPPABLE",
+  "protectionValue: constant EquipmentSlotGroup.CHEST",
+  "protectionValue: constant EquipmentSlotGroup.FEET",
+  "protectionValue: constant EquipmentSlotGroup.HAND",
+  "protectionValue: constant EquipmentSlotGroup.HEAD",
+  "protectionValue: constant EquipmentSlotGroup.LEGS",
+  "protectionValue: constant HELMET",
+  "protectionValue: constant LEGGINGS",
+  "protectionValue: constant MAIN_HAND",
+  "protectionValue: constant OFF_HAND",
+  "protectionValue: constant SADDLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/custom/GeyserItemPredicateContext.java": [
+  "create: constant JavaRegistries.DIMENSION_TYPE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/ComponentHasher.java": [
+  "CLICK_EVENT: text path",
+  "DECORATION_STATE: constant NOT_SET",
+  "STYLE: constant State.NOT_SET"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java": [
+  "static: constant DataComponentTypes.ATTACK_ANIMATION",
+  "static: constant DataComponentTypes.BREAK_SOUND",
+  "static: constant DataComponentTypes.BUCKET_ENTITY_DATA",
+  "static: constant DataComponentTypes.CAN_BREAK",
+  "static: constant DataComponentTypes.CAN_PLACE_ON",
+  "static: constant DataComponentTypes.CONTAINER_LOOT",
+  "static: constant DataComponentTypes.CUSTOM_DATA",
+  "static: constant DataComponentTypes.DEATH_PROTECTION",
+  "static: constant DataComponentTypes.DEBUG_STICK_STATE",
+  "static: constant DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE",
+  "static: constant DataComponentTypes.GLIDER",
+  "static: constant DataComponentTypes.INTANGIBLE_PROJECTILE",
+  "static: constant DataComponentTypes.INTERACT_ANIMATION",
+  "static: constant DataComponentTypes.ITEM_MODEL",
+  "static: constant DataComponentTypes.ITEM_NAME",
+  "static: constant DataComponentTypes.LORE",
+  "static: constant DataComponentTypes.MAP_DECORATIONS",
+  "static: constant DataComponentTypes.MAP_ID",
+  "static: constant DataComponentTypes.MINIMUM_ATTACK_CHARGE",
+  "static: constant DataComponentTypes.NOTE_BLOCK_SOUND",
+  "static: constant DataComponentTypes.OMINOUS_BOTTLE_AMPLIFIER",
+  "static: constant DataComponentTypes.POTION_DURATION_SCALE",
+  "static: constant DataComponentTypes.RECIPES",
+  "static: constant DataComponentTypes.SIGN_TEXT_BACK",
+  "static: constant DataComponentTypes.SIGN_TEXT_FRONT",
+  "static: constant DataComponentTypes.STORED_ENCHANTMENTS",
+  "static: constant DataComponentTypes.SULFUR_CUBE_CONTENT",
+  "static: constant DataComponentTypes.TOOLTIP_STYLE",
+  "static: constant DataComponentTypes.USE_REMAINDER",
+  "static: constant DataComponentTypes.WAXED",
+  "static: constant MinecraftHasher.GLOBAL_POS",
+  "static: constant MinecraftHasher.NBT_MAP",
+  "static: constant MinecraftHasher.RESOLVABLE_PROFILE",
+  "static: constant RegistryHasher.VILLAGER_TYPE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/MapBuilder.java": [
+  "dispatch: text type",
+  "inlineNbtMap: constant MinecraftHasher.NBT_MAP"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/MinecraftHasher.java": [
+  "EQUIPMENT_SLOT: constant BODY",
+  "EQUIPMENT_SLOT: constant BOOTS",
+  "EQUIPMENT_SLOT: constant CHESTPLATE",
+  "EQUIPMENT_SLOT: constant HELMET",
+  "EQUIPMENT_SLOT: constant LEGGINGS",
+  "EQUIPMENT_SLOT: constant MAIN_HAND",
+  "EQUIPMENT_SLOT: constant OFF_HAND",
+  "EQUIPMENT_SLOT: constant SADDLE",
+  "EQUIPMENT_SLOT: text body",
+  "EQUIPMENT_SLOT: text chest",
+  "EQUIPMENT_SLOT: text feet",
+  "EQUIPMENT_SLOT: text head",
+  "EQUIPMENT_SLOT: text legs",
+  "EQUIPMENT_SLOT: text mainhand",
+  "EQUIPMENT_SLOT: text offhand",
+  "EQUIPMENT_SLOT: text saddle",
+  "EQUIPMENT_SLOT_GROUP: constant ANY",
+  "EQUIPMENT_SLOT_GROUP: constant ARMOR",
+  "EQUIPMENT_SLOT_GROUP: constant BODY",
+  "EQUIPMENT_SLOT_GROUP: constant CHEST",
+  "EQUIPMENT_SLOT_GROUP: constant FEET",
+  "EQUIPMENT_SLOT_GROUP: constant HAND",
+  "EQUIPMENT_SLOT_GROUP: constant HEAD",
+  "EQUIPMENT_SLOT_GROUP: constant LEGS",
+  "EQUIPMENT_SLOT_GROUP: constant MAIN_HAND",
+  "EQUIPMENT_SLOT_GROUP: constant OFF_HAND",
+  "EQUIPMENT_SLOT_GROUP: constant SADDLE",
+  "EQUIPMENT_SLOT_GROUP: text any",
+  "EQUIPMENT_SLOT_GROUP: text armor",
+  "EQUIPMENT_SLOT_GROUP: text body",
+  "EQUIPMENT_SLOT_GROUP: text chest",
+  "EQUIPMENT_SLOT_GROUP: text feet",
+  "EQUIPMENT_SLOT_GROUP: text hand",
+  "EQUIPMENT_SLOT_GROUP: text head",
+  "EQUIPMENT_SLOT_GROUP: text legs",
+  "EQUIPMENT_SLOT_GROUP: text mainhand",
+  "EQUIPMENT_SLOT_GROUP: text offhand",
+  "EQUIPMENT_SLOT_GROUP: text saddle",
+  "GAME_PROFILE_PROPERTY: text name",
+  "GAME_PROFILE_PROPERTY: text signature",
+  "GLOBAL_POS: text dimension",
+  "GLOBAL_POS: text pos",
+  "RESOLVABLE_PROFILE: text cape",
+  "RESOLVABLE_PROFILE: text elytra",
+  "RESOLVABLE_PROFILE: text id",
+  "RESOLVABLE_PROFILE: text model",
+  "RESOLVABLE_PROFILE: text name",
+  "RESOLVABLE_PROFILE: text properties",
+  "RESOLVABLE_PROFILE: text texture",
+  "dispatch: text type",
+  "filterable: text filtered",
+  "filterable: text raw",
+  "nbtObjectToCompressedString: text \\n *"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/RegistryHasher.java": [
+  "DATA_COMPONENT_KEY: constant KEY_REMOVAL",
+  "DATA_COMPONENT_VALUE: constant Unit.INSTANCE",
+  "KEY_HOLDER: constant MinecraftHasher.NBT_TAG",
+  "SWING_ANIMATION: constant Type.WHACK"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/data/ConsumeEffectType.java": [
+  "REMOVE_EFFECTS: constant RegistryHasher.EFFECT_ID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/hashing/data/ObjectContentsType.java": [
+  "ATLAS: constant SpriteObjectContents.DEFAULT_ATLAS",
+  "PLAYER: constant ComponentHasher.RESOLVABLE_PROFILE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/type/BlockItem.java": [
+  "translationKey: text block."
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/type/Item.java": [
+  "enchantmentName: constant EnchantmentTag.CURSE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/type/ShulkerBoxItem.java": [
+  "translateComponentsToBedrock: constant Items.AIR_ID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/type/WritableBookItem.java": [
+  "translateComponentsToBedrock: constant DataComponentTypes.WRITABLE_BOOK_CONTENT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/item/type/WrittenBookItem.java": [
+  "translateComponentsToBedrock: constant DataComponentTypes.WRITTEN_BOOK_CONTENT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java": [
+  "getDefaultGameMode: constant GameMode.SURVIVAL"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/MapColor.java": [
+  "COLOR_0: name COLOR_0",
+  "COLOR_100: name COLOR_100",
+  "COLOR_101: name COLOR_101",
+  "COLOR_102: name COLOR_102",
+  "COLOR_103: name COLOR_103",
+  "COLOR_104: name COLOR_104",
+  "COLOR_105: name COLOR_105",
+  "COLOR_106: name COLOR_106",
+  "COLOR_107: name COLOR_107",
+  "COLOR_108: name COLOR_108",
+  "COLOR_109: name COLOR_109",
+  "COLOR_10: name COLOR_10",
+  "COLOR_110: name COLOR_110",
+  "COLOR_111: name COLOR_111",
+  "COLOR_112: name COLOR_112",
+  "COLOR_113: name COLOR_113",
+  "COLOR_114: name COLOR_114",
+  "COLOR_115: name COLOR_115",
+  "COLOR_116: name COLOR_116",
+  "COLOR_117: name COLOR_117",
+  "COLOR_118: name COLOR_118",
+  "COLOR_119: name COLOR_119",
+  "COLOR_11: name COLOR_11",
+  "COLOR_120: name COLOR_120",
+  "COLOR_121: name COLOR_121",
+  "COLOR_122: name COLOR_122",
+  "COLOR_123: name COLOR_123",
+  "COLOR_124: name COLOR_124",
+  "COLOR_125: name COLOR_125",
+  "COLOR_126: name COLOR_126",
+  "COLOR_127: name COLOR_127",
+  "COLOR_128: name COLOR_128",
+  "COLOR_129: name COLOR_129",
+  "COLOR_12: name COLOR_12",
+  "COLOR_130: name COLOR_130",
+  "COLOR_131: name COLOR_131",
+  "COLOR_132: name COLOR_132",
+  "COLOR_133: name COLOR_133",
+  "COLOR_134: name COLOR_134",
+  "COLOR_135: name COLOR_135",
+  "COLOR_136: name COLOR_136",
+  "COLOR_137: name COLOR_137",
+  "COLOR_138: name COLOR_138",
+  "COLOR_139: name COLOR_139",
+  "COLOR_13: name COLOR_13",
+  "COLOR_140: name COLOR_140",
+  "COLOR_141: name COLOR_141",
+  "COLOR_142: name COLOR_142",
+  "COLOR_143: name COLOR_143",
+  "COLOR_144: name COLOR_144",
+  "COLOR_145: name COLOR_145",
+  "COLOR_146: name COLOR_146",
+  "COLOR_147: name COLOR_147",
+  "COLOR_148: name COLOR_148",
+  "COLOR_149: name COLOR_149",
+  "COLOR_14: name COLOR_14",
+  "COLOR_150: name COLOR_150",
+  "COLOR_151: name COLOR_151",
+  "COLOR_152: name COLOR_152",
+  "COLOR_153: name COLOR_153",
+  "COLOR_154: name COLOR_154",
+  "COLOR_155: name COLOR_155",
+  "COLOR_156: name COLOR_156",
+  "COLOR_157: name COLOR_157",
+  "COLOR_158: name COLOR_158",
+  "COLOR_159: name COLOR_159",
+  "COLOR_15: name COLOR_15",
+  "COLOR_160: name COLOR_160",
+  "COLOR_161: name COLOR_161",
+  "COLOR_162: name COLOR_162",
+  "COLOR_163: name COLOR_163",
+  "COLOR_164: name COLOR_164",
+  "COLOR_165: name COLOR_165",
+  "COLOR_166: name COLOR_166",
+  "COLOR_167: name COLOR_167",
+  "COLOR_168: name COLOR_168",
+  "COLOR_169: name COLOR_169",
+  "COLOR_16: name COLOR_16",
+  "COLOR_170: name COLOR_170",
+  "COLOR_171: name COLOR_171",
+  "COLOR_172: name COLOR_172",
+  "COLOR_173: name COLOR_173",
+  "COLOR_174: name COLOR_174",
+  "COLOR_175: name COLOR_175",
+  "COLOR_176: name COLOR_176",
+  "COLOR_177: name COLOR_177",
+  "COLOR_178: name COLOR_178",
+  "COLOR_179: name COLOR_179",
+  "COLOR_17: name COLOR_17",
+  "COLOR_180: name COLOR_180",
+  "COLOR_181: name COLOR_181",
+  "COLOR_182: name COLOR_182",
+  "COLOR_183: name COLOR_183",
+  "COLOR_184: name COLOR_184",
+  "COLOR_185: name COLOR_185",
+  "COLOR_186: name COLOR_186",
+  "COLOR_187: name COLOR_187",
+  "COLOR_188: name COLOR_188",
+  "COLOR_189: name COLOR_189",
+  "COLOR_18: name COLOR_18",
+  "COLOR_190: name COLOR_190",
+  "COLOR_191: name COLOR_191",
+  "COLOR_192: name COLOR_192",
+  "COLOR_193: name COLOR_193",
+  "COLOR_194: name COLOR_194",
+  "COLOR_195: name COLOR_195",
+  "COLOR_196: name COLOR_196",
+  "COLOR_197: name COLOR_197",
+  "COLOR_198: name COLOR_198",
+  "COLOR_199: name COLOR_199",
+  "COLOR_19: name COLOR_19",
+  "COLOR_1: name COLOR_1",
+  "COLOR_200: name COLOR_200",
+  "COLOR_201: name COLOR_201",
+  "COLOR_202: name COLOR_202",
+  "COLOR_203: name COLOR_203",
+  "COLOR_204: name COLOR_204",
+  "COLOR_205: name COLOR_205",
+  "COLOR_206: name COLOR_206",
+  "COLOR_207: name COLOR_207",
+  "COLOR_208: name COLOR_208",
+  "COLOR_209: name COLOR_209",
+  "COLOR_20: name COLOR_20",
+  "COLOR_210: name COLOR_210",
+  "COLOR_211: name COLOR_211",
+  "COLOR_212: name COLOR_212",
+  "COLOR_213: name COLOR_213",
+  "COLOR_214: name COLOR_214",
+  "COLOR_215: name COLOR_215",
+  "COLOR_216: name COLOR_216",
+  "COLOR_217: name COLOR_217",
+  "COLOR_218: name COLOR_218",
+  "COLOR_219: name COLOR_219",
+  "COLOR_21: name COLOR_21",
+  "COLOR_220: name COLOR_220",
+  "COLOR_221: name COLOR_221",
+  "COLOR_222: name COLOR_222",
+  "COLOR_223: name COLOR_223",
+  "COLOR_224: name COLOR_224",
+  "COLOR_225: name COLOR_225",
+  "COLOR_226: name COLOR_226",
+  "COLOR_227: name COLOR_227",
+  "COLOR_228: name COLOR_228",
+  "COLOR_229: name COLOR_229",
+  "COLOR_22: name COLOR_22",
+  "COLOR_230: name COLOR_230",
+  "COLOR_231: name COLOR_231",
+  "COLOR_232: name COLOR_232",
+  "COLOR_233: name COLOR_233",
+  "COLOR_234: name COLOR_234",
+  "COLOR_235: name COLOR_235",
+  "COLOR_236: name COLOR_236",
+  "COLOR_237: name COLOR_237",
+  "COLOR_238: name COLOR_238",
+  "COLOR_239: name COLOR_239",
+  "COLOR_23: name COLOR_23",
+  "COLOR_240: name COLOR_240",
+  "COLOR_241: name COLOR_241",
+  "COLOR_242: name COLOR_242",
+  "COLOR_243: name COLOR_243",
+  "COLOR_244: name COLOR_244",
+  "COLOR_245: name COLOR_245",
+  "COLOR_246: name COLOR_246",
+  "COLOR_247: name COLOR_247",
+  "COLOR_24: name COLOR_24",
+  "COLOR_25: name COLOR_25",
+  "COLOR_26: name COLOR_26",
+  "COLOR_27: name COLOR_27",
+  "COLOR_28: name COLOR_28",
+  "COLOR_29: name COLOR_29",
+  "COLOR_2: name COLOR_2",
+  "COLOR_30: name COLOR_30",
+  "COLOR_31: name COLOR_31",
+  "COLOR_32: name COLOR_32",
+  "COLOR_33: name COLOR_33",
+  "COLOR_34: name COLOR_34",
+  "COLOR_35: name COLOR_35",
+  "COLOR_36: name COLOR_36",
+  "COLOR_37: name COLOR_37",
+  "COLOR_38: name COLOR_38",
+  "COLOR_39: name COLOR_39",
+  "COLOR_3: name COLOR_3",
+  "COLOR_40: name COLOR_40",
+  "COLOR_41: name COLOR_41",
+  "COLOR_42: name COLOR_42",
+  "COLOR_43: name COLOR_43",
+  "COLOR_44: name COLOR_44",
+  "COLOR_45: name COLOR_45",
+  "COLOR_46: name COLOR_46",
+  "COLOR_47: name COLOR_47",
+  "COLOR_48: name COLOR_48",
+  "COLOR_49: name COLOR_49",
+  "COLOR_4: name COLOR_4",
+  "COLOR_50: name COLOR_50",
+  "COLOR_51: name COLOR_51",
+  "COLOR_52: name COLOR_52",
+  "COLOR_53: name COLOR_53",
+  "COLOR_54: name COLOR_54",
+  "COLOR_55: name COLOR_55",
+  "COLOR_56: name COLOR_56",
+  "COLOR_57: name COLOR_57",
+  "COLOR_58: name COLOR_58",
+  "COLOR_59: name COLOR_59",
+  "COLOR_5: name COLOR_5",
+  "COLOR_60: name COLOR_60",
+  "COLOR_61: name COLOR_61",
+  "COLOR_62: name COLOR_62",
+  "COLOR_63: name COLOR_63",
+  "COLOR_64: name COLOR_64",
+  "COLOR_65: name COLOR_65",
+  "COLOR_66: name COLOR_66",
+  "COLOR_67: name COLOR_67",
+  "COLOR_68: name COLOR_68",
+  "COLOR_69: name COLOR_69",
+  "COLOR_6: name COLOR_6",
+  "COLOR_70: name COLOR_70",
+  "COLOR_71: name COLOR_71",
+  "COLOR_72: name COLOR_72",
+  "COLOR_73: name COLOR_73",
+  "COLOR_74: name COLOR_74",
+  "COLOR_75: name COLOR_75",
+  "COLOR_76: name COLOR_76",
+  "COLOR_77: name COLOR_77",
+  "COLOR_78: name COLOR_78",
+  "COLOR_79: name COLOR_79",
+  "COLOR_7: name COLOR_7",
+  "COLOR_80: name COLOR_80",
+  "COLOR_81: name COLOR_81",
+  "COLOR_82: name COLOR_82",
+  "COLOR_83: name COLOR_83",
+  "COLOR_84: name COLOR_84",
+  "COLOR_85: name COLOR_85",
+  "COLOR_86: name COLOR_86",
+  "COLOR_87: name COLOR_87",
+  "COLOR_88: name COLOR_88",
+  "COLOR_89: name COLOR_89",
+  "COLOR_8: name COLOR_8",
+  "COLOR_90: name COLOR_90",
+  "COLOR_91: name COLOR_91",
+  "COLOR_92: name COLOR_92",
+  "COLOR_93: name COLOR_93",
+  "COLOR_94: name COLOR_94",
+  "COLOR_95: name COLOR_95",
+  "COLOR_96: name COLOR_96",
+  "COLOR_97: name COLOR_97",
+  "COLOR_98: name COLOR_98",
+  "COLOR_99: name COLOR_99",
+  "COLOR_9: name COLOR_9",
+  "fromId: constant COLOR_0"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/WorldManager.java": [
+  "setDefaultGameMode: text defaultgamemode ",
+  "setDifficulty: text difficulty "
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/property/ChestType.java": [
+  "LEFT: name LEFT",
+  "RIGHT: name RIGHT",
+  "SINGLE: name SINGLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java": [
+  "DOWN_EAST: name DOWN_EAST",
+  "DOWN_NORTH: name DOWN_NORTH",
+  "DOWN_SOUTH: name DOWN_SOUTH",
+  "DOWN_WEST: name DOWN_WEST",
+  "EAST_UP: name EAST_UP",
+  "NORTH_UP: name NORTH_UP",
+  "SOUTH_UP: name SOUTH_UP",
+  "UP_EAST: name UP_EAST",
+  "UP_NORTH: name UP_NORTH",
+  "UP_SOUTH: name UP_SOUTH",
+  "UP_WEST: name UP_WEST",
+  "WEST_UP: name WEST_UP"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/property/Properties.java": [
+  "AGE_15: text age",
+  "AGE_1: text age",
+  "AGE_25: text age",
+  "AGE_2: text age",
+  "AGE_3: text age",
+  "AGE_4: text age",
+  "AGE_5: text age",
+  "AGE_7: text age",
+  "ATTACHED: text attached",
+  "ATTACH_FACE: text ceiling",
+  "ATTACH_FACE: text face",
+  "ATTACH_FACE: text floor",
+  "ATTACH_FACE: text wall",
+  "BAMBOO_LEAVES: text large",
+  "BAMBOO_LEAVES: text leaves",
+  "BAMBOO_LEAVES: text small",
+  "BED_PART: text foot",
+  "BED_PART: text head",
+  "BED_PART: text part",
+  "BELL_ATTACHMENT: text attachment",
+  "BELL_ATTACHMENT: text ceiling",
+  "BELL_ATTACHMENT: text double_wall",
+  "BELL_ATTACHMENT: text floor",
+  "BELL_ATTACHMENT: text single_wall",
+  "BERRIES: text berries",
+  "BITES: text bites",
+  "BLOOM: text bloom",
+  "BOTTOM: text bottom",
+  "CANDLES: text candles",
+  "CAN_SUMMON: text can_summon",
+  "CONDITIONAL: text conditional",
+  "COPPER_GOLEM_POSE: text copper_golem_pose",
+  "COPPER_GOLEM_POSE: text running",
+  "COPPER_GOLEM_POSE: text sitting",
+  "COPPER_GOLEM_POSE: text standing",
+  "CRACKED: text cracked",
+  "CRAFTING: text crafting",
+  "CREAKING_HEART_STATE: text awake",
+  "CREAKING_HEART_STATE: text creaking_heart_state",
+  "CREAKING_HEART_STATE: text dormant",
+  "CREAKING_HEART_STATE: text uprooted",
+  "DELAY: text delay",
+  "DISARMED: text disarmed",
+  "DISTANCE: text distance",
+  "DOOR_HINGE: text hinge",
+  "DOOR_HINGE: text left",
+  "DOOR_HINGE: text right",
+  "DOUBLE_BLOCK_HALF: text half",
+  "DOUBLE_BLOCK_HALF: text lower",
+  "DOUBLE_BLOCK_HALF: text upper",
+  "DRAG: text drag",
+  "DRIED_GHAST_HYDRATION_LEVELS: text hydration",
+  "DUSTED: text dusted",
+  "EAST_REDSTONE: text side",
+  "EAST_WALL: text low",
+  "EAST_WALL: text tall",
+  "EGGS: text eggs",
+  "ENABLED: text enabled",
+  "EXTENDED: text extended",
+  "EYE: text eye",
+  "FLOWER_AMOUNT: text flower_amount",
+  "HALF: text bottom",
+  "HALF: text half",
+  "HALF: text top",
+  "HANGING: text hanging",
+  "HAS_BOOK: text has_book",
+  "HAS_BOTTLE_0: text has_bottle_0",
+  "HAS_BOTTLE_1: text has_bottle_1",
+  "HAS_BOTTLE_2: text has_bottle_2",
+  "HAS_RECORD: text has_record",
+  "HATCH: text hatch",
+  "INVERTED: text inverted",
+  "IN_WALL: text in_wall",
+  "LAYERS: text layers",
+  "LEVEL_HONEY: text honey_level",
+  "LIT: text lit",
+  "LOCKED: text locked",
+  "MODE_COMPARATOR: text compare",
+  "MODE_COMPARATOR: text mode",
+  "MODE_COMPARATOR: text subtract",
+  "MOISTURE: text moisture",
+  "NATURAL: text natural",
+  "NORTH_REDSTONE: text side",
+  "NORTH_WALL: text low",
+  "NORTH_WALL: text tall",
+  "NOTE: text note",
+  "NOTEBLOCK_INSTRUMENT: text banjo",
+  "NOTEBLOCK_INSTRUMENT: text basedrum",
+  "NOTEBLOCK_INSTRUMENT: text bass",
+  "NOTEBLOCK_INSTRUMENT: text bell",
+  "NOTEBLOCK_INSTRUMENT: text bit",
+  "NOTEBLOCK_INSTRUMENT: text chime",
+  "NOTEBLOCK_INSTRUMENT: text cow_bell",
+  "NOTEBLOCK_INSTRUMENT: text creeper",
+  "NOTEBLOCK_INSTRUMENT: text custom_head",
+  "NOTEBLOCK_INSTRUMENT: text didgeridoo",
+  "NOTEBLOCK_INSTRUMENT: text dragon",
+  "NOTEBLOCK_INSTRUMENT: text flute",
+  "NOTEBLOCK_INSTRUMENT: text guitar",
+  "NOTEBLOCK_INSTRUMENT: text harp",
+  "NOTEBLOCK_INSTRUMENT: text hat",
+  "NOTEBLOCK_INSTRUMENT: text instrument",
+  "NOTEBLOCK_INSTRUMENT: text iron_xylophone",
+  "NOTEBLOCK_INSTRUMENT: text piglin",
+  "NOTEBLOCK_INSTRUMENT: text pling",
+  "NOTEBLOCK_INSTRUMENT: text skeleton",
+  "NOTEBLOCK_INSTRUMENT: text snare",
+  "NOTEBLOCK_INSTRUMENT: text trumpet",
+  "NOTEBLOCK_INSTRUMENT: text trumpet_exposed",
+  "NOTEBLOCK_INSTRUMENT: text trumpet_oxidized",
+  "NOTEBLOCK_INSTRUMENT: text trumpet_weathered",
+  "NOTEBLOCK_INSTRUMENT: text wither_skeleton",
+  "NOTEBLOCK_INSTRUMENT: text xylophone",
+  "NOTEBLOCK_INSTRUMENT: text zombie",
+  "OCCUPIED: text occupied",
+  "OMINOUS: text ominous",
+  "OPEN: text open",
+  "PERSISTENT: text persistent",
+  "PICKLES: text pickles",
+  "PISTON_TYPE: text normal",
+  "PISTON_TYPE: text sticky",
+  "PLAYLIST_MODE: text playlist_mode",
+  "POTENT_SULFUR_STATE: text continuous",
+  "POTENT_SULFUR_STATE: text dormant",
+  "POTENT_SULFUR_STATE: text dry",
+  "POTENT_SULFUR_STATE: text erupting",
+  "POTENT_SULFUR_STATE: text potent_sulfur_state",
+  "POTENT_SULFUR_STATE: text wet",
+  "POWER: text power",
+  "POWERED: text powered",
+  "RAIL_SHAPE: text ascending_east",
+  "RAIL_SHAPE: text ascending_north",
+  "RAIL_SHAPE: text ascending_south",
+  "RAIL_SHAPE: text ascending_west",
+  "RAIL_SHAPE: text east_west",
+  "RAIL_SHAPE: text north_east",
+  "RAIL_SHAPE: text north_south",
+  "RAIL_SHAPE: text north_west",
+  "RAIL_SHAPE: text shape",
+  "RAIL_SHAPE: text south_east",
+  "RAIL_SHAPE: text south_west",
+  "RAIL_SHAPE_STRAIGHT: text ascending_east",
+  "RAIL_SHAPE_STRAIGHT: text ascending_north",
+  "RAIL_SHAPE_STRAIGHT: text ascending_south",
+  "RAIL_SHAPE_STRAIGHT: text ascending_west",
+  "RAIL_SHAPE_STRAIGHT: text east_west",
+  "RAIL_SHAPE_STRAIGHT: text north_south",
+  "RAIL_SHAPE_STRAIGHT: text shape",
+  "RESPAWN_ANCHOR_CHARGES: text charges",
+  "ROTATION_16: text rotation",
+  "SCULK_SENSOR_PHASE: text active",
+  "SCULK_SENSOR_PHASE: text cooldown",
+  "SCULK_SENSOR_PHASE: text inactive",
+  "SCULK_SENSOR_PHASE: text sculk_sensor_phase",
+  "SEGMENT_AMOUNT: text segment_amount",
+  "SHORT: text short",
+  "SHRIEKING: text shrieking",
+  "SIDE_CHAIN_PART: text center",
+  "SIDE_CHAIN_PART: text left",
+  "SIDE_CHAIN_PART: text right",
+  "SIDE_CHAIN_PART: text side_chain",
+  "SIDE_CHAIN_PART: text unconnected",
+  "SIGNAL_FIRE: text signal_fire",
+  "SLAB_TYPE: text bottom",
+  "SLAB_TYPE: text double",
+  "SLAB_TYPE: text top",
+  "SLOT_0_OCCUPIED: text slot_0_occupied",
+  "SLOT_1_OCCUPIED: text slot_1_occupied",
+  "SLOT_2_OCCUPIED: text slot_2_occupied",
+  "SLOT_3_OCCUPIED: text slot_3_occupied",
+  "SLOT_4_OCCUPIED: text slot_4_occupied",
+  "SLOT_5_OCCUPIED: text slot_5_occupied",
+  "SNOWY: text snowy",
+  "SOUTH_REDSTONE: text side",
+  "SOUTH_WALL: text low",
+  "SOUTH_WALL: text tall",
+  "SPELEOTHEM_THICKNESS: text base",
+  "SPELEOTHEM_THICKNESS: text frustum",
+  "SPELEOTHEM_THICKNESS: text middle",
+  "SPELEOTHEM_THICKNESS: text thickness",
+  "SPELEOTHEM_THICKNESS: text tip",
+  "SPELEOTHEM_THICKNESS: text tip_merge",
+  "STABILITY_DISTANCE: text distance",
+  "STAGE: text stage",
+  "STAIRS_SHAPE: text inner_left",
+  "STAIRS_SHAPE: text inner_right",
+  "STAIRS_SHAPE: text outer_left",
+  "STAIRS_SHAPE: text outer_right",
+  "STAIRS_SHAPE: text shape",
+  "STAIRS_SHAPE: text straight",
+  "STRUCTUREBLOCK_MODE: text corner",
+  "STRUCTUREBLOCK_MODE: text load",
+  "STRUCTUREBLOCK_MODE: text mode",
+  "STRUCTUREBLOCK_MODE: text save",
+  "TEST_BLOCK_MODE: text accept",
+  "TEST_BLOCK_MODE: text fail",
+  "TEST_BLOCK_MODE: text log",
+  "TEST_BLOCK_MODE: text mode",
+  "TILT: text full",
+  "TILT: text partial",
+  "TILT: text tilt",
+  "TILT: text unstable",
+  "TIP: text tip",
+  "TRIAL_SPAWNER_STATE: text active",
+  "TRIAL_SPAWNER_STATE: text cooldown",
+  "TRIAL_SPAWNER_STATE: text ejecting_reward",
+  "TRIAL_SPAWNER_STATE: text inactive",
+  "TRIAL_SPAWNER_STATE: text trial_spawner_state",
+  "TRIAL_SPAWNER_STATE: text waiting_for_players",
+  "TRIAL_SPAWNER_STATE: text waiting_for_reward_ejection",
+  "TRIGGERED: text triggered",
+  "UNSTABLE: text unstable",
+  "VAULT_STATE: text active",
+  "VAULT_STATE: text ejecting",
+  "VAULT_STATE: text inactive",
+  "VAULT_STATE: text unlocking",
+  "VAULT_STATE: text vault_state",
+  "WEST_REDSTONE: text side",
+  "WEST_WALL: text low",
+  "WEST_WALL: text tall"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java": [
+  "Builder.pushReaction: constant PistonBehavior.PUSH_PULL",
+  "sendBlockUpdatePacket: constant Flag.NEIGHBORS",
+  "sendBlockUpdatePacket: constant Flag.NETWORK"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java": [
+  "createTag: constant NbtList.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java": [
+  "updateBlock: text lower"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java": [
+  "updateBlock: constant Flag.NEIGHBORS",
+  "updateBlock: constant Flag.NETWORK",
+  "updateBlock: constant Flag.PRIORITY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java": [
+  "Type.CREEPER: name CREEPER",
+  "Type.DRAGON: name DRAGON",
+  "Type.PIGLIN: name PIGLIN",
+  "Type.SKELETON: name SKELETON",
+  "Type.WITHER_SKELETON: name WITHER_SKELETON",
+  "Type.ZOMBIE: name ZOMBIE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/chunk/bitarray/BitArrayVersion.java": [
+  "createArray: constant SingletonBitArray.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/gamerule/GameRule.java": [
+  "Bool.adapter: constant TypeAdapter.BOOLEAN",
+  "Int.adapter: constant TypeAdapter.INTEGER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/particle/ParticleColor.java": [
+  "Random.PHASE: constant Math.PI"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/particle/ParticleMapping.java": [
+  "builtIn: constant Vector3f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/physics/BoundingBox.java": [
+  "getMaxOffset: constant Axis.VALUES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java": [
+  "DECIMAL_FORMAT: text #.#####"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java": [
+  "onQuery: text <IP address withheld>",
+  "onQuery: text MCPE",
+  "onQuery: text Survival"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/ConnectionRequests.java": [
+  "accept: text <IP address withheld>",
+  "accept: text <Proxy IP address withheld>"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/GeyserNetwork.java": [
+  "matches: text :*",
+  "unknownPacket: packet UnknownPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/RaknetServer.java": [
+  "TRANSPORT: constant TransportHelper.TRANSPORT_TYPE",
+  "createBootstrap: constant DEFAULT_GLOBAL_PACKET_LIMIT",
+  "createBootstrap: constant DEFAULT_PACKET_LIMIT",
+  "createBootstrap: text Geyser.MaxConnectionsPerAddress",
+  "createBootstrap: text Geyser.RakGlobalPacketLimit",
+  "createBootstrap: text Geyser.RakPacketLimit",
+  "createBootstrap: text disableNativeEventLoop"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/CodecProcessor.java": [
+  "updateCodec: text 1.26.40",
+  "updateCodec: text 1.26.41",
+  "updateCodec: text 1.26.42",
+  "updateCodec: text 1.26.43"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/GameProtocol.java": [
+  "DEFAULT_JAVA_CODEC: constant MinecraftCodec.CODEC",
+  "is26_50orHigher: constant Bedrock_v2193.CODEC",
+  "is26_60orHigher: constant Bedrock_v2225.CODEC",
+  "static: constant Bedrock_v2168_hotfix4.CODEC"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java": [
+  "exceptionCaught: text <IP address withheld>"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/LoggingPacketHandler.java": [
+  "onDisconnect: constant BedrockDisconnectReasons.CLOSED",
+  "onDisconnect: constant BedrockDisconnectReasons.TIMEOUT",
+  "onDisconnect: text geyser.network.disconnect.closed_by_remote_peer",
+  "onDisconnect: text geyser.network.disconnect.timed_out"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/LoginPacketHandler.java": [
+  "ENCRYPTED_INPUT_MARKER: text geyser-encrypted-input-marker",
+  "LoginPacketHandler: constant Zlib.RAW",
+  "finishLogin: constant BlockRegistries.BLOCKS",
+  "finishLogin: constant Registries.ITEMS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java": [
+  "handle: constant Vector2f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java": [
+  "CONNECTION_GATE: text geyser-connection-gate",
+  "ConnectionGate.logSignaled: text <IP address withheld>",
+  "preInitChannel: constant PacketDirection.ATTRIBUTE",
+  "preInitChannel: constant PacketDirection.CLIENT_BOUND"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java": [
+  "bytes: text %.1f KiB",
+  "bytes: text %.1f MiB",
+  "details: text   Gap reports from the client: ",
+  "details: text   Retransmitted: ",
+  "details: text   Windows: congestion ",
+  "details: text  chunks (",
+  "details: text  chunks in flight), ",
+  "details: text  fast retransmits), timeouts: ",
+  "details: text  ms, retransmit timeout ",
+  "details: text  to send (",
+  "details: text , client receive ",
+  "summary: text  ms, queued ",
+  "summary: text , retransmitted ",
+  "summary: text , timeouts "
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java": [
+  "HEADER_NAME: text [!#$%&'*+.^_`|~0-9A-Za-z-]+",
+  "collectServerStatus: text 127.0.0.1",
+  "start: text  because the Java server already uses it. ",
+  "start: text Built-in signaling cannot use port ",
+  "startInbuilt: constant NetherChannelOption.NETHER_SERVER_ICE_ADDRESS",
+  "startInbuilt: constant NetherChannelOption.NETHER_SERVER_PREFER_PROXIED_ADDRESS",
+  "startInbuilt: constant NetherChannelOption.NETHER_SERVER_PROXY_PROTOCOL",
+  "startInbuilt: constant TransportHelper.TRANSPORT_TYPE",
+  "startInbuilt: text NetherNet Built-in Signaling",
+  "startInbuilt: text http://",
+  "startProvider: constant TransportHelper.TRANSPORT_TYPE",
+  "startProvider: constant URI",
+  "startProvider: text NetherNet Provider",
+  "storeOperatorAction: text posix",
+  "storeOperatorAction: text rw-------"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporter.java": [
+  "STATE: text state",
+  "report: constant AdmissionPrincipal.KEY",
+  "state: constant AdmissionPrincipal.KEY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakConnectionRequestHandler.java": [
+  "channelRead: constant ID_OPEN_CONNECTION_REQUEST_1",
+  "sendConnectionBanned: constant ID_CONNECTION_BANNED",
+  "sendConnectionBanned: packet DatagramPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/pack/CustomBiomeResourcePackManager.java": [
+  "MIN_ENGINE_VERSION: text [1, 26, 0]",
+  "fogJson: text #050533",
+  "hex: text #%06X",
+  "manifestJson: text \n            {\n              \"format_version\": 2,\n              \"header\": {\n                \"name\": \"Geyser Custom Biomes\",\n                \"description\": \"Client-side visuals for custom biomes registered through the Geyser API\",\n                \"uuid\": \"%s\",\n                \"version\": [1, 0, 0],\n                \"min_engine_version\": %s\n              },\n              \"modules\": [\n                {\n                  \"type\": \"resources\",\n                  \"uuid\": \"%s\",\n                  \"version\": [1, 0, 0]\n                }\n              ],\n              \"capabilities\": [\"pbr\"]\n            }\n            "
+ ],
+ "core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java": [
+  "Version.VersionDeserializer.deserialize: text \\."
+ ],
+ "core/src/main/java/org/geysermc/geyser/pack/SkullResourcePackManager.java": [
+  "addAttachables: constant BlockRegistries.CUSTOM_SKULLS",
+  "addAttachables: text skull_resource_pack/attachables/",
+  "addBaseResources: text assets/geyser/icon.png",
+  "addBaseResources: text bedrock/skull_resource_pack_files.txt",
+  "addFloorGeometries: text skull_resource_pack/models/blocks/player_skull_floor_",
+  "addSkinTextures: text skull_resource_pack/textures/blocks/",
+  "createResourcePack: constant BlockRegistries.CUSTOM_SKULLS",
+  "fillTerrainTextureJson: text \"geyser.%s_player_skin\":{\"textures\":\"textures/blocks/%s\"},\n",
+  "generatePackUUIDs: text SHA-256"
+ ],
+ "core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java": [
+  "run: constant HAProxyProxiedProtocol.TCP4",
+  "run: constant HAProxyProxiedProtocol.TCP6"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java": [
+  "COLLISIONS: text mappings/collisions.nbt",
+  "COLLISIONS: text org.geysermc.geyser.translator.collision.CollisionRemapper",
+  "SHAPES: text mappings/block_shapes.nbt",
+  "populate: constant Blocks.VAULT",
+  "populate: constant Stage.CUSTOM_REGISTRATION",
+  "populate: constant Stage.DEFINITION",
+  "populate: constant Stage.INIT_BEDROCK",
+  "populate: constant Stage.INIT_JAVA",
+  "populate: constant Stage.NON_VANILLA_REGISTRATION",
+  "populate: constant Stage.POST_INIT",
+  "populate: constant Stage.PRE_INIT",
+  "populate: constant Stage.VANILLA_REGISTRATION"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/Registries.java": [
+  "BEDROCK_ENTITY_IDENTIFIERS: constant RegistryLoaders.NBT",
+  "BEDROCK_ENTITY_IDENTIFIERS: text bedrock/entity_identifiers.dat",
+  "BIOMES_NBT: constant RegistryLoaders.NBT",
+  "BIOMES_NBT: text bedrock/biome_definitions.dat",
+  "BLOCK_ENTITIES: text org.geysermc.geyser.translator.level.block.entity.BlockEntity",
+  "DECORATED_POT_ASSETS: text mappings/decorated_pot_patterns.json",
+  "MAP_DECORATION_MAPPINGS: text mappings/map_decorations.json",
+  "SOUNDS: text mappings/sounds.json",
+  "SOUND_LEVEL_EVENTS: text mappings/effects.json",
+  "SOUND_TRANSLATORS: text org.geysermc.geyser.translator.sound.SoundTranslator",
+  "populate: text minecraft:consolidated_features"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistries.java": [
+  "BUILT_IN_ROOT: text root"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistryLookup.java": [
+  "constructMissingException: text  in Java registry ",
+  "constructMissingException: text Missing ",
+  "constructMissingIdException: text ID ",
+  "constructMissingKeyException: text key ",
+  "constructMissingObjectException: text object "
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/java/RegistryEntryData.java": [
+  "bind: text  twice!",
+  "bind: text Tried to bind registry entry "
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/java/RegistryUnit.java": [
+  "INSTANCE: name INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/java/reader/JavaRegistryReader.java": [
+  "UNIT: constant RegistryUnit.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/loader/BiomeLoader.java": [
+  "ColorTypeAdapter.read: constant JsonToken.NULL"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java": [
+  "PACK_MATCHER: text glob:**.{zip,mcpack}"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsType.java": [
+  "create: constant MappingsConfigReader.OPTIONS_KEY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/components/DataComponentReaders.java": [
+  "static: constant JavaPiercingWeaponImpl.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/components/readers/UnitReader.java": [
+  "unit: constant Unit.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/definition/ItemDefinitionReaders.java": [
+  "readDefinition: constant NodeReader.ITEM_DEFINITION_READER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/definition/LegacyDefinitionReader.java": [
+  "readDefinition: text legacy item definition"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/definition/SingleDefinitionReader.java": [
+  "readDefinition: text single item definition"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/util/NodeReader.java": [
+  "GEYSER_IDENTIFIER: constant Identifier.DEFAULT_NAMESPACE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/skull/SkullMappingsReader_v1.java": [
+  "read: constant NodeReader.NON_EMPTY_STRING"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java": [
+  "Stage.INIT_BEDROCK: name INIT_BEDROCK",
+  "Stage.INIT_JAVA: name INIT_JAVA",
+  "Stage.POST_INIT: name POST_INIT",
+  "Stage.PRE_INIT: name PRE_INIT",
+  "buildBedrockState: text bedrock_identifier",
+  "populate: constant INIT_BEDROCK",
+  "populate: constant INIT_JAVA",
+  "populate: constant POST_INIT",
+  "populate: constant PRE_INIT",
+  "registerBedrockBlocks: constant Bedrock_v2168.CODEC",
+  "registerBedrockBlocks: constant BlockRegistries.CUSTOM_BLOCKS",
+  "registerBedrockBlocks: constant Blocks.BAMBOO",
+  "registerBedrockBlocks: constant Blocks.BUBBLE_COLUMN",
+  "registerBedrockBlocks: constant Blocks.JIGSAW",
+  "registerBedrockBlocks: constant Blocks.KELP",
+  "registerBedrockBlocks: constant Blocks.KELP_PLANT",
+  "registerBedrockBlocks: constant Blocks.NETHER_PORTAL",
+  "registerBedrockBlocks: constant Blocks.POINTED_DRIPSTONE",
+  "registerBedrockBlocks: constant Blocks.SEAGRASS",
+  "registerBedrockBlocks: constant Blocks.STRUCTURE_BLOCK",
+  "registerBedrockBlocks: constant Blocks.TALL_SEAGRASS",
+  "registerBedrockBlocks: constant ConversionHelpers.TWENTY_SIX_FIFTY",
+  "registerBedrockBlocks: constant ConversionHelpers.TWENTY_SIX_FORTY",
+  "registerBedrockBlocks: constant ConversionHelpers.TWENTY_SIX_SIXTY",
+  "registerBedrockBlocks: text 26_40",
+  "registerBedrockBlocks: text 26_50",
+  "registerBedrockBlocks: text 26_60",
+  "registerBedrockBlocks: text 26_70",
+  "registerBedrockBlocks: text bedrock/block_palette.%s.nbt",
+  "registerBedrockBlocks: text bedrock/data_driven_blocks.%s.nbt",
+  "registerBedrockBlocks: text minecraft:command_block[conditional=false,facing=north]",
+  "registerBedrockBlocks: text minecraft:frame",
+  "registerBedrockBlocks: text minecraft:glow_frame",
+  "registerBedrockBlocks: text minecraft:moving_piston[facing=north,type=normal]",
+  "registerBedrockBlocks: text minecraft:spawner",
+  "registerBedrockBlocks: text minecraft:water[level=0]",
+  "registerBedrockBlocks: text name_hash",
+  "registerBedrockBlocks: text network_id",
+  "registerJavaBlocks: text bedrock_mappings",
+  "registerJavaBlocks: text mappings/blocks.nbt"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/CreativeItemRegistryPopulator.java": [
+  "createItemData: text block_id",
+  "createItemData: text minecraft:lodestone_compass",
+  "createItemData: text name_hash",
+  "createItemData: text network_id"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBiomeRegistryPopulator.java": [
+  "registerServerBiomes: constant BiomeTranslator.UNKNOWN_BIOME"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java": [
+  "populateNonVanilla: constant JAVA_BLOCKS_SIZE",
+  "populateNonVanilla: constant MIN_CUSTOM_RUNTIME_ID",
+  "populateNonVanilla: constant PistonBehavior.PUSH_PULL",
+  "populateVanilla: constant BlockRegistries.CUSTOM_SKULLS",
+  "registration: constant BlockRegistries.CUSTOM_BLOCKS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/CustomItemRegistryPopulator.java": [
+  "computeConsumableProperties: constant NbtMap.EMPTY",
+  "computeToolProperties: constant NbtMap.EMPTY",
+  "createComponentNbt: number 65280"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java": [
+  "SKULL_HASH_PATTERN: text ^[a-fA-F0-9]+$"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java": [
+  "load: text mappings/item_data_components.json",
+  "parseComponent: text allows_direct_over_network",
+  "parseComponent: text holder",
+  "parseComponent: text holder_set"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java": [
+  "populate: constant Bedrock_v2168.CODEC",
+  "populate: constant BlockRegistries.CUSTOM_BLOCKS",
+  "populate: constant TooltipOptions.ALL_SHOWN",
+  "populate: text 26_40",
+  "populate: text 26_50",
+  "populate: text 26_60",
+  "populate: text 26_70",
+  "populate: text block.",
+  "populate: text minecraft:light_block_",
+  "populate: text minecraft:lodestone_compass"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java": [
+  "populate: constant Bedrock_v2168.CODEC"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/Bedrock26_40.java": [
+  "Bedrock26_40: constant Blocks.ANDESITE_SLAB",
+  "Bedrock26_40: constant Blocks.ANDESITE_STAIRS",
+  "Bedrock26_40: constant Blocks.BAMBOO_SLAB",
+  "Bedrock26_40: constant Blocks.BAMBOO_STAIRS",
+  "Bedrock26_40: constant Blocks.BLACKSTONE_SLAB",
+  "Bedrock26_40: constant Blocks.BLACKSTONE_STAIRS",
+  "Bedrock26_40: constant Blocks.BLACK_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.BLACK_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.BLACK_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.BLACK_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.BLUE_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.BLUE_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.BLUE_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.BLUE_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.BROWN_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.BROWN_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.BROWN_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.BROWN_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.CINNABAR_SLAB",
+  "Bedrock26_40: constant Blocks.CINNABAR_STAIRS",
+  "Bedrock26_40: constant Blocks.CRIMSON_SLAB",
+  "Bedrock26_40: constant Blocks.CRIMSON_STAIRS",
+  "Bedrock26_40: constant Blocks.CYAN_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.CYAN_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.CYAN_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.CYAN_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.DARK_PRISMARINE_SLAB",
+  "Bedrock26_40: constant Blocks.DARK_PRISMARINE_STAIRS",
+  "Bedrock26_40: constant Blocks.GRANITE_SLAB",
+  "Bedrock26_40: constant Blocks.GRANITE_STAIRS",
+  "Bedrock26_40: constant Blocks.GRAY_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.GRAY_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.GRAY_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.GRAY_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.GREEN_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.GREEN_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.GREEN_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.GREEN_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.LIGHT_BLUE_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.LIGHT_BLUE_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.LIGHT_GRAY_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.LIGHT_GRAY_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.LIGHT_GRAY_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.LIGHT_GRAY_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.LIME_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.LIME_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.MAGENTA_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.MAGENTA_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.MAGENTA_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.MAGENTA_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.ORANGE_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.ORANGE_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.ORANGE_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.ORANGE_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.PINK_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.PINK_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.PINK_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.PINK_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.POLISHED_ANDESITE_SLAB",
+  "Bedrock26_40: constant Blocks.POLISHED_ANDESITE_STAIRS",
+  "Bedrock26_40: constant Blocks.POLISHED_GRANITE_SLAB",
+  "Bedrock26_40: constant Blocks.POLISHED_GRANITE_STAIRS",
+  "Bedrock26_40: constant Blocks.PRISMARINE_BRICK_SLAB",
+  "Bedrock26_40: constant Blocks.PRISMARINE_SLAB",
+  "Bedrock26_40: constant Blocks.PRISMARINE_STAIRS",
+  "Bedrock26_40: constant Blocks.PURPLE_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.PURPLE_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.PURPLE_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.PURPLE_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.PURPUR_SLAB",
+  "Bedrock26_40: constant Blocks.PURPUR_STAIRS",
+  "Bedrock26_40: constant Blocks.RED_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.RED_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.RED_SANDSTONE_SLAB",
+  "Bedrock26_40: constant Blocks.RED_SANDSTONE_STAIRS",
+  "Bedrock26_40: constant Blocks.RED_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.RED_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.SMOOTH_QUARTZ_SLAB",
+  "Bedrock26_40: constant Blocks.SMOOTH_QUARTZ_STAIRS",
+  "Bedrock26_40: constant Blocks.WARPED_SLAB",
+  "Bedrock26_40: constant Blocks.WARPED_STAIRS",
+  "Bedrock26_40: constant Blocks.WHITE_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.WHITE_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.WHITE_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.WHITE_WOOL_STAIRS",
+  "Bedrock26_40: constant Blocks.YELLOW_CONCRETE_SLAB",
+  "Bedrock26_40: constant Blocks.YELLOW_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Blocks.YELLOW_WOOL_SLAB",
+  "Bedrock26_40: constant Blocks.YELLOW_WOOL_STAIRS",
+  "Bedrock26_40: constant Items.BLACK_CARPET",
+  "Bedrock26_40: constant Items.BLACK_CUSHION",
+  "Bedrock26_40: constant Items.BLUE_CARPET",
+  "Bedrock26_40: constant Items.BLUE_CUSHION",
+  "Bedrock26_40: constant Items.BROWN_CARPET",
+  "Bedrock26_40: constant Items.BROWN_CUSHION",
+  "Bedrock26_40: constant Items.CYAN_CARPET",
+  "Bedrock26_40: constant Items.CYAN_CUSHION",
+  "Bedrock26_40: constant Items.GRAY_CARPET",
+  "Bedrock26_40: constant Items.GRAY_CUSHION",
+  "Bedrock26_40: constant Items.GREEN_CARPET",
+  "Bedrock26_40: constant Items.GREEN_CUSHION",
+  "Bedrock26_40: constant Items.LIGHT_BLUE_CARPET",
+  "Bedrock26_40: constant Items.LIGHT_BLUE_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Items.LIGHT_BLUE_CUSHION",
+  "Bedrock26_40: constant Items.LIGHT_BLUE_WOOL_STAIRS",
+  "Bedrock26_40: constant Items.LIGHT_GRAY_CARPET",
+  "Bedrock26_40: constant Items.LIGHT_GRAY_CUSHION",
+  "Bedrock26_40: constant Items.LIME_CARPET",
+  "Bedrock26_40: constant Items.LIME_CONCRETE_STAIRS",
+  "Bedrock26_40: constant Items.LIME_CUSHION",
+  "Bedrock26_40: constant Items.LIME_WOOL_STAIRS",
+  "Bedrock26_40: constant Items.MAGENTA_CARPET",
+  "Bedrock26_40: constant Items.MAGENTA_CUSHION",
+  "Bedrock26_40: constant Items.ORANGE_CARPET",
+  "Bedrock26_40: constant Items.ORANGE_CUSHION",
+  "Bedrock26_40: constant Items.PINK_CARPET",
+  "Bedrock26_40: constant Items.PINK_CUSHION",
+  "Bedrock26_40: constant Items.PRISMARINE_BRICK_STAIRS",
+  "Bedrock26_40: constant Items.PURPLE_CARPET",
+  "Bedrock26_40: constant Items.PURPLE_CUSHION",
+  "Bedrock26_40: constant Items.RED_CARPET",
+  "Bedrock26_40: constant Items.RED_CUSHION",
+  "Bedrock26_40: constant Items.WHITE_CARPET",
+  "Bedrock26_40: constant Items.WHITE_CUSHION",
+  "Bedrock26_40: constant Items.YELLOW_CUSHION",
+  "Bedrock26_40: text minecraft:andesite_double_slab",
+  "Bedrock26_40: text minecraft:bamboo_double_slab",
+  "Bedrock26_40: text minecraft:black_concrete_double_slab",
+  "Bedrock26_40: text minecraft:black_wool_double_slab",
+  "Bedrock26_40: text minecraft:blackstone_double_slab",
+  "Bedrock26_40: text minecraft:blue_concrete_double_slab",
+  "Bedrock26_40: text minecraft:blue_wool_double_slab",
+  "Bedrock26_40: text minecraft:brown_concrete_double_slab",
+  "Bedrock26_40: text minecraft:brown_wool_double_slab",
+  "Bedrock26_40: text minecraft:cinnabar_double_slab",
+  "Bedrock26_40: text minecraft:crimson_double_slab",
+  "Bedrock26_40: text minecraft:cyan_concrete_double_slab",
+  "Bedrock26_40: text minecraft:cyan_wool_double_slab",
+  "Bedrock26_40: text minecraft:dark_prismarine_double_slab",
+  "Bedrock26_40: text minecraft:granite_double_slab",
+  "Bedrock26_40: text minecraft:gray_concrete_double_slab",
+  "Bedrock26_40: text minecraft:gray_wool_double_slab",
+  "Bedrock26_40: text minecraft:green_concrete_double_slab",
+  "Bedrock26_40: text minecraft:green_wool_double_slab",
+  "Bedrock26_40: text minecraft:light_blue_concrete_double_slab",
+  "Bedrock26_40: text minecraft:light_blue_concrete_stairs",
+  "Bedrock26_40: text minecraft:light_blue_wool_double_slab",
+  "Bedrock26_40: text minecraft:light_blue_wool_stairs",
+  "Bedrock26_40: text minecraft:light_gray_concrete_double_slab",
+  "Bedrock26_40: text minecraft:light_gray_wool_double_slab",
+  "Bedrock26_40: text minecraft:lime_concrete_double_slab",
+  "Bedrock26_40: text minecraft:lime_concrete_stairs",
+  "Bedrock26_40: text minecraft:lime_wool_double_slab",
+  "Bedrock26_40: text minecraft:lime_wool_stairs",
+  "Bedrock26_40: text minecraft:magenta_concrete_double_slab",
+  "Bedrock26_40: text minecraft:magenta_wool_double_slab",
+  "Bedrock26_40: text minecraft:orange_concrete_double_slab",
+  "Bedrock26_40: text minecraft:orange_wool_double_slab",
+  "Bedrock26_40: text minecraft:pink_concrete_double_slab",
+  "Bedrock26_40: text minecraft:pink_wool_double_slab",
+  "Bedrock26_40: text minecraft:polished_andesite_double_slab",
+  "Bedrock26_40: text minecraft:polished_granite_double_slab",
+  "Bedrock26_40: text minecraft:prismarine_brick_double_slab",
+  "Bedrock26_40: text minecraft:prismarine_double_slab",
+  "Bedrock26_40: text minecraft:purple_concrete_double_slab",
+  "Bedrock26_40: text minecraft:purple_wool_double_slab",
+  "Bedrock26_40: text minecraft:purpur_double_slab",
+  "Bedrock26_40: text minecraft:red_concrete_double_slab",
+  "Bedrock26_40: text minecraft:red_sandstone_double_slab",
+  "Bedrock26_40: text minecraft:red_wool_double_slab",
+  "Bedrock26_40: text minecraft:smooth_quartz_double_slab",
+  "Bedrock26_40: text minecraft:warped_double_slab",
+  "Bedrock26_40: text minecraft:white_concrete_double_slab",
+  "Bedrock26_40: text minecraft:white_wool_double_slab",
+  "Bedrock26_40: text minecraft:yellow_concrete_double_slab",
+  "Bedrock26_40: text minecraft:yellow_wool_double_slab"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ConversionHelper.java": [
+  "ConversionHelper: text Parent may not reference back to this helper",
+  "addBlockOnly: text duplicate fallback registered for ",
+  "addEntity: text duplicate entity mapping registered for ",
+  "addEntity: text replacement for an entity must be a different entity",
+  "addItem: text duplicate fallback registered for ",
+  "withoutStates: constant NbtMap.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ConversionHelpers.java": [
+  "getForProtocolVersion: constant Bedrock_v2259.CODEC",
+  "getForProtocolVersion: constant ConversionHelper.NOOP"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/populator/custom/CustomItemContext.java": [
+  "checkComponents: constant Item.BEDROCK_MAX_STACK_SIZE",
+  "patchDataComponents: constant ResolvableComponentGetter.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java": [
+  "addDefaultPermutation: text query.block_property('%s') == 0 && query.block_property('%s') == 0"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/type/ItemMapping.java": [
+  "AIR: text minecraft:air"
+ ],
+ "core/src/main/java/org/geysermc/geyser/registry/type/SoundMapping.java": [
+  "read: text mapping must have a \"play_sound\" key"
+ ],
+ "core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java": [
+  "REMOVE: name REMOVE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java": [
+  "teamColor: constant SIDEBAR_TEAM_AQUA",
+  "teamColor: constant SIDEBAR_TEAM_BLACK",
+  "teamColor: constant SIDEBAR_TEAM_BLUE",
+  "teamColor: constant SIDEBAR_TEAM_DARK_AQUA",
+  "teamColor: constant SIDEBAR_TEAM_DARK_BLUE",
+  "teamColor: constant SIDEBAR_TEAM_DARK_GRAY",
+  "teamColor: constant SIDEBAR_TEAM_DARK_GREEN",
+  "teamColor: constant SIDEBAR_TEAM_DARK_PURPLE",
+  "teamColor: constant SIDEBAR_TEAM_DARK_RED",
+  "teamColor: constant SIDEBAR_TEAM_GOLD",
+  "teamColor: constant SIDEBAR_TEAM_GRAY",
+  "teamColor: constant SIDEBAR_TEAM_GREEN",
+  "teamColor: constant SIDEBAR_TEAM_LIGHT_PURPLE",
+  "teamColor: constant SIDEBAR_TEAM_RED",
+  "teamColor: constant SIDEBAR_TEAM_WHITE",
+  "teamColor: constant SIDEBAR_TEAM_YELLOW",
+  "teamColor: constant TeamColor.AQUA",
+  "teamColor: constant TeamColor.BLACK",
+  "teamColor: constant TeamColor.BLUE",
+  "teamColor: constant TeamColor.DARK_AQUA",
+  "teamColor: constant TeamColor.DARK_BLUE",
+  "teamColor: constant TeamColor.DARK_GRAY",
+  "teamColor: constant TeamColor.DARK_GREEN",
+  "teamColor: constant TeamColor.DARK_PURPLE",
+  "teamColor: constant TeamColor.DARK_RED",
+  "teamColor: constant TeamColor.GOLD",
+  "teamColor: constant TeamColor.GRAY",
+  "teamColor: constant TeamColor.GREEN",
+  "teamColor: constant TeamColor.LIGHT_PURPLE",
+  "teamColor: constant TeamColor.RED",
+  "teamColor: constant TeamColor.WHITE",
+  "teamColor: constant TeamColor.YELLOW"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java": [
+  "UNKNOWN_LOG_NAME: text This account",
+  "authenticateWithAuthChain: text mcProfile",
+  "connectDownstream: constant MinecraftConstants.AUTOMATIC_KEEP_ALIVE_MANAGEMENT",
+  "connectDownstream: constant MinecraftConstants.CLIENT_HOST",
+  "connectDownstream: constant MinecraftConstants.CLIENT_PORT",
+  "connectDownstream: constant MinecraftConstants.FOLLOW_TRANSFERS",
+  "connectDownstream: constant MinecraftConstants.SEND_BLANK_KNOWN_PACKS_RESPONSE",
+  "connectDownstream: constant PlatformType.STANDALONE",
+  "disconnect: text <IP address withheld>",
+  "getDebugInfo: text Username: %s, DeviceOs: %s, Version: %s",
+  "nanosecondsPerTick: number 50000000",
+  "playSoundEvent: packet LevelSoundEventPacket",
+  "requestOffhandSwap: constant PlayerAction.SWAP_ITEM_WITH_OFFHAND",
+  "sendInitialPlayerState: constant GeyserAttributeType.MOVEMENT_SPEED",
+  "sendJavaClientSettings: constant HandPreference.RIGHT_HAND",
+  "sendRegistryDefinitions: packet CameraPresetsPacket",
+  "setShouldClientTickClock: text dodaylightcycle",
+  "tick: text minecraft:fog_crimson_forest",
+  "updateRain: constant LevelEvent.START_RAINING",
+  "updateRain: constant LevelEvent.START_THUNDERSTORM",
+  "updateRain: constant LevelEvent.STOP_RAINING",
+  "updateRain: constant LevelEvent.STOP_THUNDERSTORM",
+  "updateThunder: constant LevelEvent.START_THUNDERSTORM",
+  "updateThunder: constant LevelEvent.STOP_THUNDERSTORM"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java": [
+  "connected: constant MinecraftLocale.LOCALE_MAPPINGS",
+  "connected: text OfflinePlayer:"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java": [
+  "onSessionDisconnect: constant PlatformType.BUNGEECORD",
+  "onSessionDisconnect: constant PlatformType.VELOCITY",
+  "onSessionDisconnect: constant PlatformType.VIAPROXY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/auth/BedrockClientData.java": [
+  "LANGUAGE_CODE: text [a-zA-Z]{2,3}_[a-zA-Z]{2,3}"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/AdvancementsCache.java": [
+  "getColorFromAdvancementFrameType: constant AdvancementType.CHALLENGE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/BlockBreakHandler.java": [
+  "canBreak: constant ADVENTURE",
+  "destroyBlock: constant PlayerAction.START_DESTROY_BLOCK",
+  "destroyBlock: constant PlayerAction.STOP_DESTROY_BLOCK",
+  "destroyBlock: packet ServerboundPlayerActionPacket",
+  "handleAbortBreaking: constant PlayerAction.ABORT_DESTROY_BLOCK",
+  "handleAbortBreaking: packet ServerboundPlayerActionPacket",
+  "handleBlockBreakActions: packet ServerboundPlayerActionPacket",
+  "handleStartBreak: constant PlayerAction.START_DESTROY_BLOCK",
+  "handleStartBreak: packet ServerboundPlayerActionPacket",
+  "testForItemFrameEntity: packet ServerboundAttackPacket",
+  "testForLectern: constant GameMode.ADVENTURE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/BossBar.java": [
+  "addBossEntity: constant Vector2f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/CustomBiomeCache.java": [
+  "CustomBiomeCache: constant BiomeTranslator.UNKNOWN_BIOME"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/FormCache.java": [
+  "sendForm: constant GeyserAttributeType.EXPERIENCE_LEVEL",
+  "sendForm: packet UpdateAttributesPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/PistonCache.java": [
+  "sendPlayerMotion: packet SetEntityMotionPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java": [
+  "TeleportCache: constant Vector3f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/WorldBorder.java": [
+  "buildCollisionEntity: constant VanillaEntities.ARMOR_STAND"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/registry/TagCache.java": [
+  "LEGACY_CONVERTABLE_TO_MUD: text convertable_to_mud",
+  "loadPacket: constant BlockTag.CONVERTIBLE_TO_MUD",
+  "loadPacket: constant ItemTag.SIGNS",
+  "loadPacket: constant JavaRegistries.BLOCK"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/waypoint/VanillaWaypoint.java": [
+  "VANILLA_WAYPOINT_STYLE: text default"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java": [
+  "WaypointCache: constant Registries.WAYPOINT_STYLE_MAPPINGS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/dialog/Dialog.java": [
+  "Dialog: constant ParsedInputs.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/dialog/DialogWithButtons.java": [
+  "addCustomComponents: constant ParsedInputs.EMPTY",
+  "addCustomComponents: text geyser.dialogs.select_action"
+ ],
+ "core/src/main/java/org/geysermc/geyser/session/dialog/NoticeDialog.java": [
+  "addCustomComponents: constant ParsedInputs.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/FakeHeadProvider.java": [
+  "MERGED_SKINS_LOADING_CACHE: text {\"geometry\" :{\"default\" :\"geometry.humanoid.customSlim\"}}"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/ProvidedSkins.java": [
+  "PROVIDED_SKINS: text textures/entity/player/slim/alex.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/ari.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/efe.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/kai.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/makena.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/noor.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/steve.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/sunny.png",
+  "PROVIDED_SKINS: text textures/entity/player/slim/zuri.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/alex.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/ari.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/efe.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/kai.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/makena.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/noor.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/steve.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/sunny.png",
+  "PROVIDED_SKINS: text textures/entity/player/wide/zuri.png"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/SkinManager.java": [
+  "createOfflinePlayerUUID: text OfflinePlayer:"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/SkinProvider.java": [
+  "downloadImage: text User-Agent",
+  "static: number 4294443256",
+  "static: text {\"geometry\" :{\"default\" :\"geometry.humanoid.customskull\"}}",
+  "static: text {\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkull\"}}",
+  "static: text {\"geometry\" :{\"default\" :\"geometry.humanoid.wearingCustomSkullSlim\"}}"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/uploader/LegacySkinUploader.java": [
+  "LegacySkinUploader: constant Constants.SKIN_CONVERT_LEGACY_WS_URI",
+  "LegacySkinUploader: constant LOG_MESSAGE",
+  "LegacySkinUploader: constant NEWS_ADDED",
+  "LegacySkinUploader: constant SKIN_UPLOADED",
+  "LegacySkinUploader: constant SUBSCRIBER_COUNT",
+  "LegacySkinUploader: constant SUBSCRIBER_CREATED",
+  "LegacySkinUploader: text signature"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/uploader/SkinConversionUploader.java": [
+  "send: constant Constants.SKIN_CONVERT_URI"
+ ],
+ "core/src/main/java/org/geysermc/geyser/skin/uploader/SkinConversionWatcher.java": [
+  "Client.Client: constant Constants.SKIN_CONVERT_WATCH_URI",
+  "checkHandshake: text Handshake timed out",
+  "headers: text User-Agent"
+ ],
+ "core/src/main/java/org/geysermc/geyser/text/AsteriskSerializer.java": [
+  "censor: text ***:",
+  "censor: text [***]:"
+ ],
+ "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java": [
+  "formatLocale: text no_no",
+  "getPlayerLocaleString: text ''"
+ ],
+ "core/src/main/java/org/geysermc/geyser/text/MinecraftLocale.java": [
+  "DEPRECATED: text deprecated",
+  "downloadAndLoadLocale: text minecraft/lang/",
+  "downloadDeprecations: text assets/minecraft/lang/deprecated.json",
+  "downloadLocale: text https://resources.download.minecraft.net/",
+  "downloadLocale: text minecraft/lang/",
+  "ensureEN_US: text assets/minecraft/lang/en_us.json"
+ ],
+ "core/src/main/java/org/geysermc/geyser/text/MinecraftTranslationRegistry.java": [
+  "escapeBraces: text \\{+['{]+\\{+|\\{+"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java": [
+  "translate: constant EM"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/BeaconInventoryTranslator.java": [
+  "BeaconInventoryTranslator: constant UIInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/BrewingInventoryTranslator.java": [
+  "BrewingInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
+  "updateProperty: constant ContainerSetDataPacket.BREWING_STAND_BREW_TIME",
+  "updateProperty: constant ContainerSetDataPacket.BREWING_STAND_FUEL_AMOUNT",
+  "updateProperty: constant ContainerSetDataPacket.BREWING_STAND_FUEL_TOTAL"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/CartographyInventoryTranslator.java": [
+  "CartographyInventoryTranslator: constant UIInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/CrafterInventoryTranslator.java": [
+  "CrafterInventoryTranslator: constant CrafterInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java": [
+  "CraftingInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "bedrockSlotToJava: constant ContainerSlotType.CREATED_OUTPUT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/EnchantingInventoryTranslator.java": [
+  "EnchantingInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/Generic3X3InventoryTranslator.java": [
+  "Generic3X3InventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
+  "openInventory: packet ContainerOpenPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/GrindstoneInventoryTranslator.java": [
+  "GrindstoneInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "bedrockSlotToJava: constant CREATED_OUTPUT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/HopperInventoryTranslator.java": [
+  "HopperInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/InventoryTranslator.java": [
+  "INVENTORY_TRANSLATORS: constant ContainerType.CARTOGRAPHY_TABLE",
+  "rejectRequest: text DEBUGGING: ItemStackRequest rejected "
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/LecternInventoryTranslator.java": [
+  "LecternInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
+  "updateBook: constant DataComponentTypes.WRITABLE_BOOK_CONTENT",
+  "updateBook: constant DataComponentTypes.WRITTEN_BOOK_CONTENT",
+  "updateBook: packet ServerboundContainerButtonClickPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/LoomInventoryTranslator.java": [
+  "LoomInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/MerchantInventoryTranslator.java": [
+  "MerchantInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "handleTrade: packet ServerboundSelectTradePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/OldSmithingTableTranslator.java": [
+  "OldSmithingTableTranslator: constant UIInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/ShulkerInventoryTranslator.java": [
+  "ShulkerInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
+  "ShulkerInventoryTranslator: constant Registries.BLOCK_ENTITIES",
+  "ShulkerInventoryTranslator: packet BlockEntityDataPacket",
+  "ShulkerInventoryTranslator: text CustomName"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/SmithingInventoryTranslator.java": [
+  "SmithingInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "bedrockSlotToJava: constant CREATED_OUTPUT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/StonecutterInventoryTranslator.java": [
+  "StonecutterInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
+  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java": [
+  "closeInventory: constant Vector3i.UNIT_X",
+  "prepareInventory: constant Vector3i.UNIT_X"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/furnace/AbstractFurnaceInventoryTranslator.java": [
+  "AbstractFurnaceInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/inventory/horse/AbstractMountInventoryTranslator.java": [
+  "AbstractMountInventoryTranslator: constant MountInventoryUpdater.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java": [
+  "ATTRIBUTE_FORMAT: text 0.#####",
+  "getJavaCustomName: constant DataComponentTypes.WRITTEN_BOOK_CONTENT",
+  "translateToJava: constant Items.AIR_ID"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/BiomeTranslator.java": [
+  "fallbackBiomeId: constant BedrockDimension.END_ID",
+  "fallbackBiomeId: text minecraft:nether_wastes",
+  "fallbackBiomeId: text minecraft:ocean",
+  "fallbackBiomeId: text minecraft:the_end",
+  "loadServerBiome: text downfall",
+  "loadServerBiome: text has_precipitation",
+  "loadServerBiome: text temperature",
+  "toNewBedrockBiome: constant SingletonBitArray.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/CopperBlockEntityTranslator.java": [
+  "translateCopperPose: text standing"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/DoubleChestBlockEntityTranslator.java": [
+  "translateTag: constant ChestType.SINGLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/PistonBlockEntity.java": [
+  "buildPistonTag: text NewState",
+  "buildPistonTag: text PistonArm",
+  "buildStaticPistonTag: text NewState",
+  "buildStaticPistonTag: text PistonArm",
+  "createMovingBlocks: constant Flag.NEIGHBORS",
+  "createMovingBlocks: constant Flag.NETWORK",
+  "pushPlayerBlock: constant BlockRegistries.COLLISIONS",
+  "static: constant BlockRegistries.COLLISIONS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/SignBlockEntityTranslator.java": [
+  "translateSide: constant ChatColor.ESCAPE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/SkullBlockEntityTranslator.java": [
+  "putSkull: constant Flag.NEIGHBORS",
+  "putSkull: constant Flag.NETWORK"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/StructureBlockBlockEntityTranslator.java": [
+  "getBlockEntityTag: constant Vector3i.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockAnimateTranslator.java": [
+  "translate: constant GameMode.SPECTATOR",
+  "translate: constant ServerboundPunchPacket.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockBlockEntityDataTranslator.java": [
+  "translate: packet ServerboundSetJigsawBlockPacket",
+  "translate: packet ServerboundSignUpdatePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockBlockPickRequestTranslator.java": [
+  "translate: constant Blocks.AIR",
+  "translate: packet ServerboundPickItemFromBlockPacket",
+  "translate: packet ServerboundPickItemFromEntityPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockCommandBlockUpdateTranslator.java": [
+  "translate: constant REPEATING",
+  "translate: packet ServerboundSetCommandBlockPacket",
+  "translate: packet ServerboundSetCommandMinecartPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockEntityPickRequestTranslator.java": [
+  "translate: packet ServerboundPickItemFromEntityPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java": [
+  "processEntityInteraction: packet ServerboundInteractPacket",
+  "translate: constant Click.DROP_ALL",
+  "translate: constant Click.DROP_ONE",
+  "translate: constant EntityType.ENDER_DRAGON",
+  "translate: packet ServerboundAttackPacket",
+  "translate: packet ServerboundContainerClickPacket",
+  "translate: packet ServerboundPlayerActionPacket",
+  "translate: packet ServerboundSpectatorActionPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockLecternUpdateTranslator.java": [
+  "translate: packet ServerboundContainerButtonClickPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockPositionTrackingDBClientRequestTranslator.java": [
+  "translate: constant Action.NOT_FOUND",
+  "translate: constant Action.UPDATE",
+  "translate: constant NbtType.INT",
+  "translate: packet PositionTrackingDBServerBroadcastPacket",
+  "translate: text %08X",
+  "translate: text 0x",
+  "translate: text dim",
+  "translate: text id",
+  "translate: text status",
+  "translate: text version"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockRespawnTranslator.java": [
+  "translate: constant ClientCommand.PERFORM_RESPAWN",
+  "translate: packet ServerboundClientCommandPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockShowCreditsTranslator.java": [
+  "translate: constant ClientCommand.PERFORM_RESPAWN",
+  "translate: packet ServerboundClientCommandPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockToggleCrafterSlotRequestTranslator.java": [
+  "translate: packet ServerboundContainerSlotStateChangedPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/BedrockEntityEventTranslator.java": [
+  "translate: packet ServerboundSelectTradePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockInteractTranslator.java": [
+  "translate: constant EntityDataTypes.INTERACT_TEXT",
+  "translate: constant Items.SHIELD",
+  "translate: constant Type.PASSENGER",
+  "translate: packet ServerboundAttackPacket",
+  "translate: packet ServerboundPlayerCommandPacket",
+  "translate: packet SetEntityLinkPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockPlayerActionTranslator.java": [
+  "translate: packet ServerboundPlayerCommandPacket",
+  "translate: packet UpdateAttributesPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetPlayerGameTypeTranslator.java": [
+  "translate: packet ServerboundChangeGameModePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetPlayerInventoryOptionsTranslator.java": [
+  "translate: constant GameMode.CREATIVE",
+  "translate: packet ServerboundRecipeBookChangeSettingsPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockPlayerAuthInputTranslator.java": [
+  "processVehicleInput: constant PlayerState.START_HORSE_JUMP",
+  "processVehicleInput: constant Vector2f.UNIT_X",
+  "processVehicleInput: constant Vector2f.UNIT_Y",
+  "processVehicleInput: packet ServerboundMoveVehiclePacket",
+  "processVehicleInput: packet ServerboundPlayerCommandPacket",
+  "translate: packet ServerboundPlayerAbilitiesPacket",
+  "translate: packet ServerboundPlayerCommandPacket",
+  "translate: packet ServerboundSpectatorActionPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCommandsTranslator.java": [
+  "ATTRIBUTES: constant Builtin.BUILTIN",
+  "createFakeHelpCommand: text helpAliases",
+  "handleResource: text minecraft:worldgen/biome",
+  "translate: constant PlatformType.STANDALONE",
+  "translate: number 947"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java": [
+  "translate: packet ServerboundCustomPayloadPacket",
+  "translate: packet UnknownPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomQueryTranslator.java": [
+  "translate: packet ServerboundCustomQueryAnswerPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaKeepAliveTranslator.java": [
+  "translate: packet ServerboundKeepAlivePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaLoginFinishedTranslator.java": [
+  "translate: packet ServerboundCustomPayloadPacket",
+  "translate: text brand"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaLoginTranslator.java": [
+  "translate: constant ServerboundPlayerLoadedPacket.INSTANCE",
+  "translate: packet ServerboundCustomPayloadPacket",
+  "translate: packet SetPlayerGameTypePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaPingTranslator.java": [
+  "translate: packet ServerboundPongPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookAddTranslator.java": [
+  "translate: constant ActionType.INITIALLY_UNLOCKED"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookRemoveTranslator.java": [
+  "translate: constant ActionType.REMOVE_UNLOCKED"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRespawnTranslator.java": [
+  "translate: constant GeyserAttributeType.HEALTH",
+  "translate: constant ServerboundPlayerLoadedPacket.INSTANCE",
+  "translate: packet SetPlayerGameTypePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaAnimateTranslator.java": [
+  "translate: constant Vector3f.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaEntityEventTranslator.java": [
+  "translate: constant Items.TOTEM_OF_UNDYING",
+  "translate: constant LIVING_EQUIPMENT_BREAK_CHEST",
+  "translate: constant LIVING_EQUIPMENT_BREAK_HEAD",
+  "translate: constant LIVING_EQUIPMENT_BREAK_LEGS",
+  "translate: constant LIVING_EQUIPMENT_BREAK_OFF_HAND",
+  "translate: constant SQUID_RESET_ROTATION"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosRotTranslator.java": [
+  "translate: constant Vector3d.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosTranslator.java": [
+  "translate: constant Vector3d.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaSwingAnimationTranslator.java": [
+  "translate: packet EntityEventPacket",
+  "translate: text __runtime_controller",
+  "translate: text animation.player.attack.rotations.offhand",
+  "translate: text query.any_animation_finished"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaTeleportEntityTranslator.java": [
+  "translate: constant PositionElement.ROTATE_DELTA",
+  "translate: packet ServerboundMoveVehiclePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaCookieRequestTranslator.java": [
+  "translate: packet ServerboundCookieResponsePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java": [
+  "translate: constant PositionElement.DELTA_X",
+  "translate: constant PositionElement.DELTA_Y",
+  "translate: constant PositionElement.DELTA_Z",
+  "translate: constant PositionElement.ROTATE_DELTA"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaSetExperienceTranslator.java": [
+  "translate: packet UpdateAttributesPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaSetHealthTranslator.java": [
+  "translate: packet UpdateAttributesPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaMerchantOffersTranslator.java": [
+  "getItemTag: text Damage"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaMountScreenOpenTranslator.java": [
+  "CARPET_SLOT: constant SADDLE_SLOT",
+  "NAUTILUS_ARMOR_SLOT: constant HORSE_ARMOR_SLOT",
+  "static: constant HORSE_ARMOR_SLOT",
+  "static: constant SADDLE_SLOT",
+  "translate: constant HORSE_ARMOR_SLOT",
+  "translate: constant SADDLE_SLOT"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaOpenScreenTranslator.java": [
+  "translate: constant OldSmithingTableTranslator.INSTANCE",
+  "translate: packet ServerboundContainerClosePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaBlockEntityDataTranslator.java": [
+  "translate: constant Flag.NEIGHBORS",
+  "translate: constant Flag.NETWORK",
+  "translate: constant GameMode.CREATIVE",
+  "translate: constant Vector3i.ZERO",
+  "translate: text profile"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaBlockEventTranslator.java": [
+  "javaSherdToBedrock: constant DecoratedPotBlockEntityTranslator.DEFAULT_BEDROCK_ITEM",
+  "javaSherdToBedrock: constant DecoratedPotBlockEntityTranslator.DEFAULT_PATTERN",
+  "javaSherdToBedrock: constant Registries.DECORATED_POT_ASSETS",
+  "javaSherdsToBedrock: text back",
+  "javaSherdsToBedrock: text front",
+  "javaSherdsToBedrock: text left",
+  "javaSherdsToBedrock: text right",
+  "translate: constant NEGATIVE",
+  "translate: constant POSITIVE",
+  "translate: constant PlatformType.SPIGOT",
+  "translate: text animation",
+  "translate: text sherds"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaChunkBatchFinishedTranslator.java": [
+  "translate: packet ServerboundChunkBatchReceivedPacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaExplodeTranslator.java": [
+  "translate: constant Registries.PARTICLES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaGameEventTranslator.java": [
+  "translate: constant ClientCommand.PERFORM_RESPAWN",
+  "translate: constant FIRST_TIME",
+  "translate: constant SEEN_BEFORE",
+  "translate: packet ServerboundClientCommandPacket",
+  "translate: packet SetPlayerGameTypePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java": [
+  "translate: constant EMPTY_BLOCK_STORAGE",
+  "translate: constant SingletonBitArray.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelEventTranslator.java": [
+  "encodeFacing: constant Direction.DOWN",
+  "encodeFacing: constant Direction.EAST",
+  "encodeFacing: constant Direction.NORTH",
+  "encodeFacing: constant Direction.SOUTH",
+  "encodeFacing: constant Direction.UP",
+  "encodeFacing: constant Direction.WEST",
+  "translate: constant DOWN",
+  "translate: constant EAST",
+  "translate: constant FILL",
+  "translate: constant FILL_SUCCESS",
+  "translate: constant NORTH",
+  "translate: constant Registries.SOUND_LEVEL_EVENTS",
+  "translate: constant SOUTH",
+  "translate: constant UP",
+  "translate: constant WEST"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelParticlesTranslator.java": [
+  "translate: constant Registries.PARTICLES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaMapItemDataTranslator.java": [
+  "translate: constant Vector3i.ZERO"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSectionBlocksUpdateTranslator.java": [
+  "FLAG_ALL: constant Flag.NEIGHBORS",
+  "FLAG_ALL: constant Flag.NETWORK"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSetDefaultSpawnPositionTranslator.java": [
+  "translate: constant Type.WORLD_SPAWN"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/scoreboard/JavaResetScorePacket.java": [
+  "translate: constant ScoreboardUpdater.FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/scoreboard/JavaSetDisplayObjectiveTranslator.java": [
+  "translate: constant ScoreboardUpdater.FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/scoreboard/JavaSetObjectiveTranslator.java": [
+  "translate: constant ScoreboardUpdater.FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/scoreboard/JavaSetPlayerTeamTranslator.java": [
+  "translate: constant ScoreboardUpdater.FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/scoreboard/JavaSetScoreTranslator.java": [
+  "translate: constant ScoreboardUpdater.FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/protocol/java/title/JavaSetTitlesAnimationTranslator.java": [
+  "translate: constant Type.TIMES",
+  "translate: packet SetTitlePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/sound/block/BucketSoundInteractionTranslator.java": [
+  "translate: text water["
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/text/BedrockStyleWriter.java": [
+  "component: constant ChatColor.ESCAPE",
+  "legacyCode: constant ChatColor.ESCAPE",
+  "pushStyle: constant Strategy.IF_ABSENT_ON_TARGET",
+  "switchTo: constant ChatColor.ESCAPE",
+  "writeCurrentStyle: constant ChatColor.ESCAPE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/translator/text/MessageTranslator.java": [
+  "LEGACY_COLOR: text §(?=[0-9a-fA-F])",
+  "LOCALIZATION_PATTERN: text %(?:(\\d+)\\$)?s",
+  "convertNoColorMessage: text §r§",
+  "getStyleFromNbtMap: constant NamedTextColor.NAMES",
+  "getStyleFromNbtMap: constant TextColor.HEX_CHARACTER"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/BlockEntityUtils.java": [
+  "getBlockEntityTranslator: constant Registries.BLOCK_ENTITIES"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/BlockUtils.java": [
+  "getCollision: constant BlockRegistries.COLLISIONS"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java": [
+  "squareToCircle: constant MathUtils.SQRT_OF_TWO",
+  "static: constant SingletonBitArray.INSTANCE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/CpuUtils.java": [
+  "getLinuxProcessorName: text \\s+:\\s",
+  "getWindowsProcessorName: text reg query \"HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\" /v ProcessorNameString"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/EntityUtils.java": [
+  "attemptToBucket: constant Items.WATER_BUCKET",
+  "callEntityEvents: constant NbtType.COMPOUND",
+  "callEntityEvents: text bid",
+  "callEntityEvents: text experimental",
+  "callEntityEvents: text hasSpawnEgg",
+  "callEntityEvents: text idlist",
+  "callEntityEvents: text summonable",
+  "getMountedHeightOffset: constant BoatVariant.BAMBOO",
+  "getMountedHeightOffset: constant CHEST_MINECART",
+  "getMountedHeightOffset: constant COMMAND_BLOCK_MINECART",
+  "getMountedHeightOffset: constant FURNACE_MINECART",
+  "getMountedHeightOffset: constant HOPPER_MINECART",
+  "getMountedHeightOffset: constant SPAWNER_MINECART",
+  "getMountedHeightOffset: constant TNT_MINECART",
+  "translatedEntityName: text entity.unregistered_sadface",
+  "updateMountOffset: constant CHEST_MINECART",
+  "updateMountOffset: constant COMMAND_BLOCK_MINECART",
+  "updateMountOffset: constant FURNACE_MINECART",
+  "updateMountOffset: constant HOPPER_MINECART",
+  "updateMountOffset: constant SPAWNER_MINECART",
+  "updateMountOffset: constant TNT_MINECART"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/FileUtils.java": [
+  "calculateSHA1: text SHA-1",
+  "calculateSHA256: text SHA-256"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java": [
+  "warnMessageLocation: text (registered with codec: %s)"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/GliderUtils.java": [
+  "isGlider: constant DataComponentTypes.EQUIPPABLE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/InventoryUtils.java": [
+  "createUnusableSpaceBlock: constant ChatColor.DARK_PURPLE",
+  "createUnusableSpaceBlock: constant ChatColor.RESET",
+  "createUnusableSpaceBlock: text Lore",
+  "createUnusableSpaceBlock: text geyser.inventory.unusable_item.name",
+  "debugInventory: text , bedrockId=",
+  "debugInventory: text , displayed=",
+  "debugInventory: text , pending=",
+  "debugInventory: text , size=",
+  "debugInventory: text , type=",
+  "debugInventory: text : javaId=",
+  "debugInventory: text null",
+  "findAvailableWorldSpace: constant Vector3i.UP",
+  "sendJavaContainerClose: packet ServerboundContainerClosePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/JsonUtils.java": [
+  "createGson: text {\"version\":[1,0,0],\"uuid\":\"eebb4ea8-a701-11eb-95ba-047d7bb283ba\"}"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java": [
+  "buildAndShowConsentWindow: text \n                                geyser.auth.login.save_token.warning\n\n                                geyser.auth.login.save_token.proceed",
+  "buildAndShowTokenExpiredWindow: text \n                                geyser.auth.login.save_token.expired\n\n                                geyser.auth.login.save_token.proceed",
+  "encryptConnectionWithCert: text Did not receive IP and xuid forwarded from the proxy!",
+  "encryptConnectionWithCert: text disconnectionScreen.internalError.cantConnect",
+  "encryptConnectionWithCert: text geyser.network.remote.invalid_xbox_account",
+  "encryptConnectionWithCert: text iat",
+  "refusedByBinding: text geyser.network.remote.invalid_xbox_account",
+  "startEncryptionHandshake: packet ServerToClientHandshakePacket"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java": [
+  "buildEntryManually: constant Color.LIGHT_GRAY",
+  "forSkullPlayerEntity: constant Color.LIGHT_GRAY",
+  "shouldLimitPlayerListEntries: constant BedrockPlatform.PS4"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java": [
+  "sendMessage: packet ServerboundCustomPayloadPacket",
+  "static: constant GeyserImpl.NAME"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/StatisticFormatters.java": [
+  "FORMAT: text ###,###,##0.00"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/StatisticsUtils.java": [
+  "CONTENT_PATTERN: text ^\\S+:",
+  "buildAndSendStatisticsMenu: constant Type.PATH",
+  "buildAndSendStatisticsMenu: text block.minecraft."
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/StructureBlockUtils.java": [
+  "static: constant NbtList.EMPTY"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java": [
+  "checkForGeyserUpdate: constant State.TRUE",
+  "checkForGeyserUpdate: constant TextDecoration.UNDERLINED",
+  "checkForGeyserUpdate: text \\{1\\}",
+  "checkForOutdatedFloodgate: text org.geysermc.floodgate.util.TimeSyncerHolder",
+  "checkForOutdatedJava: text (?:1\\.)?(\\d+)"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/WebUtils.java": [
+  "downloadFile: text User-Agent",
+  "downloadRemotePack: constant GeyserImpl.VERSION",
+  "downloadRemotePack: text Geyser-",
+  "downloadRemotePack: text User-Agent",
+  "findSrvRecord: text dns:///_minecraft._tcp.",
+  "getBody: text User-Agent",
+  "getJson: text User-Agent",
+  "getLineStream: text User-Agent",
+  "getUserAgent: constant GeyserImpl.VERSION",
+  "getUserAgent: text Geyser-",
+  "post: text User-Agent",
+  "postForm: text User-Agent",
+  "postForm: text application/x-www-form-urlencoded",
+  "postJson: constant URI",
+  "postJson: number 15000",
+  "postJson: text Retry-After",
+  "postJson: text User-Agent",
+  "toHttps: text http://",
+  "toHttps: text https://"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/metrics/MetricsPlatform.java": [
+  "disableRelocateCheck: constant PlatformType.FABRIC",
+  "disableRelocateCheck: constant PlatformType.NEOFORGE"
+ ],
+ "core/src/main/java/org/geysermc/geyser/util/thirdparty/Fraction.java": [
+  "serialVersionUID: number 65382027393090",
+  "toProperString: text -1"
+ ]
+}
