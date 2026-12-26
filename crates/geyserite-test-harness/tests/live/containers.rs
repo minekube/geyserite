@@ -150,6 +150,8 @@ pub async fn storage_blocks(live: &Live) -> Result<()> {
     ] {
         let all = async {
             live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
+            // Or they click on the new block while they still see the last one
+            steve.until("the last block is gone", |state| state.block(X, GROUND, 2) == Some("minecraft:air")).await?;
             live.command("clear Steve").await?;
             live.give(&steve, 0, "minecraft:shulker_box").await?;
             live.open(&steve, X, block, window).await?;
