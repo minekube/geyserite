@@ -29,7 +29,10 @@ const ALWAYS_ALLOWED: usize = 64 * 1024;
 /// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
 /// send away who doesn't answer it in time. That of Mojang waits for 15 seconds. Paper sends one every second, and
 /// waits for 30 seconds.
-const LONGEST_PAUSE: Duration = Duration::from_secs(10);
+///
+/// What came meanwhile has to be read and translated afterwards, before a keep alive packet behind it is answered. With
+/// many players that takes several seconds as well.
+pub(super) const LONGEST_PAUSE: Duration = Duration::from_secs(5);
 
 const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -533,7 +536,7 @@ mod tests {
             for (chunks, client) in [(10 * KIB, 100), (6 * KIB, 50), (30 * KIB, 500)] {
                 let latest = latest_answer(chunks * KIB, client * KIB, round_trip);
                 let what = format!("{latest:?} with {round_trip:?} and {client} KiB/s");
-                assert!(latest > Duration::from_secs(5) && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
+                assert!(latest > LONGEST_PAUSE / 2 && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
             }
         }
     }
