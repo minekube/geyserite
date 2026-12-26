@@ -212,7 +212,7 @@ impl Client {
     pub async fn order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         self.see_all_items().await?;
         let (request, expected) = self.build(build);
-        let response = self.answer(&request).await?;
+        let response = self.answer_to(&request).await?;
         ensure!(
             response.result == ItemStackResponseStatus::Ok,
             "the server refuses what {} does: {:?} for {:?}",
@@ -270,7 +270,7 @@ impl Client {
     pub async fn refused_order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         self.see_all_items().await?;
         let (request, _) = self.build(build);
-        let response = self.answer(&request).await?;
+        let response = self.answer_to(&request).await?;
         ensure!(response.result != ItemStackResponseStatus::Ok, "the server lets {} do {:?}", self.name(), request.actions);
         Ok(())
     }
@@ -289,7 +289,7 @@ impl Client {
         (request, expected)
     }
 
-    async fn answer(&self, request: &ItemStackRequest) -> Result<ItemStackResponse> {
+    async fn answer_to(&self, request: &ItemStackRequest) -> Result<ItemStackResponse> {
         let since = self.now();
         self.send(&ItemStackRequestPacket::with_requests(vec![request.clone()])).await?;
         let find = |it: &ItemStackResponsePacket| {
