@@ -15,6 +15,7 @@ packet-capture = ["geyserite-core/packet-capture"]
 [dependencies]
 geyserite-api.workspace = true
 geyserite-core.workspace = true
+geyserite-health.workspace = true
 tokio.workspace = true
 anyhow.workspace = true
 
