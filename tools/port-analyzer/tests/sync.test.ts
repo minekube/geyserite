@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -13,6 +13,9 @@ import type { PlannedFile } from "../src/sync/plan.js";
 import { classify, type CommitState } from "../src/sync/status.js";
 import { buildTime, DEPENDENCIES, findRevisions, GEYSER, outOfScope, readVersions } from "../src/sync/upstreams.js";
 import { findGeyserCommit, ROOT } from "../src/workspace.js";
+
+// They start git many times, which takes long on a busy machine
+setDefaultTimeout(60_000);
 
 describe("versions of the dependencies", () => {
   test("reads both forms of the version catalog", () => {

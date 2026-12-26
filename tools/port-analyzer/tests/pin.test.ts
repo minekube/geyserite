@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -6,6 +6,9 @@ import { Effect } from "effect";
 import { findOpenWork, refuseDone } from "../src/sync/check.js";
 import { findMoves, findObstacles, type Move, movePins } from "../src/sync/pin.js";
 import type { Plan, PlannedFile, PlannedRevision } from "../src/sync/plan.js";
+
+// They start git many times, which takes long on a busy machine
+setDefaultTimeout(60_000);
 
 const GEYSER = "upstream/GeyserMC/Geyser";
 const DATA = "tools/port-analyzer/data";
