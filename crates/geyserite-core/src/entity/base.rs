@@ -6,7 +6,7 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
@@ -182,7 +182,7 @@ pub struct EntityBase {
     ///
     /// Only changes for a fishing hook that the client reeled in without asking the server, see
     /// `EntityCache::reassign_geyser_id`.
-    geyser_id: AtomicU64,
+    geyser_id: AtomicU32,
 
     /// The lock is only held while values are copied. Nothing else may be called with it.
     state: RwLock<State>,
@@ -350,6 +350,11 @@ const DEFAULT_HEIGHT: f32 = 1.8;
 /// 15 seconds
 const DEFAULT_AIR_SUPPLY: i16 = 300;
 
+/// The session counts them, so there are never that many.
+pub(crate) fn short_id(geyser_id: u64) -> u32 {
+    u32::try_from(geyser_id).expect("a session has less than four billion entities")
+}
+
 impl EntityBase {
     /// Create a new entity base with the given Geyser ID
     ///
@@ -358,7 +363,7 @@ impl EntityBase {
     pub fn new(geyser_id: u64) -> Self {
         Self {
             entity_id: AtomicI32::new(0),
-            geyser_id: AtomicU64::new(geyser_id),
+            geyser_id: AtomicU32::new(short_id(geyser_id)),
             state: RwLock::new(State {
                 uuid: Uuid::nil(),
                 position: Vec3f::zero(),
@@ -404,7 +409,7 @@ impl EntityBase {
     }
 
     pub fn geyser_id(&self) -> u64 {
-        self.geyser_id.load(Ordering::Acquire)
+        self.geyser_id.load(Ordering::Acquire).into()
     }
 
     /// Reassigns this entity's Geyser/Bedrock runtime id.
@@ -412,7 +417,7 @@ impl EntityBase {
     /// Only used for a fishing hook the Bedrock client reeled in on its own without server
     /// confirmation - see `EntityCache::reassign_geyser_id`. Never called for any other entity.
     pub(crate) fn set_geyser_id(&self, new_id: u64) {
-        self.geyser_id.store(new_id, Ordering::Release);
+        self.geyser_id.store(short_id(new_id), Ordering::Release);
     }
 
     pub fn uuid(&self) -> Uuid {

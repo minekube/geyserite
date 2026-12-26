@@ -22,8 +22,10 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 use nbtx::Value;
 
+use crate::entity::{Entity, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::inventory::Inventory;
 use crate::network::java_handler::JavaPacketHandler;
+use crate::session::cache::EntityCache;
 use crate::session::GeyserSession;
 use crate::test_allocator::{allocations, heap_bytes, kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
@@ -330,4 +332,23 @@ async fn a_mob_that_comes_and_goes_allocates_little() {
     // About 25 of them are the copies of the packets that only tests keep
     let all = steps.values().sum::<usize>() / 100;
     assert!(all <= 85, "{all} allocations for a mob");
+}
+
+/// What of an entity isn't data that others can have as well
+#[tokio::test]
+async fn the_object_of_an_entity_and_its_place_are_small() {
+    let network = size_of::<NetworkEntity>() + 16;
+    let class = kept(|| std::mem::forget((ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap().class)()));
+    println!("a zombie: {network} bytes and {class} for its class");
+    // The next smaller size of the allocator is 224, which needs the shared entity data
+    assert!(network <= 256 && class <= 64, "{network} and {class}");
+
+    let session = session().await;
+    let entities: Vec<Arc<dyn Entity>> = (0..129).map(|java_id| {
+        let context = SpawnContext::new(ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap(), Vec3f::zero());
+        NetworkEntity::new(&session, SpawnContext { java_id, ..context }) as Arc<dyn Entity>
+    }).collect();
+    let cache = EntityCache::new();
+    let bytes = kept(|| entities.iter().for_each(|entity| assert!(cache.cache_entity(entity.clone()))));
+    assert_at_most("the place of an entity among 129", bytes / 129, 55);
 }
