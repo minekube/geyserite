@@ -129,6 +129,8 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         assert_eq!(blocks.get_bedrock_block_id(chest), block(0).runtime_id);
         assert_eq!(blocks.get_vanilla_bedrock_block(chest).identifier, "minecraft:chest");
         assert_eq!(blocks.get_vanilla_bedrock_block(first).identifier, "mymod:crate");
+        assert_eq!([chest, first, first + 1, 0, -1].map(|id| blocks.is_replaced(id)), [true, false, false, false, false]);
+        assert_eq!(blocks.custom_block_count(), 8);
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {
             assert_eq!(block(gap).identifier, "minecraft:air");

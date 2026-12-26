@@ -340,12 +340,25 @@ impl BlockMappings {
         own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, &**nbt)))
     }
 
+    pub fn custom_block_count(&self) -> usize {
+        self.custom_blocks.len()
+    }
+
+    /// If a custom block is shown for this block state of vanilla
+    ///
+    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaId) != null`
+    pub fn is_replaced(&self, java_id: i32) -> bool {
+        self.vanilla_id(java_id).is_some() && self.override_of(java_id).is_some()
+    }
+
+    fn override_of(&self, java_id: i32) -> Option<i32> {
+        let index = self.overrides.binary_search_by_key(&java_id, |(java_id, _)| *java_id).ok()?;
+        Some(self.overrides[index].1)
+    }
+
     /// The runtime ID of a Java block state
     pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
-        if let Ok(index) = self.overrides.binary_search_by_key(&java_id, |(java_id, _)| *java_id) {
-            return self.overrides[index].1;
-        }
-        self.vanilla_id(java_id).unwrap_or(self.bedrock_air.runtime_id)
+        self.override_of(java_id).or_else(|| self.vanilla_id(java_id)).unwrap_or(self.bedrock_air.runtime_id)
     }
 
     pub fn get_bedrock_block(&self, java_id: i32) -> BedrockBlock {

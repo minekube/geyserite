@@ -2608,6 +2608,11 @@ impl GeyserSession {
             .map_or(0, |mappings| mappings.get_bedrock_block_id(java_block_state) as u32)
     }
 
+    /// If the client sees a custom block instead of this Java block state of vanilla
+    pub fn shows_custom_block(&self, java_block_state: i32) -> bool {
+        self.block_mappings().is_some_and(|mappings| mappings.is_replaced(java_block_state))
+    }
+
     /// Get the Bedrock block for a Java block state ID
     ///
     /// Convenience method for `block_mappings().get_bedrock_block(java_id)`.

@@ -139,6 +139,12 @@ pub(crate) const START_OFFSET: i32 = 10000;
 pub struct CustomBlockRegistryPopulator;
 
 impl CustomBlockRegistryPopulator {
+    /// Forgets the blocks. Once the items are loaded too, `BlockMappings` has everything that is
+    /// needed while players are online.
+    pub fn clear() {
+        *registry().write() = CustomBlockRegistry::default();
+    }
+
     /// Runs one Java-equivalent population stage.
     pub fn populate(stage: Stage) {
         if !GeyserImpl::instance().config().gameplay.enable_custom_content {
@@ -272,11 +278,6 @@ impl CustomBlockRegistryPopulator {
     /// registration stage. The palette builder consumes this before serializing StartGame data.
     pub(crate) fn vanilla_state_overrides() -> HashMap<i32, Arc<dyn CustomBlockState>> {
         registry().read().vanilla_state_overrides.clone()
-    }
-
-    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaId) != null`.
-    pub(crate) fn has_vanilla_state_override(java_id: i32) -> bool {
-        registry().read().vanilla_state_overrides.contains_key(&java_id)
     }
 
     /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_STATE_OVERRIDES`
@@ -689,11 +690,5 @@ mod tests {
         };
         assert_eq!(sides(2193), (vnbt::Value::Float(0.0), vnbt::Value::Float(4.0)));
         assert_eq!(sides(2225), (vnbt::Value::Float(12.0), vnbt::Value::Float(16.0)));
-    }
-
-    #[test]
-    fn vanilla_state_override_lookup_reflects_registry_contents() {
-        let unregistered_id = -12345;
-        assert!(!CustomBlockRegistryPopulator::has_vanilla_state_override(unregistered_id));
     }
 }
