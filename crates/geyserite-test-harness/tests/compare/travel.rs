@@ -34,7 +34,7 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
     };
     let mut commands = vec![
         "gamerule minecraft:players_nether_portal_default_delay 10".to_owned(),
-        format!("forceload add {GATE} 0"),
+        format!("forceload add {} 0 {} 0", GATE - 8, GATE + 8),
         within(NETHER, &format!("forceload add {near} -8 {far} 8")),
     ];
     commands.extend(gate(GATE, GROUND, 2));

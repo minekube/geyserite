@@ -92,11 +92,8 @@ impl Entities {
             "MoveEntityDelta" => {
                 use MoveEntityDeltaFlag as Flag;
                 let flags: u16 = tree.get("flags").and_then(Tree::as_leaf).and_then(|it| it.parse().ok()).unwrap_or_default();
-                // Whether it moves smoothly to its new place, which only this packet decides
-                if flags & (Flag::HasX.bit() | Flag::HasY.bit() | Flag::HasZ.bit()) != 0 {
-                    let snaps = flags & Flag::Teleporting.bit() != 0 || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
-                    fields.insert((if snaps { "snaps" } else { "glides" }).to_owned(), Tree::leaf(true));
-                }
+                let place = |fields: &Fields| ["x", "y", "z"].map(|name| fields.get(name).cloned());
+                let before = place(fields);
                 let names = [
                     (Flag::HasX, "x"),
                     (Flag::HasY, "y"),
@@ -107,6 +104,11 @@ impl Entities {
                 ];
                 for (_, name) in names.into_iter().filter(|(flag, _)| flags & flag.bit() != 0) {
                     fields.extend(tree.get(name).map(|value| (name.to_owned(), rounded(value))));
+                }
+                // Whether it moves smoothly to its new place, which only this packet decides
+                if place(fields) != before {
+                    let snaps = flags & Flag::Teleporting.bit() != 0 || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
+                    fields.insert((if snaps { "snaps" } else { "glides" }).to_owned(), Tree::leaf(true));
                 }
                 false
             }

@@ -161,6 +161,8 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     stage.reset("Alex").await?;
     // The second proxy finds everything as the first one did
     stage.command(&alex_waits).await?;
+    // Whoever leaves before their skin is there stays in the player list of the Java Geyser
+    sleep(FALL).await;
     alex.leave().await;
     sleep(FALL).await;
     stage.end_step(&steve, "Alex left").await?;
