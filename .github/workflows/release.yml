@@ -69,7 +69,14 @@ jobs:
         run: |
           cargo build --locked --release -p geyserite-standalone
           mkdir dist
-          cp target/release/geyserite "dist/geyserite-${{ matrix.target }}"
+          program=dist/geyserite-${{ matrix.target }}
+          # The names of the functions are a quarter of the program, and only profiles need them. As in the Dockerfile
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            objcopy --only-keep-debug target/release/geyserite "$program.debug"
+            objcopy --strip-all --add-gnu-debuglink="$program.debug" target/release/geyserite "$program"
+          else
+            cp target/release/geyserite "$program"
+          fi
 
       - name: Check
         env:
@@ -93,7 +100,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geyserite-${{ matrix.target }}
-          path: dist/geyserite-${{ matrix.target }}
+          path: dist
           if-no-files-found: error
           retention-days: 7
 

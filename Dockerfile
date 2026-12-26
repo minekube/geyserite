@@ -12,8 +12,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     && cargo build --locked --release -p geyserite-standalone \
     # Small images do not have these libraries, also the ones that only take the binary
     && ! readelf -d target/release/geyserite | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)' \
-    && install -D target/release/geyserite /image/usr/local/bin/geyserite \
+    && install -d /image/usr/local/bin /symbols \
+    && objcopy --only-keep-debug target/release/geyserite /symbols/geyserite.debug \
+    && objcopy --strip-all --add-gnu-debuglink=/symbols/geyserite.debug target/release/geyserite /image/usr/local/bin/geyserite \
     && install -d -o 65532 -g 65532 /image/data
+
+# The names of the functions, a quarter of the program. Profiles and backtraces have them if this file is next to it:
+# docker build --target symbols --output . .
+FROM scratch AS symbols
+COPY --from=build /symbols /
 
 # Has glibc, time zones and certificates, but no shell. Runs as the user 65532
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f

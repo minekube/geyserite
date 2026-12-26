@@ -104,6 +104,9 @@ The running binary can tell where its processor time and its memory go, without 
 
 The files are written to the folder `profiles` next to the config. Players can not run the command.
 
+The published programs for Linux and the image come without the names of the functions. Put the `.debug` file of the same release next to
+the program, or profiles only show addresses.
+
 With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
@@ -174,6 +177,7 @@ Merging the pull request "chore(main): release x.y.z" is the release. Nobody wri
 2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
 3. The workflow [Release](./.github/workflows/release.yml) builds the programs, lets 100 players join in 64 MB, and only then
    publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, `geyserite-darwin-arm64` and `SHA256SUMS` in the GitHub release,
+   with a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
    and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
 
 If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
