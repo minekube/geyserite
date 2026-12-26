@@ -464,10 +464,8 @@ where
         ))
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, _: &T) -> Result<(), NbtError> {
-        Err(NbtError::Unsupported(
-            "Serializing Options is not supported",
-        ))
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), NbtError> {
+        value.serialize(self)
     }
 
     fn serialize_unit(self) -> Result<(), NbtError> {

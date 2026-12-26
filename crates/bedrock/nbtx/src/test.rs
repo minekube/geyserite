@@ -1,4 +1,4 @@
-#![allow(const_item_mutation)] // We make use of constant mutation on purpose in this test.
+#![expect(const_item_mutation, reason = "every test changes a copy of its own")]
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -24,21 +24,13 @@ fn read_write_option() {
         required: String,
     }
 
-    let some = Optional {
-        optional: None,
-        required: "This is Some".to_owned(),
-    };
-
-    let some_ser = to_be_bytes(&some).unwrap();
-    let mut some_ser_slice = Cursor::new(some_ser.as_slice());
-
-    let some_de: Value = from_be_bytes(&mut some_ser_slice).unwrap();
-    some_de;
-
-    let _none = Optional {
-        optional: None,
-        required: "This is None".to_owned(),
-    };
+    for optional in [None, Some(5)] {
+        let written = Optional { optional, required: "there".to_owned() };
+        let bytes = to_be_bytes(&written).unwrap();
+        let Value::Compound(fields) = from_be_bytes(&mut bytes.as_slice()).unwrap() else { panic!("{bytes:?}") };
+        assert_eq!(fields.contains_key("optional"), optional.is_some());
+        assert_eq!(from_be_bytes::<Optional, _>(&mut bytes.as_slice()).unwrap(), written);
+    }
 }
 
 #[test]
