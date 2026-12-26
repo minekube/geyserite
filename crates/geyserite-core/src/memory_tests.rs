@@ -76,6 +76,28 @@ async fn an_entity_is_small() {
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
+/// Everybody in a world sees the same mobs.
+#[tokio::test]
+async fn the_name_of_a_mob_is_there_once() {
+    let session = session().await;
+    let set_names = |name: Option<&str>| {
+        for entity_id in 1..=102 {
+            let name = EntityMetadataValue::OptionalComponent(name.map(|name| format!("\"{name}\"")));
+            let metadata = vec![EntityMetadataEntry { id: 2, value: name }];
+            JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id, metadata }));
+            forget_sent(&session);
+        }
+    };
+    (1..=102).for_each(|id| {
+        spawn(&session, id, EntityType::Zombie, (8.5, 64.0, 8.5));
+    });
+    // Twice, as the second of two equal mobs is the first one that shares
+    set_names(Some("A mob with a name"));
+    set_names(None);
+    let bytes = usually_kept(|| set_names(Some("A mob with a name")), || set_names(None));
+    assert_at_most("the name of one of 100 mobs", bytes / 100, 8);
+}
+
 /// A lobby has hundreds of these.
 #[tokio::test]
 async fn a_text_display_is_small() {
