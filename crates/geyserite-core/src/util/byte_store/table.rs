@@ -266,9 +266,16 @@ impl Table {
         self.wake_at = wake_at;
     }
 
-    pub fn take_place(&mut self, length: usize) -> Option<Place> {
-        let length = u32::try_from(length).ok()?;
-        Some(Place { position: self.space.take(length)?, length })
+    /// Places for the first ones of these lengths, see [`Space::take`]. None if the file is full.
+    pub fn take_places(&mut self, lengths: impl Iterator<Item = usize> + Clone) -> Vec<Place> {
+        let lengths = lengths.map(|length| u32::try_from(length).unwrap_or(u32::MAX));
+        let Some((mut position, count)) = self.space.take(lengths.clone()) else { return Vec::new() };
+        let places = lengths.take(count).map(|length| {
+            let place = Place { position, length };
+            position += length;
+            place
+        });
+        places.collect()
     }
 
     /// If nothing is there after all
