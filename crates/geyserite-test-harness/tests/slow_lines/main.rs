@@ -152,7 +152,15 @@ async fn slow_lines() -> Result<()> {
     let mut clients = Vec::new();
     for index in 0..players {
         let server = line(proxy.address, speed.clone()).await?;
-        let options = Options { server, transport: Transport::RakNet, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false };
+        let options = Options {
+            server,
+            transport: Transport::RakNet,
+            version: NEWEST,
+            keeps: Keeps::Nothing,
+            keeps_blocks: false,
+            downloads_packs: false,
+            answers_at_once: false,
+        };
         clients.push(Client::join(Player::new(&format!("{kind}{index}")), &options).await?);
     }
     sleep(Duration::from_secs(5)).await;

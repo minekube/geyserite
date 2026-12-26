@@ -13,15 +13,16 @@ use std::io;
 use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::task::ready;
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, BytesMut};
-use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec};
+use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec, ReceivedPacket};
 use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packets::clientbound::ClientboundLevelChunkWithLightPacket;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
@@ -49,10 +50,22 @@ const MAX_QUEUED_BYTES: usize = 1024 * 1024;
 
 /// A packet that is larger than this is only decompressed after the one of another player is done. The largest
 /// have 8 MiB, which is too much for everybody at the same time. Normal packets are smaller and never wait.
-const LARGE_PACKET: usize = 1024 * 1024;
+pub(crate) const LARGE_PACKET: usize = 1024 * 1024;
 
 /// Who has a large packet
 static LARGE_PACKETS: Semaphore = Semaphore::const_new(1);
+
+/// A chunk that has more bytes than this, and doesn't have to wait for the ones of others, stays compressed until it
+/// is its turn
+const STAYS_COMPRESSED: usize = 4 * 1024;
+
+static CHUNK: LazyLock<Option<i32>> = LazyLock::new(|| {
+    MINECRAFT_CODEC.get_registry(ProtocolState::Game)?.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>()
+});
+
+fn waits_compressed(size: usize, id: &dyn Fn() -> Option<i32>) -> bool {
+    (STAYS_COMPRESSED..=LARGE_PACKET).contains(&size) && CHUNK.is_some() && id() == *CHUNK
+}
 
 /// How long to wait for that. A server can keep it by giving its own player much to do, which must not stop others.
 const LARGE_PACKET_TIMEOUT: Duration = Duration::from_secs(10);
@@ -374,8 +387,9 @@ impl DownstreamReader {
         self.caught_up.last()
     }
 
-    /// Waits for the next packet of the server. Whoever calls this is done with the one before.
-    pub async fn read(&mut self) -> Result<RawPacket, ReadError> {
+    /// Waits for the next packet of the server. Whoever calls this is done with the one before. A chunk may still be
+    /// compressed, and so may a packet of another state that has the same id.
+    pub async fn read(&mut self) -> Result<ReceivedPacket, ReadError> {
         self.let_others_go_on();
         if let Some(error) = self.broken.take() {
             return Err(error);
@@ -393,7 +407,7 @@ impl DownstreamReader {
                     _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
                 };
             }
-            match self.codec.decode(&mut self.buffer) {
+            match self.codec.decode_unless(&mut self.buffer, waits_compressed) {
                 Ok(Some(packet)) => return Ok(packet),
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
@@ -433,12 +447,12 @@ impl DownstreamReader {
 
     /// The next packet if all of it arrived already, unless it or the one before is a large one. The settings of
     /// the connection must not change with the packet before.
-    pub fn read_waiting(&mut self) -> Option<RawPacket> {
+    pub fn read_waiting(&mut self) -> Option<ReceivedPacket> {
         let size = self.codec.next_packet_size(&self.buffer)?;
         if self.large_packet.is_some() || size > LARGE_PACKET || self.broken.is_some() || !*self.connected.borrow() {
             return None;
         }
-        self.codec.decode(&mut self.buffer).unwrap_or_else(|error| {
+        self.codec.decode_unless(&mut self.buffer, waits_compressed).unwrap_or_else(|error| {
             self.broken = Some(ReadError::Failed(error.to_string()));
             None
         })
@@ -456,11 +470,6 @@ impl DownstreamReader {
     /// the player: everybody else with a large packet waits for this.
     pub fn let_others_go_on(&mut self) {
         self.large_packet = None;
-    }
-
-    /// Whether nobody else can have a large packet right now
-    pub(crate) fn has_large_packet(&self) -> bool {
-        self.large_packet.is_some()
     }
 
     /// Tells whether the connection is encrypted and compressed
@@ -677,6 +686,10 @@ mod tests {
         address.parse().unwrap()
     }
 
+    fn whole(packet: Result<ReceivedPacket, ReadError>) -> RawPacket {
+        packet.unwrap().decompress().unwrap()
+    }
+
     #[test]
     fn tells_the_server_where_the_player_connects_from() {
         let mut expected = b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c".to_vec();
@@ -886,7 +899,7 @@ mod tests {
     async fn only_one_player_has_a_large_packet() {
         async fn next(reader: &mut DownstreamReader) -> Option<usize> {
             let read = tokio::time::timeout(Duration::from_millis(100), reader.read()).await;
-            read.ok().map(|packet| packet.unwrap().data.len())
+            read.ok().map(|packet| whole(packet).data.len())
         }
         const SIZE: usize = 5_000_000;
         let _alone = LARGE_PACKETS_IN_TESTS.lock().await;
@@ -926,7 +939,7 @@ mod tests {
         // Not every system has room for all of it before somebody reads
         let (written, packet) = tokio::join!(server.write_all(&large), reader.read());
         written.unwrap();
-        assert_eq!(packet.unwrap().data.len(), 2_000_000);
+        assert_eq!(whole(packet).data.len(), 2_000_000);
         assert!(started.elapsed() >= LARGE_PACKET_TIMEOUT);
         drop(kept);
     }
@@ -942,9 +955,9 @@ mod tests {
         // A length that never ends, and what comes before it
         let last = codec.encode(&packet(4, b"last")).unwrap();
         server.write_all(&bytes).await.unwrap();
-        assert_eq!(reader.read().await.unwrap().id, 1);
-        assert_eq!(reader.read_waiting().map(|packet| packet.id), Some(2));
-        assert_eq!(reader.read_waiting().map(|packet| packet.id), Some(3));
+        assert_eq!(whole(reader.read().await).id, 1);
+        assert_eq!(reader.read_waiting().map(|packet| packet.decompress().unwrap().id), Some(2));
+        assert_eq!(reader.read_waiting().map(|packet| packet.decompress().unwrap().id), Some(3));
         assert!(reader.read_waiting().is_none());
 
         server.write_all(&last[..3]).await.unwrap();
@@ -952,10 +965,10 @@ mod tests {
         assert!(reader.read_waiting().is_none(), "a part of it is missing");
         // Compressed packets have to say how large they are, this one lies
         server.write_all(&last[3..]).await.unwrap();
-        assert_eq!(reader.read().await.unwrap().data, &b"last"[..]);
+        assert_eq!(whole(reader.read().await).data, &b"last"[..]);
         reader.codec.enable_compression(0);
         server.write_all(&[2, 0, 5, 3, 5, 1, 1, 2, 0, 6]).await.unwrap();
-        assert_eq!(reader.read().await.unwrap().id, 5);
+        assert_eq!(whole(reader.read().await).id, 5);
         assert!(reader.read_waiting().is_none());
         assert!(matches!(reader.read().await, Err(ReadError::Failed(_))));
     }
@@ -1008,11 +1021,11 @@ mod tests {
         sent.extend(&last[..3]);
         server.write_all(&sent).await.unwrap();
 
-        assert_eq!(reader.read().await.unwrap().id, 1);
+        assert_eq!(whole(reader.read().await).id, 1);
         reader.apply(&player_settings);
-        assert_eq!(reader.read().await.unwrap().data, b"first"[..]);
+        assert_eq!(whole(reader.read().await).data, b"first"[..]);
         server.write_all(&last[3..]).await.unwrap();
-        assert_eq!(reader.read().await.unwrap().data, b"second"[..]);
+        assert_eq!(whole(reader.read().await).data, b"second"[..]);
 
         drop(server);
         assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
@@ -1028,7 +1041,7 @@ mod tests {
             let sent = RawPacket::new(1, vec![7; size].into());
             let encoded = codec.encode(&sent).unwrap().repeat(2);
             // At the same time, as the system doesn't always have room for all of it
-            let read = async { [reader.read().await.unwrap().data, reader.read().await.unwrap().data] };
+            let read = async { [whole(reader.read().await).data, whole(reader.read().await).data] };
             let (written, received) = tokio::join!(server.write_all(&encoded), read);
             written.unwrap();
             assert_eq!(received, [sent.data.clone(), sent.data]);

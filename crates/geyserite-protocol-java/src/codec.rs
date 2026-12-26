@@ -200,16 +200,52 @@ impl PacketCodec {
     /// decryption, the caller should provide already-decrypted data or call
     /// `decrypt_in_place` on incoming bytes before calling decode.
     pub fn decode(&self, buf: &mut BytesMut) -> Result<Option<RawPacket>> {
+        self.decode_unless(buf, |_, _| false)?.map(ReceivedPacket::decompress).transpose()
+    }
+
+    /// Like [`Self::decode`], but a packet stays compressed if `waits` says so. It gets the size after decompression,
+    /// and what tells the id, as that has to be decompressed first.
+    pub fn decode_unless(
+        &self,
+        buf: &mut BytesMut,
+        waits: impl Fn(usize, &dyn Fn() -> Option<i32>) -> bool,
+    ) -> Result<Option<ReceivedPacket>> {
         while let Some(frame) = next_frame(buf)? {
-            let least = self.validates_decompression.then_some(self.compression_threshold);
-            let mut data = if self.is_compression_enabled() { decompress(frame.freeze(), least)? } else { copy(&frame) };
+            let mut frame = frame.freeze();
+            let size = if self.is_compression_enabled() { self.decompressed_size(&mut frame)? } else { 0 };
+            if size > 0 && waits(size, &|| packet_id(&frame)) {
+                return Ok(Some(ReceivedPacket::Compressed(CompressedPacket { data: copy(&frame), size })));
+            }
+            let data = if size > 0 { decompress(&frame, size)? } else { copy(&frame) };
             // Java skips empty packets
             if !data.is_empty() {
-                let id = read_varint(&mut data)?;
-                return Ok(Some(RawPacket::new(id, data)));
+                return Ok(Some(ReceivedPacket::Whole(with_id(data)?)));
             }
         }
         Ok(None)
+    }
+
+    /// Reads how large the data behind it gets, 0 if that is not compressed
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/network/netty/PacketCompressionCodec.java
+    fn decompressed_size(&self, frame: &mut Bytes) -> Result<usize> {
+        if frame.is_empty() {
+            return Ok(0);
+        }
+        let claimed = read_varint(frame)?;
+        if claimed == 0 {
+            return Ok(0);
+        }
+        if self.validates_decompression && claimed < self.compression_threshold {
+            return Err(JavaProtocolError::Decoding(format!(
+                "Badly compressed packet - size of {claimed} is below server threshold of {}",
+                self.compression_threshold
+            )));
+        }
+        usize::try_from(claimed)
+            .ok()
+            .filter(|size| *size <= MAX_UNCOMPRESSED_SIZE)
+            .ok_or_else(|| JavaProtocolError::Decoding(format!("Compressed packet claims {claimed} bytes")))
     }
 
     /// How many bytes the next packet has once it is decompressed, as far as it says so. `None` if a part of it is
@@ -295,28 +331,67 @@ fn copy(data: &[u8]) -> Bytes {
     Bytes::copy_from_slice(data)
 }
 
-/// Ported from: org/geysermc/mcprotocollib/network/netty/PacketCompressionCodec.java
-/// Ported from: org/geysermc/mcprotocollib/network/compression/ZlibCompression.java
-fn decompress(mut frame: Bytes, least: Option<i32>) -> Result<Bytes> {
-    if frame.is_empty() {
-        return Ok(frame);
-    }
-    let claimed = read_varint(&mut frame)?;
-    if claimed == 0 {
-        return Ok(copy(&frame));
-    }
-    if let Some(threshold) = least.filter(|threshold| claimed < *threshold) {
-        return Err(JavaProtocolError::Decoding(format!(
-            "Badly compressed packet - size of {claimed} is below server threshold of {threshold}"
-        )));
-    }
-    let size = usize::try_from(claimed)
-        .ok()
-        .filter(|size| *size <= MAX_UNCOMPRESSED_SIZE)
-        .ok_or_else(|| JavaProtocolError::Decoding(format!("Compressed packet claims {claimed} bytes")))?;
+/// A packet as it came from the server. While it waits for its turn it can stay compressed, as a chunk needs several
+/// times as much memory after that.
+#[derive(Debug, Clone)]
+pub enum ReceivedPacket {
+    Whole(RawPacket),
+    Compressed(CompressedPacket),
+}
 
+#[derive(Debug, Clone)]
+pub struct CompressedPacket {
+    data: Bytes,
+    /// After decompression
+    size: usize,
+}
+
+impl ReceivedPacket {
+    /// How many bytes it has while it waits
+    pub fn waiting_size(&self) -> usize {
+        match self {
+            Self::Whole(packet) => packet.data.len(),
+            Self::Compressed(packet) => packet.data.len(),
+        }
+    }
+
+    /// How many bytes it has once it is its turn
+    pub fn decompressed_size(&self) -> usize {
+        match self {
+            Self::Whole(packet) => packet.data.len(),
+            Self::Compressed(packet) => packet.size,
+        }
+    }
+
+    pub fn decompress(self) -> Result<RawPacket> {
+        match self {
+            Self::Whole(packet) => Ok(packet),
+            Self::Compressed(packet) => with_id(decompress(&packet.data, packet.size)?),
+        }
+    }
+}
+
+impl From<RawPacket> for ReceivedPacket {
+    fn from(packet: RawPacket) -> Self {
+        Self::Whole(packet)
+    }
+}
+
+fn with_id(mut data: Bytes) -> Result<RawPacket> {
+    let id = read_varint(&mut data)?;
+    Ok(RawPacket::new(id, data))
+}
+
+/// The id of a compressed packet, or nothing if something is wrong with it
+fn packet_id(compressed: &[u8]) -> Option<i32> {
+    let start = inflate(compressed, varint_size(-1)).ok()?;
+    read_varint(&mut start.as_slice()).ok()
+}
+
+/// Ported from: org/geysermc/mcprotocollib/network/compression/ZlibCompression.java
+fn decompress(data: &[u8], size: usize) -> Result<Bytes> {
     // Never more than it claims, no matter how much is in it
-    let data = inflate(&frame, size)
+    let data = inflate(data, size)
         .map_err(|e| JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}")))?;
     if data.len() != size {
         return Err(JavaProtocolError::Decoding(format!(
@@ -362,6 +437,45 @@ mod tests {
         assert_eq!(count_frames(&[], 256, 1000), 0);
         assert_eq!(count_frames(&[0x80], 256, 1000), 0);
         assert_eq!(count_frames(&[1, 6, 0xFF, 0xFF, 0xFF, 1], 256, 1000), 1, "what is broken is an error later");
+    }
+
+    #[test]
+    fn a_packet_that_waits_compressed_is_the_same_later() {
+        let mut codec = PacketCodec::new();
+        codec.enable_compression(256);
+        let text: Vec<u8> = (0..50_000u32).map(|at| (at / 7 % 251) as u8).collect();
+        for (id, size, waits) in [(45, 50_000, true), (300, 50_000, true), (44, 50_000, false), (45, 300, false), (45, 10, false)] {
+            let sent = RawPacket::new(id, text[..size].to_vec().into());
+            // Another one comes behind it
+            let mut buffer = BytesMut::from(&codec.encode(&sent).unwrap()[..]);
+            buffer.extend_from_slice(&codec.encode(&RawPacket::new(1, Bytes::from_static(b"next"))).unwrap());
+            let rule = |size: usize, id: &dyn Fn() -> Option<i32>| size > 4096 && matches!(id(), Some(45 | 300));
+            let packet = codec.decode_unless(&mut buffer, rule).unwrap().unwrap();
+            assert_eq!(matches!(packet, ReceivedPacket::Compressed(_)), waits, "{id} with {size}");
+            assert!(packet.decompressed_size() >= size);
+            assert!(!waits || packet.waiting_size() < size / 2);
+            let read = packet.decompress().unwrap();
+            assert_eq!((read.id, &read.data), (id, &sent.data));
+            assert_eq!(codec.decode(&mut buffer).unwrap().unwrap().data, b"next"[..]);
+        }
+    }
+
+    #[test]
+    fn a_broken_packet_that_waits_is_an_error_later() {
+        let mut codec = PacketCodec::new();
+        codec.enable_compression(256);
+        let good = codec.encode(&RawPacket::new(45, vec![7; 50_000].into())).unwrap();
+        let mut broken = BytesMut::from(&good[..]);
+        let last = broken.len() - 1;
+        // The checksum
+        broken[last] ^= 1;
+        let packet = codec.decode_unless(&mut broken, |_, id| id() == Some(45)).unwrap().unwrap();
+        assert!(matches!(packet, ReceivedPacket::Compressed(_)));
+        assert!(packet.decompress().is_err());
+        // Nobody can read the id of this one
+        let mut broken = BytesMut::from(&good[..]);
+        broken[6..12].fill(0xFF);
+        assert!(codec.decode_unless(&mut broken, |_, id| id().is_some()).is_err());
     }
 
     #[test]
