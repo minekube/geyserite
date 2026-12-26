@@ -41,6 +41,10 @@ tikv-jemallocator = { version = "0.8", features = ["profiling", "stats"] }
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["process", "termios"] }
 
-# Of the examples
 [dev-dependencies]
-uuid.workspace = true
+bytes.workspace = true
+geyserite-protocol-java.workspace = true
+geyserite-test-harness = { path = "../geyserite-test-harness" }
+rand.workspace = true
+serde_json.workspace = true
+uuid.workspace = true # Also of the examples
