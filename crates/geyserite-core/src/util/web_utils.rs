@@ -23,14 +23,21 @@ use tracing::debug;
 
 const SRV_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Lazily initialized HTTP client
-fn get_client() -> Client {
-    Client::builder()
-        .user_agent(get_user_agent())
-        .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
-        .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
-        .build()
-        .expect("Failed to build HTTP client")
+/// The client of all requests, as each one has the certificates and the settings of TLS in memory.
+///
+/// Every request still has a connection of its own: an open one would belong to the runtime that made it,
+/// and `WebUtils::get_body` can bring one that ends with the request.
+fn get_client() -> &'static Client {
+    static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+        Client::builder()
+            .user_agent(get_user_agent())
+            .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
+            .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
+            .pool_max_idle_per_host(0)
+            .build()
+            .expect("Failed to build HTTP client")
+    });
+    &CLIENT
 }
 
 /// Looks up a host, and tells if that is what didn't work.
@@ -664,6 +671,26 @@ mod tests {
         tokio::join!(answers, downloads);
         assert_eq!(fs::read(&path).unwrap(), content);
         assert!(!folder.path().join("missing").exists());
+    }
+
+    /// `get_body` can bring a runtime of its own, and all of them share one client.
+    #[test]
+    fn requests_of_ended_runtimes_do_not_disturb_the_next() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        // Would take further requests on each connection
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    while std::io::Read::read(&mut stream, &mut [0; 4096]).is_ok_and(|length| length > 0) {
+                        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                    }
+                });
+            }
+        });
+        for _ in 0..3 {
+            assert_eq!(WebUtils::get_body(&url).unwrap(), "ok");
+        }
     }
 
     #[test]

@@ -64,7 +64,7 @@ static REGISTRIES: LazyLock<Vec<(&str, Vec<String>)>> = LazyLock::new(|| {
 });
 
 /// Everything up to the end of the configuration
-static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
+pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
     let state = ProtocolState::Configuration;
     let mut packets = vec![raw(state, ClientboundUpdateEnabledFeaturesPacket { features: vec!["minecraft:vanilla".into()] })];
     for (registry, names) in REGISTRIES.iter() {
@@ -86,7 +86,7 @@ static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
     packets
 });
 
-fn client_data(index: usize) -> ClientData {
+pub fn client_data(index: usize) -> ClientData {
     // Half of the players made a character in the game, the others chose a classic skin
     let is_persona = index % 2 == 1;
     let size = if is_persona { 256 } else { 64 };

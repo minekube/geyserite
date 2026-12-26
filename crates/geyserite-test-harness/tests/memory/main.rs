@@ -1,0 +1,520 @@
+//! What the proxy needs with many players, measured from outside of its process:
+//!
+//! `cargo test --release -p geyserite-test-harness --test memory -- --image geyserite --memory 64m`
+//!
+//! Without `--image` it starts the binary of this checkout or of `GEYSERITE_BIN`, which has no limit then.
+//! `--players 10,50,100` are the numbers of players to stop at, `--worlds 20` in how many worlds they are,
+//! instead of 1, 2, 3 and up to 10 in one and again. `--transport nethernet` lets them connect over WebRTC
+//! instead of RakNet. `--mobs 120` and `--seconds 20` are what they see and how long.
+//!
+//! `--proxy host:19132` takes a proxy that already runs, also in another container or on another machine. It has
+//! to connect to `--java-port 25565` of this one. Then only the times are known, not the memory. Its config needs
+//! `auth-type: offline` and `validate-bedrock-login: false`, and its environment
+//! `GEYSER_RAK_RATE_LIMITING_DISABLED=true`, as everybody comes from the same address.
+//!
+//! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
+//! it with the image of this checkout.
+//!
+//! Everybody logs in as a real client does, encrypted and compressed. The clients and the Java
+//! servers run in this process, which needs a few processors for it. The packets of the servers are the
+//! ones of the benchmark `session_load`: a complete join, 289 chunks for each player, then mobs that move 20
+//! times a second.
+//!
+//! The numbers in MiB come from the system. `rss`, `anon` and `file` are `VmRSS`, `RssAnon` and `RssFile` of
+//! `/proc/<pid>/status` at the end of a step, `most` is the highest `VmRSS` since the start (`VmHWM`). `group`
+//! and `peak` are `memory.current` and `memory.peak` of the container, which is what a limit is about: they
+//! have the pages of files, sockets, page tables and the health check in them, a second process every 30 s.
+//! `cpu` is the share of a processor for each player. `join` ends when the player stands in the world. `trip`
+//! is a keep-alive packet that goes from the server to the proxy and is answered by it, once it did everything
+//! that came before.
+
+#[path = "../../../geyserite-core/benches/session_load/login.rs"]
+#[allow(dead_code)]
+mod login;
+mod numbers;
+#[path = "../../../geyserite-core/benches/session_load/peer.rs"]
+#[allow(dead_code)]
+mod peer;
+#[path = "../hostile/server.rs"]
+#[allow(dead_code)]
+mod server;
+#[path = "../../../geyserite-core/benches/session_load/traffic.rs"]
+#[allow(dead_code)]
+mod traffic;
+
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{bail, ensure, Context, Result};
+use base64::Engine;
+use bytes::Bytes;
+use geyserite_protocol_java::codec::PacketCodec;
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
+};
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+};
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
+use geyserite_test_harness::client::{Client, Options, Player, Skin, Transport, NEWEST};
+use geyserite_test_harness::{proxy_binary, Geyserite, Program};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::lookup_host;
+use tokio::time::{interval, sleep, Instant};
+use uuid::Uuid;
+
+use numbers::{at, Numbers};
+use server::Server;
+use traffic::{Place, Terrain};
+
+const VIEW_DISTANCE: i32 = 8;
+/// That a player knows, as in the benchmark
+const RECIPES: i32 = 300;
+const CHUNKS: usize = (2 * VIEW_DISTANCE as usize + 1).pow(2);
+/// How fast a vanilla server begins to send them. All at once, they would pile up in the proxy.
+const CHUNKS_PER_TICK: usize = 9;
+const LEVEL_CHUNKS_LOAD_START: u8 = 13;
+const TICK: Duration = Duration::from_millis(50);
+/// They are far away from each other in one, so that nobody sees a chunk of another world
+const CHUNKS_BETWEEN_WORLDS: i32 = 100;
+/// How far everybody walks before they turn around, in chunks
+const WALKS: i32 = 40;
+/// The players that the player list has besides those of the benchmark
+const CROWD: u128 = 90;
+/// Nothing that was needed to join counts as what a player needs
+const SETTLE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(60);
+
+struct Settings {
+    image: Option<String>,
+    memory: String,
+    processors: String,
+    players: Vec<usize>,
+    /// How many worlds there are, or 0 for one with 1 player, one with 2 and up to 10, then again
+    worlds: usize,
+    transport: Transport,
+    mobs: i32,
+    playing: Duration,
+    /// Before the first player and after the last one
+    rest: Duration,
+    walks: bool,
+    /// Where a proxy is that was not started by this
+    proxy: Option<String>,
+    java_port: u16,
+}
+
+impl Settings {
+    fn from_args() -> Result<Self> {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk"];
+        ensure!(
+            args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
+            "each of {names:?} takes a value"
+        );
+        let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
+        let number = |name: &str, default: u32| {
+            value(name).map_or(Ok(default), |value| value.parse().with_context(|| format!("{name} takes a number")))
+        };
+        let settings = Self {
+            image: value("--image"),
+            memory: value("--memory").unwrap_or_else(|| "64m".to_owned()),
+            processors: value("--cpus").unwrap_or_else(|| "1".to_owned()),
+            players: value("--players")
+                .unwrap_or_else(|| "10,50,100".to_owned())
+                .split(',')
+                .map(|count| count.parse().context("--players takes numbers with commas between them"))
+                .collect::<Result<_>>()?,
+            worlds: number("--worlds", 0)? as usize,
+            transport: match value("--transport").as_deref() {
+                None | Some("raknet") => Transport::RakNet,
+                Some("nethernet") => Transport::NetherNet,
+                Some(_) => bail!("--transport takes raknet or nethernet"),
+            },
+            mobs: number("--mobs", 120)? as i32,
+            playing: Duration::from_secs(number("--seconds", 20)?.into()),
+            rest: Duration::from_secs(number("--rest", 5)?.into()),
+            walks: match value("--walk").as_deref() {
+                None | Some("no") => false,
+                Some("yes") => true,
+                Some(_) => bail!("--walk takes yes or no"),
+            },
+            proxy: value("--proxy"),
+            java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
+        };
+        ensure!(settings.mobs > 0, "--mobs takes at least 1");
+        ensure!(settings.players.is_sorted(), "--players takes the smallest number first");
+        Ok(settings)
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let settings = Settings::from_args()?;
+    let trips = Trips::default();
+    let server = {
+        let (trips, worlds, traffic) = (trips.clone(), settings.worlds, Arc::new(Traffic::new(&settings)));
+        let players = settings.players.last().copied().unwrap_or(0);
+        // Somebody else's proxy can be on another machine
+        let address = match settings.proxy {
+            Some(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, settings.java_port)),
+            None => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        };
+        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone())).await?
+    };
+
+    if let Some(proxy) = &settings.proxy {
+        let address = lookup_host(proxy).await?.find(SocketAddr::is_ipv4).context("--proxy has no IPv4 address")?;
+        let mut joined = 0;
+        let survived = measure(&settings, &server, None, address, &trips, &mut joined).await;
+        if survived.is_err() {
+            println!("{} It ended with {joined} players", time());
+        }
+        return survived;
+    }
+
+    let directory = tempfile::tempdir()?;
+    let binary;
+    let program = match &settings.image {
+        Some(name) => Program::Image { name, memory: &settings.memory, processors: &settings.processors },
+        None => {
+            binary = proxy_binary()?;
+            Program::Binary(&binary)
+        }
+    };
+    let mut proxy = Geyserite::start_program(program, directory.path(), server.address.port()).await?;
+    let mut joined = 0;
+    let address = proxy.address;
+    let survived = measure(&settings, &server, Some(&mut proxy), address, &trips, &mut joined).await;
+    if survived.is_err() {
+        // The process ends a moment after the connections
+        sleep(Duration::from_secs(2)).await;
+        if proxy.ran_out_of_memory()? {
+            println!("The system ended the proxy with {joined} players, as it needed more than {}", settings.memory);
+        } else if !proxy.is_running()? {
+            println!("The proxy ended with {joined} players");
+        }
+        println!("The last lines of the log:");
+        let log = proxy.log_since(proxy.log_length().saturating_sub(10));
+        log.iter().for_each(|line| println!("  {line}"));
+    }
+    survived
+}
+
+async fn measure(
+    settings: &Settings,
+    server: &Server,
+    mut proxy: Option<&mut Geyserite>,
+    address: SocketAddr,
+    trips: &Trips,
+    joined: &mut usize,
+) -> Result<()> {
+    let process = proxy.as_ref().map(|proxy| proxy.process_id()).transpose()?;
+    let numbers = || process.map(Numbers::of).transpose();
+    if let (Some(process), Some(proxy)) = (process, &proxy) {
+        let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
+        println!("The program has {:.1} MiB", mib(std::fs::metadata(format!("/proc/{process}/exe"))?.len()));
+        if let Some(size) = proxy.image_size()? {
+            println!("The image has {:.1} MiB, the limit is {}", mib(size), settings.memory);
+        }
+    }
+    println!("   time {}", Numbers::HEADER);
+    sleep(settings.rest).await;
+    println!("{} {:>7} {}", time(), 0, shown(&numbers()?));
+
+    let options = Options {
+        server: address,
+        transport: settings.transport,
+        version: NEWEST,
+        keeps_history: false,
+        keeps_blocks: false,
+        downloads_packs: false,
+    };
+    let mut clients = Vec::new();
+    let mut joins = Vec::new();
+    let mut walking = 0;
+    for &count in &settings.players {
+        while clients.len() < count {
+            let started = Instant::now();
+            let name = format!("Bot{}", clients.len());
+            let mut player = Player::new(&name);
+            player.skin = Some(skin(clients.len()));
+            clients.push(Client::join(player, &options).await?);
+            joins.push(started.elapsed());
+            *joined = clients.len();
+        }
+        for client in &clients {
+            let all = client.until_within(PATIENCE, "all chunks are there", |state| state.chunks.len() >= CHUNKS).await;
+            if all.is_err() {
+                let state = client.state();
+                println!("{} got {} of {CHUNKS} chunks. {:?}", client.name(), state.chunks.len(), state.problems());
+            }
+            all?;
+        }
+        if settings.walks {
+            for client in clients.iter().skip(walking) {
+                let at = { let at = client.state().position; (at.x, at.z) };
+                client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
+            }
+            walking = clients.len();
+        }
+        sleep(SETTLE).await;
+
+        trips.lock().unwrap().clear();
+        let (before, started) = (numbers()?, Instant::now());
+        sleep(settings.playing).await;
+        let after = numbers()?;
+        let cpu = before.zip(after.as_ref()).map_or("-".to_owned(), |(before, after)| {
+            let share = (after.cpu - before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
+            format!("{:.2}%", share * 100.0)
+        });
+        let trips = at(&std::mem::take(&mut *trips.lock().unwrap()), [0.5, 0.99, 1.0]);
+        let joins = at(&std::mem::take(&mut joins), [0.5, 1.0]);
+        println!("{} {count:>7} {} {cpu:>6}  {joins} | {trips}", time(), shown(&after));
+
+        if let Some(proxy) = &mut proxy {
+            ensure!(proxy.is_running()?, "the proxy does not run anymore");
+        }
+        let seen = clients.iter().map(|client| client.state().chunks.len()).min().unwrap_or(0);
+        ensure!(!settings.walks || seen > CHUNKS, "somebody does not get on, or got no new chunks");
+        let gone = clients.iter().filter(|client| client.has_ended()).count();
+        ensure!(gone == 0 && server.online() == count, "{gone} of {count} players were sent away");
+    }
+    for client in clients {
+        client.leave().await;
+    }
+    sleep(settings.rest).await;
+    println!("{} {:>7} {}", time(), 0, shown(&numbers()?));
+    Ok(())
+}
+
+/// Hours, minutes and seconds in UTC, to find a step in what others measure
+fn time() -> String {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    format!("{:02}:{:02}:{:02}", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+}
+
+/// Nothing is known about a process that somebody else started
+fn shown(numbers: &Option<Numbers>) -> String {
+    numbers.as_ref().map_or_else(|| format!("{:>41}", "-"), ToString::to_string)
+}
+
+/// How long the round trips took
+type Trips = Arc<Mutex<Vec<Duration>>>;
+
+/// What the servers send, compressed only once for all players. Otherwise the servers would need more of the
+/// processor than the proxy.
+struct Traffic {
+    mobs: i32,
+    /// Whether everybody walks
+    walks: bool,
+    worlds: Mutex<HashMap<Place, Bytes>>,
+    /// The chunks with the same x that somebody saw last, for each world
+    columns: Mutex<HashMap<(Place, i32), Bytes>>,
+    ticks: Mutex<HashMap<(Place, i32), Bytes>>,
+}
+
+impl Traffic {
+    /// After as many ticks everything begins again
+    const TICKS: i32 = 200;
+
+    fn new(settings: &Settings) -> Self {
+        Self {
+            mobs: settings.mobs,
+            walks: settings.walks,
+            worlds: Mutex::default(),
+            columns: Mutex::default(),
+            ticks: Mutex::default(),
+        }
+    }
+
+    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Bytes> {
+        encoded(&self.worlds, place, codec, || traffic::join(place, VIEW_DISTANCE, self.mobs))
+    }
+
+    fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {
+        let tick = tick % Self::TICKS;
+        encoded(&self.ticks, (place, tick), codec, || {
+            if !self.walks {
+                return traffic::tick(place, tick, self.mobs);
+            }
+            // The blocks that change are where the player is by then
+            let mut packets = traffic::moves(tick, self.mobs);
+            packets.extend(traffic::metadata(tick, self.mobs / 6));
+            if tick % 5 == 0 {
+                packets.extend(traffic::scores(tick));
+            }
+            packets
+        })
+    }
+}
+
+impl Traffic {
+    /// The chunks that come into view at this x
+    fn column(&self, place: Place, x: i32, codec: &mut PacketCodec) -> Result<Bytes> {
+        // The others of the world come right behind
+        self.columns.lock().unwrap().retain(|(other, at), _| *other != place || (at - x).abs() % (2 * VIEW_DISTANCE) < 4);
+        encoded(&self.columns, (place, x), codec, || {
+            let terrain = |z| if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
+            (-VIEW_DISTANCE..=VIEW_DISTANCE).map(|z| traffic::chunk(x, z, terrain(z))).collect()
+        })
+    }
+}
+
+/// All connections compress in the same way, and none is encrypted.
+fn encoded<K: Eq + Hash>(
+    known: &Mutex<HashMap<K, Bytes>>,
+    key: K,
+    codec: &mut PacketCodec,
+    packets: impl FnOnce() -> Vec<RawPacket>,
+) -> Result<Bytes> {
+    let mut known = known.lock().unwrap();
+    if let Some(bytes) = known.get(&key) {
+        return Ok(bytes.clone());
+    }
+    let mut bytes = Vec::new();
+    for packet in packets() {
+        bytes.extend_from_slice(&codec.encode(&packet)?);
+    }
+    Ok(known.entry(key).or_insert(bytes.into()).clone())
+}
+
+/// Half of the players made a character in the game, the others chose a picture
+fn skin(player: usize) -> Skin {
+    let skin = login::client_data(player).skin;
+    Skin {
+        pixels: skin.skin_data.to_vec(),
+        size: skin.skin_image_width as usize,
+        geometry: skin.geometry_data.to_string(),
+        is_persona: skin.persona_skin,
+        animations: skin.animations.iter().map(|animation| animation.image_data.to_vec()).collect(),
+    }
+}
+
+/// Everybody of a full server is in the player list, but most of them are somewhere else
+fn crowd() -> ClientboundPlayerInfoUpdatePacket {
+    use PlayerListEntryAction as Action;
+    let entry = |index: u128| {
+        let id = Uuid::from_u128(0x6000_0000 + index);
+        let textures = format!(
+            r#"{{"timestamp":1790000000000,"profileId":"{}","profileName":"Crowd{index}","signatureRequired":true,"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/crowd{index}"}}}}}}"#,
+            id.simple(),
+        );
+        PlayerListEntry {
+            name: Some(format!("Crowd{index}")),
+            properties: vec![GameProfileProperty {
+                name: "textures".into(),
+                value: base64::engine::general_purpose::STANDARD.encode(textures),
+                signature: Some("A".repeat(684)),
+            }],
+            listed: true,
+            latency: 20,
+            ..PlayerListEntry::new(id)
+        }
+    };
+    ClientboundPlayerInfoUpdatePacket {
+        actions: Action::new(Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE),
+        entries: (0..CROWD).map(entry).collect(),
+    }
+}
+
+/// The world of a player, as on a proxy for many servers
+fn world(player: usize, players: usize, worlds: usize) -> i32 {
+    if worlds > 0 {
+        return (player * worlds / players) as i32;
+    }
+    let (mut world, mut others) = (0, player);
+    while others > world % 10 {
+        others -= world % 10 + 1;
+        world += 1;
+    }
+    world as i32
+}
+
+/// The game of a Java server for one player
+async fn play(mut player: server::Player, players: usize, worlds: usize, traffic: Arc<Traffic>, trips: Trips) -> Result<()> {
+    if !player.log_in().await? {
+        return Ok(());
+    }
+    let index: usize = player.name.trim_start_matches("Bot").parse()?;
+    let place = Place(world(index, players, worlds) * CHUNKS_BETWEEN_WORLDS);
+    for packet in login::CONFIGURATION.iter() {
+        player.stream.write_all(&player.codec.encode(packet)?).await?;
+    }
+    player.until_configured().await?;
+    for packet in login::game(index, place, RECIPES) {
+        player.stream.write_all(&player.codec.encode(&packet)?).await?;
+    }
+    player.send(ProtocolState::Game, &crowd()).await?;
+    player.send(ProtocolState::Game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 }).await?;
+    player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: place.0, chunk_z: 0 }).await?;
+    let world = traffic.join(place, &mut player.codec)?;
+    let mut ticks = interval(TICK);
+    for part in world.chunks(world.len() / (CHUNKS / CHUNKS_PER_TICK)) {
+        ticks.tick().await;
+        player.stream.write_all(part).await?;
+    }
+    drop(world);
+
+    let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
+    let keep_alive = game.get_serverbound_id::<ServerboundKeepAlivePacket>().context("a packet of the game")?;
+    let moved = game.get_serverbound_id::<ServerboundMovePlayerPosPacket>().context("a packet of the game")?;
+    let moved_and_turned = game.get_serverbound_id::<ServerboundMovePlayerPosRotPacket>().context("a packet of the game")?;
+    // The chunk of the player, the server sends the ones around it
+    let mut center = place.0;
+    let started = Instant::now();
+    let mut ticks = interval(TICK);
+    let mut tick = 0;
+    loop {
+        tokio::select! {
+            read = player.stream.read_buf(&mut player.received) => {
+                if read? == 0 {
+                    return Ok(());
+                }
+                while let Some(mut packet) = player.codec.decode(&mut player.received)? {
+                    if packet.id == keep_alive {
+                        let sent = ServerboundKeepAlivePacket::deserialize(&mut packet.data)?.id;
+                        trips.lock().unwrap().push(started.elapsed().saturating_sub(Duration::from_micros(sent as u64)));
+                    }
+                    let x = if packet.id == moved {
+                        ServerboundMovePlayerPosPacket::deserialize(&mut packet.data)?.x
+                    } else if packet.id == moved_and_turned {
+                        ServerboundMovePlayerPosRotPacket::deserialize(&mut packet.data)?.x
+                    } else {
+                        continue;
+                    };
+                    let chunk = (x / 16.0).floor() as i32;
+                    while traffic.walks && chunk != center {
+                        let step = (chunk - center).signum();
+                        let gone = center - step * VIEW_DISTANCE;
+                        center += step;
+                        player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: center, chunk_z: 0 }).await?;
+                        for z in -VIEW_DISTANCE..=VIEW_DISTANCE {
+                            player.send(ProtocolState::Game, &ClientboundForgetLevelChunkPacket { x: gone, z }).await?;
+                        }
+                        let column = traffic.column(place, center + step * VIEW_DISTANCE, &mut player.codec)?;
+                        player.stream.write_all(&column).await?;
+                    }
+                }
+            }
+            _ = ticks.tick() => {
+                tick += 1;
+                player.stream.write_all(&traffic.tick(place, tick, &mut player.codec)?).await?;
+                if traffic.walks {
+                    for packet in traffic::block_updates(Place(center), tick) {
+                        player.stream.write_all(&player.codec.encode(&packet)?).await?;
+                    }
+                }
+                if tick % 10 == 0 {
+                    let id = started.elapsed().as_micros() as i64;
+                    let packet = traffic::packet(ClientboundKeepAlivePacket { id });
+                    player.stream.write_all(&player.codec.encode(&packet)?).await?;
+                }
+            }
+        }
+    }
+}
