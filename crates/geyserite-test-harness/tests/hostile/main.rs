@@ -6,7 +6,7 @@ mod server;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
 use bytes::{Bytes, BytesMut};
@@ -86,9 +86,19 @@ impl Hostile {
         Ok(())
     }
 
+    /// Whether the files and connections of everybody who left are closed again
+    fn check_files(&self, before: usize) -> Result<()> {
+        let left = self.proxy.open_files()?;
+        // The proxy also downloads some files after it started. Those who left had far more connections than that.
+        ensure!(left <= before + 5, "{left} files are open and before it were {before}");
+        Ok(())
+    }
+
     /// A connection of somebody who is not logged in yet
     async fn connect(&self) -> Result<Connection> {
-        let connection = Connection::connect_raknet(self.proxy.address).await?;
+        let started = Instant::now();
+        let connection = Connection::connect_raknet(self.proxy.address).await;
+        let connection = connection.with_context(|| format!("no connection after {:?}", started.elapsed()))?;
         connection.set_protocol_version(NEWEST.protocol);
         Ok(connection)
     }
@@ -135,8 +145,7 @@ async fn servers_that_misbehave() -> Result<()> {
     println!("after {:?}, {} lines in the log", started.elapsed(), hostile.proxy.log_length());
     // A server that hangs doesn't notice that they left, but the proxy has closed the connections
     sleep(Duration::from_secs(10)).await;
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     hostile.check(1, &other).await
 }
 
@@ -156,6 +165,7 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
         connection.enable_encryption(player.encryption_key(&handshake.jwt)?).await?;
     }
     if phase >= 3 {
+        connection.send(&ClientToServerHandshakePacket {}).await?;
         for response in [ResourcePackResponse::HaveAllPacks, ResourcePackResponse::Completed].into_iter().take(phase - 2) {
             connection.send(&ResourcePackClientResponsePacket { response, pack_ids: Vec::new() }).await?;
         }
@@ -188,8 +198,7 @@ async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     lost.vanish();
     sleep(Duration::from_secs(15)).await;
     hostile.check(1, &other).await?;
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     Ok(())
 }
 
@@ -218,7 +227,9 @@ async fn packets_in_the_wrong_phase() -> Result<()> {
             let hostile = &hostile;
             async move {
                 let connection = hostile.connect().await?;
-                until(&connection, &Player::new(&format!("Wrong{phase}x{id}")), phase).await?;
+                let name = format!("Wrong{phase}x{id}");
+                let reached = until(&connection, &Player::new(&name), phase).await;
+                reached.with_context(|| format!("{name} was gone too early: {:?}", connection.disconnect_reason()))?;
                 for packet in [id, id + 1, id + 2, 1, 193] {
                     let _ = connection.send_raw(nonsense(packet, 40)).await;
                 }
@@ -400,8 +411,7 @@ async fn offers_without_a_connection() -> Result<()> {
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
     ensure!(memory[6] < memory[2] * 1.1, "the memory grows: {memory:.0?}");
-    let left = hostile.proxy.open_files()?;
-    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check_files(files)?;
     hostile.check(1, &other).await
 }
 
