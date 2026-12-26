@@ -733,6 +733,29 @@ async fn mobs_walk_in_steps_and_fly_off_at_once() {
     assert_eq!(cow.position().x, 200.0);
 }
 
+/// Java never says that a mob is at its next step at once since the snap is a field of its own.
+#[tokio::test]
+async fn since_26_40_only_projectiles_are_there_at_once() {
+    use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+    let session = session().await;
+    session.player_entity().set_position(&session, Vec3f::new(1.0, 64.0, 1.0));
+    for (id, version) in [(5, 1001), (10, 2168)] {
+        session.upstream().write().set_protocol_version(version);
+        let snaps = |packet: MoveEntityDeltaPacket| packet.force_move || packet.has_flag(MoveEntityDeltaFlag::Teleporting);
+        for (index, kind, has_field) in [(0, EntityType::Cow, false), (1, EntityType::Minecart, false), (2, EntityType::Arrow, true)] {
+            let entity = spawn(&session, id + index, kind as i32);
+            let cx = Cx::new(&session, entity.as_ref());
+            session.take_sent::<MoveEntityDeltaPacket>();
+            cx.class().move_absolute(cx, entity.position().add(Vec3f::new(3.0, 0.0, 0.0)), cx.rotation(), true, true);
+            cx.class().tick(cx);
+            let packet = session.take_sent::<MoveEntityDeltaPacket>().remove(0);
+            assert!(!packet.has_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity), "{kind:?}");
+            assert_eq!(snaps(packet), version == 1001 || has_field, "{kind:?} {version}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_mob_with_less_than_half_a_heart_is_alive() {
     const HEALTH: u8 = 9;
