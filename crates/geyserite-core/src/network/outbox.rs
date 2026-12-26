@@ -185,6 +185,8 @@ pub(super) struct Outbox {
     bytes: AtomicUsize,
     /// The part of the bytes that is stored
     stored: AtomicUsize,
+    /// What isn't stored, but only waits for the client: a batch that can still get more, and what is hardly anything
+    waits_for_client: AtomicUsize,
     /// Knows the rest of them, which isn't compressed yet
     share: Arc<Share>,
 }
@@ -199,6 +201,7 @@ impl Outbox {
             packets: AtomicUsize::new(0),
             bytes: AtomicUsize::new(0),
             stored: AtomicUsize::new(0),
+            waits_for_client: AtomicUsize::new(0),
         }
     }
 
@@ -224,7 +227,8 @@ impl Outbox {
 
     /// To be called after something has changed
     fn tell_all(&self) {
-        let uncompressed = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        let uncompressed = not_stored.saturating_sub(self.waits_for_client.load(Ordering::Relaxed));
         self.share.set(Place::Uncompressed, uncompressed);
         self.share.set(Place::Stored, self.bytes_in_memory().saturating_sub(uncompressed));
     }
@@ -235,6 +239,13 @@ impl Outbox {
         // Whether the file works is only asked if it matters
         let in_file = if stored > 0 && byte_store::frees_memory() { stored } else { 0 };
         self.bytes().saturating_sub(in_file)
+    }
+
+    /// The client gets more now, so the processor has to do something with what waited for that
+    pub fn client_has_room(&self) {
+        if self.waits_for_client.swap(0, Ordering::Relaxed) > 0 {
+            self.tell_all();
+        }
     }
 
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
@@ -249,11 +260,11 @@ impl Outbox {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => batch.size >= LEAST_STORED,
                     _ => false,
                 });
-                let Some(found) = found else { return };
+                let Some(found) = found else { break };
                 index += found;
                 match &mut waiting[index] {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => std::mem::take(batch),
-                    _ => return,
+                    _ => break,
                 }
             };
             // Without the lock, as the session sends more meanwhile. That only comes behind it.
@@ -266,13 +277,17 @@ impl Outbox {
             self.tell_all();
             index += 1;
         }
+        // Nobody else should have to wait for the rest of it
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        self.waits_for_client.store(not_stored, Ordering::Relaxed);
+        self.tell_all();
     }
 
     /// Drops everything, as nobody gets it anymore
     pub fn clear(&self) {
         let waiting = std::mem::take(&mut *self.waiting.lock());
         drop(waiting);
-        for count in [&self.packets, &self.bytes, &self.stored] {
+        for count in [&self.packets, &self.bytes, &self.stored, &self.waits_for_client] {
             count.store(0, Ordering::Relaxed);
         }
         self.tell_all();
@@ -475,9 +490,13 @@ mod tests {
 
         // What is compressed is no work anymore. The last ones may still get more into their batch.
         outbox.store_waiting();
-        assert_eq!(uncompressed(), (PACKET, PACKET));
+        assert_eq!(uncompressed(), (0, 0));
+        assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory());
+        push(2);
+        assert_eq!(uncompressed(), (2 * PACKET, 2 * PACKET));
+        outbox.client_has_room();
+        assert_eq!(uncompressed(), (3 * PACKET, 3 * PACKET));
         assert!(!outbox.share().is_full());
-        assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory() - PACKET);
 
         push(20);
         outbox.clear();

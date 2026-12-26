@@ -1,7 +1,8 @@
 //! `--peaks 0`: what the proxy needs at most when everybody does the same at once
 //!
 //! All players of `--players` join within as many seconds, are sent to another dimension with new chunks at
-//! the same moment, leave, and come back at once. `most` is the highest `RssAnon`, looked at every 5 ms.
+//! the same moment, stand there while the proxy gets no processor for a second, leave, and come back at once.
+//! `most` is the highest `RssAnon`, looked at every 5 ms.
 //!
 //! With `GEYSER_PROFILING_PORT=<port>` it also shows what the memory was made of at the largest of the profiles
 //! that it takes all the time. They cost time and memory, so the numbers of such a run are only shares.
@@ -152,6 +153,13 @@ fn still_there(clients: &[Client]) {
     }
 }
 
+/// As when others need all processors of the machine, or the container used up its share of them
+async fn signal(process: u32, name: &str) -> Result<()> {
+    let done = tokio::process::Command::new("kill").args([name, &process.to_string()]).status().await?;
+    ensure!(done.success(), "kill {name} failed");
+    Ok(())
+}
+
 pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, moves: &watch::Sender<i32>, traffic: &Traffic) -> Result<()> {
     let process = proxy.process_id()?;
     let server = match settings.distance {
@@ -215,6 +223,14 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
     if let Some(holders) = holders {
         println!("  {} times a connection that held back a message had to leave", holders.ended.load(Ordering::Relaxed));
     }
+
+    let started = watcher.begin();
+    signal(process, "-STOP").await?;
+    sleep(Duration::from_secs(1)).await;
+    signal(process, "-CONT").await?;
+    sleep(SETTLE).await;
+    watcher.end(process, "a second without processor", started, &[]);
+    still_there(&clients);
 
     let started = watcher.begin();
     join_all(clients.into_iter().map(Client::leave)).await;

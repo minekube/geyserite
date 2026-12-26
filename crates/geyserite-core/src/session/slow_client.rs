@@ -114,12 +114,14 @@ impl GeyserSession {
     /// much of that is for the client. Called every tick, as neither of them has to do anything for it to change.
     pub(crate) fn count_what_waits(&self) -> usize {
         let share = self.event_loop().share();
-        let (unsent, unread) = {
+        let (unsent, unread, unacknowledged) = {
             let upstream = self.upstream().read();
-            (upstream.unsent_bytes_in_memory(), upstream.connection().unread_bytes())
+            let connection = upstream.connection();
+            (upstream.unsent_bytes_in_memory(), connection.unread_bytes(), connection.unacknowledged_bytes())
         };
         let for_client = unsent.saturating_sub(share.bytes(Place::Uncompressed));
-        share.set(Place::Transport, for_client.saturating_sub(share.bytes(Place::Stored)));
+        // What is on its way needs memory as well, but no server waits for that. Its client may just be far away.
+        share.set(Place::Transport, for_client.saturating_sub(share.bytes(Place::Stored)) + unacknowledged);
         let for_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
         share.set(Place::ToServer, for_server + unread);
         for_client
@@ -315,7 +317,8 @@ mod tests {
         }
         let waiting = session.count_what_waits();
         assert!(waiting >= 2000 && share.bytes(Place::Uncompressed) == 0);
-        assert_eq!(share.bytes(Place::Stored) + share.bytes(Place::Transport), waiting);
+        let unacknowledged = share.bytes(Place::Stored) + share.bytes(Place::Transport) - waiting;
+        assert_eq!(unacknowledged, session.upstream().read().connection().unacknowledged_bytes());
         // Even with a small share the server only waits as long as its keep alive packets can
         assert!(!reading_waits(false, 2 * MIB, 4 * MIB, Duration::ZERO));
         assert!(reading_waits(false, 2 * MIB, ALWAYS_ALLOWED, Duration::ZERO));

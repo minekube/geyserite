@@ -262,6 +262,11 @@ impl NetherNetChannel {
         self.shared.handed_over.load(Ordering::Acquire) + self.shared.waiting.load(Ordering::Acquire)
     }
 
+    /// How many bytes are on their way to the client.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.shared.in_transport.load(Ordering::Acquire)
+    }
+
     /// The largest message that can be sent, in bytes.
     pub fn max_message_size(&self) -> usize {
         MAX_SEGMENTS * MAX_SEGMENT_PAYLOAD

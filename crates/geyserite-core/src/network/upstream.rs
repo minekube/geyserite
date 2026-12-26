@@ -31,9 +31,29 @@ const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 /// The transport only gets more once it has no more than this to send. With much more it would keep it in memory.
 const MAX_IN_TRANSPORT: usize = 128 * 1024;
 
-/// What may be left uncompressed while a client is behind: a batch that still gets more, and a packet that was too
-/// large for it
-const MOST_NOT_STORED: usize = 256 * 1024;
+/// If too much waits for all clients, this is the least that one can always have in the transport, with what is on its
+/// way. A client who is 100 ms away still gets 300 KB a second, and usually twice of it.
+const LEAST_IN_TRANSPORT: usize = 32 * 1024;
+
+/// How much may be on its way to a client in addition, for the way there and back. RakNet itself has no limit that
+/// matters: once a client was fast, it sends megabytes at once, also if the client got slow meanwhile.
+fn may_be_on_its_way(round_trip: Duration) -> usize {
+    /// Bytes per second. The whole world of a new player has about 3 MB.
+    const FASTEST: f64 = 2_500_000.0;
+    const LEAST: usize = 64 * 1024;
+    const MOST: usize = 512 * 1024;
+    ((round_trip.as_secs_f64() * FASTEST) as usize).clamp(LEAST, MOST)
+}
+
+/// Whether a client has to take something before the transport gets more for it
+fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
+    let unsent = connection.unsent_bytes();
+    let with_sent = unsent + connection.unacknowledged_bytes();
+    unsent > MAX_IN_TRANSPORT || {
+        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(connection.ping());
+        with_sent > outbox.share().may_wait(usually, LEAST_IN_TRANSPORT)
+    }
+}
 
 /// With many players a share would get smaller than a chunk
 const LEAST_SHARE: usize = 64 * 1024;
@@ -57,7 +77,7 @@ async fn wait_for_room(
     closed: &AtomicBool,
     leaves_at: &mut Option<Instant>,
 ) -> Result<(), NoRoom> {
-    while connection.unsent_bytes() > MAX_IN_TRANSPORT {
+    while transport_is_full(outbox, connection) {
         outbox.store_waiting();
         if outbox.bytes() + connection.unsent_bytes() > MAX_WAITING {
             return Err(NoRoom::TooSlow);
@@ -73,6 +93,7 @@ async fn wait_for_room(
         }
         tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
     }
+    outbox.client_has_room();
     Ok(())
 }
 
@@ -208,7 +229,7 @@ impl UpstreamSession {
         let (closed, end) = (self.closed.clone(), Instant::now() + LONGEST);
         async move {
             while outbox.has_uncompressed()
-                && connection.unsent_bytes() <= MAX_IN_TRANSPORT
+                && !transport_is_full(&outbox, &connection)
                 && !closed.load(Ordering::Acquire)
                 && Instant::now() < end
             {
@@ -224,14 +245,11 @@ impl UpstreamSession {
         /// A chunk is compressed in a few milliseconds
         const CHECK_INTERVAL: Duration = Duration::from_millis(2);
 
-        let (outbox, connection) = (self.outbox.clone(), self.connection());
+        let outbox = self.outbox.clone();
         let (closed, end) = (self.closed.clone(), Instant::now() + longest);
         async move {
-            // While the transport is full, what waits is compressed and stored without the client. Only the
-            // last batch stays as it is until there is room.
-            let least = || if connection.unsent_bytes() > MAX_IN_TRANSPORT { MOST_NOT_STORED } else { LEAST_SHARE };
             let mut waited = false;
-            while outbox.share().has_too_much(least()) && !closed.load(Ordering::Acquire) && Instant::now() < end {
+            while outbox.share().has_too_much(LEAST_SHARE) && !closed.load(Ordering::Acquire) && Instant::now() < end {
                 waited = true;
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
@@ -387,6 +405,7 @@ mod tests {
     use bedrock_protocol_rs::network::{Listener, PacketCodec};
 
     use super::super::outbox::{noise as noise_of, share_for_test};
+    use crate::session::waiting_budget::{Budget, Place};
     use super::*;
 
     /// More than the transport should have
@@ -518,6 +537,73 @@ mod tests {
         let client = rak_rs::Client { mtu_sizes: vec![mtu], ..Default::default() };
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         (listener, client.unwrap(), UpstreamSession::new(connection.unwrap(), 0, share_for_test()))
+    }
+
+    #[test]
+    fn what_is_on_its_way_has_a_limit() {
+        let may_be = |milliseconds| may_be_on_its_way(Duration::from_millis(milliseconds)) / 1024;
+        assert_eq!([0, 20, 100, 200, 5000].map(may_be), [64, 64, 244, 488, 512]);
+    }
+
+    /// The path that everything takes to a server, and whether what the client sends gets lost
+    async fn path_to(server: SocketAddr) -> (SocketAddr, Arc<AtomicBool>) {
+        let near = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let far = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        far.connect(server).await.unwrap();
+        let (address, is_lost) = (near.local_addr().unwrap(), Arc::new(AtomicBool::new(false)));
+        let lost = is_lost.clone();
+        tokio::spawn(async move {
+            let (mut up, mut down) = ([0; 2048], [0; 2048]);
+            let mut client = None;
+            loop {
+                tokio::select! {
+                    Ok((size, from)) = near.recv_from(&mut up) => {
+                        client = Some(from);
+                        if !lost.load(Ordering::Relaxed) {
+                            let _ = far.send(&up[..size]).await;
+                        }
+                    }
+                    Ok(size) = far.recv(&mut down) => {
+                        let _ = near.send_to(&down[..size], client.unwrap()).await;
+                    }
+                }
+            }
+        });
+        (address, is_lost)
+    }
+
+    /// Too much waits for others, so this client only ever has little on its way to it
+    #[tokio::test]
+    async fn a_client_gets_on_with_a_full_budget() {
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        let others: Vec<_> = (0..400).map(|_| budget.share()).collect();
+        others.iter().for_each(|other| other.set(Place::Transport, 1 << 20));
+        let share = Arc::new(budget.share());
+        assert_eq!(share.may_wait(MAX_IN_TRANSPORT, LEAST_IN_TRANSPORT), LEAST_IN_TRANSPORT);
+
+        let mut listener = crate::session::listener_for_test().await;
+        let (address, is_lost) = path_to(listener.address()).await;
+        let client = rak_rs::Client { mtu_sizes: vec![1400], ..Default::default() };
+        let (client, connection) = tokio::join!(client.connect(address), listener.accept());
+        let (client, upstream) = (client.unwrap(), UpstreamSession::new(connection.unwrap(), 0, share));
+
+        // Each is larger than what may be on its way
+        for number in 0..10 {
+            assert!(upstream.send(noise_of(number, 3 * LEAST_IN_TRANSPORT)));
+        }
+        for number in 0..10 {
+            if number == 3 {
+                // It answers nothing for a while
+                is_lost.store(true, Ordering::Relaxed);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let connection = upstream.connection();
+                let on_its_way = connection.unsent_bytes() + connection.unacknowledged_bytes();
+                assert!(on_its_way < 6 * LEAST_IN_TRANSPORT, "{on_its_way}");
+                assert!(upstream.queued() > 0 && !upstream.is_closed());
+                is_lost.store(false, Ordering::Relaxed);
+            }
+            assert!(receive(&client).await == [noise_of(number, 3 * LEAST_IN_TRANSPORT)], "{number}");
+        }
     }
 
     /// The packets of the next batch, which is neither compressed nor encrypted
