@@ -312,10 +312,9 @@ async fn thousands_of_connections() -> Result<()> {
         memory.push(hostile.proxy.memory().await?);
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
-    // The first ones may leave something behind that the next ones use again
-    // Outside of Linux the proxy may give free memory back later, but uses it again for the next ones
-    let (second, last) = if cfg!(target_os = "linux") { (memory[4], memory[8]) } else { (memory[3], memory[7]) };
-    ensure!(last < second * 1.1, "the memory grows: {memory:.0?}");
+    // Without them it depends on when the allocator gives something back. What the first ones left
+    // behind is used by the next ones again.
+    ensure!(memory[7] < memory[3] * 1.1, "the memory grows: {memory:.0?}");
     hostile.check(1, &other).await
 }
 
@@ -335,7 +334,7 @@ async fn players_come_and_go() -> Result<()> {
         async move {
             let mut rounds = 0;
             while Instant::now() < end {
-                let transport = if index % 2 == 0 { Transport::RakNet } else { Transport::NetherNet };
+                let transport = if index.is_multiple_of(2) { Transport::RakNet } else { Transport::NetherNet };
                 let options = Options { transport, ..hostile.options() };
                 // Always somebody else, as whoever is kept forever shows then
                 let player = Player::new(&format!("Bot{index}x{rounds}"));
