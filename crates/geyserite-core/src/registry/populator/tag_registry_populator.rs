@@ -9,12 +9,11 @@
 //! The tags are the same for every Bedrock version, but the items are not. `tables/tags.bin` has them by the
 //! Java items, a test makes it from `bedrock/item_tags.26_30.json`, the newest ones that Geyser has.
 
-use super::PALETTES;
 use crate::registry::ItemRegistries;
 use crate::tables::Parts;
 
-/// For each version in the order of [`PALETTES`] two lists: the Java IDs of the items as [`key`] makes
-/// them, sorted, and the tags that belong to them
+/// For each version in the order of [`PALETTES`](super::PALETTES) two lists: the Java IDs of the items as
+/// [`key`] makes them, sorted, and the tags that belong to them
 static TABLE: Parts = Parts::new(include_bytes!("../../../tables/tags.bin"));
 
 pub struct TagRegistryPopulator;
@@ -44,7 +43,7 @@ mod tests {
 
     use indexmap::IndexMap;
 
-    use super::super::read_resource;
+    use super::super::{read_resource, PALETTES};
     use super::*;
     use crate::tables::making;
 
