@@ -8,7 +8,8 @@
 
 use std::sync::{LazyLock, OnceLock};
 
-use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
+use geyserite_protocol_java::data::{read_data_component_patch, DataComponentType, DataComponentValue, DataComponents};
+use geyserite_protocol_java::packet::read_varint;
 
 use super::read_resource;
 use crate::item::ResolvableComponent;
@@ -60,6 +61,14 @@ fn vanilla_components(java_id: usize) -> Option<&'static DataComponents> {
     Some(components)
 }
 
+/// Whether an item of vanilla has this component, without reading the others
+fn has_vanilla_component(java_id: usize, component: DataComponentType) -> bool {
+    TABLE.parts(part::ITEMS).numbers::<2>(java_id).iter().any(|number| {
+        let mut value = TABLE.parts(part::VALUES).at(number);
+        read_varint(&mut value).is_ok_and(|id| id == component as i32)
+    })
+}
+
 /// Reads the values of an item, each with its type in front. All of them at once, so that no room is
 /// left for more.
 fn read_values<'a>(values: impl ExactSizeIterator<Item = &'a [u8]>) -> DataComponents {
@@ -97,12 +106,31 @@ pub fn resolvable_components(java_id: i32) -> &'static [ResolvableComponent] {
 }
 
 pub fn default_components_for_item(java_identifier: &str) -> Option<&'static DataComponents> {
-    let sorted = TABLE.numbers::<2>(part::SORTED_ITEMS);
-    let index = sorted.partition_point(|java_id| JAVA_ITEM_ID_ORDER[java_id] < java_identifier);
-    match sorted.get(index).filter(|java_id| JAVA_ITEM_ID_ORDER[*java_id] == java_identifier) {
+    match vanilla_id(java_identifier) {
         Some(java_id) => vanilla_components(java_id),
         None => Some(&NonVanillaItem::by_identifier(java_identifier)?.components),
     }
+}
+
+/// One of [`default_components_for_item`]. What an item without it has is not kept in memory, so this can be
+/// asked for all items.
+pub fn default_component_for_item(
+    java_identifier: &str,
+    component: DataComponentType,
+) -> Option<&'static DataComponentValue> {
+    let components = match vanilla_id(java_identifier) {
+        Some(java_id) if has_vanilla_component(java_id, component) => vanilla_components(java_id)?,
+        Some(_) => return None,
+        None => &NonVanillaItem::by_identifier(java_identifier)?.components,
+    };
+    components.get(component)
+}
+
+/// The Java ID of an item of vanilla
+fn vanilla_id(java_identifier: &str) -> Option<usize> {
+    let sorted = TABLE.numbers::<2>(part::SORTED_ITEMS);
+    let index = sorted.partition_point(|java_id| JAVA_ITEM_ID_ORDER[java_id] < java_identifier);
+    sorted.get(index).filter(|java_id| JAVA_ITEM_ID_ORDER[*java_id] == java_identifier)
 }
 
 /// See [`default_components_for_item`]
@@ -117,10 +145,11 @@ mod tests {
 
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
-    use geyserite_protocol_java::data::{DataComponentType, EntityType};
+    use geyserite_protocol_java::data::EntityType;
 
     use super::*;
     use crate::tables::making::{self, Distinct};
+    use crate::test_allocator::kept;
 
     /// The components of every Java item as the mappings have them, each with its type in front
     fn components_of_the_mappings() -> Vec<Vec<Vec<u8>>> {
@@ -162,9 +191,23 @@ mod tests {
             let expected = read_values(values.iter().map(Vec::as_slice));
             assert_eq!(expected.len(), values.len());
             assert_eq!(default_components(java_id as i32), Some(&expected));
-            assert_eq!(default_components_for_item(JAVA_ITEM_ID_ORDER[java_id]), Some(&expected));
+            let identifier = JAVA_ITEM_ID_ORDER[java_id];
+            assert_eq!(default_components_for_item(identifier), Some(&expected));
+            for component in DataComponentType::VALUES {
+                assert_eq!(default_component_for_item(identifier, *component), expected.get(*component));
+            }
         }
         assert!(default_components(-1).is_none() && default_components_for_item("minecraft:nothing").is_none());
+    }
+
+    #[test]
+    fn asking_all_items_for_a_component_only_keeps_those_that_have_it() {
+        let component = DataComponentType::ProvidesTrimMaterial;
+        let has_it = |identifier: &&str| default_component_for_item(identifier, component).is_some();
+        let mut count = 0;
+        let bytes = kept(|| count = JAVA_ITEM_ID_ORDER.iter().filter(|identifier| has_it(identifier)).count());
+        // With all of them it is about 1.9 MB on Linux
+        assert!(count == 11 && bytes < 200_000, "{count} items, {bytes} bytes");
     }
 
     #[test]
