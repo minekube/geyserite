@@ -8,7 +8,7 @@ use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::Vector3i;
 use futures::future::try_join_all;
-use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, CURSOR, INVENTORY, RESULT};
+use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, Slot, CURSOR, INVENTORY, RESULT};
 use nbtx::Value;
 use tokio::time::{sleep, Instant};
 
@@ -62,7 +62,7 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                 ensure!(before.len() == items.len(), "the server has {before:?}");
                 let since = client.now();
                 for slot in from..from + items.len() {
-                    let moved = client.move_stack(own(slot as u8), own(((slot + HALF) % (2 * HALF)) as u8)).await;
+                    let moved = move_at_once(&client, own(slot as u8), own(((slot + HALF) % (2 * HALF)) as u8)).await;
                     moved.with_context(|| format!("{} can not be moved in {mode}", items[slot - from].id))?;
                 }
                 let after = live.inventory_when(&client, |after| not_moved(&before, after).is_empty()).await?;
@@ -83,6 +83,13 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
     }))
     .await?;
     Ok(())
+}
+
+/// Moves a stack with the cursor.
+async fn move_at_once(client: &Client, from: Slot, to: Slot) -> Result<()> {
+    let count = u8::try_from(client.state().has(from).1)?;
+    client.order_at_once(|it| it.move_items(count, from, CURSOR)).await?;
+    client.order_at_once(|it| it.move_items(count, CURSOR, to)).await
 }
 
 /// The items that are not the same in the other half of the inventory
@@ -443,7 +450,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
             // Delete it all again
             for slot in 0..items.len() as u8 {
                 if steve.state().has(own(slot)).1 > 0 {
-                    steve.order(|it| it.destroy(1, own(slot))).await?;
+                    steve.order_at_once(|it| it.destroy(1, own(slot))).await?;
                 }
             }
             let left = live.inventory_when(&steve, BTreeMap::is_empty).await?;
@@ -473,7 +480,7 @@ async fn take_from_menu(client: &Client, item: &CreativeItemData, slot: u8) -> R
         client.refused_order(build).await?;
         return client.until("they get the bundle", |state| state.slot(INVENTORY, slot.into()).0 == name).await;
     }
-    client.order(build).await.with_context(|| format!("{name} can not be taken from the menu"))
+    client.order_at_once(build).await.with_context(|| format!("{name} can not be taken from the menu"))
 }
 
 /// Dropping and deleting, from the menu, the inventory and the cursor
