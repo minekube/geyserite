@@ -12,7 +12,7 @@ const { status, machine, systems, summary, notes, runs } = results
 const TITLES: Record<Summary["metric"], string> = {
   memory_idle: "Memory before the first player", memory_playing: "Memory", memory_left: "Memory after all left",
   smallest_limit: "Smallest memory limit that all survive", cpu_per_player_second: "Processor time per player and second",
-  cpu_scene: "Processor time of the whole scene", round_trip_median: "Round trip, median", round_trip_p99: "Round trip, 99 %",
+  round_trip_median: "Round trip, median", round_trip_p99: "Round trip, 99 %",
   join_median: "Join, median", ready: "Answers to a ping after", first_player: "First player in the world after",
   image: "Image, unpacked", image_download: "Image, download", program: "Program"
 }
@@ -20,7 +20,7 @@ const scenes = runs.filter((run) => run.kind === "scene")
 /** Everything but the limits, starts and sizes is from the scenes that all players reached the end of */
 const lost = ({ metric, players, runs, system, transport }: Summary) => {
   if (metric === "smallest_limit" || players === undefined) return ""
-  const all = scenes.filter((run) => run.system === system && run.scene.transport === transport && (!players || run.scene.players.includes(players)))
+  const all = scenes.filter((run) => run.system === system && run.scene.transport === transport && (players ? run.scene.players.includes(players) : !run.scene.after.length))
   return all.length > runs ? `, ${runs} of ${all.length} runs` : ""
 }
 const shown = (it: Summary) => `${it.median} ${it.unit}${it.min === it.max ? "" : ` (${it.min} - ${it.max})`}${lost(it)}`
@@ -47,6 +47,6 @@ list("Held back by the limit of processors, so the round trips are a queue:", sc
   run.steps.filter((step) => (step.held_back ?? 0) > HELD_BACK).map((step) => `${which(run)}: ${rounded(step.held_back! * 100)} % of the time`)))
 list("The clients were too slow, so there are no round trips:", scenes.flatMap((run) =>
   run.steps.some((step) => step.phase === "playing" && !step.round_trip_ms) && run.survived ? [which(run)] : []))
-list("Still got faster or slower when the warm-up was over:", scenes.filter((run) => run.survived && !run.settled).map((run) => `${which(run)}: ${run.minutes.join(", ")} ms`))
+list("Still got faster or slower when the warm-up was over:", scenes.filter((run) => run.survived && !run.settled).map((run) => `${which(run)}: ${run.cpu_by_step.join(", ")} ms`))
 list("Beside the numbers:", notes)
 list("Why this is not to be published:", whyTrial(results))

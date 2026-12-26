@@ -28,7 +28,7 @@ export interface Variant {
   /** Flags of the JVM, and what comes after them */
   readonly jvm: ReadonlyArray<string>
   readonly program_flags: ReadonlyArray<string>
-  /** More flags that are tried with each memory limit, in groups, see search.ts. Of the same flag Java takes the last one. */
+  /** More flags that are tried with each memory limit, in groups, see search.ts and `commandOf` */
   readonly limits: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>>
   /** Belong next to its numbers */
   readonly notes: ReadonlyArray<string>
@@ -44,8 +44,15 @@ const java = (id: string, name: string, flags: ReadonlyArray<string>, options: P
   notes: ["The Java images are our own: Geyser is only a jar, and they have it on eclipse-temurin:25-jre. Compare `program`, not the images.", ...options.notes ?? []]
 })
 
-/** Everything that is started, with more flags for the JVM */
-export const commandOf = ({ jvm, program_flags }: Variant, more: ReadonlyArray<string> = []) => [...jvm, ...more, ...program_flags]
+const WITHOUT = "without "
+/**
+ * Everything that is started, with more flags for the JVM. Of the same flag Java takes the last one, and "without -XX:Flag"
+ * takes one away.
+ */
+export const commandOf = ({ jvm, program_flags }: Variant, more: ReadonlyArray<string> = []) => {
+  const gone = more.flatMap((flag) => flag.startsWith(WITHOUT) ? flag.slice(WITHOUT.length) : [])
+  return [...jvm.filter((flag) => !gone.some((it) => flag.startsWith(it))), ...more.filter((flag) => !flag.startsWith(WITHOUT)), ...program_flags]
+}
 
 const COMPACT = "-XX:+UseCompactObjectHeaders"
 // How much of the limit the heap may have, in percent. The rest is for classes, compiled code, threads and buffers.
@@ -62,20 +69,33 @@ export const VARIANTS: ReadonlyArray<Variant> = [
   },
   // https://geysermc.org/wiki/geyser/creating-a-startup-script
   java("java", "Geyser, documented command", ["-Xms1024M"], {
-    notes: ["The smallest limit was not measured for Geyser with the documented command, as -Xms1024M sets its heap to at least 1024 MiB. The limit would show this flag and not what Geyser needs."]
+    limits: [[[]]],
+    notes: ["With the documented command, Geyser has a heap of 1024 MiB whatever the limit is (-Xms1024M). So its smallest limit says more about this flag than about what Geyser needs, which `java-tuned` shows."]
   }),
   // The collector and the heap are the best of results/tries. The AOT cache makes the start faster, but is a large file,
-  // so the limits are tried without it as well.
+  // so the limits are tried without it as well. AOTMode=off would also switch off the archive that every JDK has.
   java("java-tuned", "Geyser, tuned", [COLLECTORS.serial, COMPACT, heap(50), "-XX:AOTCache=/opt/geyser.aot"], {
-    image: "geybench-java-tuned", limits: [heaps, heaps.map((flags) => [...flags, "-XX:AOTMode=off"])]
+    image: "geybench-java-tuned", limits: [heaps, heaps.map((flags) => [...flags, `${WITHOUT}-XX:AOTCache`])]
   }),
   // Candidates for the tuned one, only if they are named with --systems
   ...Object.entries(COLLECTORS).flatMap(([name, collector]) =>
     [25, 50, 75].map((share) => java(`java-${name}-${share}`, `Geyser, ${name}, ${share} % heap`, [collector, COMPACT, heap(share)])))
 ]
+/** Only the best share of the heap in an earlier search and those next to it, instead of all from 15 to 85 % */
+export const near = ({ limits }: Variant, best: ReadonlyArray<string>): Variant["limits"] => {
+  const share = (flags: ReadonlyArray<string>) => Number(flags.join(" ").match(/MaxRAMPercentage=(\d+)/)?.[1] ?? 0)
+  const others = (flags: ReadonlyArray<string>) => flags.filter((flag) => !flag.includes("MaxRAMPercentage")).join(" ")
+  const distance = (flags: ReadonlyArray<string>) => Math.abs(share(flags) - share(best))
+  const found = limits.flat().filter((flags) => others(flags) === others(best) && distance(flags) <= 10)
+  return found.some((flags) => distance(flags) === 0) ? [found.sort((a, b) => distance(a) - distance(b))] : limits
+}
+
 /** All of these, for results/tries */
 export const TRIES = VARIANTS.map(({ id }) => id).filter((id) => /^java-.*-\d+$/.test(id))
 export const DEFAULT = ["geyserite", "java", "java-tuned"]
+
+/** The id of an image has the time of the build in it if it has a provenance, and then another one each time */
+const build = (tag: string, ...args: ReadonlyArray<string>) => docker("build", "--provenance=false", "-t", tag, ...args)
 
 const inTemporaryFolder = <A, E, R>(use: (folder: string) => Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
@@ -89,25 +109,25 @@ const isFile = (path: string) => Effect.promise(() => stat(path).then((it) => it
 /** Takes a Linux binary, an image, or builds the image of this checkout. */
 export const prepareGeyserite = Effect.fn("prepareGeyserite")(function*(from: string | undefined) {
   if (from === undefined) {
-    return yield* docker("build", "-t", "geybench-geyserite", "--build-arg", "CARGO_BUILD_JOBS=2", repository)
+    return yield* build("geybench-geyserite", "--build-arg", "CARGO_BUILD_JOBS=2", repository)
   }
   if (!(yield* isFile(from))) return yield* docker("tag", from, "geybench-geyserite")
   return yield* inTemporaryFolder((folder) =>
     Effect.promise(async () => {
       await cp(from, join(folder, "geyserite"))
       await Bun.write(join(folder, "data", ".keep"), "")
-    }).pipe(Effect.andThen(docker("build", "-t", "geybench-geyserite", "-f", join(images, "geyserite.Dockerfile"), folder)))
+    }).pipe(Effect.andThen(build("geybench-geyserite", "-f", join(images, "geyserite.Dockerfile"), folder)))
   )
 })
 
 export const prepareHarness = (from: string | undefined) =>
   from === undefined
-    ? docker("build", "-t", "geybench-harness", "-f", join(images, "harness.Dockerfile"), repository)
+    ? build("geybench-harness", "-f", join(images, "harness.Dockerfile"), repository)
     : docker("tag", from, "geybench-harness")
 
 /** The tuned one starts with what the JVM learned in an earlier run, which ends normally after a player joined. */
 export const prepareJava = Effect.fn("prepareJava")(function*(tuned: Variant | undefined) {
-  yield* docker("build", "-t", "geybench-java", "-f", join(images, "java.Dockerfile"), images)
+  yield* build("geybench-java", "-f", join(images, "java.Dockerfile"), images)
   if (!tuned) return
   // Made once for these flags and this image
   const [base] = JSON.parse(yield* docker("image", "inspect", "geybench-java"))
@@ -131,7 +151,7 @@ export const prepareJava = Effect.fn("prepareJava")(function*(tuned: Variant | u
       yield* docker("cp", `${proxy}:/data/geyser.aot`, join(folder, "geyser.aot")).pipe(
         Effect.catch(() => docker("logs", proxy).pipe(Effect.flatMap((output) => Effect.fail(new DockerError({ command: "no AOT cache", output })))))
       )
-      yield* docker("build", "-t", "geybench-java-tuned", "--label", made, "-f", join(images, "java-tuned.Dockerfile"), folder)
+      yield* build("geybench-java-tuned", "--label", made, "-f", join(images, "java-tuned.Dockerfile"), folder)
     }))
   )
 })

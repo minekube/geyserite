@@ -80,6 +80,16 @@ export const warm = (lines: ReadonlyArray<Line>): Array<Line> =>
     return [join ? { ...line, join } : line]
   })
 
+/** The lines of one number of players out of a container that had several: the first has the time before, the last the one after */
+export const linesOf = (lines: ReadonlyArray<Line>, count: number) => {
+  const from = lines.findIndex(({ players }) => players === count), to = lines.findLastIndex(({ players }) => players === count)
+  return from < 0 ? [] : lines.filter(({ players }, index) => players === count || players === 0 && (index === from - 1 || index === to + 1))
+}
+
+/** Whether nobody was missing at the end of so many steps with so many players */
+export const stayed = (log: string, count: number, steps: number) =>
+  [...log.matchAll(new RegExp(` all ${count} are still there$`, "gm"))].length >= steps
+
 /** When the proxy answered for the first time */
 export const ready = (log: string) => {
   const found = log.match(/ready (\d+)/)
@@ -107,13 +117,13 @@ export const refaults = (all: ReadonlyArray<Sample>, from: number, to: number) =
 const cpuOf = (all: ReadonlyArray<Sample>, { players, time }: Line, seconds: number) =>
   rounded((cpuAt(all, time) - cpuAt(all, time - seconds * 1000)) / 1000 / seconds / players, 2)
 
-/** The same for each step in which somebody plays, the warm-up too */
-export const minutesOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, seconds: number) =>
-  lines.filter(({ players }) => players > 0).map((line) => cpuOf(all, line, seconds))
+/** The same for each step with so many players, the warm-up too */
+export const cpuByStep = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, count: number, seconds: number) =>
+  lines.filter(({ players }) => players === count).map((line) => cpuOf(all, line, seconds))
 
-/** Whether a JVM has compiled what it needs: the last two minutes took about as long. */
-export const hasSettled = (minutes: ReadonlyArray<number>) => {
-  const [before, last] = minutes.slice(-2)
+/** Whether a JVM has compiled what it needs: the last two steps took about as long. */
+export const hasSettled = (steps: ReadonlyArray<number>) => {
+  const [before, last] = steps.slice(-2)
   return before !== undefined && last !== undefined && Math.abs(last - before) < 0.05 * before
 }
 

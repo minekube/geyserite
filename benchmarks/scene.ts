@@ -5,7 +5,7 @@ import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CLIENTS, container, docker, DockerError, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
-import { hasSettled, minutesOf, ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
+import { cpuByStep, hasSettled, linesOf, ready, refaults, samples, stayed, steps, stepsOf, warm } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
 import { commandOf, images, type Variant } from "./systems.ts"
 
@@ -20,13 +20,17 @@ export interface Play {
   readonly flags: ReadonlyArray<string>
   /** The folder of the proxy, which stays for the next time */
   readonly volume: string
-  readonly scene: Scene
+  /** With more and more players in the same container. The rest of them is the same. */
+  readonly scenes: readonly [Scene, ...Array<Scene>]
   readonly walks: boolean
   /** What it reads from the disk counts for it, and not for a container that ran before. See images/cold.sh. */
   readonly cold: boolean
   /** The folder with the region files of the world */
   readonly chunks: string
 }
+
+/** So many steps with as many players, and the last one counts */
+const stepsWith = (scene: Scene) => 1 + scene.warm_up_seconds / (SETTLE + scene.seconds)
 
 /** Both proxies change the file, and neither runs as root */
 const config = Effect.runSync(Effect.cached(Effect.promise(async () => {
@@ -52,7 +56,8 @@ const forget = Effect.fn("forget")(function*({ variant, volume }: Play) {
 /** Everything that was written, nothing is judged yet */
 const play = (options: Play) =>
   Effect.scoped(Effect.gen(function*() {
-    const { variant, scene } = options
+    const { scenes, variant } = options
+    const [scene] = scenes
     if (options.cold) yield* Effect.scoped(forget(options))
     const net = ["--network", yield* network]
     const memory = `${scene.memory_mb * 1e6}b`
@@ -65,7 +70,7 @@ const play = (options: Play) =>
       ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", "4",
       "--init", "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
     ], "geybench-harness", [
-      "/play.sh", PROXY, "--players", Array(1 + scene.warm_up_seconds / (SETTLE + scene.seconds)).fill(scene.players[0]).join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`, "--moves-every", `${scene.moves_every}`,
+      "/play.sh", PROXY, "--players", scenes.flatMap((scene) => Array(stepsWith(scene)).fill(scene.players[0])).join(","), "--worlds", `${scenes.at(-1)!.worlds}`, "--mobs", `${scene.mobs}`, "--moves-every", `${scene.moves_every}`,
       "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no", "--chunks", "/chunks"
     ])
     let load = loadavg()[0]!
@@ -77,7 +82,8 @@ const play = (options: Play) =>
     const gone = docker("wait", clients).pipe(
       Effect.andThen(docker("logs", clients)), Effect.flatMap((output) => Effect.fail(new DockerError({ command: "the clients do not start", output })))
     )
-    yield* Effect.raceFirst(loaded, gone)
+    const late = Effect.sleep("5 minutes").pipe(Effect.andThen(Effect.fail(new DockerError({ command: "the clients do not load their world", output: "" }))))
+    yield* Effect.raceAllFirst([loaded, gone, late])
     yield* docker("start", proxy)
     const watch = yield* container("watch", [
       "--cgroupns", "host", "-v", "/sys/fs/cgroup:/cg:ro", "--pid", `container:${proxy}`, "--network", `container:${proxy}`,
@@ -105,8 +111,8 @@ const play = (options: Play) =>
       load,
       started: Date.parse(state.StartedAt),
       ready: ready(log),
-      all: steps(log),
-      lines: warm(steps(log)),
+      log,
+      lines: steps(log),
       samples: samples(yield* docker("logs", watch)),
       survived,
       problem: survived ? undefined
@@ -126,27 +132,43 @@ const common = (options: Play, round: number, result: { load: number; started: n
   load: Math.round(result.load)
 })
 
-export const playScene = Effect.fn("playScene")(function*(options: Play, round: number) {
-  const result = yield* play(options)
-  const last = result.samples.at(-1)
-  const minutes = minutesOf(result.samples, result.all, options.scene.seconds)
-  const run: SceneRun = {
-    ...common(options, round, result),
-    kind: "scene",
-    scene: options.scene,
-    survived: result.survived,
-    ...(result.problem ? { problem: result.problem } : {}),
-    steps: stepsOf(result.samples, result.lines, options.scene.seconds),
-    peak_container_mb: Math.round(result.samples.reduce((most, { container }) => Math.max(most, container), 0) * 10) / 10,
-    cpu_seconds: Math.round((last?.cpu ?? 0) / 1e4) / 100,
-    throttled_seconds: Math.round((last?.throttled ?? 0) / 1e4) / 100,
-    minutes,
-    settled: hasSettled(minutes)
-  }
-  // Of the last step, once everybody plays
-  const end = result.lines.findLast(({ players }) => players > 0)?.time
-  const again = end ? Math.round(refaults(result.samples, end - options.scene.seconds * 1000, end)) : 0
-  return { run, refaults: again, counted: result.samples.some(({ counted }) => counted), log: result.proxyLog }
+/** A run for each number of players */
+export const playScenes = Effect.fn("playScenes")(function*(options: Play, round: number) {
+  const { lines, log, problem, proxyLog, samples, started, survived, ...result } = yield* play(options)
+  let failed = false
+  const runs = options.scenes.map((scene, index): SceneRun => {
+    const count = scene.players[0]!
+    const own = linesOf(lines, count)
+    const isLast = index === options.scenes.length - 1
+    const kept = !failed && (isLast ? survived : stayed(log, count, stepsWith(scene)))
+    const why = kept ? undefined : failed ? "It failed with fewer players before" : problem ?? "unknown"
+    if (!kept) failed = true
+    // Everything until the next players come
+    const end = own.findLast(({ players }) => players > 0)?.time
+    const until = samples.filter(({ time }) => isLast || end === undefined || time <= end)
+    const cpu_by_step = cpuByStep(samples, own, count, scene.seconds)
+    return {
+      ...common(options, round, { ...result, started }),
+      kind: "scene",
+      scene,
+      survived: kept,
+      ...(why ? { problem: why } : {}),
+      steps: stepsOf(samples, warm(own), scene.seconds),
+      cpu_by_step,
+      settled: hasSettled(cpu_by_step),
+      peak_container_mb: Math.round(until.reduce((most, { container }) => Math.max(most, container), 0) * 10) / 10,
+      cpu_seconds: Math.round((until.at(-1)?.cpu ?? 0) / 1e4) / 100,
+      throttled_seconds: Math.round((until.at(-1)?.throttled ?? 0) / 1e4) / 100
+    }
+  })
+  return { runs, counted: samples.some(({ counted }) => counted), log: proxyLog, lines, samples }
+})
+
+/** One number of players with little memory, and how much of its files the proxy reads again while it counts */
+export const playLimit = Effect.fn("playLimit")(function*(options: Omit<Play, "scenes"> & { readonly scene: Scene }, round: number) {
+  const { lines, runs, samples } = yield* playScenes({ ...options, scenes: [options.scene] }, round)
+  const end = lines.findLast(({ players }) => players > 0)?.time
+  return { runs, refaults: end ? Math.round(refaults(samples, end - options.scene.seconds * 1000, end)) : 0 }
 })
 
 /**
@@ -157,15 +179,17 @@ export const playStart = Effect.fn("playStart")(function*(options: Play, start: 
   const result = yield* play(options)
   const join = result.lines.find(({ join }) => join)?.join
   const [begins] = result.lines
-  if (!result.ready || !join || !begins) return { problem: `${result.problem}\n${result.proxyLog}` }
+  if (!result.ready || !join || !begins) return { runs: [], problem: `${result.problem}\n${result.proxyLog}` }
   const ready_ms = Math.round(result.ready - result.started)
   const run: StartRun = {
     ...common(options, round, result),
     kind: "start",
-    transport: options.scene.transport,
+    transport: options.scenes[0].transport,
     start,
+    processors: options.scenes[0].processors,
+    memory_mb: options.scenes[0].memory_mb,
     ready_ms,
     first_player_ms: Math.round(begins.time + join.max - result.started)
   }
-  return { run }
+  return { runs: [run] }
 })

@@ -343,6 +343,7 @@ async fn measure(
         ensure!(!settings.walks || seen > CHUNKS, "somebody does not get on, or got no new chunks");
         let gone = clients.iter().filter(|client| client.has_ended()).count();
         ensure!(gone == 0 && server.online() == count, "{gone} of {count} players were sent away");
+        println!("all {count} are still there");
     }
     for client in clients {
         client.leave().await;

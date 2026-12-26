@@ -5,7 +5,7 @@ measured from outside. One command runs all of it:
 
 ```bash
 cd benchmarks && bun install
-bun run.ts                       # builds everything from this checkout, then a whole day on a quiet machine
+bun run.ts                       # builds everything from this checkout, then measures for about 2.5 hours, see below
 bun run.ts scene --rounds 1      # one part: scene, start or limits
 bun run.ts --geyserite <image or Linux binary> --commit <hash>     # other sources of Geyserite
 bun show.ts                      # the newest results as a table
@@ -16,6 +16,19 @@ Two runs at the same time spoil each other, so the second one doesn't start. If 
 their containers, and `--stops-for` also stops a run in which one appears, keeps nothing of it and repeats it. `--yields-to`
 does the same for a file that somebody who waits touches every few seconds. Everything it creates in Docker has the prefix
 `geybench-` and is removed at the end, except for the images.
+
+**It goes on after an interruption.** Every run is written at once, and the same command with the same file (`--out`) only measures what is
+missing. A file takes no runs with another machine, limit, image, command or harness.
+
+**What it measures by default**, in this order: how fast they start (3 times), the smallest memory limit for 20 and for 100 players (3 times), memory
+and processor time with 20 and 100 players (3 times), all in the ordinary scene, and the heavy scene once with 100 players. More players, rounds,
+transports or minutes are options. The first search for the limits takes one to two hours alone, as each of them is tried with many sizes of
+the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it:
+
+```bash
+bun run.ts limits --scenes ordinary --rounds 1 --out results/tries/limits.json
+bun run.ts --limits-from results/tries/limits.json --final
+```
 
 ## What is compared
 
@@ -38,7 +51,7 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
 | `ordinary` | 40, each moves in every third tick, as often as a real server sends it | The one to talk about. `results/<date>-<machine>.json` |
 | `heavy` | 40, each moves in every tick, the traffic of 120 mobs | To see what happens under load. `results/<date>-<machine>-heavy.json` |
 
-Nothing else differs. A file has runs of one scene only, and `run.ts` refuses to add runs with another machine, limit, image, command or harness.
+Nothing else differs. The heavy one is an extra: it runs once, so nothing is known about its spread, and without starts and limits. Each has a file of its own.
 
 ## What happens
 
@@ -52,13 +65,13 @@ Nothing else differs. A file has runs of one scene only, and `run.ts` refuses to
 - **The containers** have the same limits: 4 processors and 2048 MB without swap, if nothing else is said. Before the first
   run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
   from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
-- **10, 50 and 100 players** are scenes of their own, each with a new container. If a proxy loses a player, the whole scene is not in the numbers.
-  `runs` still has it, with the reason.
+- **20 and 100 players** come one after the other into the same container, and each number is a scene for itself in `runs`. If a proxy loses some
+  of the 100, this scene is not in the numbers, but the one with 20 is. `runs` has both, with the reason.
 - **The page cache:** before each scene, the files of the image and of the folder are taken out of the memory of the machine. Otherwise what an
   earlier container has read would be missing in the numbers and in the limits, for Geyserite up to 28 MB.
-- **The warm-up:** everybody walks for 6 minutes, and only the minute after that counts, as a JVM compiles most of its code when the first
-  players come. Each run has the processor time of all `minutes`, and `settled` says whether the last two differ by less than 5 %. Only
-  `join_median` is from the beginning.
+- **The warm-up:** the first 20 players walk for more than 5 minutes, and only the 30 seconds after that count, as a JVM compiles most of its
+  code when the first players come. When the others have joined, everybody walks for 35 seconds before the next 30 count. `cpu_by_step` has the
+  processor time of all of these steps, and `settled` says whether the last two differ by less than 5 %. `join_median` is without a warm-up.
 - **The start:** the clients have loaded their world before the proxy starts, and try to join as soon as it answers.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
 
@@ -68,10 +81,9 @@ MB are 1,000,000 bytes everywhere, also in the limits.
 
 | `metric` | Meaning |
 |---|---|
-| `memory_idle`, `memory_playing`, `memory_left` | Memory of the container as `docker stats` shows it, without the files that the kernel can drop. Median of the seconds in which everybody walks, and of the last 5 of 30 seconds before the first player came and after all left |
+| `memory_idle`, `memory_playing`, `memory_left` | Memory of the container as `docker stats` shows it, without the files that the kernel can drop. Median of the seconds in which everybody walks, and of the last 5 of 15 seconds before the first player came and after all left |
 | `smallest_limit` | The smallest container that is enough in every round, see below. This is the number for a headline, together with the number of players |
 | `cpu_per_player_second` | Processor time of the container while everybody walks, for one player in one second |
-| `cpu_scene` | Processor time from the start of the container until everybody has left again |
 | `round_trip_median`, `round_trip_p99` | From the Java server through the proxy to the client and back again: a keep-alive packet, twice a second for each player. It goes through the proxy twice, and the simulated client is in it as well. Missing if the clients had too little processor time themselves (`clients_held_back` over 5 %) |
 | `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client |
 | `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run and its files in memory, as after a restart |
@@ -91,7 +103,7 @@ Every try is in `runs`.
 **The heap of Java decides much of its number.** A JVM takes the heap that it is allowed to have before it cleans up properly, so
 `memory_playing` of `java` says more about `-Xms1024M` than about what Geyser needs. That is why there is `java-tuned`, and why the smallest limit
 is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10, then also without the AOT cache, which is a large file, and the best of
-them counts (`flags`). `java` has none, as its heap alone is larger than these limits. Its other parts (classes, compiled code) hardly depend on flags.
+them counts (`flags`). The heap of `java` is 1024 MiB whatever the limit is, so its limit is mostly this flag as well. Its other parts (classes, compiled code) hardly depend on flags.
 
 **The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
 doesn't count them (`kernel_memory_is_counted`). There they are calculated in `images/watch.sh`, are in all memory numbers and
@@ -108,16 +120,16 @@ also stand alone as `kernel_mb`. The smallest limits are too good by about this 
 `runs` has every single run with its time and the load of the machine, also those that failed. **Only publish numbers of a file with `"status": "final"`.**
 A `trial` is one with too few runs or a busy machine.
 `--final` is only a wish: the status becomes `final` if the commits of everything are known and clean, everything has at least three runs, and the load was never higher than the machine has
-processors. `run.ts` and `show.ts` list what is missing.
+processors. With it, `run.ts` waits for a quiet machine and repeats a run in which it was busy. `run.ts` and `show.ts` list what is missing.
 
 ## What belongs beside each number
 
 | Number | Beside it |
 |---|---|
 | All | Simulated players and how many, which scene, the date, the machine and that it is a virtual one on a Mac, the processors, both versions, "median of N runs (lowest - highest)", a link to the file |
-| `smallest_limit` | "All players stay, and the round trip is at most twice as long." The heap that was best. Not measured for the documented command |
+| `smallest_limit` | "All players stay, and the round trip is at most twice as long." The heap that was best. Never `java` without `java-tuned` |
 | `memory_*` | "With 2048 MB available. A JVM uses the heap that it may have." Never `java` alone, as most of it is its `-Xms1024M` |
-| `cpu_per_player_second` | For how long it had run. `cpu_scene` has the start and all compiling in it and is not for headlines |
+| `cpu_per_player_second` | For how long it had run. |
 | `round_trip_*` | "Twice through the proxy, without a network, with `forward-player-ping`, which is off by default" |
 | `ready`, `first_player` | Empty folder or restart, and whether with an AOT cache |
 | `program` | "Without the JRE" |
@@ -134,7 +146,7 @@ queue, and not a speed. `show.ts` lists these scenes, and writes "1 of 3 runs" b
 - Everything runs on one machine, so there is no real network with its delay and losses.
 - Geyserite and its test clients come from the same authors and share their code for the packets of Bedrock.
 - Both proxies use more memory if they have more. `memory_playing` is what they take with 2048 MB, `smallest_limit` what they need.
-- The JVM gets faster while it runs, as it compiles what is used a lot. A scene takes ten minutes, a server runs for days. The runs for limits are
+- The JVM gets faster while it runs, as it compiles what is used a lot. A scene takes eight minutes, a server runs for days. The runs for limits are
   shorter than that, for both.
 - With the check of Xbox logins switched off, Geyser asks for the public keys at the first login and not before it takes players. So its `ready` is
   a bit too good, and `first_player` has the time of this request to the internet in it, as it would have in either case. Geyserite asks in the background.
