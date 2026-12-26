@@ -17,7 +17,7 @@ use bytes::Bytes;
 use tokio::time::Instant;
 
 use super::game_outcome_reporter::PlayerOutcome;
-use super::outbox::{Outbox, Packet};
+use super::outbox::{LargePacket, Outbox, Packet};
 use super::protocol::is_supported;
 
 /// How long a client has to leave after it was told to. Like in Cloudburst's `BedrockPeer`.
@@ -251,7 +251,7 @@ impl UpstreamSession {
     }
 
     /// Queues a packet that needs a lot of memory. It is written when it is its turn.
-    pub fn send_large(&self, write: impl FnOnce() -> Option<Bytes> + Send + 'static) -> bool {
+    pub fn send_large(&self, write: impl FnOnce() -> Option<LargePacket> + Send + 'static) -> bool {
         self.queue(|outbox| outbox.push_large(Box::new(write)))
     }
 
@@ -395,7 +395,7 @@ mod tests {
     async fn a_client_gets_large_packets_in_order() {
         let (_listener, client, upstream) = connected(1400).await;
         for number in 0..6 {
-            assert!(upstream.send_large(move || Some(noise(number * 2))));
+            assert!(upstream.send_large(move || Some(noise(number * 2).into())));
             assert!(upstream.send_large(|| None));
             assert!(upstream.send(Bytes::copy_from_slice(&[number * 2 + 1])));
         }

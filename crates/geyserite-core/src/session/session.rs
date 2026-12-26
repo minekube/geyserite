@@ -51,6 +51,7 @@ use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
+use crate::network::outbox::LargePacket;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::registry::populator::PALETTES;
@@ -3591,24 +3592,32 @@ impl GeyserSession {
 
     /// Queues a packet that needs a lot of memory, which is only written once it is its turn. `size`
     /// is about how large it gets. It keeps its place among the others.
+    ///
+    /// `body` also tells where the parts are that other players get as well, see [`LargePacket::shared`].
     pub(crate) fn send_large_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(
         &self,
         size: usize,
-        body: impl Fn(&mut bytes::BytesMut, i32) -> bedrock_protocol_rs::types::ProtocolResult<()> + Send + 'static,
+        body: impl Fn(&mut bytes::BytesMut, i32, &mut Vec<std::ops::Range<usize>>) -> bedrock_protocol_rs::types::ProtocolResult<()>
+            + Send
+            + 'static,
     ) -> bool {
         let packet_id = P::packet_id();
         let version = self.upstream.read().codec_version();
-        let write = move || write_packet(packet_id, size, |buf| body(buf, version));
+        let write = move || {
+            let mut shared = Vec::new();
+            let data = write_packet(packet_id, size, |buf| body(buf, version, &mut shared))?;
+            Some(LargePacket { data, shared })
+        };
 
         // Who looks at the packets has to see them at once
         let is_watched = self.network().has_packet_handlers();
         #[cfg(feature = "packet-capture")]
         let is_watched = is_watched || self.packet_recorder().is_some();
         if is_watched {
-            return write().is_some_and(|data| self.send_packet_bytes(data, UpstreamSession::send));
+            return write().is_some_and(|packet| self.send_packet_bytes(packet.data, UpstreamSession::send));
         }
         #[cfg(test)]
-        self.sent_packets.lock().extend(write());
+        self.sent_packets.lock().extend(write().map(|packet| packet.data));
 
         let sent = self.upstream.read().send_large(write);
         if !sent {
