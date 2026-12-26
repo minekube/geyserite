@@ -166,7 +166,7 @@ pub async fn teleports(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
     let nether = (NETHER_GATE + 4, NETHER_FLOOR, 4);
     stage.step(&steve, "rain and an effect", &["weather thunder", "effect give Steve minecraft:haste infinite 0"]).await?;
-    stage.visit(&steve, "another overworld", "compare:blocks", (-20, 80, -20)).await?;
+    stage.visit(&steve, "another overworld", "compare:blocks", (200, 80, 200)).await?;
     stage.visit(&steve, "back in the rain", OVERWORLD, (0, GROUND, 0)).await?;
     stage.step(&steve, "no rain", &["weather clear"]).await?;
     stage.visit(&steve, "the nether", NETHER, nether).await?;
