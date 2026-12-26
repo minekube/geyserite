@@ -695,6 +695,31 @@ async fn everything_sent_before_closing_arrives_in_order() {
     }
 }
 
+/// The limit for these is the one of RakNet, too
+#[tokio::test]
+async fn a_message_that_is_not_complete_counts() {
+    const SEGMENT: usize = 10_000;
+    /// What other tests may have at the same time
+    const OTHERS: usize = 100_000;
+    async fn send_all_but_the_last(player: &Player) {
+        for following in (1..40).rev() {
+            player.sender.send([vec![following], vec![7; SEGMENT]].concat()).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        eventually("it counts", || rak_rs::unfinished_bytes() >= 39 * SEGMENT).await;
+    }
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let player = Player::join(&server, b"", "", "typ host").await;
+    let connection = accept(&mut server).await;
+    send_all_but_the_last(&player).await;
+    player.sender.send([vec![0], vec![7; SEGMENT]].concat()).unwrap();
+    eventually("it is complete", || rak_rs::unfinished_bytes() < OTHERS && connection.unread_bytes() > 40 * SEGMENT).await;
+    // It also ends with the connection
+    send_all_but_the_last(&player).await;
+    drop(player.sender);
+    eventually("nothing is left", || rak_rs::unfinished_bytes() < OTHERS).await;
+}
+
 #[tokio::test]
 async fn what_waits_for_a_slow_client_is_limited() {
     let mut server = NetherNetListener::bind(config()).await.unwrap();

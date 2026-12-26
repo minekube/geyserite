@@ -43,7 +43,7 @@ pub fn unfinished_bytes() -> usize {
 }
 
 /// The part of one connection. Nothing is left of it when it is dropped.
-pub(crate) struct Share {
+pub struct Share {
     all: &'static Unfinished,
     /// Missing while there is nothing, as with almost every connection
     own: Option<Arc<AtomicUsize>>,
@@ -61,6 +61,13 @@ impl Unfinished {
 
     pub fn share(&'static self) -> Share {
         Share { all: self, own: None }
+    }
+}
+
+impl Default for Share {
+    /// For another transport, whose connections are under the same limit
+    fn default() -> Self {
+        ALL.share()
     }
 }
 

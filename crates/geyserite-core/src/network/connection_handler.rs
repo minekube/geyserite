@@ -104,7 +104,10 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 receiving.set(connection.recv());
                 if session.is_closed() {
                     // The client has to leave, but may still send something until it does
-                    connection.discard().await;
+                    let mut leaving = pin!(connection.discard());
+                    while tokio::time::timeout(CLOSED_CHECK_INTERVAL, leaving.as_mut()).await.is_err() {
+                        session.count_what_waits();
+                    }
                     break;
                 }
                 received
@@ -114,7 +117,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 handle(session, handler.send_next_chunk(), privacy_policy).await;
                 continue;
             }
-            () = closed(&connection) => break,
+            () = closed(session, &connection) => break,
         };
         match received {
             Ok(packets) => {
@@ -138,9 +141,13 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 }
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell
-async fn closed(connection: &Connection) {
+async fn closed(session: &GeyserSession, connection: &Connection) {
     while !connection.is_closed_async().await {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
+        if session.is_closed() {
+            // It doesn't tick anymore, but what the client still gets needs less and less
+            session.count_what_waits();
+        }
     }
 }
 
@@ -221,6 +228,7 @@ mod tests {
     use super::super::handler::packet_ids;
     use super::*;
     use crate::network::api::{bedrock_channel, define_event};
+    use crate::session::waiting_budget::Place;
 
     #[tokio::test]
     async fn a_client_that_is_gone_leaves_the_java_server() {
@@ -241,6 +249,20 @@ mod tests {
         handling.await.unwrap();
         assert!(session.is_closed());
         assert!(downstream.is_closed());
+    }
+
+    #[tokio::test]
+    async fn what_waits_still_counts_right_while_a_client_leaves() {
+        // Nobody answers this connection, so it takes a while
+        let session = GeyserSession::shared_for_test().await;
+        assert!(session.upstream().read().send(vec![7; 200_000].into()));
+        session.disconnect("Bye");
+        let share = session.event_loop().share().clone();
+        // The last tick was before the queues got empty
+        share.set(Place::ToServer, 1_000_000);
+        let connection = session.upstream().read().connection();
+        let _ = tokio::time::timeout(CLOSED_CHECK_INTERVAL * 3 / 2, closed(&session, &connection)).await;
+        assert_eq!(share.bytes(Place::ToServer), 0);
     }
 
     /// The handler of a client that logged in

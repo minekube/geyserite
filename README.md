@@ -122,11 +122,11 @@ eighth of the memory limit, but at least 8 MiB:
   processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
   wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
   the budget. Without a memory limit this kind does not count.
-- Messages of RakNet clients that are not complete count for the budget as well, but a client can not be told to wait. If they
+- Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
   alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
   login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB, and only as many as there is memory
   free, but always the budget. Whoever has been waiting for the longest has to leave then, after all free memory was given back.
-  A message that waits for an earlier one for 30 seconds ends its connection.
+  A message that waits for an earlier one or for the rest of it for 30 seconds ends its connection.
 
 Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
 system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
