@@ -396,8 +396,7 @@ pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaP
         // The server doesn't answer anymore, so nothing may keep the others waiting
         session.erosion().reset();
     }
-    let game = game.clone();
-    translate(session, ProtocolState::Game, packet, move |packet| game.handle_packet(&packet));
+    session.translate_in_event_loop(game, vec![packet]);
     if is_last {
         // The next packet may have to be read in another state
         session.wait_for_event_loop().await;

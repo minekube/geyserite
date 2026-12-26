@@ -859,6 +859,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_server_with_only_large_packets_does_not_stop_the_others() {
+        const PACKETS: usize = 30;
+        let _alone = LARGE_PACKETS_IN_TESTS.lock().await;
+        let compression = ConnectionSettings { encryption: None, compression: Some(256) };
+        let mut players = Vec::new();
+        for _ in 0..2 {
+            let (session, mut reader, mut server) = connected().await;
+            let mut codec = PacketCodec::new();
+            codec.apply(&compression);
+            reader.apply(&compression);
+            let large = codec.encode(&RawPacket::new(1, vec![0; 2_000_000].into())).unwrap();
+            server.write_all(&large.repeat(PACKETS)).await.unwrap();
+            players.push((session, reader, server));
+        }
+        let [(_a, greedy, _), (_b, other, _)] = &mut players[..] else { unreachable!() };
+        let mut done = 0;
+        let all_of_greedy = async {
+            for _ in 0..PACKETS {
+                greedy.read().await.unwrap();
+                done += 1;
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        };
+        let some_of_other = async {
+            for _ in 0..5 {
+                other.read().await.unwrap();
+            }
+        };
+        tokio::select! {
+            () = all_of_greedy => panic!("the other one got nothing"),
+            () = some_of_other => {}
+        }
+        // They take turns
+        assert!(done < PACKETS / 2, "{done} came first");
+    }
+
+    #[tokio::test]
     async fn reads_what_arrived_together_with_the_last_unencrypted_packet() {
         let (session, mut reader, mut server) = connected().await;
         let (player_settings, server_settings) = encryption();
