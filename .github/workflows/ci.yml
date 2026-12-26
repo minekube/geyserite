@@ -1,18 +1,9 @@
+# TEMPORARY: only measures, the real one comes back with the next commit
 name: CI
 
 on:
-  push:
-    branches: [main]
-  # Whatever branch it goes into
-  pull_request:
   workflow_dispatch:
-    inputs:
-      e2e:
-        description: Also the players on a real server
-        type: boolean
-        default: true
 
-# A newer push makes the older run pointless
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -21,155 +12,59 @@ permissions:
   contents: read
 
 env:
-  CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
-  # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
+  CARGO_TERM_COLOR: never
   CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
 
 jobs:
-  # What has to run. A change of the documentation or of the digest of an image compiles nothing
-  changes:
-    name: Changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # The pull request of a release only has new version numbers, the code was tested on main
-      rust: ${{ !startsWith(github.ref_name, 'release-please--') && (steps.filter.outputs.rust == 'true' || steps.filter.outputs.ci == 'true') }}
-      e2e: ${{ steps.filter.outputs.e2e == 'true' }}
-      analyzer: ${{ steps.filter.outputs.analyzer == 'true' || steps.filter.outputs.ci == 'true' }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Look at the changed files
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          # A file has to match every line of a filter
-          predicate-quantifier: every
-          filters: |
-            rust:
-              - '**'
-              - '!**/*.md'
-              - '!.agents/**'
-              - '!.github/**'
-              - '!tools/**'
-              - '!e2e/**'
-              - '!.claude/**'
-              - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,renovate.json}'
-            e2e:
-              - 'e2e/**'
-              - '!**/*.md'
-            analyzer:
-              - 'tools/port-analyzer/**'
-            ci:
-              - '.github/{actions/rust/action,workflows/ci,workflows/e2e}.yml'
-
-      - name: Check that Cargo.lock fits
-        run: cargo metadata --locked --format-version 1 > /dev/null
-
-  # In two halves side by side, as each of them takes minutes to compile. A new crate is in the second one.
-  test:
-    name: Tests (${{ matrix.name }})
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  measure:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
-          # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
-          - name: core
-            packages: -p geyserite-core
-            save: false
-          # Has nearly all dependencies of the other half and of the end-to-end tests, so it writes the cache for them
-          - name: other crates
-            packages: --workspace --exclude geyserite-core
-            save: true
-
+          - { name: x64-0, runner: ubuntu-24.04, config: "" }
+          - { name: arm-0, runner: ubuntu-24.04-arm, config: "" }
+          - { name: arm-deps3, runner: ubuntu-24.04-arm, config: "--config profile.dev.package.'*'.opt-level=3" }
+          - { name: arm-deps3-own1, runner: ubuntu-24.04-arm, config: "--config profile.dev.package.'*'.opt-level=3 --config profile.dev.opt-level=1" }
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Rust
-        uses: ./.github/actions/rust
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust
         with:
-          cache: dev
-          save: ${{ matrix.save }}
-
-      - name: Run the tests
-        run: cargo test ${{ matrix.packages }} --locked --no-fail-fast
-
-  clippy:
-    name: Clippy
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Rust
-        uses: ./.github/actions/rust
-        with:
-          cache: clippy
-
-      - name: Run clippy
-        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
-
-  e2e:
-    name: End to end
-    needs: changes
-    if: >-
-      (needs.changes.outputs.rust == 'true' || needs.changes.outputs.e2e == 'true')
-      && (github.event_name != 'workflow_dispatch' || inputs.e2e)
-    uses: ./.github/workflows/e2e.yml
-
-  port-analyzer:
-    name: Port Analyzer
-    needs: changes
-    if: needs.changes.outputs.analyzer == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: tools/port-analyzer
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Check the types
-        run: bun run typecheck
-
-      - name: Run the tests
-        run: bun test
-
-  # The only check that a pull request has to wait for. A job that was not needed counts as passed
-  ok:
-    name: CI ok
-    needs: [changes, test, clippy, e2e, port-analyzer]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Look at the other jobs
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          cache: measure-${{ matrix.name }}
+      - name: Fetch
+        run: cargo fetch --locked && lscpu | grep -E 'Model name|Thread|^CPU\(s\)'
+      - name: Compile
         run: |
-          echo "$RESULTS"
-          [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]
+          cargo test ${{ matrix.config }} --workspace --locked --no-run --timings
+          grep -hoE '^const UNIT_DATA = .*|^\{.*\}' target/cargo-timings/cargo-timing.html | head -c 200 || true
+          python3 - <<'P'
+          import re,json
+          h=open('target/cargo-timings/cargo-timing.html').read()
+          d=json.loads(re.search(r'const UNIT_DATA = (\[.*?\]);',h,re.S).group(1))
+          for u in sorted(d,key=lambda u:-u['duration'])[:70]:
+              print('UNIT',round(u['start'],1),round(u['duration'],1),u.get('rmeta_time'),u['name'],u.get('target',''),u.get('mode',''))
+          print('TOTAL units',len(d),'cpu',round(sum(u['duration'] for u in d)))
+          P
+      - name: Run
+        if: always()
+        run: cargo test ${{ matrix.config }} --workspace --locked --no-fail-fast --lib --bins --tests -- -Zunstable-options --report-time
+      - name: Documentation tests
+        if: always()
+        run: cargo test ${{ matrix.config }} --workspace --locked --no-fail-fast --doc
+      - name: Size
+        if: always()
+        run: du -sm target ~/.cargo/registry
+  clippy:
+    name: clippy-arm
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust
+        with:
+          cache: measure-clippy
+      - run: cargo clippy --workspace --all-targets --locked --keep-going
