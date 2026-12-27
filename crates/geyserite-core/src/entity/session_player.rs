@@ -463,6 +463,10 @@ impl SessionPlayerEntity {
             self.set_removed_player_vehicle_id(None);
         }
         self.base().set_vehicle(vehicle_id);
+        // Only the one they are on moves on our side, no matter which one the server took them from
+        if session.mounted_vehicle_id() != vehicle_id {
+            session.park_client_vehicle();
+        }
         self.lock_jump_in_vehicle(session, vehicle);
     }
 

@@ -1531,20 +1531,19 @@ impl ServerboundSignUpdatePacket {
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundSetGameRulePacket.java
 #[derive(Debug, Clone, Default)]
 pub struct ServerboundSetGameRulePacket {
-    /// Value by the id of the game rule in its registry
-    pub entries: std::collections::HashMap<i32, String>,
+    /// The id of each game rule in its registry with its value, in the order that they are sent
+    pub entries: Vec<(i32, String)>,
 }
 
 impl ServerboundSetGameRulePacket {
     pub const PACKET_ID: i32 = 0x3A;
 
-    pub fn new(entries: std::collections::HashMap<i32, String>) -> Self {
+    pub fn new(entries: Vec<(i32, String)>) -> Self {
         Self { entries }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entries.len() as i32);
-        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (id, value) in &self.entries {
             write_varint(buf, *id);
             write_string(buf, value);
@@ -1558,11 +1557,9 @@ impl MinecraftPacket for ServerboundSetGameRulePacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let size = read_count(buf)?;
-        let mut entries = std::collections::HashMap::with_capacity(size);
+        let mut entries = Vec::with_capacity(size);
         for _ in 0..size {
-            let key = read_varint(buf)?;
-            let value = read_string(buf)?;
-            entries.insert(key, value);
+            entries.push((read_varint(buf)?, read_string(buf)?));
         }
         Ok(Self { entries })
     }

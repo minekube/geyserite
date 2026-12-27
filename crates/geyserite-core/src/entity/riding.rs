@@ -127,6 +127,7 @@ fn seat_offset(passenger: Cx, mount: Cx, index: usize, passengers: usize) -> Vec
 }
 
 fn set_seat(passenger: Cx, mount: &dyn Entity, index: usize, passengers: usize) {
+    passenger.set_flag(EntityFlag::Riding, true);
     let mount = Cx::new(passenger.session, mount);
     let seat = seat_offset(passenger, mount, index, passengers);
     passenger.put_vector(entity_data_id::SEAT_OFFSET, seat);
@@ -161,14 +162,18 @@ pub fn sit_down(
 ) {
     let cx = Cx::new(session, passenger);
     lock_rotation(passenger, mount.class().is::<BoatEntity>());
-    cx.set_flag(EntityFlag::Riding, true);
     set_seat(cx, mount, index, passengers);
     cx.update_bedrock_metadata();
 }
 
 pub fn stand_up(session: &GeyserSession, passenger: &dyn Entity) {
-    let cx = Cx::new(session, passenger);
     lock_rotation(passenger, false);
+    fall_off(session, passenger);
+}
+
+/// The vehicle is gone
+pub fn fall_off(session: &GeyserSession, passenger: &dyn Entity) {
+    let cx = Cx::new(session, passenger);
     cx.set_flag(EntityFlag::Riding, false);
     cx.update_bedrock_metadata();
 }

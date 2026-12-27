@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -165,8 +165,6 @@ pub struct GeyserSession {
     uuid: RwLock<Option<Uuid>>,
     /// The player's Xbox UID
     xuid: RwLock<Option<String>>,
-    /// The player's username
-    username: RwLock<String>,
     /// Authentication chain data from login (identity, Xbox auth status)
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info), without the skin
@@ -261,7 +259,7 @@ pub struct GeyserSession {
     attack_speed: RwLock<f64>,
     /// Timestamp when the player last hit something (for cooldown tracking)
     /// Based on Java's `private long lastHitTime`
-    last_hit_time: AtomicI64,
+    last_hit_time: Mutex<Option<tokio::time::Instant>>,
     /// Whether the attack cooldown indicator currently needs a `CLEAR`/`non` reset sent once
     /// the cooldown finishes, so `tick_cooldown` only clears it once instead of every tick.
     /// Based on Java's `private boolean needAttackCooldownClear`.
@@ -347,6 +345,9 @@ pub struct GeyserSession {
     /// What `has_permission` allows without the commands, which tests don't load
     #[cfg(test)]
     pub(crate) permissions_for_test: Mutex<HashSet<&'static str>>,
+    /// The state of a connection that isn't there
+    #[cfg(test)]
+    pub(crate) java_state_for_test: Mutex<geyserite_protocol_java::ProtocolState>,
     /// Everything that was sent to the Bedrock client
     #[cfg(test)]
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
@@ -612,7 +613,6 @@ impl GeyserSession {
             self_ref: RwLock::new(None),
             uuid: RwLock::new(None),
             xuid: RwLock::new(None),
-            username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
             login_skin: Mutex::default(),
@@ -652,7 +652,7 @@ impl GeyserSession {
             client_ticks: AtomicU64::new(0),
             last_air_hit_tick: AtomicU64::new(0),
             attack_speed: RwLock::new(4.0),         // Default attack speed
-            last_hit_time: AtomicI64::new(0),
+            last_hit_time: Mutex::default(),
             need_attack_cooldown_clear: AtomicBool::new(false),
             integrated_pack_active: AtomicBool::new(false),
             has_fishing_rod_cast: AtomicBool::new(false),
@@ -760,6 +760,8 @@ impl GeyserSession {
             panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]
             permissions_for_test: Default::default(),
+            #[cfg(test)]
+            java_state_for_test: Mutex::new(geyserite_protocol_java::ProtocolState::Game),
         }
     }
 
@@ -883,12 +885,12 @@ impl GeyserSession {
 
     /// Set the username
     pub fn set_username(&self, username: String) {
-        *self.username.write() = username;
+        self.player_entity.set_username(username);
     }
 
     /// Get the username
     pub fn username(&self) -> String {
-        self.username.read().clone()
+        self.player_entity.username()
     }
 
     /// Set auth chain data from login
@@ -901,7 +903,7 @@ impl GeyserSession {
             *self.xuid.write() = Some(data.identity.xuid.clone());
         }
         if !data.identity.display_name.is_empty() {
-            *self.username.write() = data.identity.display_name.clone();
+            self.set_username(data.identity.display_name.clone());
         }
         if !data.identity.uuid.is_nil() {
             *self.uuid.write() = Some(data.identity.uuid);
@@ -921,6 +923,13 @@ impl GeyserSession {
             .as_ref()
             .map(|d| d.xbox_authed)
             .unwrap_or(false)
+    }
+
+    /// Without loading the texts of the language
+    #[cfg(test)]
+    pub fn set_client_data_for_test(&self, data: crate::auth::ClientData) {
+        self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
+        *self.client_data.write() = Some(data);
     }
 
     /// Set client data from login
@@ -1506,13 +1515,16 @@ impl GeyserSession {
             player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(181.0));
             set_camera_distance(player, distance, distance);
         }
-        let previous = self.mounted_vehicle.write().replace(controller);
         // The server may tell about the new one before it tells that the player left the old one
-        let previous = previous.and_then(|it| {
-            let entity = self.entity_cache().read().get_entity_by_geyser_id(it.vehicle_geyser_id());
-            entity.zip(Some(it))
-        });
-        if let Some((entity, controller)) = previous {
+        self.park_client_vehicle();
+        *self.mounted_vehicle.write() = Some(controller);
+    }
+
+    /// Nobody moves the vehicle now, but it keeps what it knows for the next time
+    pub fn park_client_vehicle(&self) {
+        let Some(controller) = self.mounted_vehicle.write().take() else { return };
+        let entity = self.entity_cache().read().get_entity_by_geyser_id(controller.vehicle_geyser_id());
+        if let Some(entity) = entity {
             *entity.base().parked_vehicle().lock() = Some(controller);
         }
     }
@@ -2778,7 +2790,7 @@ impl GeyserSession {
         *task = Some(ticking.abort_handle());
     }
 
-    pub(super) fn stop_ticking(&self) {
+    pub(crate) fn stop_ticking(&self) {
         let task = self.tick_task.lock().take();
         if let Some(task) = task {
             task.abort();
@@ -2925,15 +2937,15 @@ impl GeyserSession {
     /// Get last hit time (for cooldown tracking)
     ///
     /// Based on Java's `getLastHitTime()`.
-    pub fn last_hit_time(&self) -> i64 {
-        self.last_hit_time.load(Ordering::Acquire)
+    pub fn last_hit_time(&self) -> Option<tokio::time::Instant> {
+        *self.last_hit_time.lock()
     }
 
     /// Set last hit time (for cooldown tracking)
     ///
     /// Based on Java's `setLastHitTime(long lastHitTime)`.
-    pub fn set_last_hit_time(&self, time: i64) {
-        self.last_hit_time.store(time, Ordering::Release);
+    pub fn set_last_hit_time(&self, time: tokio::time::Instant) {
+        *self.last_hit_time.lock() = Some(time);
     }
 
     /// Whether the attack cooldown indicator needs a clear/reset sent once it finishes.

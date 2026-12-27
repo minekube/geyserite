@@ -64,6 +64,13 @@ impl SlotTranslator for CrafterTranslator {
         }
     }
 
+    /// Nobody can take the result
+    ///
+    /// Ported from: `CrafterContainer.setItem`
+    fn has_net_ids(&self, slot: i32) -> bool {
+        slot != JAVA_RESULT_SLOT
+    }
+
     fn java_slot_to_bedrock(&self, slot: i32) -> i32 {
         match slot {
             JAVA_RESULT_SLOT => BEDROCK_RESULT_SLOT,
@@ -134,7 +141,7 @@ mod tests {
 
     use super::*;
     use crate::inventory::updater::container_id;
-    use crate::inventory::Inventory;
+    use crate::inventory::{GeyserItemStack, Inventory};
 
     #[tokio::test]
     async fn the_client_gets_the_grid_then_the_player_and_then_the_result() {
@@ -154,6 +161,19 @@ mod tests {
         assert_eq!(contents, [(id, 9), (container_id::INVENTORY, 36)]);
         let result = &session.take_sent::<InventorySlotPacket>()[0];
         assert_eq!((result.container_id, result.slot), (id, 50));
+    }
+
+    #[tokio::test]
+    async fn the_result_takes_no_net_id_from_the_others() {
+        let session = GeyserSession::for_test().await;
+        let holder = InventoryHolder::new(Inventory::with_title(2, 46, None, String::new()), Arc::new(translator()));
+        let net_id = |slot, item| {
+            holder.set_item(&session, slot, GeyserItemStack::new(item, 1));
+            holder.item(&session, slot).net_id()
+        };
+        let first = net_id(0, 1);
+        assert_eq!(net_id(JAVA_RESULT_SLOT, 1), 1);
+        assert_eq!(net_id(1, 1), first + 1);
     }
 
     #[test]

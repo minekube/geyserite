@@ -56,6 +56,9 @@ everything else in the same answer still has to be equal. Its number and checksu
 differ, so another difference in the same place is seen, and so is a line that nothing needs any more. The failing test
 says the new ones.
 
+A type of packet that never has an answer isn't compared at all. `silent.tsv` next to it lists these with the reason, and a
+test fails if there is another one.
+
 Packets are compared by their bytes. Where these have another order, they are read, and only the entries of maps may have
 another one: `UNORDERED` in `canonical.rs` names the few lists that are a map in Java.
 

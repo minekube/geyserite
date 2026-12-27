@@ -475,8 +475,9 @@ impl GeyserSession {
         // Not locked meanwhile, as whoever holds the state may need it to send
         let downstream = self.downstream.read().clone();
         let state = downstream.map(|downstream| downstream.state_sync());
-        // Tests have no connection, but are in the game
-        if cfg!(test) { state.or(Some(ProtocolState::Game)) } else { state }
+        #[cfg(test)]
+        let state = state.or_else(|| (!self.is_closed()).then(|| *self.java_state_for_test.lock()));
+        state
     }
 
     fn window_view(&self, holder: &InventoryHolderRef) -> ViewSource {

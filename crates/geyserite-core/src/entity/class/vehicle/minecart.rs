@@ -150,7 +150,7 @@ impl MinecartEntity {
 
         let base = cx.base();
         let previous = base.position();
-        let position = previous.add(lerp.target.sub(previous).mul(1.0 / lerp.steps as f32));
+        let position = previous.lerp(lerp.target, 1.0 / lerp.steps as f32);
         base.set_position(position);
 
         let mut packet = move_packet(cx);

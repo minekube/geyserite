@@ -43,7 +43,9 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
         let clocks = registries.registry(JavaRegistries::WORLD_CLOCK);
         let network_id = match &default_clock {
             Some(default_clock) => clocks.id(default_clock),
-            None => (clocks.len() == 1).then_some(0),
+            None if clocks.len() == 1 => Some(0),
+            // No registry has this one, but Java looks for it, and a server can send it
+            None => Some(-1),
         };
         let Some(network_id) = network_id else {
             return;

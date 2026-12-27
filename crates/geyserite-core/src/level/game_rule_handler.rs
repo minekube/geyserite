@@ -97,7 +97,7 @@ impl GameRuleHandler {
                 let changes = rules.iter().map(|(id, rule, previous)| Some((*id, change(rule, previous, &mut values)?)));
                 let changes: Vec<(i32, String)> = changes.flatten().collect();
                 if session.op_permission_level() >= 2 && !changes.is_empty() {
-                    session.send_java_packet(&ServerboundSetGameRulePacket::new(changes.into_iter().collect()));
+                    session.send_java_packet(&ServerboundSetGameRulePacket::new(changes));
                 }
             }
             session.game_rule_handler().set_state(State::NotRequested);
@@ -202,12 +202,7 @@ mod tests {
         );
         let sent = std::mem::take(&mut *session.sent_java_packets.lock());
         assert_eq!(sent.len(), 1);
-        let mut changes: Vec<_> = ServerboundSetGameRulePacket::deserialize(&mut sent[0].1.clone())
-            .unwrap()
-            .entries
-            .into_iter()
-            .collect();
-        changes.sort();
+        let changes = ServerboundSetGameRulePacket::deserialize(&mut sent[0].1.clone()).unwrap().entries;
         // Keep inventory and the random tick speed
         assert_eq!(changes, [(18, "true".to_string()), (40, "40".to_string())]);
         assert!(!session.game_rule_handler().is_open());

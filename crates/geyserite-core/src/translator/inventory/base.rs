@@ -100,6 +100,11 @@ pub trait SlotTranslator: Send + Sync {
         }
     }
 
+    /// Whether what is put into a slot gets a net id of its own
+    fn has_net_ids(&self, _slot: i32) -> bool {
+        true
+    }
+
     fn bedrock_slot_to_java(&self, container: ContainerSlotType, slot: i32) -> i32 {
         use ContainerSlotType::{CreatedOutput, Hotbar, HotbarAndInventory, Inventory};
         match container {

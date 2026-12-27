@@ -5,6 +5,8 @@
 //!
 //! Handles respawn/dimension change packets from the Java server.
 
+use std::sync::Arc;
+
 use geyserite_protocol_java::packets::clientbound::ClientboundRespawnPacket;
 
 use crate::entity::Vec3f;
@@ -57,7 +59,8 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             tracing::error!("Respawn in the unknown dimension type {}", spawn_info.dimension);
             return;
         };
-        if current_dimension != new_dimension || spawn_info.world_name != session.world_name() {
+        // Two types can have the same content, such as the overworld and its caves, and are still two worlds
+        if !Arc::ptr_eq(&current_dimension, &new_dimension) || spawn_info.world_name != session.world_name() {
             // Switching to a new world (based off the world name change or new dimension)
             let new_id = new_dimension.bedrock_id;
             if current_dimension.bedrock_id == new_id {

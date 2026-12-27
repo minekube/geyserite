@@ -443,6 +443,15 @@ impl EntityClass for SessionPlayerClass {
         }
     }
 
+    // But it is shown what the server says
+    fn update_main_hand(&self, cx: Cx) {
+        cx.send_main_hand(&self.parent.equipment(cx, EquipmentSlot::MainHand), u8::MAX);
+    }
+
+    fn update_off_hand(&self, cx: Cx) {
+        cx.send_hand(&self.parent.equipment(cx, EquipmentSlot::OffHand), EquipmentSlot::OffHand, u8::MAX);
+    }
+
     fn translate_equipment(&self, cx: Cx, item: &GeyserItemStack, slot: EquipmentSlot) -> ItemData {
         let data = self.parent.translate_equipment(cx, item, slot);
         if slot == EquipmentSlot::Chestplate {

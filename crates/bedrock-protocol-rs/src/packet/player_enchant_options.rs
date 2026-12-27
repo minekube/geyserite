@@ -104,9 +104,8 @@ impl EnchantOptionData {
     /// Serialize enchant option data
     pub fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         if version >= 975 {
-            buf.put_u8(u8::try_from(self.cost).map_err(|_| {
-                ProtocolError::SerializeError("v975 enchantment cost exceeds u8".into())
-            })?);
+            // Cloudburst writes the lowest byte of what a server says, however large that is
+            buf.put_u8(self.cost as u8);
         } else {
             buf.write_unsigned_var_int(self.cost);
         }
@@ -308,5 +307,11 @@ mod tests {
         let decoded = PlayerEnchantOptionsPacket::deserialize(&mut v975.freeze(), 975).unwrap();
         assert_eq!(decoded.options[0].cost, 42);
         assert_eq!(decoded.options[0].enchants0[0].enchant_type, 300);
+
+        let mut costly = packet;
+        costly.options[0].cost = 1600;
+        let mut bytes = BytesMut::new();
+        costly.serialize(&mut bytes, 975).unwrap();
+        assert_eq!(PlayerEnchantOptionsPacket::deserialize(&mut bytes.freeze(), 975).unwrap().options[0].cost, 64);
     }
 }

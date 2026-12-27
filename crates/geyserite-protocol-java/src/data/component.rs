@@ -1067,16 +1067,11 @@ impl DataComponents {
 
     /// Applies this Java `DataComponentsPatch` over `base`.
     ///
-    /// This is Java `DataComponents.putAll`: additions and replacements win first, then each
-    /// explicit null entry removes the corresponding inherited component.
+    /// This is Java `DataComponents.putAll`: what is removed stays in there as removed, also if it
+    /// was never there. So the item still differs from one without a patch.
     pub fn apply_patch_to(&self, base: &mut DataComponents) {
         for (component_type, value) in self.entries() {
-            match value {
-                Some(value) => base.put(*component_type, value.clone()),
-                None => {
-                    base.remove(*component_type);
-                }
-            }
+            base.set(*component_type, value.clone());
         }
     }
 

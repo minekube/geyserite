@@ -21,6 +21,7 @@
 
 use bedrock_protocol_rs::packet::SetTitlePacket;
 use geyserite_protocol_java::packets::serverbound::GameMode;
+use tokio::time::Instant;
 
 use crate::session::cache::CooldownType;
 use crate::session::GeyserSession;
@@ -46,11 +47,7 @@ pub fn set_cooldown_hit_time(session: &GeyserSession) {
         return;
     }
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64;
-    session.set_last_hit_time(now);
+    session.set_last_hit_time(Instant::now());
 }
 
 /// Advances the attack cooldown display by one game tick.
@@ -73,16 +70,11 @@ pub fn tick_cooldown(session: &GeyserSession) {
         return;
     }
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64;
-    let time_since_hit = now - session.last_hit_time();
-    let cooldown = compute_cooldown_fraction(
-        time_since_hit,
-        attack_speed,
-        session.milliseconds_per_tick() as f64,
-    );
+    // Who never hit anything is ready
+    let cooldown = session.last_hit_time().map_or(1.0, |hit| {
+        let time_since_hit = hit.elapsed().as_millis() as i64;
+        compute_cooldown_fraction(time_since_hit, attack_speed, session.milliseconds_per_tick() as f64)
+    });
 
     if cooldown < 1.0 {
         send_cooldown(session, preference, cooldown);

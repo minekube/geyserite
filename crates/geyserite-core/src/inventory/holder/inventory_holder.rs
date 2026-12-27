@@ -71,15 +71,17 @@ impl InventoryHolder {
         }
     }
 
-    pub fn set_item(&self, session: &GeyserSession, slot: i32, mut item: GeyserItemStack) {
-        match self.translator.window_slot(slot) {
+    pub fn set_item(&self, session: &GeyserSession, window_slot: i32, mut item: GeyserItemStack) {
+        match self.translator.window_slot(window_slot) {
             Some(WindowSlot::Own(slot)) => {
-                let old = self.inventory().get_item(slot).clone();
-                session.track_item(&old, &mut item);
+                if self.translator.has_net_ids(window_slot) {
+                    let old = self.inventory().get_item(slot).clone();
+                    session.track_item(&old, &mut item);
+                }
                 self.inventory_mut().set_item(slot, item);
             }
             Some(WindowSlot::Player(slot)) => session.set_player_inventory_item(slot, item),
-            None => tracing::debug!("Tried to set an item out of bounds (slot was {slot})"),
+            None => tracing::debug!("Tried to set an item out of bounds (slot was {window_slot})"),
         }
     }
 

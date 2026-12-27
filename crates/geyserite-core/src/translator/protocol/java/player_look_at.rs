@@ -20,8 +20,10 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
         };
         let delta = target.sub(origin_of(Cx::new(session, player), packet.origin));
         let (x, y, z) = (delta.x as f64, delta.y as f64, delta.z as f64);
+        // Java adds these as floats
+        let distance = f64::from(delta.x * delta.x + delta.z * delta.z).sqrt();
 
-        let pitch = wrap_degrees(-y.atan2(x.hypot(z)).to_degrees()) as f32;
+        let pitch = wrap_degrees(-y.atan2(distance).to_degrees()) as f32;
         let yaw = wrap_degrees(z.atan2(x).to_degrees() - 90.0) as f32;
         player.update_own_rotation(session, yaw, pitch, yaw);
     }

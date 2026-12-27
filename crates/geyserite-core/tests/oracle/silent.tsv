@@ -1,0 +1,22 @@
+# Types of packets that Geyser handles and that have no answer here, so nothing is compared, and why
+AnimatePacket	the swing is sent half a tick later, so the answer is that of the time after it
+ClientboundCustomPayloadPacket	Java only answers to the channels of Floodgate, which it has with the login of Floodgate, and to erosion, which needs a plugin on the server
+ClientboundCustomQueryPacket	it belongs to the login, and the questions begin after that
+ClientboundInitializeBorderPacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundKeepAlivePacket	Java answers in MCProtocolLib, which has no connection here
+ClientboundLoginFinishedPacket	it belongs to the login, and the questions begin after that
+ClientboundMoveMinecartPacket	the minecart goes the steps in the next ticks, whose answers are compared
+ClientboundRegistryDataPacket	it only fills the registries of the session, which all other answers are made with
+ClientboundServerLinksPacket	the session keeps the links until somebody opens the menu with them
+ClientboundSetBorderCenterPacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundSetBorderLerpSizePacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundSetBorderSizePacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundSetBorderWarningDelayPacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundSetBorderWarningDistancePacket	it changes the border of the session. What the player sees of it is sent in a tick
+ClientboundStoreCookiePacket	the session keeps the cookie until a server asks for it
+ClientboundTickingStatePacket	it changes how often the session ticks. The time of titles and cooldowns depends on that
+ClientboundTickingStepPacket	it only counts the ticks of a frozen world that are to come
+ClientboundUpdateEnabledFeaturesPacket	it only says which kind of minecarts the server has
+ClientboundUpdateTagsPacket	it only fills the tags of the session
+EmotePacket	only the other players of the same proxy get it, and there are none here
+FilterTextPacket	Cloudburst doesn't know it any more in the versions of today, so Java can't get it
