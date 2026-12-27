@@ -86,6 +86,8 @@ impl Property {
 pub enum Keeps {
     #[default]
     Nothing,
+    /// What tells that a teleport is over. For many clients that play for minutes, as everything else needs gigabytes
+    Teleports,
     AllButChunks,
     Everything,
 }
@@ -233,6 +235,7 @@ impl ClientState {
         // Chunks are big, and the world has them
         let is_kept = match self.keeps {
             Keeps::Nothing => false,
+            Keeps::Teleports => [MovePlayerPacket::packet_id(), NetworkStackLatencyPacket::packet_id()].contains(&id),
             Keeps::AllButChunks => id != LevelChunkPacket::packet_id(),
             Keeps::Everything => true,
         };

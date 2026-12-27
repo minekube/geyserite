@@ -66,7 +66,7 @@ async fn play(live: &Live, index: usize, end: Instant) -> Result<usize> {
     let options = Options {
         transport: if (index / GUEST).is_multiple_of(2) { Transport::RakNet } else { Transport::NetherNet },
         version: VERSIONS[index % VERSIONS.len()],
-        keeps: Keeps::Nothing,
+        keeps: Keeps::Teleports,
         ..live.options()
     };
     let (x, z) = (6000 + (index % 5) as i32 * 8, (index / 5) as i32 * 8);
@@ -104,7 +104,11 @@ async fn round(live: &Live, client: &Client, other: &str, (x, z): (i32, i32)) ->
     is(client, block, "minecraft:dirt").await?;
     live.server_says(&format!("execute if block {x} {GROUND} {} minecraft:dirt", z + 2), "Test passed").await?;
     client.break_block(block.0, block.1, block.2, 18);
-    is(client, block, "minecraft:air").await
+    is(client, block, "minecraft:air").await?;
+    // The dirt lies so near that they would sometimes pick it up, and have one more than the next round gives them
+    live.server_says(&format!("execute if block {x} {GROUND} {} minecraft:air", z + 2), "Test passed").await?;
+    live.paper.run(&format!("kill @e[type=item,x={x},y={GROUND},z={z},distance=..6]")).await?;
+    Ok(())
 }
 
 async fn is(client: &Client, (x, y, z): (i32, i32, i32), name: &str) -> Result<()> {
