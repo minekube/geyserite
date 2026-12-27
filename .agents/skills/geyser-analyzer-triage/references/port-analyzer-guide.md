@@ -114,7 +114,7 @@ comparison with Java Geyser and real clients show behavior.
 | `copied.json` | the libraries of others that we have copied, and what was in them before our changes |
 | `coverage.json` | what has shown that a class works |
 | `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
-| `ported.json` | files that are ported while the pin is still older, see `sync:done`, with the reason if no Rust file names them |
+| `ported.json` | files that are ported while the pin is still older, see `sync:done`, with the reason if no Rust file names them. `--compared <who>` for files that somebody has read completely against Rust: names that Rust doesn't mention then no longer hold back the pin, `sync:check` only counts them |
 | `versions.json` | the commits of dependency versions that no tag names, and how somebody knows them |
 
 ## What `extract --check` fails on

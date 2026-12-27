@@ -7,7 +7,7 @@ import { join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
 import { readUnread } from "./src/parity/unread.js";
-import { findProblems, type Problem, refuseDone } from "./src/sync/check.js";
+import { countCompared, findProblems, type Problem, refuseDone } from "./src/sync/check.js";
 import { writeLedger } from "./src/sync/ledger.js";
 import { checkExtract, findMoves, findObstacles, movePins } from "./src/sync/pin.js";
 import { countStates, formatPlan } from "./src/sync/plan.js";
@@ -24,7 +24,9 @@ const USAGE = `Usage: bun run sync:<command> [options]
   sync:plan                 What changed from the pin to the newest Geyser, as a list of work in output/sync-plan.{md,json}
   sync:done <what>...       Remembers in data/ported.json that files are ported as they are in the target:
                             files, batches like Geyser/session, upstreams like Protocol, or --all.
-                            For a file that no Rust file names, --because <reason> says why that is right
+                            For a file that no Rust file names, --because <reason> says why that is right.
+                            --compared <who> says that somebody has read all of the files against Rust: then names that
+                            Rust doesn't mention no longer keep sync:check from passing
   sync:check                Fails if anything of the range is open, not mentioned in Rust, not generated again, or if parity fails
   sync:pin                  Says whether all pins can move to the target, and why not. --write moves and stages them
   sync:resources            Lists copied and generated files that differ from the target, --write updates them
@@ -40,7 +42,7 @@ const { values: options, positionals } = parseArgs({
   options: {
     from: { type: "string" }, to: { type: "string" }, rust: { type: "string" },
     "no-fetch": { type: "boolean", default: false }, write: { type: "boolean", default: false }, all: { type: "boolean", default: false },
-    because: { type: "string" },
+    because: { type: "string" }, compared: { type: "string" },
     help: { type: "boolean", short: "h", default: false },
   },
 });
@@ -88,7 +90,11 @@ const markDone = Effect.gen(function* () {
   }
   const refusal = refuseDone(chosen.map((it) => it.file), options.because);
   if (refusal) return yield* new UsageError({ message: refusal });
-  for (const { file } of chosen) (ledger[file.upstream] ??= {})[file.path] = options.because ? { content: file.blob, because: options.because } : file.blob;
+  if (options.compared !== undefined && !options.compared.trim()) return yield* new UsageError({ message: "--compared needs a name" });
+  const { because, compared } = options;
+  for (const { file } of chosen) {
+    (ledger[file.upstream] ??= {})[file.path] = because || compared ? { content: file.blob, ...(because && { because }), ...(compared && { compared }) } : file.blob;
+  }
   yield* writeLedger(ledger);
   yield* Console.log(`${chosen.length} files are done, ${open.length - new Set(chosen.map((it) => it.file)).size} are open`);
   return true;
@@ -125,6 +131,8 @@ const inspect = Effect.gen(function* () {
 const check = Effect.gen(function* () {
   const { plan: it, problems } = yield* inspect;
   yield* showProblems(problems);
+  const { files, names } = countCompared(it);
+  if (files > 0) yield* Console.log(`\n${files} files are done because somebody has compared them. Rust doesn't mention ${names} names in them.`);
   yield* Console.log(problems.length > 0 ? `\nThe pin can't move to ${it.geyser.to} yet.`
     : `Nothing of the range is left, bun run sync:pin moves the pins to ${it.geyser.to}.`);
   return problems.length === 0;

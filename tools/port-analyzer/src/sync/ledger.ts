@@ -11,8 +11,12 @@ import { readData, writeData } from "../data.js";
 /**
  * The id of the ported content, `gone` for a file that upstream has deleted.
  * If no Rust file names the Java file, `because` says why that is right.
+ * `compared` says who has read the whole file against Rust. Names that Rust doesn't mention are hints for that reading.
  */
-const EntrySchema = Schema.Union([Schema.String, Schema.Struct({ content: Schema.String, because: Schema.NonEmptyString })]);
+const EntrySchema = Schema.Union([
+  Schema.String,
+  Schema.Struct({ content: Schema.String, because: Schema.optionalKey(Schema.NonEmptyString), compared: Schema.optionalKey(Schema.NonEmptyString) }),
+]);
 export type Entry = typeof EntrySchema.Type;
 
 /** Upstream -> path */
@@ -21,6 +25,7 @@ const LedgerSchema = Schema.Record(Schema.String, Schema.Record(Schema.String, E
 
 export const contentOf = (entry: Entry | undefined) => (typeof entry === "object" ? entry.content : entry);
 export const reasonOf = (entry: Entry | undefined) => (typeof entry === "object" ? entry.because : undefined);
+export const comparedBy = (entry: Entry | undefined) => (typeof entry === "object" ? entry.compared : undefined);
 
 const LEDGER = "ported.json";
 export const GONE = "gone";

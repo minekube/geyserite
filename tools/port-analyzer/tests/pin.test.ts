@@ -92,6 +92,8 @@ test.each<[string, Plan, number]>([
   ["nothing", plan([{}]), 0],
   ["an open file", plan([{ state: "open" }]), 1],
   ["a value that a ported file doesn't mention", plan([{ missing: [{ member: "a", line: 1, kind: "number", value: "42", distance: "nowhere" }] }]), 1],
+  ["the same in a file that somebody has compared", plan([{ compared: "a reviewer", missing: [{ member: "a", line: 1, kind: "number", value: "42", distance: "nowhere" }] }]), 0],
+  ["a compared file that no Rust file names", plan([{ compared: "a reviewer", rust: [] }]), 1],
   ["a deleted file with a port", plan([{ blob: "gone", rust: ["a.rs"] }]), 1],
   ["a version without a commit, though it is the old one", plan([], [revision("math", "upstream/math", "1", null)]), 1],
   ["a new file without a port", plan([{ rust: [] }]), 1],

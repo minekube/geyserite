@@ -50,7 +50,7 @@ export function findOpenWork(plan: Plan): Problem[] {
     { title: "files of the range are open (bun run sync:done <file> after porting one)", items: files.filter((file) => file.state === "open").map((file) => `${file.upstream}: ${file.path}`) },
     {
       title: "new things in files that are done aren't mentioned in Rust (port them, or explain them in data/explained.json)",
-      items: files.filter((file) => file.state === "done").flatMap((file) => file.missing.map((it) => ({ file, ...it })))
+      items: files.filter((file) => file.state === "done" && !file.compared).flatMap((file) => file.missing.map((it) => ({ file, ...it })))
         // First what no Rust file has at all
         .sort((a, b) => Number(a.distance === "elsewhere") - Number(b.distance === "elsewhere"))
         .map(({ file, line, kind, value, distance }) => `${file.path}:${line} ${kind} ${value}${distance === "elsewhere" ? " (only in Rust files of other classes)" : ""}`),
@@ -66,6 +66,12 @@ export function findOpenWork(plan: Plan): Problem[] {
     },
   ]);
 }
+
+/** What `compared` keeps out of the open work, so that nobody takes it for proven name by name */
+export const countCompared = (plan: Plan) => {
+  const files = plan.batches.flatMap((batch) => batch.files).filter((file) => file.state === "done" && file.compared);
+  return { files: files.length, names: files.reduce((sum, file) => sum + file.missing.length, 0) };
+};
 
 export const withItems = (problems: Problem[]) => problems.filter((it) => it.items.length > 0);
 

@@ -12,7 +12,7 @@ import type { Coverage } from "../parity/coverage.js";
 import type { Explanations } from "../parity/explained.js";
 import { compareSources, type JavaChange } from "./members.js";
 import { readGeyserSources } from "../parity/run.js";
-import { contentOf, GONE, type Ledger, reasonOf } from "./ledger.js";
+import { comparedBy, contentOf, GONE, type Ledger, reasonOf } from "./ledger.js";
 import { findUses, orderBatches } from "./order.js";
 import { findReached, readLibraries } from "./reached.js";
 import { findPlaces, readTypes } from "./places.js";
@@ -47,6 +47,8 @@ export interface PlannedFile {
   likely: string[];
   /** Why a file that is done has no Rust file */
   because?: string;
+  /** Who has read all of a file that is done against Rust */
+  compared?: string;
   members: PlannedMember[];
   /** What the new version mentions, the old one didn't, and the Rust code doesn't either */
   missing: Pick<ParityFinding, "member" | "line" | "kind" | "value" | "owner" | "distance">[];
@@ -159,7 +161,7 @@ function planFile(sources: Sources, change: ChangedFile, { rust, comparison, rea
       .map(({ member, line, kind, value, owner, distance }) => ({ member, line, kind, value, owner, distance }));
   }
   const entry = ledger[upstream.name]?.[path];
-  return contentOf(entry) === blob ? { ...file, state: "done", because: reasonOf(entry) } : file;
+  return contentOf(entry) === blob ? { ...file, state: "done", because: reasonOf(entry), compared: comparedBy(entry) } : file;
 }
 
 export interface PlanInput {

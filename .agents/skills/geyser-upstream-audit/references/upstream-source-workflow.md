@@ -18,7 +18,7 @@ All commands run in `tools/port-analyzer`, after `bun install`.
 | 1. Plan | `bun run sync:plan` | Fetches, and writes the work into `output/sync-plan.md` and `.json`. `--to <commit>` for another target than the newest commit |
 | 2. Resources | `bun run sync:resources --write` | Copies and generates palettes, items, mappings, languages, codecs and tables again, and sets `data/target.json`, which the other commands go by |
 | 3. Port | | The batches from top to bottom, see `$geyser-port-batch` |
-| 4. Mark | `bun run sync:done <file or batch>` | Only what is ported. A file that no Rust file names needs `--because <reason>`. If Java changes the file again, it is open again |
+| 4. Mark | `bun run sync:done <file or batch>` | Only what is ported. A file that no Rust file names needs `--because <reason>`. `--compared <who>` only if somebody has read the whole file against Rust. If Java changes the file again, it is open again |
 | 5. Compare | `bun run parity` and the comparison with Java Geyser | See `$geyser-analyzer-triage` and `$geyser-equivalence-testing` |
 | 6. Check | `bun run sync:check` | Fails while anything of the range is left |
 | 7. Pin | `bun run sync:pin --write` | Refuses while `sync:check` or `extract --check` fail. Else it moves all pins and stages them, for one commit |
