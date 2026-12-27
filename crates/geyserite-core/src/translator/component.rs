@@ -309,8 +309,8 @@ impl<'a, O: Output> Flattener<'a, O> {
                 None => &[],
             };
             return self.translation(key, string("fallback"), arguments, depth, nested);
-        } else if let Some(score) = component.get("score") {
-            self.text(score.get("value").and_then(Node::as_str).unwrap_or_default())?;
+        } else if component.get("score").is_some() {
+            // Adventure 5 shows no value that is sent along either, the server has to resolve it
         } else if let Some(text) = string("selector").or_else(|| string("keybind")) {
             self.text(text)?;
         } else if component.get("nbt").is_some() {
@@ -757,7 +757,7 @@ mod tests {
     #[test]
     fn components_of_the_world() {
         assert_eq!(raw(r#"{"keybind":"key.jump"}"#), "key.jump");
-        assert_eq!(raw(r#"{"score":{"name":"a","objective":"b","value":"7"}}"#), "7");
+        assert_eq!(raw(r#"{"score":{"name":"a","objective":"b","value":"7"},"extra":["!"]}"#), "!");
         assert_eq!(raw(r#"{"selector":"@p"}"#), "@p");
         assert_eq!(raw(r#"{"nbt":"Items","block":"~ ~ ~"}"#), "");
     }
