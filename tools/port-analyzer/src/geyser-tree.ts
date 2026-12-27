@@ -21,7 +21,7 @@ export const unpackGeyser = Effect.fn("unpackGeyser")(function* (name: string) {
   const unfinished = join(TREES, `unfinished-${process.pid}`);
   yield* Effect.promise(() => mkdir(unfinished, { recursive: true }));
   const archive = join(unfinished, "geyser.tar");
-  yield* git(join(ROOT, GEYSER.path), "archive", "--output", archive, commit, "--", "api", "ap", "bootstrap", "common", "core/src/main/java");
+  yield* git(join(ROOT, GEYSER.path), "archive", "--output", archive, commit, "--", "api", "ap", "bootstrap", "common", "core/src");
   const { exitCode, stderr } = yield* Effect.promise(() => Bun.$`tar -xf ${archive} -C ${unfinished}`.quiet().nothrow());
   if (exitCode !== 0) return yield* new UsageError({ message: `Can't unpack Geyser ${commit}: ${stderr}` });
   yield* Effect.promise(async () => {
