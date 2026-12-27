@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::Click;
-use crate::inventory::{can_stack, GeyserItemStack, SlotType};
+use crate::inventory::{GeyserItemStack, SlotType};
 use crate::translator::inventory::bundle::{calculate_bundle_weight, capacity_for_item_stack};
 
 /// What a plan has to know of the inventory it clicks in.
@@ -25,6 +25,7 @@ pub trait ClickInventory {
     fn grid_size(&self) -> i32;
     fn offset_for_hotbar(&self, slot: i32) -> i32;
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32;
+    fn can_stack(&self, item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool;
     /// Takes one click from what is left for this tick, `false` if nothing is
     fn take_click(&self) -> bool;
 }
@@ -55,7 +56,7 @@ impl StateIds {
         }
     }
 
-    fn increment(&mut self, count: i32) {
+    pub fn increment(&mut self, count: i32) {
         self.next = (self.in_use() + count) & 0x7FFF;
     }
 }
@@ -96,6 +97,7 @@ pub struct ClickPlan<'a> {
     changed_items: Option<BTreeMap<i32, GeyserItemStack>>,
     simulated_cursor: GeyserItemStack,
     desired_bundle_slot: usize,
+    reported_slots: BTreeSet<i32>,
     bundle_effects: Vec<BundleEffect>,
     execution_began: bool,
 }
@@ -109,6 +111,7 @@ impl<'a> ClickPlan<'a> {
             changed_items: None,
             simulated_cursor: inventory.cursor(),
             desired_bundle_slot: 0,
+            reported_slots: BTreeSet::new(),
             bundle_effects: Vec::new(),
             execution_began: false,
         }
@@ -191,6 +194,11 @@ impl<'a> ClickPlan<'a> {
                 (state_ids.current, carried_item)
             };
 
+            if index == 0 {
+                let reported = self.reported_slots.iter().map(|slot| (*slot, self.item(*slot))).collect::<Vec<_>>();
+                self.changed_items.get_or_insert_default().extend(reported);
+            }
+
             clicks.push(PlannedClick {
                 click: action.click,
                 slot: action.slot,
@@ -224,7 +232,7 @@ impl<'a> ClickPlan<'a> {
     }
 
     pub fn can_stack(&self, slot: i32, item: &GeyserItemStack) -> bool {
-        can_stack(&self.item(slot), item)
+        self.inventory.can_stack(&self.item(slot), item)
     }
 
     pub fn is_empty(&self, slot: i32) -> bool {
@@ -245,6 +253,12 @@ impl<'a> ClickPlan<'a> {
 
     pub fn simulated_items(&self) -> &BTreeMap<i32, GeyserItemStack> {
         &self.simulated_items
+    }
+
+    /// Reports the contents of these slots with the first click, for slots that were changed without one. The
+    /// server then corrects those that it knows differently.
+    pub fn report_slots(&mut self, slots: BTreeSet<i32>) {
+        self.reported_slots = slots;
     }
 
     pub fn set_desired_bundle_slot(&mut self, slot: usize) {
@@ -292,7 +306,7 @@ impl<'a> ClickPlan<'a> {
                 Click::Left | Click::Right => {
                     if self.simulated_cursor.is_empty() && !clicked.is_empty() {
                         self.simulated_cursor = clicked;
-                    } else if can_stack(&self.simulated_cursor, &clicked) {
+                    } else if self.inventory.can_stack(&self.simulated_cursor, &clicked) {
                         self.simulated_cursor.add(clicked.amount());
                     }
                     self.reduce_crafting_grid(false);
@@ -307,7 +321,7 @@ impl<'a> ClickPlan<'a> {
 
         match action.click {
             Click::Left => {
-                if can_stack(&self.simulated_cursor, &clicked) {
+                if self.inventory.can_stack(&self.simulated_cursor, &clicked) {
                     let amount = self.simulated_cursor.amount();
                     self.simulated_cursor = GeyserItemStack::EMPTY;
                     self.add_amount(slot, amount);
@@ -325,7 +339,7 @@ impl<'a> ClickPlan<'a> {
                     let placed = self.simulated_cursor.copy_with_amount(1);
                     self.simulated_cursor.sub(1);
                     self.set_item(slot, placed);
-                } else if can_stack(&self.simulated_cursor, &clicked) {
+                } else if self.inventory.can_stack(&self.simulated_cursor, &clicked) {
                     self.simulated_cursor.sub(1);
                     self.add_amount(slot, 1);
                 } else {
@@ -478,7 +492,7 @@ impl<'a> ClickPlan<'a> {
             let clicked = self.item(action.slot);
             let removes_item = action.click == Click::Left
                 && !clicked.is_empty()
-                && !can_stack(&self.simulated_cursor, &clicked);
+                && !self.inventory.can_stack(&self.simulated_cursor, &clicked);
             state_ids.increment(if removes_item { 2 } else { 1 });
         }
         state_id
@@ -527,6 +541,7 @@ pub(crate) mod test_inventory {
     use std::cell::Cell;
 
     use super::*;
+    use crate::session::cache::ComponentCache;
 
     pub struct TestInventory {
         pub items: Vec<GeyserItemStack>,
@@ -597,6 +612,9 @@ pub(crate) mod test_inventory {
         }
         fn max_stack_size(&self, _item: &GeyserItemStack) -> i32 {
             64
+        }
+        fn can_stack(&self, item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
+            crate::inventory::can_stack(item1, item2, &ComponentCache::new())
         }
         fn take_click(&self) -> bool {
             self.clicks_left.set(self.clicks_left.get() - 1);
@@ -751,6 +769,19 @@ mod tests {
         plan.add(Click::LeftShift, 0).unwrap();
         assert_eq!(content(&plan.item(1)), (STONE, 1));
         assert!(plan.is_empty(5));
+    }
+
+    #[test]
+    fn slots_that_changed_without_a_click_are_reported_with_the_first() {
+        let inventory = TestInventory::crafting_table().with(0, STONE, 1).with(1, DIRT, 2).with(2, DIRT, 1).with(20, DIRT, 5);
+        let mut plan = ClickPlan::new(&inventory);
+        plan.add(Click::LeftShift, 0).unwrap();
+        plan.add(Click::Left, 20).unwrap();
+        plan.report_slots([1, 2, 20, 21].into());
+        let clicks = execute(&mut plan);
+        // As they are after the click, which used up a part of the grid
+        assert_eq!(changes(&clicks[0]), [(1, (DIRT, 1)), (2, (0, 0)), (20, (DIRT, 5)), (21, (0, 0))]);
+        assert_eq!(changes(&clicks[1]), [(20, (0, 0))]);
     }
 
     #[test]

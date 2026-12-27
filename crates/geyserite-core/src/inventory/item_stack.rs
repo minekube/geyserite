@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, EquipmentSlot, ItemStackTemplate,
-    PotionContents,
+    PotionContents, TooltipDisplay,
 };
 use geyserite_protocol_java::packets::ItemStackJava;
 
@@ -269,6 +269,9 @@ impl GeyserItemStack {
         if let Some(patch) = self.loaded_components() {
             patch.apply_patch_to(&mut gathered);
         }
+        if let Some(display) = gathered.get(DataComponentType::TooltipDisplay).and_then(with_split_lines) {
+            gathered.put(DataComponentType::TooltipDisplay, display);
+        }
         gathered
     }
 
@@ -298,6 +301,23 @@ impl GeyserItemStack {
             None => default_component_for_item(java_identifier, component_type),
         }
         .cloned()
+    }
+
+    /// What the item has if the stack doesn't say anything else
+    ///
+    /// Ported from: `Item.getComponent`
+    fn default_component<'a>(
+        &self,
+        component: DataComponentType,
+        component_cache: &'a ComponentCache,
+    ) -> Option<&'a DataComponentValue> {
+        let resolved = has_resolvable_component(self.java_id, component)
+            .then(|| component_cache.resolved_components_by_id(self.java_id))
+            .flatten();
+        match resolved {
+            Some(resolved) => resolved.get(component),
+            None => default_component(self.java_id, component),
+        }
     }
 
     /// Java `GeyserItemStack.hasComponent` over the gathered component map.
@@ -663,15 +683,49 @@ fn has_resolvable_component(java_id: i32, component: DataComponentType) -> bool 
 
 /// Check if two item stacks can be stacked together
 ///
-/// Items can only stack if they have the same ID and identical components. An empty stack stacks
-/// with nothing: a click on it swaps the cursor and the slot instead of merging them.
+/// Items can only stack if they have the same ID and identical components, no matter whether the server names
+/// a default one. An empty stack stacks with nothing: a click on it swaps the cursor and the slot instead of
+/// merging them.
 ///
 /// Ported from: `InventoryUtils.canStack`.
-pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
-    if item1.is_empty() || item2.is_empty() {
+pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack, component_cache: &ComponentCache) -> bool {
+    if item1.is_empty() || item2.is_empty() || !item1.is_same_item(item2) {
         return false;
     }
-    item1.is_same_item(item2) && item1.components == item2.components
+    if item1.components == item2.components {
+        return true;
+    }
+    // What a broken disk lost looks like the default
+    if item1.has_lost_components() || item2.has_lost_components() {
+        return false;
+    }
+    let patches = [item1, item2].map(|item| item.loaded_components().unwrap_or_default());
+    // All others are the default ones for both
+    let mut named = patches.iter().flat_map(|patch| patch.component_types().chain(patch.removed_types()));
+    named.all(|component| {
+        let [own, other] = [&patches[0], &patches[1]].map(|patch| {
+            // Java keeps a removed one as `null` in the map, which isn't the same as none
+            if patch.is_removed(component) {
+                return Err(());
+            }
+            let value = patch.get(component).or_else(|| item1.default_component(component, component_cache));
+            Ok(value.map(|value| with_split_lines(value).map_or(Cow::Borrowed(value), Cow::Owned)))
+        });
+        own == other
+    })
+}
+
+/// ViaVersion turns this off for every item of a server before 26.4, which nothing here translates. Such an item
+/// wouldn't stack with, or be crafted from, the same one without it. `None` if the value stays as it is.
+///
+/// Ported from: `Item.gatherComponents`, https://github.com/GeyserMC/Geyser/issues/6342
+fn with_split_lines(value: &DataComponentValue) -> Option<DataComponentValue> {
+    match value {
+        DataComponentValue::TooltipDisplay(display) if !display.split_lines => {
+            Some(DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay { split_lines: true, ..(**display).clone() })))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -745,6 +799,56 @@ mod tests {
         assert_eq!(component(&cache, size), Some(DataComponentValue::Int(64)));
         // Before the server has sent its registries
         assert!(component(&ComponentCache::new(), material).is_some());
+    }
+
+    #[test]
+    fn a_component_that_is_the_default_one_doesnt_keep_items_apart() {
+        use crate::session::cache::registry::JavaRegistryTagCache;
+        use geyserite_protocol_java::data::TrimMaterialHolder;
+
+        DataComponentRegistryPopulator::load_resolvable_components();
+        let registries = JavaRegistryTagCache::default();
+        registries.set_for_test(&[("minecraft:trim_material", &[("iron", None), ("redstone", None)])]);
+        let mut cache = ComponentCache::new();
+        cache.resolve_components(&registries.get());
+
+        let redstone = |edit: &dyn Fn(&mut DataComponents)| {
+            let mut patch = DataComponents::new();
+            edit(&mut patch);
+            GeyserItemStack::with_data_components(id_of("minecraft:redstone"), 1, patch)
+        };
+        let stacks = |edit: &dyn Fn(&mut DataComponents)| {
+            let (plain, item) = (redstone(&|_| {}), redstone(edit));
+            assert_eq!(can_stack(&plain, &item, &cache), can_stack(&item, &plain, &cache));
+            can_stack(&item, &plain, &cache)
+        };
+        let size = |size| move |patch: &mut DataComponents| {
+            patch.put(DataComponentType::MaxStackSize, DataComponentValue::Int(size));
+        };
+        assert!(stacks(&size(64)));
+        assert!(!stacks(&size(16)));
+        assert!(!stacks(&|patch| patch.mark_removed(DataComponentType::MaxStackSize)));
+        // Java also tells this one from none, although the item doesn't have it
+        assert!(!stacks(&|patch| patch.mark_removed(DataComponentType::Damage)));
+
+        // The number of the material on this server
+        let material = |id| move |patch: &mut DataComponents| {
+            let material = DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(id)));
+            patch.put(DataComponentType::ProvidesTrimMaterial, material);
+        };
+        assert!(stacks(&material(1)));
+        assert!(!stacks(&material(0)));
+
+        // As ViaVersion sends every item of a server before 26.4
+        let display = |hide_tooltip| move |patch: &mut DataComponents| {
+            let display = TooltipDisplay { split_lines: false, hide_tooltip, hidden_components: vec![] };
+            patch.put(DataComponentType::TooltipDisplay, DataComponentValue::TooltipDisplay(Box::new(display)));
+        };
+        assert!(stacks(&display(false)));
+        assert!(!stacks(&display(true)));
+        let gathered = redstone(&display(true)).gather_components("minecraft:redstone", &cache);
+        let shown = gathered.get_tooltip_display().unwrap();
+        assert!(shown.split_lines && shown.hide_tooltip);
     }
 
     #[test]
@@ -868,6 +972,7 @@ mod tests {
         let item2 = GeyserItemStack::new(1, 16);
         let item3 = GeyserItemStack::new(2, 16);
 
+        let can_stack = |item1: &GeyserItemStack, item2: &GeyserItemStack| can_stack(item1, item2, &ComponentCache::new());
         assert!(can_stack(&item1, &item2));
         assert!(!can_stack(&item1, &item3));
         assert!(!can_stack(&item1, &GeyserItemStack::EMPTY));

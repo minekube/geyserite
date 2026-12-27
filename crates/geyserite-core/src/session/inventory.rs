@@ -25,7 +25,7 @@ use geyserite_protocol_java::packets::serverbound::{
     Hand, ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
     ServerboundSetCreativeModeSlotPacket,
 };
-use geyserite_protocol_java::packets::ItemStackJava;
+use geyserite_protocol_java::packets::{ItemStackJava, ServerboundPlaceRecipePacket};
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::ProtocolState;
 
@@ -47,7 +47,7 @@ use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
     plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
-    CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
+    AutoCraftingPlan, CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
     WindowView,
 };
 use crate::translator::item::ItemTranslator;
@@ -55,6 +55,8 @@ use crate::util::inventory_utils;
 use crate::util::item_utils::ItemUtils;
 
 const CREATIVE: u32 = 1;
+/// Where the result of a crafting grid lies, in Java
+const RESULT_SLOT: i32 = 0;
 /// The slot that makes creative players drop an item
 const DROP_SLOT: i16 = -1;
 /// How many slots Bedrock clears when it gets the contents of a bundle
@@ -294,7 +296,7 @@ impl GeyserSession {
             let matching = [Some(old_index), Some(old_index + 1), old_index.checked_sub(1)]
                 .into_iter()
                 .flatten()
-                .find(|index| old_contents.get(*index).is_some_and(|old| can_stack(old, item)));
+                .find(|index| old_contents.get(*index).is_some_and(|old| can_stack(old, item, &self.component_cache().read())));
             match matching {
                 Some(index) => {
                     old_index = index;
@@ -504,6 +506,53 @@ impl GeyserSession {
         actions: &[ItemStackRequestAction],
     ) -> Outcome {
         self.carry_out(holder, |window| plan_request(window, actions))
+    }
+
+    /// Crafts a recipe that the player clicked in the recipe book
+    ///
+    /// Ported from: `InventoryTranslator.translateAutoCraftingRequest`
+    fn carry_out_auto_crafting(&self, holder: &InventoryHolderRef, actions: &[ItemStackRequestAction]) -> Outcome {
+        let source = self.window_view(holder);
+        let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
+        let AutoCraftingPlan { mut fill, java_recipe, times_crafted, result } = plan_auto_crafting(&view, actions)?;
+
+        let filled = fill.affected_slots();
+        if let Some(recipe) = java_recipe {
+            // Our copy of the inventory gets what Bedrock predicted, without any click. The server fills the grid
+            // itself and may take the ingredients from other slots. The click below reports what is here, so the
+            // server corrects every slot that it filled differently.
+            self.store_simulated(holder, &fill);
+            // What a Java client sends for a click in its recipe book, or for a shift click
+            let packet =
+                ServerboundPlaceRecipePacket { container_id: holder.java_id(), recipe, use_max_items: times_crafted > 1 };
+            self.send_java_packet(&packet);
+            // In a crafting table, Java counts the state id up once for every recipe it places
+            // (CraftingMenu#slotChangedCraftingGrid as of 26.4.1). If the server drops the packet, as the packet
+            // limiter of Paper does, the click below doesn't match and the whole window is sent again. That always
+            // happens in the grid of the player's inventory, where Java counts up for every slot of the grid it
+            // touches (InventoryMenu#slotsChanged).
+            holder.with_inventory_mut(self, |inventory| inventory.state_ids_mut().increment(1));
+        } else {
+            // The Java server doesn't know recipes that were made up here, such as those for firework rockets. A Java
+            // player fills the grid by hand.
+            self.click(holder, &mut fill);
+        }
+
+        // Shift-click the result, as a player does after filling the grid
+        holder.set_item(self, RESULT_SLOT, result);
+        let collected = self.carry_out(holder, |window| {
+            let mut request = RequestPlan::new(window);
+            request.plan.add(Click::LeftShift, RESULT_SLOT)?;
+            if java_recipe.is_some() {
+                request.plan.report_slots(filled.clone());
+            }
+            request.refresh = true;
+            Ok(request)
+        })?;
+        // A Java client doesn't keep the result that it predicted either (CraftingMenu#quickMoveStack as of 26.4.1).
+        // The server sends the slot whenever the grid changes.
+        holder.set_item(self, RESULT_SLOT, GeyserItemStack::EMPTY);
+        Ok(filled.union(&collected).copied().collect())
     }
 
     /// Takes over what a plan changed itself, without a click
@@ -726,7 +775,7 @@ impl GeyserSession {
                 self.carry_out(holder, |window| plan_crafting(window, actions))
             }
             ItemStackRequestAction::CraftRecipeAuto { .. } => {
-                self.carry_out(holder, |window| plan_auto_crafting(window, actions))
+                self.carry_out_auto_crafting(holder, actions)
             }
             ItemStackRequestAction::CraftCreative { .. } if !creative => Err(Rejected::Invalid),
             _ if creative => self.carry_out_creative(holder, actions),
@@ -809,6 +858,10 @@ impl RequestInfo for GeyserSession {
         self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
+    fn java_recipe_id(&self, net_id: i32) -> Option<i32> {
+        self.recipe_cache().java_recipe_id(net_id)
+    }
+
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
             GeyserItemStack::from_slot_display(&self.java_registries(), display);
@@ -821,6 +874,10 @@ impl RequestInfo for GeyserSession {
         let mut item = ItemTranslator::item_data_to_java(self, &item);
         self.initialize_bundle(&mut item);
         Some(item)
+    }
+
+    fn can_stack(&self, item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
+        can_stack(item1, item2, &self.component_cache().read())
     }
 
     fn take_inventory_click(&self) -> bool {
@@ -852,7 +909,7 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::{CraftResultItem, ItemStackRequestSlotData};
+    use bedrock_protocol_rs::packet::{AutoCraft, CraftResultItem, ItemStackRequestSlotData};
     use geyserite_protocol_java::data::component::{CustomModelData, GlobalPos, LodestoneTracker};
     use geyserite_protocol_java::data::DataComponents;
 
@@ -985,6 +1042,111 @@ mod tests {
                 .map(|destination| ItemStackRequestAction::Take { count: 1, source: inside(), destination });
             assert_eq!(plan_request(&view, &actions).map(|_| ()), expected, "{number}");
         }
+    }
+
+    /// Two sticks out of two planks above each other, clicked in the recipe book of a crafting table
+    #[tokio::test]
+    async fn a_recipe_of_the_server_is_placed_by_the_server() {
+        use crate::inventory::recipe::GeyserShapedRecipe;
+        use crate::inventory::recipe_cache::StoredRecipe;
+        use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
+        use ContainerSlotType::{CreatedOutput, Inventory as Main};
+
+        const PLANKS: i32 = 36;
+        const STICK: i32 = 900;
+        // Network ids
+        const OF_SERVER: i32 = 50;
+        const LEARNED: i32 = 60;
+
+        let session = session_with(&[]).await;
+        let ingredients = || vec![SlotDisplay::Item(PLANKS), SlotDisplay::Item(PLANKS)];
+        let display = RecipeDisplayData::Shaped {
+            width: 1,
+            height: 2,
+            ingredients: ingredients(),
+            result: SlotDisplay::Item(STICK),
+            crafting_station: SlotDisplay::Empty,
+        };
+        let mut recipes = session.recipe_cache().new_recipes(OF_SERVER);
+        recipes.add(777, StoredRecipe::new(&display, 0), 1);
+        session.recipe_cache().add_to_book(recipes);
+        let learned = GeyserShapedRecipe::new(1, 2, ingredients(), SlotDisplay::Item(STICK));
+        session.recipe_cache().learn(LEARNED, RecipeData::Shaped(learned));
+
+        // The first ingredient comes from two stacks
+        let craft = |recipe: i32, times: u8, consumed: &[(u8, u8)]| {
+            let translator = init_registry().get(ContainerType::Crafting).unwrap();
+            let mut inventory = Inventory::new(3, 10, Some(ContainerType::Crafting));
+            inventory.state_ids_mut().current = 8;
+            let holder = InventoryHolderRef::Container(Arc::new(InventoryHolder::new(inventory, translator)));
+            session.player_inventory_mut().set_item(9, GeyserItemStack::new(PLANKS, 1));
+            session.player_inventory_mut().set_item(10, GeyserItemStack::new(PLANKS, 5));
+            let result = CraftResultItem { item: ItemData { count: 1, ..ItemData::AIR }, identifier: None };
+            let mut actions = vec![
+                ItemStackRequestAction::CraftRecipeAuto {
+                    recipe_network_id: recipe as u32,
+                    craft: AutoCraft { number_of_requested_crafts: times, times_crafted: times, ingredients: vec![] },
+                },
+                ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![result], times_crafted: times },
+            ];
+            actions.extend(consumed.iter().map(|&(number, count)| {
+                ItemStackRequestAction::Consume { count, source: slot(Main, number) }
+            }));
+            actions.push(ItemStackRequestAction::Take {
+                count: times,
+                source: slot(CreatedOutput, 50),
+                destination: slot(Main, 20),
+            });
+            let request = ItemStackRequest::new(1, actions);
+            session.sent_java_packets.lock().clear();
+            let outcome = session.translate_request(&holder, &request);
+            let sent = std::mem::take(&mut *session.sent_java_packets.lock());
+            let left = [9, 10].map(|slot| session.player_inventory().read().get_item(slot).amount());
+            let grid = (0..10).map(|slot| holder.item(&session, slot).amount()).collect::<Vec<_>>();
+            let state = holder.with_inventory_mut(&session, |inventory| *inventory.state_ids_mut());
+            (outcome, sent, left, grid, state)
+        };
+        let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+        let place_id = game.get_serverbound_id::<ServerboundPlaceRecipePacket>().unwrap();
+        let placed = |bytes: &[u8]| {
+            ServerboundPlaceRecipePacket::deserialize(&mut bytes::Bytes::copy_from_slice(bytes)).unwrap()
+        };
+
+        for (times, consumed, left) in [(1, &[(9, 1), (10, 1)][..], [0, 4]), (2, &[(9, 1), (10, 1), (10, 2)], [0, 2])] {
+            let (outcome, sent, now, grid, state) = craft(OF_SERVER, times, consumed);
+            // The slots of the grid, and those that the planks came from
+            assert_eq!(outcome, Ok([1, 4, 10, 11].into()));
+            assert_eq!((now, grid), (left, vec![0; 10]));
+            let [(place, bytes), (click, clicked)] = &*sent else { panic!("{sent:?}") };
+            assert_eq!((*place, *click), (place_id, ServerboundContainerClickPacket::PACKET_ID));
+            let packet = placed(bytes);
+            assert_eq!((packet.container_id, packet.recipe, packet.use_max_items), (3, 777, times > 1));
+            // Window, state, slot, button and kind of the click, then all slots that were filled without one
+            assert_eq!(clicked[..7], [3, 9, 0, 0, 0, 1, 4]);
+            assert_eq!(state.next, 9);
+        }
+
+        // The server doesn't know this one, so its grid is filled with clicks
+        let (outcome, sent, now, grid, _) = craft(LEARNED, 1, &[(9, 1), (10, 1)]);
+        assert_eq!(outcome, Ok([1, 4, 10, 11].into()));
+        assert_eq!((now, grid), ([0, 4], vec![0; 10]));
+        assert!(sent.len() > 3 && sent.iter().all(|(id, _)| *id == ServerboundContainerClickPacket::PACKET_ID));
+        let (_, last) = sent.last().unwrap();
+        assert_eq!(last[2..7], [0, 0, 0, 1, 2], "only the grid changes: {last:?}");
+
+        // Nothing was crafted
+        let nothing = [ItemStackRequestAction::CraftRecipeAuto {
+            recipe_network_id: OF_SERVER as u32,
+            craft: AutoCraft { number_of_requested_crafts: 1, times_crafted: 1, ingredients: vec![] },
+        }];
+        assert_eq!(clicks_of(&session, &nothing), (Err(Rejected::Invalid), 0));
+    }
+
+    /// What becomes of the actions in the player's own window, and how many packets the server gets
+    fn clicks_of(session: &GeyserSession, actions: &[ItemStackRequestAction]) -> (Outcome, usize) {
+        session.sent_java_packets.lock().clear();
+        let outcome = session.translate_request(&InventoryHolderRef::Player, &ItemStackRequest::new(1, actions.to_vec()));
+        (outcome, session.sent_java_packets.lock().len())
     }
 
     #[tokio::test]

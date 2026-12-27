@@ -1,1 +1,15 @@
-{}
+{
+ "Geyser": {
+  "core/src/main/java/org/geysermc/geyser/inventory/Container.java": "cdfb35ec2fa9f3826ebed8eca89ab6586603bb51",
+  "core/src/main/java/org/geysermc/geyser/inventory/click/ClickPlan.java": "f67740bc941ca8098eeaee04bd62bd3f71e85e2b",
+  "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserRecipe.java": "8f91ba3362e97df822fe44dbe80b3a2a12a83a08",
+  "core/src/main/java/org/geysermc/geyser/item/hashing/DataComponentHashers.java": "a948e6a1c5bb9693bb721227e7695ea05356cd6b",
+  "core/src/main/java/org/geysermc/geyser/item/type/Item.java": "f927777a1b63dd1b95427074f95d575b9f804f36",
+  "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java": "5943da91d8f722fd6d444f16b16636ba6b903110",
+  "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/JavaItemRemapper.java": "c78d633dcbaafa31eca3c013d36091c40822b746",
+  "core/src/main/java/org/geysermc/geyser/translator/inventory/InventoryTranslator.java": "8b593a4054abf0770713b45748b680c425d2d167",
+  "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/JukeboxInventoryTranslator.java": "b21cd07f52b2f79aee3cd8d9def9df993d348fff",
+  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetSlotTranslator.java": "357817835a53f0e752d74ca7115a986e5cd87231",
+  "core/src/main/java/org/geysermc/geyser/util/InventoryUtils.java": "53b53cf53d0b76da90585fda51236774522001fc"
+ }
+}

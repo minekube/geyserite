@@ -270,7 +270,7 @@ fn integrated_pack_prefix(container_type: Option<ContainerType>) -> &'static str
     match container_type {
         Some(ContainerType::Generic9x1) => "§z§1§r",
         Some(ContainerType::Generic9x2) => "§z§2§r",
-        Some(ContainerType::Generic9x3) => "§z§3§r",
+        Some(ContainerType::Generic9x3 | ContainerType::Jukebox) => "§z§3§r",
         Some(ContainerType::Generic9x4) => "§z§4§r",
         Some(ContainerType::Generic9x5) => "§z§5§r",
         Some(ContainerType::Generic9x6) => "§z§6§r",
@@ -328,6 +328,7 @@ mod tests {
         session.set_integrated_pack_active(true);
         assert_eq!(title(ContainerType::Generic9x1), "§z§1§rLoot");
         assert_eq!(title(ContainerType::Generic9x6), "§z§6§rLoot");
+        assert_eq!(title(ContainerType::Jukebox), "§z§3§rLoot");
         assert_eq!(title(ContainerType::Hopper), "Loot");
     }
 }

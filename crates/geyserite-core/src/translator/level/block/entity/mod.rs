@@ -94,7 +94,7 @@ pub fn constant_tag(bedrock_id: &str, (x, y, z): Position) -> Compound {
 }
 
 /// Ported from: `BlockEntityUtils.getBedrockBlockEntityId`
-fn bedrock_id(block_entity_type: BlockEntityType) -> String {
+pub fn bedrock_id(block_entity_type: BlockEntityType) -> String {
     match block_entity_type {
         BlockEntityType::EnchantingTable => "EnchantTable".into(),
         BlockEntityType::Jigsaw => "JigsawBlock".into(),

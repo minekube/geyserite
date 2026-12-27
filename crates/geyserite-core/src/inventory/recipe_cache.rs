@@ -310,6 +310,18 @@ impl RecipeCache {
         recipe.crafting().map(Arc::new)
     }
 
+    /// The number of the recipe on the server, which can be placed with it. `None` for one that was learned from
+    /// its result: the server doesn't know it.
+    ///
+    /// Ported from: `GeyserRecipe.id`, `GeyserRecipe.hasJavaId`
+    pub fn java_recipe_id(&self, net_id: i32) -> Option<i32> {
+        if self.learned.read().iter().any(|(id, _)| *id == net_id) {
+            return None;
+        }
+        let java_id = self.book.read().iter().find_map(|page| page.find(net_id))?.java_id;
+        Some(java_id).filter(|id| *id >= 0)
+    }
+
     /// All crafting recipes, those that were learned first. Reading one is work, so stop when you have
     /// what you need.
     ///
@@ -444,6 +456,10 @@ mod tests {
         assert_eq!(cache.crafting_recipes().count(), 2);
 
         assert!([3, 4, 5, 7].iter().all(|java_id| cache.has_java_recipe(*java_id)) && !cache.has_java_recipe(6));
+        assert_eq!([9, 10, 11, 12].map(|net_id| cache.java_recipe_id(net_id)), [None, Some(7), Some(7), Some(5)]);
+        let RecipeData::Shapeless(learned) = &*cache.crafting_recipe(12).unwrap() else { panic!("it has no shape") };
+        cache.learn(20, RecipeData::Shapeless(learned.clone()));
+        assert!(cache.crafting_recipe(20).is_some() && cache.java_recipe_id(20).is_none());
         // Not in the order of their numbers, and one is named twice
         assert_eq!(cache.bedrock_ids(&[5, 3, 7, 6, 7]), ["5_0", "7_0", "7_1"]);
         cache.clear_recipe_book();

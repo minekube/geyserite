@@ -15,7 +15,7 @@ use super::base::{Placement, SlotTranslator};
 use super::bundle::{handle_bundle, is_bundle_slot};
 use crate::inventory::click::{Click, ClickInventory, ClickLimitReached, ClickPlan};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
-use crate::inventory::{can_stack, ContainerSlotType, GeyserItemStack, SlotType};
+use crate::inventory::{ContainerSlotType, GeyserItemStack, SlotType};
 
 /// What planning has to look up elsewhere
 pub trait RequestInfo {
@@ -23,9 +23,12 @@ pub trait RequestInfo {
     fn identifier(&self, item: &GeyserItemStack) -> Option<String>;
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32;
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData>;
+    /// The number that the server gave the recipe, `None` for one that was made up here
+    fn java_recipe_id(&self, net_id: i32) -> Option<i32>;
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack;
     /// An item of the creative inventory, by its place in the list the client was sent
     fn creative_item(&self, index: usize) -> Option<GeyserItemStack>;
+    fn can_stack(&self, item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool;
     /// Ported from: `GeyserSession.takeInventoryClick`
     fn take_inventory_click(&self) -> bool;
 }
@@ -160,6 +163,9 @@ impl ClickInventory for WindowView<'_> {
     }
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
         self.info.max_stack_size(item)
+    }
+    fn can_stack(&self, item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
+        self.info.can_stack(item1, item2)
     }
     fn take_click(&self) -> bool {
         self.info.take_inventory_click()
@@ -385,7 +391,7 @@ fn transfer(
         }
         (false, true) => {
             let item = plan.item(source_slot);
-            ensure(can_stack(&cursor, &item))?;
+            ensure(window.can_stack(&cursor, &item))?;
             if count == item.amount() {
                 if window.slot_type(source_slot) == SlotType::Normal {
                     // Release the cursor onto the slot, to pick up both at once
@@ -484,13 +490,13 @@ fn swap(
             let slot = if is_cursor(source) { dest_slot } else { source_slot };
             let item = plan.item(slot);
             // Clicking would merge the stacks
-            ensure(!can_stack(&cursor, &item))?;
+            ensure(!window.can_stack(&cursor, &item))?;
             plan.add(swap_click(&item, &cursor), slot)?;
             Ok(())
         }
         (false, false) => {
             ensure(cursor.is_empty() && source_slot != dest_slot)?;
-            ensure(!can_stack(&plan.item(source_slot), &plan.item(dest_slot)))?;
+            ensure(!window.can_stack(&plan.item(source_slot), &plan.item(dest_slot)))?;
             plan.add(Click::Left, source_slot)?;
             let click = swap_click(plan.cursor(), &plan.item(dest_slot));
             plan.add(click, dest_slot)?;
@@ -654,13 +660,24 @@ pub fn plan_crafting<'a>(
     Ok(request)
 }
 
+/// How a recipe of the recipe book is crafted
+pub struct AutoCraftingPlan<'a> {
+    /// Fills the crafting grid as Bedrock predicted it. If the server knows the recipe, it does that itself, and
+    /// these clicks only change our copy of the inventory.
+    pub fill: RequestPlan<'a>,
+    /// The number of the recipe on the server
+    pub java_recipe: Option<i32>,
+    pub times_crafted: i32,
+    pub result: GeyserItemStack,
+}
+
 /// The recipe book: Bedrock names the ingredients, which have to be put into the grid first
 ///
 /// Ported from: `InventoryTranslator.translateAutoCraftingRequest`
 pub fn plan_auto_crafting<'a>(
     window: &'a WindowView<'a>,
     actions: &[ItemStackRequestAction],
-) -> PlanResult<'a> {
+) -> Result<AutoCraftingPlan<'a>, Rejected> {
     let grid_size = window.grid_size();
     ensure(grid_size != -1)?;
     let grid_width = if grid_size == 4 { 2 } else { 3 };
@@ -669,7 +686,8 @@ pub fn plan_auto_crafting<'a>(
     let mut state = CraftState::Start;
     let mut ingredients: Vec<SlotDisplay> = Vec::new();
     let mut recipe_width = grid_width;
-    let mut output = SlotDisplay::Empty;
+    let mut output = None;
+    let mut java_recipe = None;
     let mut times_crafted = 0;
     // How much of the current ingredient is missing
     let mut remaining = 0;
@@ -690,7 +708,8 @@ pub fn plan_auto_crafting<'a>(
                     .ok_or(Rejected::Invalid)?;
                 ensure(request.plan.cursor().is_empty())?;
                 ensure((1..=grid_size).all(|slot| window.item(slot).is_empty()))?;
-                output = recipe.result().clone();
+                output = Some(recipe.result().clone());
+                java_recipe = window.info.java_recipe_id(*recipe_network_id as i32);
                 match recipe {
                     RecipeData::Shaped(recipe) => {
                         ensure(recipe.width <= grid_width && recipe.height <= grid_width)?;
@@ -728,7 +747,7 @@ pub fn plan_auto_crafting<'a>(
                 *consumed.entry(slot).or_default() += count;
                 let index = next_ingredient - 1;
                 let grid_slot = 1 + index + index / recipe_width * (grid_width - recipe_width);
-                sources.entry(grid_slot).or_default().insert(slot, count);
+                *sources.entry(grid_slot).or_default().entry(slot).or_default() += count;
             }
             ItemStackRequestAction::Take { count, source, destination }
             | ItemStackRequestAction::Place { count, source, destination } => {
@@ -737,13 +756,9 @@ pub fn plan_auto_crafting<'a>(
                 ensure(container_of(source) == ContainerSlotType::CreatedOutput && *count > 0)?;
 
                 if is_cursor(destination) {
-                    if times_crafted > 1 {
-                        let result = window.info.display_item(&output);
-                        ensure(find_temp_slot(&request.plan, &result, true, &[]).is_some())?;
-                    }
                     break;
                 }
-                // The result goes where an ingredient is now, which has to be used up first
+                // If the result goes into a slot that this empties, its ingredients are taken first
                 let slot = window.existing_java_slot(destination)?;
                 if consumed.get(&slot).copied().unwrap_or(0) == window.item(slot).amount() {
                     priority_slot = Some(slot);
@@ -754,33 +769,18 @@ pub fn plan_auto_crafting<'a>(
         }
     }
 
-    let plan = &mut request.plan;
-    for round in 0..times_crafted.min(64) {
-        let mut done = true;
-        for (grid_slot, sources) in &mut sources {
-            if sources.is_empty() {
-                continue;
-            }
-            done = false;
-            if !plan.is_empty(*grid_slot) {
-                continue;
-            }
-            let slot = priority_slot
-                .filter(|slot| round == 0 && sources.contains_key(slot))
-                .or_else(|| sources.keys().next().copied())
-                .expect("the ingredient has sources");
-            let count = sources.remove(&slot).expect("the source was just looked up");
-            transfer_slot(plan, slot, *grid_slot, count)?;
+    let output = output.ok_or(Rejected::Invalid)?;
+    ensure(times_crafted > 0)?;
+    for (grid_slot, sources) in sources {
+        // An ingredient can come from more than one stack
+        let first = priority_slot.and_then(|slot| sources.get_key_value(&slot));
+        let others = sources.iter().filter(|(slot, _)| Some(**slot) != priority_slot);
+        for (slot, count) in first.into_iter().chain(others) {
+            transfer_slot(&mut request.plan, *slot, grid_slot, *count)?;
         }
-        if done {
-            break;
-        }
-        plan.add(Click::LeftShift, 0)?;
     }
-
-    window.set_item(0, window.info.display_item(&output));
-    request.refresh = true;
-    Ok(request)
+    let result = window.info.display_item(&output);
+    Ok(AutoCraftingPlan { fill: request, java_recipe, times_crafted, result })
 }
 
 /// Finds a slot that is preferably empty, or does not stack with the given item or any of the

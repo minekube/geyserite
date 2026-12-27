@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/inventory/chest/ChestInventoryTranslator.java
 //! Ported from: org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java
 //! Ported from: org/geysermc/geyser/translator/inventory/chest/DoubleChestInventoryTranslator.java
+//! Ported from: org/geysermc/geyser/translator/inventory/chest/JukeboxInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/inventory/chest
 
 use std::collections::HashMap;
@@ -22,7 +23,7 @@ use crate::level::block::BlockClass;
 use crate::level::block::BlockState;
 use crate::level::physics::{Axis, Direction};
 use crate::session::GeyserSession;
-use crate::translator::level::block::entity::pair_position;
+use crate::translator::level::block::entity::{bedrock_id, constant_tag, pair_position, BlockEntityType};
 use crate::util::block_entity_utils::update_block_entity;
 
 const DEFAULT_STATE: &str = "minecraft:chest[facing=north,type=single,waterlogged=false]";
@@ -89,6 +90,37 @@ impl InventoryTranslator for SingleChestTranslator {
     fn closes_with_packet(&self) -> bool {
         true
     }
+    fn update_property(&self, session: &GeyserSession, holder: &InventoryHolder, key: i32, value: i32) {
+        self.0.update_property(session, holder, key, value);
+    }
+}
+
+/// The place of the disc that is played, negative for none
+const PLAYLIST_POSITION_KEY: i32 = 0;
+
+/// A chest on top of a jukebox, which plays the discs in it
+///
+/// Ported from: `JukeboxInventoryTranslator`
+pub fn jukebox() -> SingleChestTranslator {
+    let chest = single(3).0;
+    SingleChestTranslator(BlockTranslator { update_property: update_jukebox, ..chest })
+}
+
+/// Updates the jukebox below the chest
+fn update_jukebox(session: &GeyserSession, holder: &InventoryHolder, key: i32, value: i32) {
+    let (is_real, (x, y, z)) = {
+        let inventory = holder.inventory();
+        (inventory.is_using_real_block(), inventory.holder_position())
+    };
+    if key != PLAYLIST_POSITION_KEY || !is_real {
+        return;
+    }
+    let jukebox = (x, y - 1, z);
+    let mut tag = constant_tag(&bedrock_id(BlockEntityType::Jukebox), jukebox);
+    if value >= 0 {
+        tag.insert("PlaylistPosition".to_string(), nbtx::Value::Int(value));
+    }
+    update_block_entity(session, &nbtx::Value::Compound(tag), jukebox);
 }
 
 fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &str, state: i32) -> bool {
@@ -310,6 +342,41 @@ mod tests {
         assert_eq!(positions(&hidden), positions(&shown));
         assert!(shown.iter().all(|packet| packet.flags.len() == 3));
         assert!(hidden.iter().all(|packet| packet.flags.is_empty() && packet.data_layer == 0));
+    }
+
+    #[tokio::test]
+    async fn a_chest_tells_the_jukebox_below_it_which_disc_plays() {
+        use bedrock_protocol_rs::packet::BlockEntityDataPacket;
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        let translator: Arc<dyn InventoryTranslator> = Arc::new(jukebox());
+        let holder = InventoryHolder::new(Inventory::new(1, 27, None), translator.clone());
+        holder.inventory_mut().set_holder_position((3, 70, -5));
+        let told = |key, value| -> Vec<_> {
+            translator.update_property(&session, &holder, key, value);
+            let sent = session.take_sent::<BlockEntityDataPacket>();
+            sent.into_iter().map(|packet| {
+                let Ok(nbtx::Value::Compound(tag)) = nbtx::from_net_bytes(&mut packet.data.as_slice()) else {
+                    panic!("not a compound");
+                };
+                let position = packet.block_position;
+                ((position.x, position.y, position.z), tag)
+            }).collect()
+        };
+        // Nobody sees a jukebox below a chest that isn't there
+        assert_eq!(told(0, 2), []);
+        holder.inventory_mut().use_real_block("minecraft:chest");
+        assert_eq!(told(1, 2), []);
+
+        let mut expected = HashMap::from([
+            ("x".to_string(), nbtx::Value::Int(3)),
+            ("y".to_string(), nbtx::Value::Int(69)),
+            ("z".to_string(), nbtx::Value::Int(-5)),
+            ("id".to_string(), nbtx::Value::String("Jukebox".to_string())),
+        ]);
+        assert_eq!(told(0, -1), [((3, 69, -5), expected.clone())]);
+        expected.insert("PlaylistPosition".to_string(), nbtx::Value::Int(2));
+        assert_eq!(told(0, 2), [((3, 69, -5), expected)]);
     }
 
     #[test]

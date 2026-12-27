@@ -44,7 +44,7 @@ pub use base::{
 pub use creative::{plan_creative_item, plan_creative_request, CreativePlan, CreativeRequest};
 pub use player::{update_crafting_grid, PlayerInventoryTranslator};
 pub use request::{
-    plan_auto_crafting, plan_crafting, plan_request, PlanResult, Rejected, RequestInfo,
+    plan_auto_crafting, plan_crafting, plan_request, AutoCraftingPlan, PlanResult, Rejected, RequestInfo,
     RequestPlan, WindowView,
 };
 
@@ -61,6 +61,7 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
     register(ContainerType::Generic9x4, Arc::new(chest::double(4)));
     register(ContainerType::Generic9x5, Arc::new(chest::double(5)));
     register(ContainerType::Generic9x6, Arc::new(chest::double(6)));
+    register(ContainerType::Jukebox, Arc::new(chest::jukebox()));
 
     register(ContainerType::Anvil, Arc::new(anvil::translator()));
     register(ContainerType::Beacon, Arc::new(beacon::translator()));
@@ -93,8 +94,7 @@ mod tests {
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
-        // Geyser has no translator for the jukebox, whose window is closed again
-        ContainerType::VALUES.iter().filter(|kind| **kind != ContainerType::Jukebox).map(move |&kind| {
+        ContainerType::VALUES.iter().map(move |&kind| {
             (kind, registry.get(kind).expect("every type has a translator"))
         })
     }
@@ -108,7 +108,7 @@ mod tests {
         };
         let name = |id| block(id).map(|state| state.split('[').next().unwrap().to_string());
         // As the menus are registered in Java 26.4
-        assert_eq!(name(8), None, "jukebox");
+        assert_eq!(name(8).as_deref(), Some("minecraft:chest"), "jukebox");
         assert_eq!(name(9).as_deref(), Some("minecraft:anvil"));
         assert_eq!(name(14).as_deref(), Some("minecraft:enchanting_table"));
         assert_eq!(name(15).as_deref(), Some("minecraft:furnace"));

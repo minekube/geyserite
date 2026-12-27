@@ -138,6 +138,7 @@ impl RegistryHasher<'_> {
                 .list("colors", &data.colors)
                 .build(),
             Value::TooltipDisplay(display) => map
+                .optional("split_lines", display.split_lines, true)
                 .optional("hide_tooltip", display.hide_tooltip, false)
                 .list("hidden_components", display.hidden_components.iter().map(|hidden| hidden.key()))
                 .build(),
@@ -623,13 +624,17 @@ mod tests {
 
     #[test]
     fn tooltip_display() {
-        let hash = |hide_tooltip, hidden_components| {
-            let display = TooltipDisplay { hide_tooltip, hidden_components, split_lines: false };
+        let hash = |hide_tooltip, hidden_components, split_lines| {
+            let display = TooltipDisplay { hide_tooltip, hidden_components, split_lines };
             hash(Type::TooltipDisplay, Value::TooltipDisplay(Box::new(display)))
         };
-        assert_eq!(hash(false, vec![Type::Consumable, Type::Damage]), -816418453);
-        assert_eq!(hash(true, vec![]), 14016722);
-        assert_eq!(hash(false, vec![]), -982207288);
+        assert_eq!(hash(false, vec![Type::Consumable, Type::Damage], true), -816418453);
+        assert_eq!(hash(true, vec![], true), 14016722);
+        assert_eq!(hash(false, vec![], true), -982207288);
+        // The default isn't part of the hash
+        let split = MapHasher::new().accept("split_lines", false).build();
+        assert_eq!(hash(false, vec![], false), split.0);
+        assert_ne!(split.0, -982207288);
     }
 
     #[test]

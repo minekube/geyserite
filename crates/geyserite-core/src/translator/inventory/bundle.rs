@@ -8,7 +8,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
 use super::request::{container_of, is_cursor, PlanResult, Rejected, RequestPlan, WindowView};
 use crate::inventory::click::{Click, ClickInventory};
-use crate::inventory::{can_stack, ContainerSlotType, GeyserItemStack};
+use crate::inventory::{ContainerSlotType, GeyserItemStack};
 use crate::session::cache::bundle_cache::BundleCache;
 use crate::util::fraction::Fraction;
 
@@ -173,7 +173,7 @@ fn take_from_bundle<'a>(
     if !is_cursor(destination) {
         let slot = window.existing_java_slot(destination)?;
         let existing = window.item(slot);
-        if !existing.is_empty() && !can_stack(item, &existing) {
+        if !existing.is_empty() && !window.can_stack(item, &existing) {
             return Err(Rejected::Invalid);
         }
         request.plan.add(Click::Left, slot)?;

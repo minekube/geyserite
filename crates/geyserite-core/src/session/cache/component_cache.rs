@@ -61,6 +61,12 @@ impl ComponentCache {
         self.registries = Some(JavaRegistryProvider::default().with_networked(registries.networked().clone()));
     }
 
+    pub fn resolved_components_by_id(&self, java_id: i32) -> Option<&DataComponents> {
+        let vanilla = usize::try_from(java_id).ok().and_then(|id| JAVA_ITEM_ID_ORDER.get(id)).copied();
+        let identifier = vanilla.or_else(|| Some(NonVanillaItem::by_id(java_id)?.identifier.as_str()))?;
+        self.get_resolved_components(identifier)
+    }
+
     /// Ported from: `ComponentCache.getResolvedComponents`
     pub fn get_resolved_components(&self, java_identifier: &str) -> Option<&DataComponents> {
         self.registries.as_ref()?.resolved_components().0.get(java_identifier)

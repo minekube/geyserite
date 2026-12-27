@@ -414,11 +414,7 @@ impl ItemMappingsBuilder {
                 items.creative_items[index].item.block_runtime_id = block;
                 items.creative_item_blocks[index] = Some(block);
             }
-            // The client gets another item, with the name of this one.
-            //
-            // On purpose not like Java for the newest palette: Geyser c1372cf gives it `JavaItemRemapper.identity()`,
-            // and as that returns every item, its `isJavaOnly` says that none of them exists on Bedrock. So all items
-            // get their Java name as a custom name in 26.70, which none of the older palettes does.
+            // The client gets another item, with the name of this one
             let is_java_only = JAVA_ONLY.contains(&java_identifier)
                 || java_only.contains(&java_identifier)
                 || helper.is_some_and(|helper| helper.is_java_only(java_identifier));

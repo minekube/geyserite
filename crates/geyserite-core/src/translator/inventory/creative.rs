@@ -11,7 +11,7 @@ use bedrock_protocol_rs::packet::{ItemStackRequestAction, ItemStackRequestSlotDa
 use super::bundle::handle_bundle;
 use super::request::{container_of, ensure, is_cursor, Rejected, RequestPlan, WindowView};
 use crate::inventory::click::ClickInventory;
-use crate::inventory::{can_stack, ContainerSlotType, GeyserItemStack};
+use crate::inventory::{ContainerSlotType, GeyserItemStack};
 
 /// The slot of an item that is still in the creative inventory
 const CREATED_ITEM_SLOT: u8 = 50;
@@ -90,7 +90,7 @@ pub fn plan_creative_request<'a>(
                     if target.is_empty() {
                         target = item.copy_with_amount(count);
                     } else {
-                        ensure(can_stack(&item, &target))?;
+                        ensure(window.can_stack(&item, &target))?;
                         target.add(count);
                     }
                     set(window, to, target);

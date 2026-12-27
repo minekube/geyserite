@@ -157,8 +157,8 @@ mod tests {
     use nbtx::Value;
 
     use super::*;
-    use crate::inventory::{can_stack, Inventory};
-    use crate::session::cache::BundleData;
+    use crate::inventory::Inventory;
+    use crate::session::cache::{BundleData, ComponentCache};
     use crate::test_allocator::{is_alone, kept};
 
     fn rich(lines: usize, damage: i32) -> DataComponents {
@@ -172,6 +172,10 @@ mod tests {
         let mut bytes = BytesMut::new();
         write_data_component_patch(&mut bytes, &components, false);
         read_data_component_patch(&mut bytes.freeze()).unwrap()
+    }
+
+    fn can_stack(one: &GeyserItemStack, other: &GeyserItemStack) -> bool {
+        crate::inventory::can_stack(one, other, &ComponentCache::new())
     }
 
     fn wait(inventory: &mut Inventory) {
