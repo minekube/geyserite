@@ -187,9 +187,9 @@ impl<T: WireInt> Codec<T> for SkinInt {
     fn write(value: &T, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         let value = value.to_wire() as u32;
         if version >= 2168 {
-            buf.write_unsigned_var_int(value)
+            buf.write_unsigned_var_int(value);
         } else {
-            buf.put_u32_le(value)
+            buf.put_u32_le(value);
         }
         Ok(())
     }

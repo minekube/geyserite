@@ -415,7 +415,7 @@ async fn receive(
                 } else {
                     let configuration = configuration.clone();
                     translate(session, state, packet, move |packet| {
-                        configuration.handle_packet(packet.id, packet.data)
+                        configuration.handle_packet(packet.id, packet.data);
                     });
                 }
                 // The last one changes how the next packet has to be read. As in Java, Erosion can be there already,

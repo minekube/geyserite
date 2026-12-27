@@ -23,7 +23,7 @@ impl VersionedPacket for EntityPickRequestPacket {
         b.put_u64_le(self.runtime_entity_id);
         b.put_u8(self.hotbar_slot);
         if v >= 465 {
-            b.put_u8(self.with_data as u8)
+            b.put_u8(self.with_data as u8);
         }
         Ok(())
     }

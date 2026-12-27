@@ -260,7 +260,7 @@ mod tests {
             match player % 4 {
                 0 => {
                     shown.skin =
-                        crate::skin::types::Skin::new(format!("own {player}"), noise(player as u32, 64 * 64 * 4))
+                        crate::skin::types::Skin::new(format!("own {player}"), noise(player as u32, 64 * 64 * 4));
                 }
                 1 if player == 1 => shown.skin = crate::skin::types::Skin::new("large", noise(7, 128 * 128 * 4)),
                 _ => {}

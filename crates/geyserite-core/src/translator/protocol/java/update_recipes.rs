@@ -454,7 +454,7 @@ mod tests {
             JavaUpdateRecipesTranslator.translate(
                 &session,
                 ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: Vec::new() },
-            )
+            );
         };
         let player = session.player_inventory();
         player.write().set_item(2, GeyserItemStack::new(id("minecraft:stone"), 1));

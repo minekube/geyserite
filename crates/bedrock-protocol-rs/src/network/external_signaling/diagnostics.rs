@@ -734,7 +734,7 @@ mod tests {
             let assisted = claims["profile"] == 2;
             match purpose.target {
                 Target::Endpoint(endpoint) => {
-                    assert_eq!(endpoint.port(), claims["targetPort"].as_u64().unwrap() as u16)
+                    assert_eq!(endpoint.port(), claims["targetPort"].as_u64().unwrap() as u16);
                 }
                 Target::Assisted(family) => assert_eq!(family, purpose.family),
             }

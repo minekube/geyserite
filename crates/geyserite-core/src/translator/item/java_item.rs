@@ -58,7 +58,7 @@ pub fn item_data_to_java(
             }
         }
         "minecraft:ominous_bottle" if damage != 0 => {
-            components.put(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(damage))
+            components.put(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(damage));
         }
         "minecraft:goat_horn" => components.put(
             DataComponentType::Instrument,

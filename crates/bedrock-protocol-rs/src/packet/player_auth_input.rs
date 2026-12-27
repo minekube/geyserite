@@ -218,9 +218,9 @@ impl Codec<Vec<PlayerBlockActionData>> for BlockActions {
     fn write(actions: &Vec<PlayerBlockActionData>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         let len = actions.len() as u32;
         if version >= 2168 {
-            buf.write_unsigned_var_int(len)
+            buf.write_unsigned_var_int(len);
         } else {
-            buf.write_var_int(len as i32)
+            buf.write_var_int(len as i32);
         }
         actions.iter().try_for_each(|action| action.write(buf, version))
     }

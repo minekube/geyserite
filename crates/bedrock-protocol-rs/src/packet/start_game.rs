@@ -217,9 +217,9 @@ pub(super) struct EduOffers;
 impl Codec<i32> for EduOffers {
     fn write(value: &i32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         if version >= 2168 {
-            buf.write_unsigned_var_int(*value as u32)
+            buf.write_unsigned_var_int(*value as u32);
         } else {
-            buf.write_var_int(*value)
+            buf.write_var_int(*value);
         }
         Ok(())
     }

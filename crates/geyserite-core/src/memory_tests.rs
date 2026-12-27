@@ -58,7 +58,7 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
     let spawn_all = |ids: std::ops::Range<i32>| {
         ids.for_each(|id| {
             spawn(session, id, entity_type, (8.5, 64.0, 8.5));
-        })
+        });
     };
     // Whatever is loaded with the first one belongs to nobody
     spawn_all(first_id..first_id + 1);

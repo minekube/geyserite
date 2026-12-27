@@ -88,7 +88,7 @@ async fn skin_hashes(event: &GeyserDefineCustomSkullsEvent) -> Vec<String> {
         match hash.and_then(|profile| skin_hash(&profile)) {
             Ok(hash) => hashes.push(hash),
             Err(error) => {
-                tracing::warn!("The skull {} will not be added as a custom block: {error}", runtime_detail(texture))
+                tracing::warn!("The skull {} will not be added as a custom block: {error}", runtime_detail(texture));
             }
         }
     }

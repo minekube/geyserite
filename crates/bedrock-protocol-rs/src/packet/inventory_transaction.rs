@@ -152,9 +152,9 @@ impl<const SINCE: i32> Codec<Vec<InventoryActionData>> for Actions<SINCE> {
     fn write(actions: &Vec<InventoryActionData>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         write_list(buf, actions, |buf, action| {
             if version >= SINCE {
-                action.source.write_optional(buf, version)?
+                action.source.write_optional(buf, version)?;
             } else {
-                action.source.write_plain(buf)
+                action.source.write_plain(buf);
             }
             buf.write_unsigned_var_int(action.slot);
             StackSince::<SINCE>::write(&action.from_item, buf, version)?;
@@ -286,9 +286,9 @@ impl<const SINCE: i32> Codec<ItemUse> for ItemUseSince<SINCE> {
         }
         BlockPos::write(&item_use.block_position, buf, version)?;
         if new {
-            U8::write(&item_use.block_face, buf, version)?
+            U8::write(&item_use.block_face, buf, version)?;
         } else {
-            buf.write_var_int(item_use.block_face)
+            buf.write_var_int(item_use.block_face);
         }
         buf.write_var_int(item_use.hotbar_slot);
         if version >= 2193 {

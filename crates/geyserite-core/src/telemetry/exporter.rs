@@ -163,7 +163,7 @@ impl Exporter {
             match outcome {
                 // A login has several spans
                 Outcome::Sent { rejected } => {
-                    self.telemetry.done(signal, count, lost_before, rejected.min(count as u64))
+                    self.telemetry.done(signal, count, lost_before, rejected.min(count as u64));
                 }
                 Outcome::Refused => self.telemetry.done(signal, count, lost_before, count as u64),
                 Outcome::Failed => return,
@@ -276,9 +276,9 @@ impl Telemetry {
         *lost_sum += lost;
         let left = count.saturating_sub(gone);
         if signal == Signal::Traces {
-            _ = state.logins.drain(..left)
+            _ = state.logins.drain(..left);
         } else {
-            _ = state.ends.drain(..left)
+            _ = state.ends.drain(..left);
         }
     }
 

@@ -60,7 +60,7 @@ impl Wire for MapTrackedObject {
         // Both are optional since 2168
         let present = |buf: &mut BytesMut, present: bool| {
             if version >= 2168 {
-                buf.write_bool(present)
+                buf.write_bool(present);
             }
         };
         match self {
