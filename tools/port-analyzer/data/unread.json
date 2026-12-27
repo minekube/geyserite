@@ -22,9 +22,6 @@
  "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionSkinApplyEvent.java": [
   "geometry: method geometry"
  ],
- "api/src/main/java/org/geysermc/geyser/api/event/java/ServerTransferEvent.java": [
-  "bedrockPort: number 65535"
- ],
  "api/src/main/java/org/geysermc/geyser/api/extension/Extension.java": [
   "dataFolder: method dataFolder",
   "disable: call this.eventBus",
@@ -40,12 +37,6 @@
  ],
  "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionManager.java": [
   "loadAllExtensions: method loadAllExtensions"
- ],
- "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemBedrockOptions.java": [
-  "Builder.dyeable: number 16",
-  "Builder.dyeable: number 16777215",
-  "Builder.dyeable: number 255",
-  "Builder.dyeable: number 8"
  ],
  "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemDefinition.java": [
   "Builder.component: method component",
@@ -170,9 +161,7 @@
  ],
  "common/src/main/java/org/geysermc/floodgate/crypto/AesCipher.java": [
   "decrypt: call buffer.position",
-  "decrypt: number 33",
   "encrypt: constant HEADER",
-  "encrypt: number 33",
   "init: method init"
  ],
  "common/src/main/java/org/geysermc/floodgate/crypto/AesKeyProducer.java": [
@@ -257,7 +246,6 @@
   "initialize: call startInstance",
   "initialize: call this.disable",
   "initialize: constant PlatformType.STANDALONE",
-  "initialize: number 1000",
   "initialize: text geyser.core.finish.console",
   "initialize: text geyser.core.finish.done",
   "initialize: text geyser.core.movement_warn",
@@ -278,7 +266,6 @@
   "startInstance: constant PlatformType.STANDALONE",
   "startInstance: constant PlatformType.VIAPROXY",
   "startInstance: constant Transport.NETHERNET",
-  "startInstance: number 3",
   "startInstance: text 0.0.0.0",
   "startInstance: text Broadcast",
   "startInstance: text Built-in signaling",
@@ -433,8 +420,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/command/defaults/StatisticsCommand.java": [
   "execute: constant ClientCommand.REQUEST_STATS",
-  "execute: method execute",
-  "execute: packet ServerboundClientCommandPacket"
+  "execute: method execute"
  ],
  "core/src/main/java/org/geysermc/geyser/command/defaults/StopCommand.java": [
   "execute: method execute"
@@ -701,7 +687,6 @@
   "override: method override",
   "playEntityEvent: method playEntityEvent",
   "setAir: method setAir",
-  "setFlags: number 128",
   "setGravity: method setGravity",
   "setInvisible: method setInvisible",
   "setNametag: call session.getWorldCache",
@@ -710,7 +695,6 @@
   "setOffsetOverride: call this.moveRelativeRaw",
   "setRiderSeatPosition: constant EntityDataTypes.SEAT_OFFSET",
   "setRiderSeatPosition: method setRiderSeatPosition",
-  "spawnEntity: method spawnEntity",
   "teleport: method teleport",
   "updateHeadLookRotation: method updateHeadLookRotation",
   "updateInteractiveTag: constant EntityDataTypes.INTERACT_TEXT",
@@ -775,8 +759,7 @@
   "setItemInFrame: text ItemDropChance",
   "setItemInFrame: text ItemRotation",
   "setItemRotation: text ItemRotation",
-  "spawnEntity: method spawnEntity",
-  "updateBlock: packet BlockEntityDataPacket"
+  "spawnEntity: method spawnEntity"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/Leashable.java": [
   "isLeashed: method isLeashed"
@@ -794,8 +777,6 @@
   "hasEnderEye: method hasEnderEye",
   "hasShield: method hasShield",
   "isHolding: method isHolding",
-  "moveAbsolute: number 4096",
-  "moveRelative: number 4096",
   "setBody: method setBody",
   "setBoots: method setBoots",
   "setBoundingBoxHeight: method setBoundingBoxHeight",
@@ -826,8 +807,6 @@
   "isLerping: method isLerping",
   "lerp: method lerp",
   "lerpRotation: method lerpRotation",
-  "moveAbsolute: number 4096",
-  "moveRelative: number 4096",
   "updateCompletedStep: method updateCompletedStep"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/ProjectileEntity.java": [
@@ -839,15 +818,10 @@
   "tick: call getYaw"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/TextDisplayEntity.java": [
-  "DEFAULT_BACKGROUND: number 64",
   "bedrockPosition: method bedrockPosition",
   "despawnEntity: method despawnEntity",
   "initializeMetadata: constant NbtMap.EMPTY",
   "processText: method processText",
-  "setBackgroundColor: number 16",
-  "setBackgroundColor: number 24",
-  "setBackgroundColor: number 255",
-  "setBackgroundColor: number 8",
   "setTextMetadata: method setTextMetadata",
   "spawnEntity: method spawnEntity",
   "updateNameTag: call EntitySpawnContext.inherited",
@@ -998,16 +972,14 @@
   "calculateAttribute: method calculateAttribute",
   "canSimulateMovement: method canSimulateMovement",
   "getRiddenInput: method getRiddenInput",
-  "getVehicleSpeed: method getVehicleSpeed",
-  "setHorseFlags: packet EntityEventPacket"
+  "getVehicleSpeed: method getVehicleSpeed"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java": [
   "calculateAttribute: constant Builtin.JUMP_STRENGTH",
   "calculateAttribute: method calculateAttribute",
   "canSimulateMovement: method canSimulateMovement",
   "getVehicleSpeed: constant EntityFlag.SPRINTING",
-  "getVehicleSpeed: method getVehicleSpeed",
-  "setHorseFlags: packet EntityEventPacket"
+  "getVehicleSpeed: method getVehicleSpeed"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/ChestedHorseEntity.java": [
   "testForChest: constant EntityFlag.CHESTED",
@@ -1083,7 +1055,6 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/PiglinEntity.java": [
   "setHand: constant ItemData.AIR",
   "setHand: method setHand",
-  "setHand: packet MobEquipmentPacket",
   "updateMainHand: call getFlag",
   "updateMainHand: call setFlag",
   "updateMainHand: constant DataComponentTypes.CHARGED_PROJECTILES",
@@ -1120,8 +1091,7 @@
   "ZombifiedPiglinEntity: method ZombifiedPiglinEntity"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/cubemob/SulfurCubeEntity.java": [
-  "setBody: method setBody",
-  "setBody: packet MobEquipmentPacket"
+  "setBody: method setBody"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/VindicatorEntity.java": [
   "VindicatorEntity: method VindicatorEntity"
@@ -1129,13 +1099,10 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/player/AvatarEntity.java": [
   "getDisplayName: method getDisplayName",
   "initializeMetadata: constant EntityDataTypes.MARK_VARIANT",
-  "initializeMetadata: number 255",
   "setBelowNameText: method setBelowNameText",
   "setSkin: call SkinManager.resolveProfile",
-  "setSkinVisibility: number 255",
   "showEmote: constant EmoteFlag.MUTE_EMOTE_CHAT",
   "showEmote: method showEmote",
-  "showEmote: packet EmotePacket",
   "spawnEntity: constant GameType.SURVIVAL",
   "spawnEntity: constant PlayerPermission.MEMBER",
   "spawnEntity: method spawnEntity"
@@ -1148,8 +1115,7 @@
   "despawnEntity: method despawnEntity",
   "resetMetadata: call setParrot",
   "sendPlayer: method sendPlayer",
-  "setAbsorptionHearts: call attributesPacket.setAttributes",
-  "setAbsorptionHearts: packet UpdateAttributesPacket"
+  "setAbsorptionHearts: call attributesPacket.setAttributes"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java": [
   "SessionPlayerEntity: constant VanillaEntities.PLAYER",
@@ -1161,11 +1127,8 @@
   "hasShield: constant Items.SHIELD",
   "hasShield: method hasShield",
   "isGliding: method isGliding",
-  "isOnClimbableBlock: call pos.down",
   "moveRelativeRaw: call session.getCollisionManager",
   "resetAir: method resetAir",
-  "resetAttributes: packet UpdateAttributesPacket",
-  "resetMetadata: packet UpdateAttributesPacket",
   "setAttributeScale: method setAttributeScale",
   "setBoundingBoxHeight: method setBoundingBoxHeight",
   "setPositionFromBedrockPos: method setPositionFromBedrockPos",
@@ -1197,11 +1160,9 @@
   "floatBoat: call box.translate",
   "floatBoat: call vehicle.getBoundingBoxHeight",
   "floatBoat: call vehicle.getSession",
-  "floatBoat: number 0.101",
   "getWaterLevelAbove: constant Fluid.WATER",
   "isUnderwater: constant Fluid.WATER",
   "sendServerboundMoveVehiclePacket: method sendServerboundMoveVehiclePacket",
-  "sendServerboundMoveVehiclePacket: packet ServerboundMoveVehiclePacket",
   "tickVehicle: call vehicle.bedrockRotation"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java": [
@@ -1282,22 +1243,16 @@
   "getSupportingBlockPos: call distanceSquared",
   "getWaterSlowDown: method getWaterSlowDown",
   "isClimbing: call ctx.centerBlock",
-  "isClimbing: call down",
   "javaNormalize: method javaNormalize",
-  "landMovement: method landMovement",
-  "lavaMovement: method lavaMovement",
   "moveVehicle: call vehicle.geyserId",
   "onMount: method onMount",
   "sendServerboundMoveVehiclePacket: method sendServerboundMoveVehiclePacket",
-  "sendServerboundMoveVehiclePacket: packet ServerboundMoveVehiclePacket",
   "setHeight: method setHeight",
   "setStepHeight: method setStepHeight",
   "setWidth: method setWidth",
   "tickVehicle: constant EMPTY",
   "travel: call getPlayerEntity",
   "travel: call vehicle.bedrockRotation",
-  "travel: number 0.98",
-  "updateFluidMovement: number 0.001",
   "updateRotation: call vehicle.setHeadYaw"
  ],
  "core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java": [
@@ -1357,8 +1312,6 @@
  ],
  "core/src/main/java/org/geysermc/geyser/event/type/SessionLoadResourcePacksEventImpl.java": [
   "attemptRegisterOptions: method attemptRegisterOptions",
-  "infoPacketEntries: packet ResourcePacksInfoPacket",
-  "orderedPacks: packet ResourcePackStackPacket",
   "unregisterIntegratedPack: method unregisterIntegratedPack"
  ],
  "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionDescription.java": [
@@ -1435,8 +1388,6 @@
   "finite: call vector.getX",
   "finite: call vector.getY",
   "finite: call vector.getZ",
-  "fov: number 110",
-  "fov: number 30",
   "nonNegative: method nonNegative",
   "range: method range",
   "rotation: call rotation.getX"
@@ -1451,7 +1402,6 @@
   "clear: constant CameraEase.LINEAR",
   "currentFov: method currentFov",
   "dropUnsupportedBindings: method dropUnsupportedBindings",
-  "fadeSent: number 1000000000",
   "forceCameraPerspective: call forcedCameraPerspective",
   "fovInstruction: call CameraEase.fromName",
   "handBackCamera: method handBackCamera",
@@ -1459,7 +1409,6 @@
   "hideElement: method hideElement",
   "ownEntityOffset: method ownEntityOffset",
   "ownViewOffset: method ownViewOffset",
-  "play: number 1000000000",
   "rebindCurrent: method rebindCurrent",
   "rebound: call follow.entityOffset",
   "rebound: call follow.viewOffset",
@@ -1480,14 +1429,6 @@
   "switchTo: call set.easeSeconds",
   "switchTo: call spawned",
   "toBedrock: method toBedrock"
- ],
- "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraFade.java": [
-  "Builder.fadeHoldSeconds: number 10",
-  "Builder.fadeInSeconds: number 10",
-  "Builder.fadeOutSeconds: number 10"
- ],
- "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java": [
-  "Builder.rotationX: number 90"
  ],
  "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPreset.java": [
   "Follow.entityOffset: method entityOffset",
@@ -1564,9 +1505,6 @@
  "core/src/main/java/org/geysermc/geyser/inventory/CrafterContainer.java": [
   "isCraftingGrid: method isCraftingGrid",
   "resultItem: constant GeyserItemStack.EMPTY"
- ],
- "core/src/main/java/org/geysermc/geyser/inventory/EnchantingContainer.java": [
-  "EnchantingContainer: number 3"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/Generic3X3Container.java": [
   "setUsingRealBlock: method setUsingRealBlock"
@@ -1651,7 +1589,6 @@
   "executeForCreativeMode: call session.getPlayerInventory",
   "executeForCreativeMode: call session.sendDownstreamGamePacket",
   "executeForCreativeMode: call setCursor",
-  "executeForCreativeMode: packet ServerboundSetCreativeModeSlotPacket",
   "getAffectedSlots: constant ContainerActionType.MOVE_TO_HOTBAR_SLOT",
   "onSlotItemChange: method onSlotItemChange",
   "resetSimulation: call session.getPlayerInventory",
@@ -1659,12 +1596,6 @@
   "setAmount: method setAmount",
   "simulateAction: call onItemAdded",
   "simulateAction: call onItemRemoved",
-  "simulateAction: number 3",
-  "simulateAction: number 4",
-  "simulateAction: number 5",
-  "simulateAction: number 6",
-  "simulateAction: number 7",
-  "simulateAction: number 8",
   "stateIdHack: constant Click.RIGHT",
   "stateIdHack: constant ContainerActionType.MOVE_TO_HOTBAR_SLOT",
   "stateIdHack: constant ContainerType.CRAFTING",
@@ -1710,7 +1641,6 @@
   "toTippedArrowId: method toTippedArrowId"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserShapelessRecipe.java": [
-  "FurnaceRecipeType.FURNACE: number 4",
   "GeyserShapelessRecipe: call FurnaceRecipeType.fromCategory"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserSmithingRecipe.java": [
@@ -1719,8 +1649,6 @@
   "addToPacket: method addToPacket"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java": [
-  "CARTOGRAPHY_RECIPES: number 3",
-  "CARTOGRAPHY_RECIPES: number 4",
   "CARTOGRAPHY_RECIPES: text 442d85ed-8272-4543-a6f1-418f90ded05d",
   "CARTOGRAPHY_RECIPES: text 602234e4-cac1-4353-8bb7-b1ebff70024b",
   "CARTOGRAPHY_RECIPES: text 8b36268c-1829-483c-a0f1-993b7156a8f2",
@@ -1743,10 +1671,8 @@
   "getRepairCost: method getRepairCost",
   "updateInventory: constant ContainerId.UI",
   "updateInventory: method updateInventory",
-  "updateInventory: packet InventorySlotPacket",
   "updateSlot: constant ContainerId.UI",
-  "updateSlot: method updateSlot",
-  "updateSlot: packet InventorySlotPacket"
+  "updateSlot: method updateSlot"
  ],
  "core/src/main/java/org/geysermc/geyser/inventory/updater/ChestInventoryUpdater.java": [
   "updateInventory: call getProtocolVersion"
@@ -1754,12 +1680,8 @@
  "core/src/main/java/org/geysermc/geyser/inventory/updater/CrafterInventoryUpdater.java": [
   "updateInventory: constant CrafterInventoryTranslator.GRID_SIZE",
   "updateInventory: constant CrafterInventoryTranslator.JAVA_RESULT_SLOT",
-  "updateInventory: number 9",
   "updateSlot: constant CrafterInventoryTranslator.GRID_SIZE",
   "updateSlot: constant CrafterInventoryTranslator.JAVA_RESULT_SLOT"
- ],
- "core/src/main/java/org/geysermc/geyser/inventory/updater/InventoryUpdater.java": [
-  "updateInventory: number 9"
  ],
  "core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java": [
   "toDefinition: call allowOffhand",
@@ -2059,7 +1981,6 @@
   "PLAYER: constant MinecraftHasher.BOOL"
  ],
  "core/src/main/java/org/geysermc/geyser/item/hashing/data/entity/RabbitVariant.java": [
-  "EVIL: number 99",
   "fromId: method fromId"
  ],
  "core/src/main/java/org/geysermc/geyser/item/hashing/data/entity/TropicalFishPattern.java": [
@@ -2100,13 +2021,11 @@
   "translateToJava: method translateToJava"
  ],
  "core/src/main/java/org/geysermc/geyser/item/type/Item.java": [
-  "BEDROCK_MAX_STACK_SIZE: number 64",
   "Builder.attackDamage: method attackDamage",
   "byBlock: method byBlock",
   "defaultMaxDamage: method defaultMaxDamage",
   "defaultMaxStackSize: method defaultMaxStackSize",
   "enchantmentName: constant EnchantmentTag.CURSE",
-  "gatherComponents: method gatherComponents",
   "is: method is",
   "javaIdentifier: method javaIdentifier",
   "levelSuffix: method levelSuffix",
@@ -2135,8 +2054,6 @@
  "core/src/main/java/org/geysermc/geyser/item/type/PotionItem.java": [
   "javaName: method javaName",
   "potionName: call item.translationKey",
-  "potionName: number 5",
-  "potionName: number 7",
   "translateToBedrock: method translateToBedrock",
   "translateToJava: method translateToJava"
  ],
@@ -2161,23 +2078,7 @@
   "fromJavaEffect: constant EffectType.NONE"
  ],
  "core/src/main/java/org/geysermc/geyser/level/FireworkColor.java": [
-  "BLACK: number 1973019",
-  "BLUE: number 2437522",
-  "BROWN: number 5320730",
-  "CYAN: number 2651799",
   "FireworkColor: method FireworkColor",
-  "GRAY: number 4408131",
-  "GREEN: number 3887386",
-  "LIGHT_BLUE: number 6719955",
-  "LIGHT_GRAY: number 11250603",
-  "LIME: number 4312372",
-  "MAGENTA: number 12801229",
-  "ORANGE: number 15435844",
-  "PINK: number 14188952",
-  "PURPLE: number 8073150",
-  "RED: number 11743532",
-  "WHITE: number 15790320",
-  "YELLOW: number 14602026",
   "nearestTo: method nearestTo"
  ],
  "core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java": [
@@ -2213,7 +2114,6 @@
   "Builder.booleanProperty: call PropertyType.booleanProp",
   "Builder.intProperty: call PropertyType.integerProp",
   "Builder.stringProperty: call PropertyType.stringProp",
-  "GeyserCustomBlockData: number 16",
   "identifier: constant Constants.GEYSER_CUSTOM_NAMESPACE"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java": [
@@ -2269,20 +2169,17 @@
   "createTag: method createTag"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/type/ChestBlock.java": [
-  "updateBlock: call BlockEntityUtils.updateBlockEntity",
   "updateBlock: call translateTag",
   "updateBlock: constant BlockEntityType.CHEST",
   "updateBlock: constant ChestType.SINGLE"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/type/DoorBlock.java": [
   "updateBlock: call belowDoorBlockState.block",
-  "updateBlock: call position.down",
   "updateBlock: constant Properties.OPEN",
   "updateBlock: text lower",
   "updateBlock: text upper"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/type/FlowerPotBlock.java": [
-  "updateBlock: call BlockEntityUtils.updateBlockEntity",
   "updateBlock: call session.getBlockMappings",
   "updateBlock: constant Flag.NEIGHBORS",
   "updateBlock: constant Flag.NETWORK",
@@ -2296,7 +2193,6 @@
   "updateBlock: call session.getOpenInventory"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java": [
-  "updateBlock: call BlockEntityUtils.updateBlockEntity",
   "updateBlock: constant BlockEntityType.SHULKER_BOX"
  ],
  "core/src/main/java/org/geysermc/geyser/level/block/type/SkullBlock.java": [
@@ -2387,7 +2283,6 @@
   "checkIntersection: call offset.getY",
   "checkIntersection: call offset.getZ",
   "extend: call Math.abs",
-  "isEmpty: number 1e-7",
   "translate: call translate.getX",
   "translate: call translate.getY",
   "translate: call translate.getZ"
@@ -2454,8 +2349,7 @@
   "send: call session.sendUpstreamPacketImmediately",
   "sendPacket: method sendPacket",
   "sourceOf: method sourceOf",
-  "unknownPacket: method unknownPacket",
-  "unknownPacket: packet UnknownPacket"
+  "unknownPacket: method unknownPacket"
  ],
  "core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java": [
   "createPeer: method createPeer",
@@ -2525,7 +2419,6 @@
   "handle: constant AuthType.ONLINE",
   "handle: constant PacketSignal.HANDLED",
   "handle: constant Vector2f.ZERO",
-  "handle: packet ResourcePackStackPacket",
   "handle: text disconnectionScreen.resourcePack",
   "sendChunk: call channel.position",
   "sendChunk: call sendPackDataInfo",
@@ -2600,8 +2493,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakConnectionRequestHandler.java": [
   "channelRead: method channelRead",
-  "sendConnectionBanned: method sendConnectionBanned",
-  "sendConnectionBanned: packet DatagramPacket"
+  "sendConnectionBanned: method sendConnectionBanned"
  ],
  "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakPingHandler.java": [
   "channelRead0: method channelRead0"
@@ -2646,7 +2538,6 @@
   "fogJson: method fogJson",
   "generateFiles: method generateFiles",
   "generatePackUUIDs: method generatePackUUIDs",
-  "hex: number 16777215",
   "waterJson: method waterJson",
   "writeEntry: method writeEntry"
  ],
@@ -2661,17 +2552,13 @@
   "addFloorGeometries: method addFloorGeometries",
   "addSkinTextures: method addSkinTextures",
   "cacheSkullSkin: constant Constants.MINECRAFT_SKIN_SERVER_URL",
-  "cacheSkullSkin: number 24",
-  "cacheSkullSkin: number 56",
-  "cacheSkullSkin: number 64",
   "canReusePack: call FileUtils.loadJson",
   "canReusePack: call entry.getName",
   "canReusePack: call filter",
   "cleanSkullSkinCache: call Files.list",
   "createResourcePack: constant BlockRegistries.CUSTOM_SKULLS",
   "fillTemplate: method fillTemplate",
-  "fillTerrainTextureJson: method fillTerrainTextureJson",
-  "generatePackUUIDs: number 255"
+  "fillTerrainTextureJson: method fillTerrainTextureJson"
  ],
  "core/src/main/java/org/geysermc/geyser/pack/option/GeyserPriorityOption.java": [
   "type: method type"
@@ -2723,7 +2610,6 @@
   "BIOMES_NBT: constant RegistryLoaders.NBT",
   "DECORATED_POT_ASSETS: text mappings/decorated_pot_patterns.json",
   "MAP_DECORATION_MAPPINGS: text mappings/map_decorations.json",
-  "RESOURCE_PACKS: constant UUID",
   "SOUNDS: text mappings/sounds.json",
   "SOUND_LEVEL_EVENTS: text mappings/effects.json",
   "load: constant BIOMES",
@@ -2828,10 +2714,8 @@
  ],
  "core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java": [
   "cleanupRemotePacks: call getConfigFolder",
-  "cleanupRemotePacks: number 1000",
   "cleanupRemotePacks: text remote_packs",
   "load: call Files.list",
-  "load: call event.resourcePacks",
   "readManifest: call FileUtils.loadJson",
   "readManifest: text geyser.resource_pack.broken",
   "readPack: call Files.readString",
@@ -2921,8 +2805,7 @@
  "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java": [
   "createBoxComponents: method createBoxComponents",
   "createCustomBlockComponentsMapping: call Math.min",
-  "createCustomBlockMapping: call blockStateBuilder.andThen",
-  "createSelectionBox: number 5"
+  "createCustomBlockMapping: call blockStateBuilder.andThen"
  ],
  "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/item/ItemMappingsReader_v1.java": [
   "getOffsetXYZ: method getOffsetXYZ"
@@ -3082,7 +2965,6 @@
   "isRegistered: method isRegistered"
  ],
  "core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java": [
-  "CustomSkull: number 3",
   "addDefaultPermutation: method addDefaultPermutation",
   "addFloorPermutations: method addFloorPermutations",
   "addWallPermutations: method addWallPermutations"
@@ -3122,10 +3004,8 @@
   "removeScoreboard: method removeScoreboard"
  ],
  "core/src/main/java/org/geysermc/geyser/scoreboard/ScoreboardUpdater.java": [
-  "getTimeTillNextAction: number 1000",
   "init: method init",
   "run: constant FIRST_SCORE_PACKETS_PER_SECOND_THRESHOLD",
-  "run: number 60000",
   "sleepFor: method sleepFor"
  ],
  "core/src/main/java/org/geysermc/geyser/scoreboard/Team.java": [
@@ -3205,7 +3085,6 @@
   "disableBlocking: constant Direction.DOWN",
   "disableBlocking: constant PlayerAction.RELEASE_USE_ITEM",
   "disableBlocking: constant Vector3i.ZERO",
-  "disableBlocking: packet ServerboundPlayerActionPacket",
   "disconnect: text <IP address withheld>",
   "getDebugInfo: method getDebugInfo",
   "getLockedInput: method getLockedInput",
@@ -3218,7 +3097,6 @@
   "onMicrosoftLoginComplete: call isCancelled",
   "parsedJoinAddress: method parsedJoinAddress",
   "playSoundEvent: method playSoundEvent",
-  "playSoundEvent: packet LevelSoundEventPacket",
   "prepareForConfigurationForm: method prepareForConfigurationForm",
   "recalculateBedrockRenderDistance: call ChunkUtils.squareToCircle",
   "releaseItem: constant Vector3i.ZERO",
@@ -3236,7 +3114,6 @@
   "sendJavaClientSettings: constant ChatVisibility.FULL",
   "sendJavaClientSettings: constant ParticleStatus.ALL",
   "sendRegistryDefinitions: method sendRegistryDefinitions",
-  "sendRegistryDefinitions: packet CameraPresetsPacket",
   "sendUpstreamPacket: method sendUpstreamPacket",
   "setFishingHook: method setFishingHook",
   "setGameMode: constant GameMode.SPECTATOR",
@@ -3252,9 +3129,7 @@
   "tick: call removeFog",
   "tick: call sendFog",
   "tick: call worldBorder.drawWall",
-  "tick: packet BedrockPacket",
   "tick: text minecraft:fog_crimson_forest",
-  "transfer: number 65535",
   "updateRain: constant LevelEvent.START_RAINING",
   "updateRain: constant LevelEvent.START_THUNDERSTORM",
   "updateRain: constant LevelEvent.STOP_RAINING",
@@ -3264,7 +3139,6 @@
   "updateThunder: constant LevelEvent.START_THUNDERSTORM",
   "updateThunder: constant LevelEvent.STOP_THUNDERSTORM",
   "updateThunder: constant Vector3f.ZERO",
-  "updateTickingState: number 1000",
   "useItem: call rotation.getX",
   "useItem: call rotation.getY",
   "useItem: constant EntityFlag.BLOCKING"
@@ -3329,9 +3203,6 @@
   "handleStartBreak: call item.getAmount",
   "testForLectern: call state.block",
   "testForLectern: constant GameMode.ADVENTURE"
- ],
- "core/src/main/java/org/geysermc/geyser/session/cache/BookEditCache.java": [
-  "checkForSend: number 1000"
  ],
  "core/src/main/java/org/geysermc/geyser/session/cache/BossBar.java": [
   "addBossBar: method addBossBar",
@@ -3406,7 +3277,6 @@
   "displacePlayer: call translate",
   "resetPlayerMovement: constant Vector3d.ZERO",
   "sendPlayerMotion: method sendPlayerMotion",
-  "sendPlayerMotion: packet SetEntityMotionPacket",
   "sendPlayerMovement: method sendPlayerMovement",
   "tick: method tick"
  ],
@@ -3497,7 +3367,6 @@
   "create: call waypoint.uuid",
   "create: constant EMPTY",
   "create: constant VanillaWaypoint.VANILLA_DEFAULT",
-  "getWaypointColor: number 16777215",
   "initialiseWaypointFromEntity: method initialiseWaypointFromEntity",
   "setEntity: call track",
   "setPosition: constant Vector2f.ZERO"
@@ -3513,9 +3382,6 @@
   "WaypointCache: call fire",
   "WaypointCache: constant Registries.WAYPOINT_STYLE_MAPPINGS",
   "getWaypoint: method getWaypoint"
- ],
- "core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointUpdateFlags.java": [
-  "COLOR: number 3"
  ],
  "core/src/main/java/org/geysermc/geyser/session/dialog/BuiltInDialog.java": [
   "create: method create"
@@ -3538,8 +3404,7 @@
  "core/src/main/java/org/geysermc/geyser/session/dialog/DialogHolder.java": [
   "convertText: method convertText",
   "showCommandConfirmation: text multiplayer.confirm_command.parse_errors",
-  "showCommandConfirmation: text multiplayer.confirm_command.permissions_required",
-  "tick: number 5000"
+  "showCommandConfirmation: text multiplayer.confirm_command.permissions_required"
  ],
  "core/src/main/java/org/geysermc/geyser/session/dialog/DialogListDialog.java": [
   "TYPE: text dialog_list"
@@ -3634,9 +3499,7 @@
   "getOrDefault: method getOrDefault",
   "getRGBA: method getRGBA",
   "imageDataToBufferedImage: method imageDataToBufferedImage",
-  "registerCacheImageTask: number 1000",
   "requestImage: call scale",
-  "requestImage: number 4278190080",
   "requestImageData: method requestImageData",
   "requestSkin: constant UUID",
   "requestSkinAndCape: method requestSkinAndCape",
@@ -3664,7 +3527,6 @@
   "LegacySkinUploader: call session.sendFloodgateSkin",
   "LegacySkinUploader: constant CONVERSION_AVAILABLE_CLOSE_CODE",
   "LegacySkinUploader: constant Constants.SKIN_CONVERT_LEGACY_WS_URI",
-  "LegacySkinUploader: number 11",
   "LegacySkinUploader: text allow_subscribers",
   "LegacySkinUploader: text data",
   "LegacySkinUploader: text error",
@@ -3683,7 +3545,6 @@
   "uploadSkin: constant MAX_QUEUED_ENTRIES"
  ],
  "core/src/main/java/org/geysermc/geyser/skin/uploader/SkinConversionUploader.java": [
-  "SkinConversionUploader: number 30",
   "Submission.backoffMillis: method backoffMillis",
   "close: call executor.shutdown",
   "handleResult: call result.status",
@@ -3695,8 +3556,6 @@
  ],
  "core/src/main/java/org/geysermc/geyser/skin/uploader/SkinConversionWatcher.java": [
   "Client.Client: constant Constants.SKIN_CONVERT_WATCH_URI",
-  "Client.Client: number 10000",
-  "Client.Client: number 30",
   "Client.onClose: method onClose",
   "Client.onError: method onError",
   "checkHandshake: method checkHandshake",
@@ -3724,29 +3583,20 @@
   "dumpOptions: method dumpOptions",
   "isSensitiveIp: method isSensitiveIp"
  ],
- "core/src/main/java/org/geysermc/geyser/text/ChatColor.java": [
-  "toANSI: number 27"
- ],
  "core/src/main/java/org/geysermc/geyser/text/ChatDecoration.java": [
   "style: method style"
  ],
  "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java": [
-  "formatLocale: number 3",
-  "formatLocale: number 5",
   "formatLocale: text no_no",
   "loadGeyserLocale: method loadGeyserLocale"
  ],
  "core/src/main/java/org/geysermc/geyser/text/MinecraftLocale.java": [
   "byteArrayToHexString: method byteArrayToHexString",
-  "downloadAndLoadLocale: text en_us",
   "downloadAndLoadLocale: text minecraft/lang/",
   "downloadLocale: method downloadLocale",
   "downloadLocale: text https://resources.download.minecraft.net/",
   "downloadLocale: text minecraft/lang/",
   "loadDeprecations: constant DEPRECATED"
- ],
- "core/src/main/java/org/geysermc/geyser/translator/collision/SolidCollision.java": [
-  "SolidCollision: number 0.5"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/BellCollision.java": [
   "correctPosition: method correctPosition"
@@ -3755,20 +3605,12 @@
   "correctPosition: method correctPosition"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/DoorCollision.java": [
-  "DoorCollision: number 3",
-  "DoorCollision: number 4",
   "correctPosition: method correctPosition"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/EndPortalCollision.java": [
   "correctPosition: method correctPosition"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/GlassPaneAndBarsCollision.java": [
-  "GlassPaneAndBarsCollision: number 3",
-  "GlassPaneAndBarsCollision: number 4",
-  "GlassPaneAndBarsCollision: number 5",
-  "GlassPaneAndBarsCollision: number 6",
-  "GlassPaneAndBarsCollision: number 7",
-  "GlassPaneAndBarsCollision: number 8",
   "correctPosition: method correctPosition"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/collision/fixes/LanternCollision.java": [
@@ -3791,7 +3633,6 @@
   "AnvilInventoryTranslator: constant Blocks.ANVIL",
   "AnvilInventoryTranslator: constant Blocks.CHIPPED_ANVIL",
   "AnvilInventoryTranslator: constant Blocks.DAMAGED_ANVIL",
-  "AnvilInventoryTranslator: number 3",
   "bedrockSlotToJava: method bedrockSlotToJava",
   "createInventory: method createInventory",
   "javaSlotToBedrock: method javaSlotToBedrock",
@@ -3799,8 +3640,7 @@
   "translateSpecialRequest: method translateSpecialRequest"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/BaseInventoryTranslator.java": [
-  "bedrockSlotToJava: call slotInfoData.getContainerName",
-  "javaSlotToBedrockContainer: number 9"
+  "bedrockSlotToJava: call slotInfoData.getContainerName"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/BeaconInventoryTranslator.java": [
   "BeaconInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
@@ -3809,8 +3649,7 @@
   "createInventory: method createInventory",
   "javaSlotToBedrock: method javaSlotToBedrock",
   "shouldHandleRequestFirst: method shouldHandleRequestFirst",
-  "translateSpecialRequest: method translateSpecialRequest",
-  "updateProperty: packet BlockEntityDataPacket"
+  "translateSpecialRequest: method translateSpecialRequest"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/BrewingInventoryTranslator.java": [
   "BrewingInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
@@ -3835,9 +3674,7 @@
   "CrafterInventoryTranslator: constant CrafterInventoryUpdater.INSTANCE",
   "bedrockSlotToJava: method bedrockSlotToJava",
   "createInventory: method createInventory",
-  "javaSlotToBedrock: number 27",
-  "javaSlotToBedrockContainer: constant BEDROCK_RESULT_SLOT",
-  "javaSlotToBedrockContainer: number 27"
+  "javaSlotToBedrockContainer: constant BEDROCK_RESULT_SLOT"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/CraftingInventoryTranslator.java": [
   "CraftingInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
@@ -3852,17 +3689,13 @@
   "bedrockSlotToJava: method bedrockSlotToJava",
   "createInventory: method createInventory",
   "shouldHandleRequestFirst: method shouldHandleRequestFirst",
-  "translateSpecialRequest: method translateSpecialRequest",
-  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket",
-  "updateProperty: number 5",
-  "updateProperty: number 8"
+  "translateSpecialRequest: method translateSpecialRequest"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/Generic3X3InventoryTranslator.java": [
   "Generic3X3InventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
   "createInventory: method createInventory",
   "javaSlotToBedrockContainer: method javaSlotToBedrockContainer",
-  "openInventory: method openInventory",
-  "openInventory: packet ContainerOpenPacket"
+  "openInventory: method openInventory"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/GrindstoneInventoryTranslator.java": [
   "GrindstoneInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
@@ -3881,7 +3714,6 @@
   "checkNetId: call session.getPlayerInventory",
   "dumpStackRequestDetails: method dumpStackRequestDetails",
   "findTempSlot: constant PLAYER_INVENTORY_SIZE",
-  "findTempSlot: number 8",
   "inventoryTranslator: method inventoryTranslator",
   "rejectRequest: method rejectRequest",
   "translateCraftingRequest: call session.getPlayerInventory",
@@ -3910,8 +3742,7 @@
   "bedrockSlotToJava: method bedrockSlotToJava",
   "shouldHandleRequestFirst: method shouldHandleRequestFirst",
   "shouldRejectItemPlace: method shouldRejectItemPlace",
-  "translateSpecialRequest: method translateSpecialRequest",
-  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket"
+  "translateSpecialRequest: method translateSpecialRequest"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/MerchantInventoryTranslator.java": [
   "MerchantInventoryTranslator: constant UIInventoryUpdater.INSTANCE",
@@ -3931,30 +3762,22 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java": [
   "bedrockSlotToJava: call slotInfoData.getContainerName",
-  "bedrockSlotToJava: number 35",
-  "bedrockSlotToJava: number 9",
   "closeInventory: method closeInventory",
   "createInventory: method createInventory",
-  "javaSlotToBedrockContainer: number 35",
-  "javaSlotToBedrockContainer: number 9",
   "openInventory: call bedrockPosition",
   "openInventory: call containerOpenPacket.setId",
   "openInventory: call session.getPlayerEntity",
   "openInventory: constant ContainerType.INVENTORY",
-  "openInventory: packet ContainerOpenPacket",
   "sendCreativeAction: method sendCreativeAction",
   "translateCreativeRequest: call javaCreativeItem.getId",
   "translateCreativeRequest: call session.sendDownstreamGamePacket",
   "translateCreativeRequest: constant CraftState.DEPRECATED",
   "translateCreativeRequest: constant CraftState.RECIPE_ID",
-  "translateCreativeRequest: packet ServerboundSetCreativeModeSlotPacket",
   "translateRequest: call session.getPlayerEntity",
   "translateRequest: call session.sendDownstreamGamePacket",
   "translateRequest: constant DataComponentTypes.PROFILE",
   "translateRequest: constant Items.PLAYER_HEAD",
-  "translateRequest: packet ServerboundSetCreativeModeSlotPacket",
   "updateCraftingGrid: call getProtocolVersion",
-  "updateCraftingGrid: number 5",
   "updateInventory: constant Items.PLAYER_HEAD",
   "updateSlot: constant Items.PLAYER_HEAD"
  ],
@@ -3962,7 +3785,6 @@
   "ShulkerInventoryTranslator: constant ContainerInventoryUpdater.INSTANCE",
   "ShulkerInventoryTranslator: constant Registries.BLOCK_ENTITIES",
   "ShulkerInventoryTranslator: method ShulkerInventoryTranslator",
-  "ShulkerInventoryTranslator: packet BlockEntityDataPacket",
   "ShulkerInventoryTranslator: text CustomName",
   "closeContainerType: method closeContainerType",
   "javaSlotToBedrockContainer: method javaSlotToBedrockContainer"
@@ -3981,8 +3803,7 @@
   "createInventory: method createInventory",
   "getSlotType: method getSlotType",
   "shouldHandleRequestFirst: method shouldHandleRequestFirst",
-  "translateSpecialRequest: method translateSpecialRequest",
-  "translateSpecialRequest: packet ServerboundContainerButtonClickPacket"
+  "translateSpecialRequest: method translateSpecialRequest"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/ChestInventoryTranslator.java": [
   "javaSlotToBedrockContainer: method javaSlotToBedrockContainer",
@@ -3998,8 +3819,7 @@
   "canUseRealBlock: method canUseRealBlock",
   "closeInventory: constant Vector3i.UNIT_X",
   "openInventory: method openInventory",
-  "prepareInventory: constant Vector3i.UNIT_X",
-  "prepareInventory: packet BlockEntityDataPacket"
+  "prepareInventory: constant Vector3i.UNIT_X"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/chest/SingleChestInventoryTranslator.java": [
   "SingleChestInventoryTranslator: method SingleChestInventoryTranslator",
@@ -4031,8 +3851,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/horse/ChestedHorseInventoryTranslator.java": [
   "bedrockSlotToJava: method bedrockSlotToJava",
-  "javaSlotToBedrock: method javaSlotToBedrock",
-  "updateInventory: number 9"
+  "javaSlotToBedrock: method javaSlotToBedrock"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/inventory/horse/MountInventoryTranslator.java": [
   "bedrockSlotToJava: method bedrockSlotToJava",
@@ -4060,12 +3879,10 @@
   "convertLoreLine: constant ChatColor.DARK_PURPLE",
   "getBedrockItemDefinition: call itemStack.getAmount",
   "getBedrockItemDefinition: constant DataComponentTypes.PROFILE",
-  "getPotionEffectInfo: number 9",
   "translateCustomBlock: method translateCustomBlock",
   "translateCustomItem: method translateCustomItem",
   "translatePlayerHead: method translatePlayerHead",
   "translateToBedrock: call MessageTranslator.convertMessage",
-  "translateToBedrock: call TooltipOptions.hideTooltip",
   "translateToBedrock: call addAdvancedTooltips",
   "translateToBedrock: call builder.tag",
   "translateToBedrock: call nbtBuilder.setCustomName",
@@ -4082,7 +3899,6 @@
   "translateToBedrock: constant Items.PLAYER_HEAD",
   "translateToBedrock: constant NamedTextColor.BLUE",
   "translateToBedrock: constant NbtList.EMPTY",
-  "translateToBedrock: number 1000",
   "translateToBedrock: text ench",
   "translateToBedrock: text item.unbreakable",
   "translateToJava: constant Items.AIR_ID"
@@ -4144,15 +3960,13 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/SkullBlockEntityTranslator.java": [
   "putSkull: constant Flag.NEIGHBORS",
-  "putSkull: constant Flag.NETWORK",
-  "putSkull: packet UpdateBlockPacket"
+  "putSkull: constant Flag.NETWORK"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/StructureBlockBlockEntityTranslator.java": [
   "getBlockEntityTag: constant Vector3i.ZERO"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockAnimateTranslator.java": [
-  "translate: constant ServerboundPunchPacket.INSTANCE",
-  "translate: number 0.5"
+  "translate: constant ServerboundPunchPacket.INSTANCE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockBlockPickRequestTranslator.java": [
   "translate: constant Blocks.AIR"
@@ -4210,31 +4024,8 @@
   "translate: constant Properties.POWERED",
   "translate: constant ServerboundPunchPacket.INSTANCE",
   "translate: constant Vector3i.ZERO",
-  "translate: number 0.00001",
-  "translate: number 0.375",
-  "translate: number 0.5",
-  "translate: number 0.6875",
-  "translate: number 1.0000001",
-  "translate: number 110",
-  "translate: number 135",
-  "translate: number 16",
-  "translate: number 4",
-  "translate: number 45",
-  "translate: number 5",
-  "translate: number 6",
-  "translate: packet ContainerOpenPacket",
-  "translate: packet LevelSoundEventPacket",
-  "translate: packet ServerboundContainerClickPacket",
-  "translate: packet ServerboundPlayerActionPacket",
-  "translate: packet ServerboundUseItemOnPacket",
   "translate: text head",
-  "useItem: call playerInventory.getOffsetForHotbar",
-  "useItem: number 36",
-  "useItem: number 9"
- ],
- "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockPacketViolationWarningTranslator.java": [
-  "sanitize: number 126",
-  "sanitize: number 32"
+  "useItem: call playerInventory.getOffsetForHotbar"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockServerSettingsRequestTranslator.java": [
   "translate: call formCache.closeForms"
@@ -4249,14 +4040,10 @@
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockInteractTranslator.java": [
   "translate: call session.isSneaking",
   "translate: call session.scheduleInEventLoop",
-  "translate: constant Vector3d.ZERO",
-  "translate: packet ServerboundPlayerCommandPacket"
+  "translate: constant Vector3d.ZERO"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockPlayerActionTranslator.java": [
   "translate: call session.getEntityCache"
- ],
- "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetPlayerGameTypeTranslator.java": [
-  "translate: number 5"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetPlayerInventoryOptionsTranslator.java": [
   "translate: constant GameMode.CREATIVE"
@@ -4272,9 +4059,7 @@
   "translate: call entity.javaId",
   "translate: call session.getGameMode",
   "translate: constant GameMode.SPECTATOR",
-  "translate: constant ServerboundClientTickEndPacket.INSTANCE",
-  "translate: packet ServerboundPlayerAbilitiesPacket",
-  "translate: packet ServerboundSpectatorActionPacket"
+  "translate: constant ServerboundClientTickEndPacket.INSTANCE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCodeOfConductTranslator.java": [
   "showCodeOfConductForm: method showCodeOfConductForm"
@@ -4289,20 +4074,10 @@
   "CommandBuilderContext.getTeams: method getTeams",
   "handleResource: method handleResource",
   "handleResource: text minecraft:worldgen/biome",
-  "translate: constant PlatformType.STANDALONE",
-  "translate: number 950"
- ],
- "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java": [
-  "translate: number 16",
-  "translate: number 24",
-  "translate: number 255",
-  "translate: number 3",
-  "translate: number 8",
-  "translate: packet UnknownPacket"
+  "translate: constant PlatformType.STANDALONE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomQueryTranslator.java": [
-  "translate: method translate",
-  "translate: packet ServerboundCustomQueryAnswerPacket"
+  "translate: method translate"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaDisguisedChatTranslator.java": [
   "translate: call packet.getName"
@@ -4310,15 +4085,13 @@
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaFinishConfigurationTranslator.java": [
   "translate: call initializeBedrockTrimRecipes",
   "translate: call session.getWorldCache",
-  "translate: constant Action.REMOVE",
-  "translate: packet PlayerListPacket"
+  "translate: constant Action.REMOVE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaGameRuleValuesTranslator.java": [
   "translate: method translate"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaLoginFinishedTranslator.java": [
   "translate: method translate",
-  "translate: packet ServerboundCustomPayloadPacket",
   "translate: text brand"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaLoginTranslator.java": [
@@ -4365,13 +4138,11 @@
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaEntityEventTranslator.java": [
   "translate: call isHolding",
   "translate: call playSoundPacket.setPitch",
-  "translate: call updateSlot",
-  "translate: number 45"
+  "translate: call updateSlot"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaEntityPositionSyncTranslator.java": [
   "translate: call packet.getXRot",
-  "translate: call packet.getYRot",
-  "translate: number 4096"
+  "translate: call packet.getYRot"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosRotTranslator.java": [
   "translate: constant Vector3d.ZERO"
@@ -4389,15 +4160,13 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerInfoRemoveTranslator.java": [
   "translate: call entry.setAction",
-  "translate: constant Action.REMOVE",
-  "translate: packet PlayerListPacket"
+  "translate: constant Action.REMOVE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerInfoUpdateTranslator.java": [
   "translate: call entry.getProfile",
   "translate: call playerListEntry.setAction",
   "translate: constant Action.ADD",
-  "translate: constant Action.REMOVE",
-  "translate: packet PlayerListPacket"
+  "translate: constant Action.REMOVE"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java": [
   "acceptTeleport: call session.sendDownstreamGamePacket",
@@ -4464,14 +4233,11 @@
   "translate: constant NbtType.STRING",
   "translate: constant POSITIVE",
   "translate: constant PlatformType.SPIGOT",
-  "translate: packet BlockEntityDataPacket",
   "translate: text animation",
   "translate: text sherds"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaChunkBatchFinishedTranslator.java": [
-  "translate: call session.sendDownstreamGamePacket",
-  "translate: number 20",
-  "translate: packet ServerboundChunkBatchReceivedPacket"
+  "translate: call session.sendDownstreamGamePacket"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaCooldownTranslator.java": [
   "translate: constant BuiltInJavaRegistries.ITEM"
@@ -4479,8 +4245,7 @@
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaGameEventTranslator.java": [
   "translate: call arrowSoundPacket.setPitch",
   "translate: call session.getPlayerInventory",
-  "translate: constant FIRST_TIME",
-  "translate: packet SetPlayerGameTypePacket"
+  "translate: constant FIRST_TIME"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java": [
   "translate: call Unpooled.buffer",
@@ -4493,10 +4258,6 @@
   "translate: constant BlockStorage.SIZE",
   "translate: constant EMPTY_CHUNK_SECTION_SIZE",
   "translate: constant SingletonBitArray.INSTANCE",
-  "translate: number 31",
-  "translate: number 5",
-  "translate: number 64",
-  "translate: number 8",
   "translate: text profile"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelEventTranslator.java": [
@@ -4514,8 +4275,7 @@
   "translate: constant WEST"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaMapItemDataTranslator.java": [
-  "translate: constant Vector3i.ZERO",
-  "translate: number 255"
+  "translate: constant Vector3i.ZERO"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaSectionBlocksUpdateTranslator.java": [
   "FLAG_ALL: constant Flag.NEIGHBORS",
@@ -4529,9 +4289,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/title/JavaSetTitlesAnimationTranslator.java": [
   "translate: call titlePacket.setText",
-  "translate: constant Type.TIMES",
-  "translate: number 50",
-  "translate: packet SetTitlePacket"
+  "translate: constant Type.TIMES"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/sound/block/BucketSoundInteractionTranslator.java": [
   "translate: text water["
@@ -4563,11 +4321,9 @@
   "endsWith: method endsWith",
   "getStyleFromNbtMap: constant NamedTextColor.NAMES",
   "getStyleFromNbtMap: method getStyleFromNbtMap",
-  "handleChatPacket: number 3",
   "setFormattingFlag: method setFormattingFlag",
   "withoutColor: method withoutColor",
-  "wrapLine: constant ChatColor.ESCAPE",
-  "wrapLine: number 16"
+  "wrapLine: constant ChatColor.ESCAPE"
  ],
  "core/src/main/java/org/geysermc/geyser/util/AssetUtils.java": [
   "addTask: method addTask",
@@ -4585,8 +4341,6 @@
   "restoreCorrectBlockAndItem: call blockState.javaId"
  ],
  "core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java": [
-  "EMPTY_CHUNK_PAYLOAD_CACHE: number 3",
-  "sendEmptyChunk: number 127",
   "squareToCircle: constant MathUtils.SQRT_OF_TWO",
   "static: constant SingletonBitArray.INSTANCE",
   "updateBlock: call blockState.javaId",
@@ -4600,9 +4354,6 @@
   "save: call Files.writeString",
   "saveCodeOfConductAccepted: method saveCodeOfConductAccepted",
   "trySave: method trySave"
- ],
- "core/src/main/java/org/geysermc/geyser/util/ColorUtils.java": [
-  "argbOpaque: number 4278190080"
  ],
  "core/src/main/java/org/geysermc/geyser/util/CpuUtils.java": [
   "tryGetProcessorName: text /proc/cpuinfo",
@@ -4689,14 +4440,7 @@
   "createUnusableSpaceBlock: constant ChatColor.RESET",
   "displayInventory: call holder.prepareInventory",
   "findAvailableWorldSpace: call dimension.height",
-  "findAvailableWorldSpace: call flatPlayerPosition.down",
   "findAvailableWorldSpace: constant Vector3i.UP",
-  "getClickForHotbarSwap: number 3",
-  "getClickForHotbarSwap: number 4",
-  "getClickForHotbarSwap: number 5",
-  "getClickForHotbarSwap: number 6",
-  "getClickForHotbarSwap: number 7",
-  "getClickForHotbarSwap: number 8",
   "getTotemOfUndying: method getTotemOfUndying",
   "getUpgradeTemplate: method getUpgradeTemplate",
   "isEmpty: call itemStack.getId",
@@ -4722,8 +4466,7 @@
   "encryptPlayerConnection: method encryptPlayerConnection",
   "refusedByBinding: method refusedByBinding",
   "refusedByBinding: text geyser.network.remote.invalid_xbox_account",
-  "startEncryptionHandshake: method startEncryptionHandshake",
-  "startEncryptionHandshake: packet ServerToClientHandshakePacket"
+  "startEncryptionHandshake: method startEncryptionHandshake"
  ],
  "core/src/main/java/org/geysermc/geyser/util/MathUtils.java": [
   "chunkPositionToLong: method chunkPositionToLong",
@@ -4740,7 +4483,6 @@
   "nullableKey: method nullableKey"
  ],
  "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java": [
-  "NewsHandler: number 30",
   "activateNews: method activateNews",
   "addNews: method addNews",
   "checkNews: method checkNews",
@@ -4753,9 +4495,7 @@
   "batchSendPlayerList: call Math.min",
   "buildEntryManually: call session.getPlayerEntity",
   "buildEntryManually: constant Color.LIGHT_GRAY",
-  "buildEntryManually: packet PlayerListPacket",
   "forSkullPlayerEntity: constant Color.LIGHT_GRAY",
-  "forSkullPlayerEntity: packet PlayerListPacket",
   "sendSkinUsingPlayerList: call listPacket.getEntries",
   "sendSkinUsingPlayerList: constant Action.ADD",
   "shouldLimitPlayerListEntries: call session.platform",
@@ -4777,11 +4517,6 @@
   "get: method get"
  ],
  "core/src/main/java/org/geysermc/geyser/util/StatisticsUtils.java": [
-  "buildAndSendStatisticsMenu: number 3",
-  "buildAndSendStatisticsMenu: number 4",
-  "buildAndSendStatisticsMenu: number 5",
-  "buildAndSendStatisticsMenu: number 6",
-  "buildAndSendStatisticsMenu: number 8",
   "buildAndSendStatisticsMenu: text block.minecraft.",
   "getItemTranslateKey: method getItemTranslateKey",
   "translate: call translateEntry"
@@ -4800,19 +4535,12 @@
  "core/src/main/java/org/geysermc/geyser/util/WebUtils.java": [
   "checkResponseCode: method checkResponseCode",
   "connectionToString: method connectionToString",
-  "downloadRemotePack: number 10000",
-  "downloadRemotePack: number 400",
   "findSrvRecord: call ctx.getAttributes",
-  "getBody: number 10000",
-  "getJson: number 10000",
   "getLineStream: method getLineStream",
   "inputStreamToString: method inputStreamToString",
   "postForm: text Content-Type",
   "postJson: constant URI",
-  "postJson: number 10000",
-  "postJson: number 400",
-  "postJson: text Content-Type",
-  "toHttps: number 7"
+  "postJson: text Content-Type"
  ],
  "core/src/main/java/org/geysermc/geyser/util/metrics/MetricsPlatform.java": [
   "disableRelocateCheck: constant PlatformType.FABRIC",

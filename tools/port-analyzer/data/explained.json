@@ -146,7 +146,7 @@
    "item.fireworks.name"
   ],
   "reason": "crates/geyserite-core/src/registry/populator/item.rs puts the name together from armor_stand and fireworks",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "GeyserWaypoint",
@@ -402,7 +402,7 @@
   "kind": "condition",
   "value": "components=null / not components=null",
   "reason": "stops the start if Geyser's own resource lacks an item. Rust takes the components that are there, from the same file",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "SkinManager",
@@ -715,39 +715,11 @@
   "java": "82a6abb40cbd9815"
  },
  {
-  "class": "AssetUtils",
-  "kind": "text",
-  "value": [
-   "geyser.locale.fail.latest_version",
-   "geyser.locale.fail.asset_cache",
-   "geyser.locale.download.en_us",
-   "geyser.locale.download.en_us.done",
-   "geyser.locale.fail.en_us"
-  ],
-  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
-  "gap": true,
-  "java": "f5baa613e2c73a08"
- },
- {
   "class": "MinecraftLocale",
   "kind": "text",
-  "value": [
-   "geyser.locale.fail.invalid",
-   "geyser.locale.fail.missing",
-   "geyser.locale.fail.file",
-   "geyser.locale.fail.json"
-  ],
-  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
-  "gap": true,
+  "value": "geyser.locale.fail.file",
+  "reason": "Java can't get to this text: Files.newInputStream throws a NoSuchFileException, which is no FileNotFoundException",
   "java": "6cd9e9fbee489a1f"
- },
- {
-  "class": "JavaAddEntityTranslator",
-  "kind": "text",
-  "value": "geyser.entity.player.failed_list",
-  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
-  "gap": true,
-  "java": "2e4d641bdd2a0ff4"
  },
  {
   "class": [
@@ -1040,13 +1012,6 @@
   "java": "72293456b5dec676"
  },
  {
-  "class": "NetherNetConnectionStats",
-  "kind": "text",
-  "reason": "/geyser nethernet stats leaves out retransmit timeout, windows, retransmissions and gap reports, as the WebRTC library doesn't tell them",
-  "gap": true,
-  "java": "ef5fe4d3c7d26587"
- },
- {
   "class": "GeyserSessionAdapter",
   "member": "packetError",
   "kind": "text",
@@ -1060,24 +1025,6 @@
   "kind": "text",
   "reason": "text of an exception that is always caught, ClickLimitReached in Rust",
   "java": "24ca10eb8545160d"
- },
- {
-  "class": "GeyserStandaloneBootstrap",
-  "member": "main",
-  "kind": "text",
-  "value": "geyser.bootstrap.args.config_specified",
-  "reason": "Java says which config file it uses after -c, arguments.rs says nothing",
-  "gap": true,
-  "java": "3bdb72c4c37c164a"
- },
- {
-  "class": "ConfigLoader",
-  "member": "load",
-  "kind": "text",
-  "value": "geyser.config.failed",
-  "reason": "Java logs this text in the language of the server, the port has an English one of its own",
-  "gap": true,
-  "java": "b90508eb08129bd5"
  },
  {
   "class": "NewsItemMessage",
@@ -1415,15 +1362,6 @@
   "kind": "text",
   "reason": "for a player who isn't logged in. refuses_login in session/lifecycle.rs logs the empty name",
   "java": "774862a637867c79"
- },
- {
-  "class": "GeyserSession",
-  "member": "authenticateWithAuthChain",
-  "kind": "text",
-  "value": "mcProfile",
-  "reason": "saved-auth-chains.json of a Geyser for Java can't be read, whatever its version, so its players log in once more",
-  "gap": true,
-  "java": "86e12708a2926adc"
  },
  {
   "class": "GeyserSession",
@@ -2059,7 +1997,7 @@
    "bedrock/item_components.%s.nbt"
   ],
   "reason": "read_java_items and read_bedrock_items in item_table.rs, which makes tables/items.bin",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "ItemRegistryPopulator",
@@ -2070,7 +2008,7 @@
    "includedInCreativeInventory"
   ],
   "reason": "item_table.rs numbers the items of the creative menu, custom_content.rs puts the custom blocks next to them",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "ItemRegistryPopulator",
@@ -2078,7 +2016,7 @@
   "kind": "constant",
   "value": "CUSTOM_SKULLS",
   "reason": "custom_content.rs gets them from sorted_custom_skulls",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "ItemRegistryPopulator",
@@ -2086,7 +2024,7 @@
   "kind": "call",
   "value": "registerSkullItem",
   "reason": "skull_item in custom_content.rs",
-  "java": "986018becd61d935"
+  "java": "673b6d0aebf751dd"
  },
  {
   "class": "TagRegistryPopulator",
@@ -2376,5 +2314,826 @@
   "value": "VERSION",
   "reason": "get_user_agent names this port, Geyserite and the version of the crate, and both clients of web_utils.rs send it with every request",
   "java": "935e0aa5989874a8"
+ },
+ {
+  "class": "GeyserItemStack",
+  "member": "has",
+  "kind": "call",
+  "reason": "has_component in item_stack.rs asks for the one component, and doesn't put all of them together first",
+  "java": "7000ca48e8609ccb"
+ },
+ {
+  "class": "Item",
+  "member": "gatherComponents",
+  "kind": "call",
+  "value": "getDataComponents",
+  "reason": "item_stack.rs looks into the components of the session, those of the item and its changes one after the other",
+  "java": "75a1a361e0085a65"
+ },
+ {
+  "class": "ClickPlan",
+  "member": "reportedSlots",
+  "kind": "constant",
+  "value": "EMPTY_SET",
+  "reason": "an empty BTreeSet",
+  "java": "872fa06ce1923b37"
+ },
+ {
+  "class": "GameRuleCategory",
+  "member": "label",
+  "kind": "constant",
+  "value": "YELLOW",
+  "reason": "the style that Java sets after the color replaces it, so the label is only bold",
+  "java": "c24a6c3fc17671e0"
+ },
+ {
+  "class": "BedrockPingHandler",
+  "member": "onQuery",
+  "kind": "call",
+  "value": "parse",
+  "reason": "only passthroughs of plugins look at the name that a client pinged. That of Standalone leaves it out",
+  "java": "95a0f48c561f4c9a"
+ },
+ {
+  "class": "UpstreamPacketHandler",
+  "member": "handle",
+  "kind": "call",
+  "value": "disconnect",
+  "reason": "leave in resource_packs.rs, with the same texts",
+  "java": "e4937644064c1fa9"
+ },
+ {
+  "class": "SkullResourcePackManager",
+  "member": "truncateHash",
+  "kind": "call",
+  "value": "min",
+  "reason": "char_indices().nth(32), and the whole hash if it is shorter",
+  "java": "589ad6ac25f7a473"
+ },
+ {
+  "class": [
+   "SoundRegistryLoader",
+   "UtilMappings",
+   "AssetUtils"
+  ],
+  "kind": "call",
+  "value": "parse",
+  "reason": "serde_json reads the file",
+  "java": "df42344d371d693"
+ },
+ {
+  "class": "Scoreboard",
+  "member": "registerNewObjective",
+  "kind": "constant",
+  "value": "SHOW_SCOREBOARD_LOGS",
+  "reason": "log_duplicate_objective in set_objective.rs asks for it",
+  "java": "4b322e193dbc70b4"
+ },
+ {
+  "class": "InventoryTranslator",
+  "member": "translateAutoCraftingRequest",
+  "kind": "call",
+  "value": "sendDownstreamGamePacket",
+  "reason": "the session sends the ServerboundPlaceRecipePacket, in session/inventory.rs",
+  "java": "bd7c6976f069e333"
+ },
+ {
+  "class": "JukeboxInventoryTranslator",
+  "member": "updateProperty",
+  "kind": "constant",
+  "reason": "update_jukebox in chest.rs",
+  "java": "aae152f5b041a186"
+ },
+ {
+  "class": "JukeboxInventoryTranslator",
+  "member": "updateProperty",
+  "kind": "call",
+  "reason": "update_jukebox in chest.rs",
+  "java": "aae152f5b041a186"
+ },
+ {
+  "class": "JukeboxInventoryTranslator",
+  "member": "updateProperty",
+  "kind": "text",
+  "reason": "update_jukebox in chest.rs",
+  "java": "aae152f5b041a186"
+ },
+ {
+  "class": "BrushableBlockEntityTranslator",
+  "member": "translateTag",
+  "kind": "call",
+  "value": "block",
+  "reason": "brushable.rs asks the state for the name of its block",
+  "java": "4e8597b10b1e840a"
+ },
+ {
+  "class": "JavaContainerSetSlotTranslator",
+  "member": "updateCraftingGrid",
+  "kind": "call",
+  "value": "inventory",
+  "reason": "container_set_slot.rs has the inventory of the holder from the start",
+  "java": "fbbbad59de5a6abb"
+ },
+ {
+  "class": "WebUtils",
+  "member": "downloadRemotePack",
+  "kind": "number",
+  "value": "3",
+  "reason": "the lines of the file about a pack are fields with names in web_utils.rs",
+  "java": "6cb61ef731f06b8f"
+ },
+ {
+  "class": "Bootstraps",
+  "kind": "constant",
+  "reason": "rak-rs binds every socket with SO_REUSEPORT, and the start fails with the error if the system doesn't have it. Java tries it with a socket that it throws away",
+  "java": "71ea30030d5d9d3c"
+ },
+ {
+  "class": "Bootstraps",
+  "kind": "method",
+  "reason": "bind_sockets in rak-rs. There is no Netty bootstrap to prepare, and Rust doesn't run on a Linux before 3.9",
+  "java": "71ea30030d5d9d3c"
+ },
+ {
+  "class": "Bootstraps",
+  "kind": "text",
+  "reason": "the version of the kernel, which Rust needs to be newer than 3.9 anyway",
+  "java": "71ea30030d5d9d3c"
+ },
+ {
+  "class": "StatisticsCommand",
+  "kind": "packet",
+  "reason": "request_statistics of the session sends it",
+  "java": "ef24f2f49d7ba1d2"
+ },
+ {
+  "class": [
+   "AbstractHorseEntity",
+   "CamelEntity"
+  ],
+  "kind": "packet",
+  "reason": "play_eating sends the event with the item",
+  "java": "9f5af67eda48c982"
+ },
+ {
+  "class": [
+   "PiglinEntity",
+   "SulfurCubeEntity"
+  ],
+  "kind": "packet",
+  "reason": "send_main_hand and send_hand in living.rs",
+  "java": "567071371ba032b3"
+ },
+ {
+  "class": "AvatarEntity",
+  "kind": "packet",
+  "reason": "show_emote in api_view.rs sends the EmotePacket",
+  "java": "1af169a24c14fb8e"
+ },
+ {
+  "class": [
+   "PlayerEntity",
+   "SessionPlayerEntity"
+  ],
+  "kind": "packet",
+  "reason": "send_attributes in session_attributes.rs",
+  "java": "6bce0bac7cca3119"
+ },
+ {
+  "class": [
+   "BoatVehicleComponent",
+   "VehicleComponent"
+  ],
+  "kind": "packet",
+  "reason": "send_vehicle_move of the session",
+  "java": "49daf22808c71fa6"
+ },
+ {
+  "class": "SessionLoadResourcePacksEventImpl",
+  "kind": "packet",
+  "reason": "the event gives the entries of the packet, and resource_packs.rs puts them into it",
+  "java": "edfb7b71cfa1e2e5"
+ },
+ {
+  "class": "UpstreamPacketHandler",
+  "member": "handle",
+  "kind": "packet",
+  "value": "ResourcePackStackPacket",
+  "reason": "ordered_packs of the event gives the entries of the packet, and resource_packs.rs sends it",
+  "java": "e4937644064c1fa9"
+ },
+ {
+  "class": [
+   "ClickPlan",
+   "PlayerInventoryTranslator"
+  ],
+  "kind": "packet",
+  "value": "ServerboundSetCreativeModeSlotPacket",
+  "reason": "send_creative_item of the session",
+  "java": "20b49cf0308ba5df"
+ },
+ {
+  "class": "AnvilInventoryUpdater",
+  "kind": "packet",
+  "reason": "send_slot in inventory_updater.rs",
+  "java": "b9fb11e42df8b0c5"
+ },
+ {
+  "class": [
+   "GeyserNetwork",
+   "JavaCustomPayloadTranslator"
+  ],
+  "kind": "packet",
+  "reason": "send_raw_packet has the number and the bytes of a packet that nobody knows",
+  "java": "85d12bb1f4e48cc9"
+ },
+ {
+  "class": "RakConnectionRequestHandler",
+  "kind": "packet",
+  "reason": "rak-rs writes the answer to its socket",
+  "java": "17a329203d82fef"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "disableBlocking",
+  "kind": "packet",
+  "reason": "send_player_action of the session",
+  "java": "d5c1b2c26faade67"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "playSoundEvent",
+  "kind": "packet",
+  "reason": "play_sound_event in sound.rs",
+  "java": "a3f32c39dd962b93"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "sendRegistryDefinitions",
+  "kind": "packet",
+  "reason": "session/camera/view.rs puts the presets into the packet",
+  "java": "1628fc66d33daf4"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "tick",
+  "kind": "packet",
+  "reason": "flush_queued_immediately_packets has the bytes of the packets",
+  "java": "ed95d2e1db03bc84"
+ },
+ {
+  "class": "PistonCache",
+  "kind": "packet",
+  "reason": "send_motion of the player entity",
+  "java": "c445c1d21b4f8314"
+ },
+ {
+  "class": [
+   "BeaconInventoryTranslator",
+   "ShulkerInventoryTranslator",
+   "DoubleChestInventoryTranslator",
+   "ItemFrameEntity"
+  ],
+  "kind": "packet",
+  "reason": "update_block_entity in block_entity_utils.rs",
+  "java": "7829f5c1f29c899d"
+ },
+ {
+  "class": "JavaBlockEventTranslator",
+  "kind": "packet",
+  "value": "BlockEntityDataPacket",
+  "reason": "update_block_entity in block_entity_utils.rs",
+  "java": "a31965f7d4b2b70b"
+ },
+ {
+  "class": [
+   "EnchantingInventoryTranslator",
+   "LoomInventoryTranslator",
+   "StonecutterInventoryTranslator"
+  ],
+  "kind": "packet",
+  "reason": "send_container_button_click of the session",
+  "java": "c6ad40f0a50d141e"
+ },
+ {
+  "class": "Generic3X3InventoryTranslator",
+  "kind": "packet",
+  "reason": "open_inventory in inventory/holder/block.rs",
+  "java": "e321f7f08e3d5a9b"
+ },
+ {
+  "class": "PlayerInventoryTranslator",
+  "member": "openInventory",
+  "kind": "packet",
+  "reason": "ContainerOpenPacket::for_block",
+  "java": "b5936e09bee0c4cb"
+ },
+ {
+  "class": "SkullBlockEntityTranslator",
+  "kind": "packet",
+  "reason": "the cache of heads sends the block",
+  "java": "7d4b63b4038d1a23"
+ },
+ {
+  "class": "BedrockInventoryTransactionTranslator",
+  "kind": "packet",
+  "reason": "the packets are sent by helpers: send_player_action of the session, ClickPlan for a click, open_inventory for the window of a horse, play_sound_event",
+  "java": "b06133b44c0dab34"
+ },
+ {
+  "class": "BedrockInteractTranslator",
+  "kind": "packet",
+  "reason": "send_player_command of the session",
+  "java": "8244b41e28b84311"
+ },
+ {
+  "class": "BedrockPlayerAuthInputTranslator",
+  "kind": "packet",
+  "reason": "the session sends whether the player flies, and whom a spectator looks through",
+  "java": "ec1b36fc9cffcb4b"
+ },
+ {
+  "class": "JavaCustomQueryTranslator",
+  "kind": "packet",
+  "reason": "java_login_handler.rs answers it during the login",
+  "java": "9dbb7ede07a85d4e"
+ },
+ {
+  "class": "JavaLoginFinishedTranslator",
+  "kind": "packet",
+  "reason": "plugin_message_utils.rs has the bytes of the brand",
+  "java": "9f879f0c79863817"
+ },
+ {
+  "class": [
+   "JavaFinishConfigurationTranslator",
+   "JavaPlayerInfoRemoveTranslator",
+   "JavaPlayerInfoUpdateTranslator",
+   "PlayerListUtils"
+  ],
+  "kind": "packet",
+  "reason": "util/player_list_utils.rs makes the packets of the player list",
+  "java": "39e2670a6d88873"
+ },
+ {
+  "class": "JavaChunkBatchFinishedTranslator",
+  "kind": "packet",
+  "reason": "session/slow_client.rs answers when the client has the chunks",
+  "java": "4aabcd8a6e217d70"
+ },
+ {
+  "class": "JavaGameEventTranslator",
+  "kind": "packet",
+  "reason": "set_game_mode of the session sends it",
+  "java": "34a3224ffe5472ff"
+ },
+ {
+  "class": "JavaSetTitlesAnimationTranslator",
+  "kind": "packet",
+  "reason": "synchronize_correct_title_times in world_cache.rs",
+  "java": "8f188dd156f92d1e"
+ },
+ {
+  "class": "LoginEncryptionUtils",
+  "kind": "packet",
+  "reason": "send_handshake_and_enable_encryption of the session",
+  "java": "f5b0601cb332b68"
+ },
+ {
+  "class": [
+   "ServerTransferEvent",
+   "GeyserSession"
+  ],
+  "kind": "number",
+  "value": "65535",
+  "reason": "the limit of a u16, or that of the rain in the same calculation",
+  "java": "4e9891c69687c5a9"
+ },
+ {
+  "class": "CustomItemBedrockOptions",
+  "kind": "number",
+  "reason": "Rust takes the color as one number, and Java has two more ways to give it",
+  "java": "55cb09f71d020cda"
+ },
+ {
+  "class": "AesCipher",
+  "kind": "number",
+  "reason": "the 0x21 between the two parts is the '!' that floodgate.rs splits at",
+  "java": "b155b20fbe4b3060"
+ },
+ {
+  "class": "GeyserImpl",
+  "member": "initialize",
+  "kind": "number",
+  "reason": "milliseconds in a second, which Duration has",
+  "java": "34449f0d71856af6"
+ },
+ {
+  "class": "Entity",
+  "kind": "number",
+  "reason": "the same bit is 0x80 in base.rs",
+  "java": "f0e2db4cc7047ec1"
+ },
+ {
+  "class": [
+   "LivingEntity",
+   "MinecartEntity"
+  ],
+  "kind": "number",
+  "reason": "64 blocks, MAX_LERP_DISTANCE_SQUARED",
+  "java": "367232c4843627bb"
+ },
+ {
+  "class": "TextDisplayEntity",
+  "kind": "number",
+  "reason": "the same color in another way to write it, or its four bytes",
+  "java": "948bb2505636ca9d"
+ },
+ {
+  "class": "AvatarEntity",
+  "kind": "number",
+  "reason": "u8::MAX, all parts of the skin",
+  "java": "1af169a24c14fb8e"
+ },
+ {
+  "class": [
+   "BoatVehicleComponent",
+   "VehicleComponent"
+  ],
+  "kind": "number",
+  "reason": "the same number with another type behind it",
+  "java": "49daf22808c71fa6"
+ },
+ {
+  "class": "CameraValidation",
+  "kind": "number",
+  "reason": "camera.rs of geyserite-api has the same limits",
+  "java": "ffb391537c03e2ff"
+ },
+ {
+  "class": "GeyserCameraData",
+  "kind": "number",
+  "reason": "nanoseconds in a second, which Duration has",
+  "java": "4fcef80a463f1eff"
+ },
+ {
+  "class": [
+   "GeyserCameraFade",
+   "GeyserCameraPosition"
+  ],
+  "kind": "number",
+  "reason": "camera.rs of geyserite-api has the same limits",
+  "java": "9bb80ac90df057ed"
+ },
+ {
+  "class": "EnchantingContainer",
+  "kind": "number",
+  "reason": "the length of the array of the options",
+  "java": "b3d1c6dc08f0f1eb"
+ },
+ {
+  "class": "ClickPlan",
+  "kind": "number",
+  "reason": "the nine keys of the hotbar: SwapToHotbar has the number of the slot",
+  "java": "67a8ff61874852ef"
+ },
+ {
+  "class": "GeyserShapelessRecipe",
+  "kind": "number",
+  "reason": "the slots of a furnace in the order of an enum",
+  "java": "907477150d075e53"
+ },
+ {
+  "class": "RecipeUtil",
+  "kind": "number",
+  "reason": "cartography recipes, finish_configuration.rs has the same numbers",
+  "java": "8ce8cf11ca7e6a03"
+ },
+ {
+  "class": [
+   "CrafterInventoryUpdater",
+   "InventoryUpdater",
+   "BaseInventoryTranslator",
+   "CrafterInventoryTranslator",
+   "PlayerInventoryTranslator",
+   "ChestedHorseInventoryTranslator"
+  ],
+  "kind": "number",
+  "reason": "ranges of slots, which Rust writes in another way. The answers of Java in tests/oracle/slots.tsv.gz are the same for every slot of every window",
+  "java": "ea9a2e907714a27d"
+ },
+ {
+  "class": "RabbitVariant",
+  "kind": "number",
+  "reason": "the ID of the killer rabbit, in the table of the variants",
+  "java": "25a13e96a68e3e5d"
+ },
+ {
+  "class": "Item",
+  "kind": "number",
+  "reason": "64 as the largest stack of Bedrock",
+  "java": "9a9b16a5e8d36808"
+ },
+ {
+  "class": "PotionItem",
+  "kind": "number",
+  "reason": "the lengths of `long_` and `strong_`, which strip_prefix takes away",
+  "java": "5369ddac6fb2072"
+ },
+ {
+  "class": "FireworkColor",
+  "kind": "number",
+  "reason": "the table of level/firework_color.rs has the colors with six digits",
+  "java": "280262db87fb9c9"
+ },
+ {
+  "class": "GeyserCustomBlockData",
+  "kind": "number",
+  "reason": "how many values a property may have before there is a warning",
+  "java": "a926b188922e0b38"
+ },
+ {
+  "class": [
+   "CustomBiomeResourcePackManager",
+   "SkullResourcePackManager"
+  ],
+  "kind": "number",
+  "reason": "the bytes of a color or a picture, which Rust has one by one",
+  "java": "1bbb1f71e3b54f1d"
+ },
+ {
+  "class": "ResourcePackLoader",
+  "kind": "number",
+  "reason": "one hour, which Duration has",
+  "java": "6c153fa3f33838fa"
+ },
+ {
+  "class": "BlockMappingsReader_v1",
+  "kind": "number",
+  "reason": "a start value that every box is smaller or larger than. Rust begins with the first box",
+  "java": "a77dc3a2f2a7b636"
+ },
+ {
+  "class": "CustomSkull",
+  "kind": "number",
+  "reason": "the numbers 0 to 6 and 0 to 2 are ranges, and west is 3 as well",
+  "java": "f4dbcc762cd9e247"
+ },
+ {
+  "class": [
+   "ScoreboardUpdater",
+   "BookEditCache",
+   "DialogHolder",
+   "SkinProvider"
+  ],
+  "kind": "number",
+  "value": [
+   "1000",
+   "60000",
+   "5000"
+  ],
+  "reason": "milliseconds, which Duration has",
+  "java": "beb798124d627316"
+ },
+ {
+  "class": "SkinProvider",
+  "member": "requestImage",
+  "kind": "number",
+  "reason": "the bits of what is opaque. Rust has a byte for it",
+  "java": "17521786759cb88f"
+ },
+ {
+  "class": "GeyserSession",
+  "member": "updateTickingState",
+  "kind": "number",
+  "reason": "milliseconds in a second",
+  "java": "2dbf167534a8199a"
+ },
+ {
+  "class": "GeyserWaypoint",
+  "kind": "number",
+  "reason": "a color without what is opaque",
+  "java": "5ac429e8b9e37593"
+ },
+ {
+  "class": "WaypointUpdateFlags",
+  "kind": "number",
+  "reason": "a bit in the flags, whose numbers are in update_flags",
+  "java": "17a41e5067d11bd4"
+ },
+ {
+  "class": [
+   "LegacySkinUploader",
+   "SkinConversionUploader",
+   "SkinConversionWatcher"
+  ],
+  "kind": "number",
+  "reason": "the same time or status as a Duration or a name",
+  "java": "96a51186046e9371"
+ },
+ {
+  "class": "ChatColor",
+  "kind": "number",
+  "reason": "the escape character is \\x1b",
+  "java": "bcff3f796f5e41f5"
+ },
+ {
+  "class": "GeyserLocale",
+  "kind": "number",
+  "reason": "the places of the two parts of a locale, which Rust splits at the line between them",
+  "java": "4b3484c7740ee71b"
+ },
+ {
+  "class": "SolidCollision",
+  "kind": "number",
+  "reason": "the middle of a block, in the numbers of its box",
+  "java": "ebe014f5d5cedd6"
+ },
+ {
+  "class": [
+   "DoorCollision",
+   "GlassPaneAndBarsCollision"
+  ],
+  "kind": "number",
+  "reason": "places in the list of the boxes",
+  "java": "af8e4eccd20902eb"
+ },
+ {
+  "class": "AnvilInventoryTranslator",
+  "kind": "number",
+  "reason": "the number of slots of the window",
+  "java": "5bbe1d507fd780fb"
+ },
+ {
+  "class": "EnchantingInventoryTranslator",
+  "kind": "number",
+  "reason": "the ranges 4..=6 and 7..=9 of the properties",
+  "java": "c27376ca4a52d1fc"
+ },
+ {
+  "class": "InventoryTranslator",
+  "kind": "number",
+  "reason": "the last of the nine slots of the hotbar, a range in find_temp_slot",
+  "java": "99639720b8b59a60"
+ },
+ {
+  "class": "ItemTranslator",
+  "member": "getPotionEffectInfo",
+  "kind": "number",
+  "reason": "a duration is written with two digits by the format",
+  "java": "3722d7b71d2e5a4d"
+ },
+ {
+  "class": "ItemTranslator",
+  "member": "translateToBedrock",
+  "kind": "number",
+  "reason": "milliseconds in a second: tick_rate of the session is the same number",
+  "java": "834d4e5cc6d66dea"
+ },
+ {
+  "class": "BedrockAnimateTranslator",
+  "kind": "number",
+  "reason": "half of a tick: milliseconds times 500 are microseconds",
+  "java": "94cd640d82757c9d"
+ },
+ {
+  "class": "BedrockInventoryTransactionTranslator",
+  "kind": "number",
+  "reason": "the same limits with other types or with names in inventory_transaction.rs. That a click is at the same place compares whole numbers, so 0.00001 isn't needed",
+  "java": "b06133b44c0dab34"
+ },
+ {
+  "class": "BedrockPacketViolationWarningTranslator",
+  "kind": "number",
+  "reason": "the characters from the space to the tilde",
+  "java": "85e982400de99385"
+ },
+ {
+  "class": "BedrockSetPlayerGameTypeTranslator",
+  "kind": "number",
+  "reason": "everything that has no arm of its own is the default game mode, which is survival in Standalone",
+  "java": "35e3448b7007a925"
+ },
+ {
+  "class": "JavaCommandsTranslator",
+  "kind": "number",
+  "reason": "MAX_DESCRIPTION_LENGTH",
+  "java": "1f1d4ed659419653"
+ },
+ {
+  "class": "JavaCustomPayloadTranslator",
+  "kind": "number",
+  "reason": "the parts of the message are patterns of a slice, and from_be_bytes reads the port",
+  "java": "aa43af206ac1ade2"
+ },
+ {
+  "class": "JavaEntityEventTranslator",
+  "kind": "number",
+  "reason": "the slot of the offhand, which the player inventory has a name for",
+  "java": "c1fc381fbddc894f"
+ },
+ {
+  "class": "JavaEntityPositionSyncTranslator",
+  "kind": "number",
+  "reason": "64.0 * 64.0",
+  "java": "33cbac7bd09b498f"
+ },
+ {
+  "class": "JavaChunkBatchFinishedTranslator",
+  "kind": "number",
+  "reason": "CHUNKS_PER_TICK in slow_client.rs",
+  "java": "4aabcd8a6e217d70"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "kind": "number",
+  "reason": "how Rust packs the bits of water, reads the place of a block, and how large its buffer is at first. The answers of Java for chunks are the same",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "JavaMapItemDataTranslator",
+  "kind": "number",
+  "reason": "the byte of a color is a u8",
+  "java": "57f718d0f3284809"
+ },
+ {
+  "class": "JavaSetTitlesAnimationTranslator",
+  "kind": "number",
+  "reason": "the milliseconds of a tick with 20 ticks per second",
+  "java": "8f188dd156f92d1e"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "handleChatPacket",
+  "kind": "number",
+  "reason": "how much room a list has at first",
+  "java": "7818fd6d71fcc0c9"
+ },
+ {
+  "class": "MessageTranslator",
+  "member": "wrapLine",
+  "kind": "number",
+  "reason": "a digit from 0 to 9 or a letter from a to f",
+  "java": "87e70bc0c5eb37e6"
+ },
+ {
+  "class": "ChunkUtils",
+  "kind": "number",
+  "reason": "how much room a map has at first, or the byte 255 that says to go on with the biome before",
+  "java": "f31330877bf297db"
+ },
+ {
+  "class": "ColorUtils",
+  "kind": "number",
+  "reason": "argb_opaque has the same bits",
+  "java": "4f19d0b9302ae352"
+ },
+ {
+  "class": "InventoryUtils",
+  "member": "getClickForHotbarSwap",
+  "kind": "number",
+  "reason": "the nine keys of the hotbar: SwapToHotbar has the number of the slot",
+  "java": "61df653416ab6a8e"
+ },
+ {
+  "class": "NewsHandler",
+  "kind": "number",
+  "reason": "half an hour, INTERVAL",
+  "java": "c78bbf38d1675803"
+ },
+ {
+  "class": "StatisticsUtils",
+  "kind": "number",
+  "reason": "the menus are a table in statistics.rs, in the same order",
+  "java": "1fa4f0c702a58ac"
+ },
+ {
+  "class": "WebUtils",
+  "kind": "number",
+  "value": [
+   "10000",
+   "400",
+   "7"
+  ],
+  "reason": "ten seconds as DEFAULT_CONNECT_TIMEOUT and DEFAULT_READ_TIMEOUT, an error has the status of a client or server error, and the length of http://",
+  "java": "935e0aa5989874a8"
+ },
+ {
+  "class": "NetherNetConnectionStats",
+  "member": "bytes",
+  "kind": "text",
+  "value": [
+   "%.1f KiB",
+   "%.1f MiB"
+  ],
+  "reason": "the same text with the format {:.1} of Rust",
+  "java": "4d8477a23942ca04"
+ },
+ {
+  "class": "MinecraftLocale",
+  "kind": "text",
+  "value": "geyser.locale.fail.json",
+  "reason": "the callers in asset_utils.rs and geyser.rs log it with the error",
+  "java": "6cd9e9fbee489a1f"
  }
 ]
