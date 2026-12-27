@@ -47,6 +47,7 @@ use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
+use crate::telemetry::SessionTelemetry;
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
@@ -187,6 +188,7 @@ pub struct GeyserSession {
     // Connection state
     /// Whether the session is closed
     pub(super) closed: AtomicBool,
+    telemetry: SessionTelemetry,
     /// Whether the session is about to be closed, so that this happens only once
     pub(super) disconnecting: AtomicBool,
     /// Whether the player has spawned in the world
@@ -626,6 +628,7 @@ impl GeyserSession {
             java_profile: RwLock::default(),
             tick_task: Mutex::default(),
             closed: AtomicBool::new(false),
+            telemetry: SessionTelemetry::default(),
             disconnecting: AtomicBool::new(false),
             spawned: AtomicBool::new(false),
             logged_in: AtomicBool::new(false),
@@ -1134,6 +1137,11 @@ impl GeyserSession {
         // - Auth mode configuration
         // - Java server authentication results
         self.username()
+    }
+
+    /// What is told about this session to a collector, if there is one
+    pub(crate) fn telemetry(&self) -> &SessionTelemetry {
+        &self.telemetry
     }
 
     /// Check if the session is closed
@@ -2758,7 +2766,9 @@ impl GeyserSession {
                     if !session.is_closed() {
                         let start = std::time::Instant::now();
                         session.tick();
-                        crate::statistics::record_tick(start.elapsed());
+                        let duration = start.elapsed();
+                        crate::statistics::record_tick(duration);
+                        session.telemetry.ticked(duration);
                         crate::memory::check();
                         session.count_what_waits();
                     }

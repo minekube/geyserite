@@ -30,6 +30,7 @@ use crate::downstream_lifecycle_diagnostic::{
 use crate::geyser::Geyser;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::GeyserSession;
+use crate::telemetry::{EndReason, LoginStep};
 use crate::translator::protocol::java::JavaCookieRequestTranslator;
 use crate::translator::text::parse_component;
 use crate::translator::PacketTranslator;
@@ -66,6 +67,7 @@ impl JavaLoginHandler {
     /// the player sees nothing until the connection times out.
     pub async fn handle_packet(&mut self, packet: RawPacket, reader: &mut DownstreamReader) {
         if let Err(error) = self.handle(packet, reader).await {
+            self.session.telemetry().ends_because(EndReason::ServerError);
             let cause = Some(DisconnectCause::Other(error.to_string()));
             let reason = format!("You can't join, because the server sent something invalid during the login: {error}");
             leave(&self.session, &self.downstream, &reason.into(), cause);
@@ -87,6 +89,7 @@ impl JavaLoginHandler {
             self.handle_finished(finished, &answer);
             reader.apply(&settings);
         } else if let Some(disconnect) = read::<ClientboundLoginDisconnectPacket>(&packet)? {
+            self.session.telemetry().ends_because(EndReason::KickedByServer);
             leave(&self.session, &self.downstream, &parse_component(&disconnect.reason), None);
         } else if let Some(query) = read::<ClientboundCustomQueryPacket>(&packet)? {
             // A vanilla client doesn't know any plugin messages in the LOGIN state, so we don't know any either.
@@ -103,6 +106,7 @@ impl JavaLoginHandler {
         let Some(profile) = self.session.java_profile() else { return Ok(()) };
         if packet.should_authenticate && profile.access_token.is_none() {
             let reason = generic_reason(&"Cannot reply to ClientboundKeyPacket without profile and access token.");
+            self.session.telemetry().ends_because(EndReason::AuthenticationMismatch);
             leave(&self.session, &self.downstream, &reason, Some(DisconnectCause::UnexpectedEncryption));
             return Ok(());
         }
@@ -112,6 +116,7 @@ impl JavaLoginHandler {
             if let Err(error) = self.session_service.join_server(&account, &server_id).await {
                 let error = error.to_string();
                 let reason = json!({"translate": "disconnect.loginFailedInfo", "with": [&error]});
+                self.session.telemetry().ends_because(EndReason::AuthenticationFailed);
                 leave(&self.session, &self.downstream, &reason, Some(DisconnectCause::Other(error)));
                 return Ok(());
             }
@@ -127,6 +132,7 @@ impl JavaLoginHandler {
         record(if sent.is_ok() { Lifecycle::LoginAckQueued } else { Lifecycle::DownstreamSendFailed });
         self.downstream.set_state_sync(ProtocolState::Configuration);
         record(Lifecycle::ConfigEntered);
+        session.telemetry().reached(LoginStep::JavaLogin);
 
         // Required, or else Floodgate players break with Spigot chunk caching
         session.set_username(packet.username);

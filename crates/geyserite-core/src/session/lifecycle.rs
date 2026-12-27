@@ -24,6 +24,7 @@ use crate::geyser::Geyser;
 use crate::network::api::define_network_channels;
 use crate::network::JoinAddress;
 use crate::privacy::runtime_detail;
+use crate::telemetry::{EndReason, LoginStep};
 use crate::text::GeyserLocale;
 use crate::translator::text::{convert_component_to_plain_text, convert_message};
 use crate::util::login_encryption;
@@ -163,6 +164,7 @@ impl GeyserSession {
             }
             Err(error) => {
                 tracing::error!("Failed to log in with Microsoft code! {}", runtime_detail(error));
+                self.telemetry().ends_because(EndReason::AuthenticationFailed);
                 match error {
                     // An account without Java Edition
                     MicrosoftAuthError::NoMinecraftProfile => {
@@ -198,6 +200,7 @@ impl GeyserSession {
             geyser.event_bus().fire(&mut event);
         }
         if event.is_cancelled() {
+            self.telemetry().ends_because(EndReason::Extension);
             self.disconnect(event.disconnect_reason().unwrap_or("disconnect.disconnected"));
             return;
         }
@@ -205,6 +208,7 @@ impl GeyserSession {
         *self.cookies.write() = event.cookies().clone();
         *self.remote_server.write() = event.remote_server().clone();
 
+        self.telemetry().reached(LoginStep::Authentication);
         self.start_ticking();
         tokio::spawn(geyser_session_adapter::run(session));
     }
@@ -290,8 +294,9 @@ impl GeyserSession {
                 let from = crate::privacy::runtime_address(self.address()).to_string();
                 let reason = runtime_detail(&convert_message(&reason.to_string(), &locale)).to_string();
                 tracing::info!(
-                    "{}",
-                    GeyserLocale::get_locale_string_log_args("geyser.network.disconnect", &[&from, &reason])
+                    "{} ({})",
+                    GeyserLocale::get_locale_string_log_args("geyser.network.disconnect", &[&from, &reason]),
+                    self.telemetry().usage(self)
                 );
             }
         }
@@ -354,6 +359,7 @@ impl GeyserSession {
 
     /// Sends the player to another Bedrock server
     pub fn transfer(&self, address: &str, port: u16) {
+        self.telemetry().ends_because(EndReason::Transferred);
         self.send_packet(&TransferPacket::new(address, port));
     }
 

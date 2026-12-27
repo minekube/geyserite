@@ -52,6 +52,8 @@ const MAX_EARLIER_INDICES: usize = 8;
 /// What one of them needs, in both lists
 const EARLIER_INDEX_SIZE: usize = 32;
 const PING_INTERVAL: i64 = 2000;
+/// Only for the statistics: how many datagrams a peer can skip with one that count as missing.
+const MOST_MISSING: u64 = 1024;
 /// How often to look at the limit of all sessions together if this one has something that counts for it.
 const UNFINISHED_INTERVAL: i64 = 100;
 
@@ -89,7 +91,7 @@ pub struct Session {
     /// Datagrams with reliable frames until they are acknowledged.
     sent: BTreeMap<u32, Datagram>,
     /// The index in `sent` for each earlier index of a datagram that was sent again.
-    resent: BTreeMap<u32, u32>,
+    earlier_indices: BTreeMap<u32, u32>,
     /// Sent reliable frames from `reliable_window_start` on, true until acknowledged.
     reliable_window: VecDeque<bool>,
     reliable_window_start: u32,
@@ -122,6 +124,9 @@ pub struct Session {
     last_tick: i64,
     last_ping_sent: Option<i64>,
     ping: i64,
+    /// Datagrams that were sent again, and those of the peer that didn't arrive
+    resent: u64,
+    missing: u64,
 }
 
 /// An ordered message that came before an earlier one
@@ -151,7 +156,7 @@ impl Session {
             next_weights: initial_weights(),
             last_minimum_weight: 0,
             sent: BTreeMap::new(),
-            resent: BTreeMap::new(),
+            earlier_indices: BTreeMap::new(),
             reliable_window: VecDeque::new(),
             reliable_window_start: 0,
             splits_in_flight: HashMap::new(),
@@ -173,6 +178,8 @@ impl Session {
             last_tick: now,
             last_ping_sent: None,
             ping: 0,
+            resent: 0,
+            missing: 0,
         }
     }
 
@@ -198,6 +205,16 @@ impl Session {
     /// Round trip time in milliseconds, 0 while unknown.
     pub fn ping(&self) -> i64 {
         self.ping
+    }
+
+    /// Datagrams that were sent again so far.
+    pub fn resent(&self) -> u64 {
+        self.resent
+    }
+
+    /// Datagrams of the peer that never arrived, or not yet.
+    pub fn missing(&self) -> u64 {
+        self.missing
     }
 
     /// Queues a message, or sends it right away with [`Priority::Immediate`].
@@ -231,7 +248,7 @@ impl Session {
 
     /// What the datagrams need that are kept until the peer has them.
     pub fn unacknowledged_bytes(&self) -> usize {
-        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD + self.resent.len() * EARLIER_INDEX_SIZE
+        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD + self.earlier_indices.len() * EARLIER_INDEX_SIZE
     }
 
     /// Bytes that wait to be sent for the first time.
@@ -369,8 +386,13 @@ impl Session {
         if index >= self.expected_datagram {
             if index > self.expected_datagram {
                 self.outgoing_nacks.push_back(Range { start: self.expected_datagram, end: index - 1 });
+                // A peer can skip as many as it likes
+                self.missing += u64::from(index - self.expected_datagram).min(MOST_MISSING);
             }
             self.expected_datagram = index + 1;
+        } else {
+            // It was only late
+            self.missing = self.missing.saturating_sub(1);
         }
         self.outgoing_acks.push_back(Range { start: index, end: index });
 
@@ -571,13 +593,13 @@ impl Session {
     /// known counts, with the time it was sent at. What goes over the line stays as in Java.
     fn take_acknowledged(&mut self, range: Range) -> Option<Datagram> {
         let mut datagram = self.take_sent(range).or_else(|| {
-            let (&earlier, index) = self.resent.range(self.sent_indices(range)?).next()?;
+            let (&earlier, index) = self.earlier_indices.range(self.sent_indices(range)?).next()?;
             let mut datagram = self.sent.remove(index)?;
             (datagram.index, datagram.send_time) = *datagram.earlier.iter().find(|(index, _)| *index == earlier)?;
             Some(datagram)
         })?;
         for (index, _) in datagram.earlier.drain(..) {
-            self.resent.remove(&index);
+            self.earlier_indices.remove(&index);
         }
         Some(datagram)
     }
@@ -669,16 +691,17 @@ impl Session {
     /// Sends a datagram with a new index, but the peer can still acknowledge the ones it had.
     fn send_again(&mut self, now: i64, mut datagram: Datagram) {
         if datagram.earlier.len() == MAX_EARLIER_INDICES {
-            self.resent.remove(&datagram.earlier.remove(MAX_EARLIER_INDICES / 2).0);
+            self.earlier_indices.remove(&datagram.earlier.remove(MAX_EARLIER_INDICES / 2).0);
         }
         datagram.earlier.push((datagram.index, datagram.send_time));
-        self.resent.extend(datagram.earlier.iter().map(|&(index, _)| (index, self.next_datagram)));
+        self.earlier_indices.extend(datagram.earlier.iter().map(|&(index, _)| (index, self.next_datagram)));
         self.send_datagram(now, datagram, false);
     }
 
     fn send_datagram(&mut self, now: i64, mut datagram: Datagram, first_time: bool) {
         datagram.index = self.next_datagram;
         self.next_datagram += 1;
+        self.resent += u64::from(!first_time);
         // Also on resends, as an acknowledgement of the new index can only answer this transmission
         datagram.send_time = now;
         self.transmits.push_back(datagram.encode());

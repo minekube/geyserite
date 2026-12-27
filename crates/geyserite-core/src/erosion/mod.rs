@@ -109,6 +109,7 @@ fn handshake(session: &GeyserSession, transport: TransportType) {
         TransportType::UnixDomain(_) => {
             const REASON: &str = "Erosion configurations using Unix socket handling are not \
                                   supported on this hardware!";
+            session_arc.telemetry().ends_because(crate::telemetry::EndReason::ServerError);
             session_arc.disconnect(REASON);
             return;
         }

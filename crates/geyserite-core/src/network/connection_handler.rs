@@ -29,6 +29,7 @@ use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
 use crate::session::event_loop::{panic_message, WaitingBytes};
 use crate::session::GeyserSession;
+use crate::telemetry::{self, EndReason};
 use crate::text::GeyserLocale;
 
 /// How often to look whether a client that says nothing is still there
@@ -88,6 +89,7 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &A
     // The version of the client is only known after its first packet
     let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
     session.set_self_ref(&session);
+    telemetry::watch(&session);
     if let Some(ticket) = ticket {
         session.upstream().write().set_outcome(outcomes.player(ticket));
     }
@@ -98,7 +100,10 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &A
     session.init_packet_capture(&geyser.config().advanced.packet_capture);
 
     let privacy_policy = geyser.privacy_policy().clone();
-    tokio::spawn(async move { handle_client(&session, &privacy_policy, LOGIN_TIMEOUT).await });
+    tokio::spawn(async move {
+        handle_client(&session, &privacy_policy, LOGIN_TIMEOUT).await;
+        telemetry::ended(session).await;
+    });
 }
 
 /// What the next packets are read from
@@ -132,6 +137,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         let logs_in = matches!(handler, Handler::Login(_)) && !session.is_closed();
         if logs_in && Instant::now() >= login_over {
             tracing::debug!("Disconnecting a client that didn't log in");
+            session.telemetry().ends_because(EndReason::LoginTimedOut);
             session.disconnect(&end_message(Some(DisconnectReason::TimedOut)));
             continue;
         }
@@ -193,6 +199,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             Err(_) if session.is_closed() => {}
             Err(error) => {
                 report_exception(session, &error, privacy_policy);
+                session.telemetry().ends_because(EndReason::ClientError);
                 session.disconnect("An internal error occurred!");
             }
         }
@@ -200,6 +207,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
     // Not in one line, as the connection would stay locked until the session has ended. That reads it again, and waits
     // for ever if somebody wants to write to it in between.
     let reason = session.upstream().read().disconnect_reason();
+    session.telemetry().ends_because(EndReason::of_connection(reason));
     session.disconnect(&end_message(reason));
 }
 
@@ -259,21 +267,22 @@ async fn handle(
     handling: impl Future<Output = PacketResult>,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
-    let reason = match AssertUnwindSafe(handling).catch_unwind().await {
+    let (cause, reason) = match AssertUnwindSafe(handling).catch_unwind().await {
         Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
-            "Invalid packet received!"
+            (EndReason::ClientError, "Invalid packet received!")
         }
         Ok(PacketResult::Failed) => {
             tracing::error!("Exception caught in session of {}", privacy_policy.detail(&session.bedrock_username()));
-            "An internal error occurred!"
+            (EndReason::InternalError, "An internal error occurred!")
         }
         Err(panic) => {
             report_exception(session, &panic_message(&*panic), privacy_policy);
-            "An internal error occurred!"
+            (EndReason::InternalError, "An internal error occurred!")
         }
     };
+    session.telemetry().ends_because(cause);
     session.disconnect(reason);
 }
 

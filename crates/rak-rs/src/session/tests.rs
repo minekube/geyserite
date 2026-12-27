@@ -256,10 +256,10 @@ fn an_acknowledgement_counts_for_every_index_a_datagram_had() {
         let mut session = session();
         let indices = sent_until(&mut session, 4500);
         assert_eq!(indices.len(), 3);
-        assert_eq!(session.resent.len(), 2);
+        assert_eq!(session.earlier_indices.len(), 2);
         // After it was sent for the third time
         acknowledge(&mut session, 4500, indices[acknowledged[0]]);
-        assert!(session.sent.is_empty() && session.resent.is_empty() && session.reliable_window.is_empty());
+        assert!(session.sent.is_empty() && session.earlier_indices.is_empty() && session.reliable_window.is_empty());
         assert_eq!(session.window.retransmission_bandwidth(), 0);
         // The way there and back began when that index was sent, 2 seconds after the one before
         let round_trip = 4500 - 2000 * acknowledged[0] as i64;
@@ -276,9 +276,9 @@ fn only_the_first_and_the_last_indices_of_a_datagram_are_known() {
     for (index, is_known) in [(0, true), (3, true), (4, false), (7, false), (8, true), (12, true)] {
         let mut session = session();
         let indices = sent_until(&mut session, 25_000);
-        assert_eq!((indices.len(), session.resent.len()), (13, MAX_EARLIER_INDICES));
+        assert_eq!((indices.len(), session.earlier_indices.len()), (13, MAX_EARLIER_INDICES));
         acknowledge(&mut session, 25_000, indices[index]);
-        assert_eq!((session.sent.is_empty(), session.resent.is_empty()), (is_known, is_known), "{index}");
+        assert_eq!((session.sent.is_empty(), session.earlier_indices.is_empty()), (is_known, is_known), "{index}");
     }
 }
 
@@ -581,6 +581,35 @@ fn a_datagram_is_resent_once_however_often_it_is_reported_lost() {
     pair.server.receive(pair.now, nack).unwrap();
     pair.server.tick(pair.now + 10);
     assert!((pair.server.next_datagram - sent) as usize <= in_flight + 50, "{}", pair.server.next_datagram - sent);
+}
+
+#[test]
+fn counts_what_got_lost_on_both_ways() {
+    let mut pair = Pair::new();
+    pair.run(1000, |_, _| true);
+    assert_eq!((pair.server.resent(), pair.client.missing()), (0, 0));
+    pair.send(vec![0xfe; 1200]);
+    // Only the first datagram with the message gets lost. The next ones tell the client about it.
+    let mut lost = 0;
+    pair.run(4000, |from_server, datagram| {
+        let is_lost = from_server && lost == 0 && datagram.len() > 1200;
+        lost += u64::from(is_lost);
+        !is_lost
+    });
+    assert_eq!((lost, pair.received.len()), (1, 1));
+    assert_eq!((pair.server.resent(), pair.client.missing()), (1, 1));
+}
+
+#[test]
+fn a_late_datagram_is_not_missing_and_a_huge_gap_is_not_believed() {
+    let mut session = session();
+    for (index, missing) in [(0, 0), (3, 2), (1, 1), (2, 0), (0x10_0000, MOST_MISSING)] {
+        session.receive(0, datagram(index, vec![frame(index, vec![0xfe])])).unwrap();
+        assert_eq!(session.missing(), missing, "after {index}");
+        if session.closed().is_some() {
+            break;
+        }
+    }
 }
 
 #[test]

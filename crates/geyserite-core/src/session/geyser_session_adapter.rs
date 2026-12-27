@@ -38,6 +38,7 @@ use crate::network::java_login_handler::JavaLoginHandler;
 use crate::network::place::LONGEST_IN_WORK;
 use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
+use crate::telemetry::{EndReason, LoginStep};
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
@@ -67,6 +68,7 @@ pub async fn run(session: Arc<GeyserSession>) {
 /// It gets the task and not what runs in it, or it would keep room for that as well as long as the player stays.
 async fn watch(session: Arc<GeyserSession>, connection: JoinHandle<()>) {
     if connection.await.is_err_and(|error| error.is_panic()) {
+        session.telemetry().ends_because(EndReason::InternalError);
         session.disconnect_with(&generic_reason(&"An internal error occurred"));
     }
 }
@@ -86,12 +88,14 @@ async fn run_connection(session: Arc<GeyserSession>) {
                 _ => DisconnectCause::Other(error.to_string()),
             };
             if !session.is_closed() {
+                session.telemetry().ends_because(EndReason::ServerUnreachable);
                 disconnected(&session, &reason, Some(cause));
             }
             return;
         }
     };
     record(Lifecycle::TcpConnected);
+    session.telemetry().reached(LoginStep::JavaConnect);
     session.set_downstream(downstream.clone());
     // The player may have left while the server took its time to answer
     if session.is_disconnecting() {
@@ -105,6 +109,7 @@ async fn run_connection(session: Arc<GeyserSession>) {
         Err(error) => {
             const MESSAGE: &str = "geyser.auth.floodgate.encrypt_fail";
             tracing::error!("{} {error}", GeyserLocale::get_locale_string_log(MESSAGE));
+            session.telemetry().ends_because(EndReason::AuthenticationFailed);
             session.disconnect(&session.translate(MESSAGE));
             return;
         }
@@ -256,8 +261,9 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
         runtime_detail(&message).to_string(),
     ];
     tracing::info!(
-        "{}",
-        GeyserLocale::get_locale_string_log_args("geyser.network.remote.disconnect", &args.each_ref().map(String::as_str))
+        "{} ({})",
+        GeyserLocale::get_locale_string_log_args("geyser.network.remote.disconnect", &args.each_ref().map(String::as_str)),
+        session.telemetry().usage(session)
     );
     if let Some(DisconnectCause::Connect(error) | DisconnectCause::Other(error)) = &cause {
         tracing::error!("{}", runtime_detail(error));
@@ -363,6 +369,11 @@ async fn receive(
             Err(ReadError::Closed) => return,
             Err(error) => {
                 record(Lifecycle::DownstreamReceiveFailed);
+                let end = match error {
+                    ReadError::TimedOut => EndReason::ServerTimedOut,
+                    ReadError::Failed(_) => EndReason::ServerError,
+                    ReadError::Closed | ReadError::EndOfStream => EndReason::ServerClosed,
+                };
                 let (reason, cause) = match error {
                     ReadError::TimedOut => (
                         json!({"translate": "disconnect.timeout"}),
@@ -374,7 +385,10 @@ async fn receive(
                 // What the server said last may still be waiting, like why the player has to leave
                 session.erosion().reset();
                 let downstream = downstream.clone();
-                session.execute_in_event_loop(move |session| leave(session, &downstream, &reason, cause));
+                session.execute_in_event_loop(move |session| {
+                    session.telemetry().ends_because(end);
+                    leave(session, &downstream, &reason, cause);
+                });
                 session.wait_for_event_loop().await;
                 return;
             }

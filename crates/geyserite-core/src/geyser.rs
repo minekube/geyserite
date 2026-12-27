@@ -48,6 +48,7 @@ use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::provider::{clean_caches, clean_image_cache};
 use crate::skin::uploader::FloodgateSkinUploader;
+use crate::telemetry;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
 use crate::util::code_of_conduct::CodeOfConductManager;
@@ -112,6 +113,7 @@ struct Running {
     _news: NewsHandler,
     ping_passthrough: Option<GeyserLegacyPingPassthrough>,
     _metrics: Option<Metrics>,
+    telemetry: Option<telemetry::Running>,
     /// Removes old images.
     housekeeping: JoinHandle<()>,
 }
@@ -349,6 +351,8 @@ impl Geyser {
         self.set_config(config);
         let config = self.config();
 
+        // Before the first player
+        let telemetry = telemetry::Running::start(&config.telemetry);
         let cache_images = config.advanced.cache_images;
         let validates_logins = config.advanced.bedrock.validate_bedrock_login;
         let scoreboard_updater = ScoreboardUpdater::start(self.session_manager.clone())?;
@@ -357,6 +361,9 @@ impl Geyser {
             Ok(server) => server,
             Err(error) => {
                 scoreboard_updater.shutdown();
+                if let Some(telemetry) = telemetry {
+                    telemetry.stop().await;
+                }
                 return Err(error);
             }
         };
@@ -372,6 +379,7 @@ impl Geyser {
             _news: news,
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
+            telemetry,
             housekeeping: tokio::spawn(async move {
                 tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches(), forget_blocks());
             }),
@@ -437,10 +445,17 @@ impl Geyser {
         if let Some(running) = running {
             running.housekeeping.abort();
             running.scoreboard_updater.shutdown();
+            if let Some(telemetry) = &running.telemetry {
+                telemetry.shuts_down();
+            }
             if for_good {
                 running.server.shutdown_for_good().await;
             } else {
                 running.server.shutdown().await;
+            }
+            // After everybody has left
+            if let Some(telemetry) = running.telemetry {
+                telemetry.stop().await;
             }
         }
         ResourcePackLoader::clear();

@@ -144,6 +144,7 @@ impl Chunk {
 struct Stored {
     pieces: Vec<Piece>,
     packets: usize,
+    dropped: usize,
 }
 
 /// A chunk, or what is between two of them
@@ -156,7 +157,7 @@ struct Piece {
 
 impl Stored {
     fn new(mut batch: Framed) -> Self {
-        let (packets, chunks) = (batch.packets, std::mem::take(&mut batch.chunks));
+        let (packets, dropped, chunks) = (batch.packets, batch.dropped, std::mem::take(&mut batch.chunks));
         let parts = batch.into_parts();
         let (mut pieces, mut next) = (Vec::with_capacity(chunks.len() * 2 + 1), 0);
         for (index, chunk) in chunks {
@@ -165,7 +166,7 @@ impl Stored {
             pieces.extend(Piece::new(&parts[index..next], Some(chunk)));
         }
         pieces.extend(Piece::new(&parts[next..], None));
-        Self { pieces, packets }
+        Self { pieces, packets, dropped }
     }
 
     fn compressed(&self) -> usize {
@@ -215,6 +216,8 @@ struct Framed {
     bytes: usize,
     /// All the room that there ever was for small packets
     reserved: usize,
+    /// How many of the packets are chunks that nobody needs anymore
+    dropped: usize,
 }
 
 impl Framed {
@@ -260,6 +263,7 @@ impl Framed {
             let packet = std::mem::take(&mut done[index + 1]);
             self.size -= std::mem::take(&mut done[*index]).len() + packet.len();
             dropped += packet.len();
+            self.dropped += 1;
             false
         });
         self.bytes -= dropped;
@@ -318,6 +322,8 @@ impl Packet<'_> {
 pub(super) struct Batch {
     /// What is in it, with the lengths of the packets. The parts can begin and end anywhere.
     pub parts: Vec<Bytes>,
+    /// How many packets that are, without the chunks that were dropped
+    pub packets: usize,
     /// How many were taken out of the queue, and how many bytes they counted there
     pub taken: usize,
     pub taken_bytes: usize,
@@ -333,9 +339,10 @@ pub(super) struct Batch {
 impl From<Framed> for Batch {
     fn from(packets: Framed) -> Self {
         let (taken, taken_bytes) = (packets.packets, packets.bytes);
+        let left = taken - packets.dropped;
         let mut parts = packets.into_parts();
         parts.retain(|part| !part.is_empty());
-        Self { parts, taken, taken_bytes, ..Self::default() }
+        Self { parts, packets: left, taken, taken_bytes, ..Self::default() }
     }
 }
 
@@ -513,6 +520,7 @@ impl Outbox {
                 Waiting::Packets(batch) => dropped += batch.drop_chunks(&mut is_useless),
                 Waiting::Stored(batch) => batch.pieces.retain(|piece| {
                     let drops = piece.chunk.as_ref().is_some_and(&mut is_useless);
+                    batch.dropped += usize::from(drops);
                     stored += if drops { piece.compressed } else { 0 };
                     !drops
                 }),
@@ -603,7 +611,7 @@ impl Outbox {
                 let large = LARGE_PACKETS.acquire().await.ok();
                 let packet = write().map(Framed::large);
                 let parts = packet.map(Framed::into_parts).unwrap_or_default();
-                Batch { parts, taken: 1, large, ..Batch::default() }
+                Batch { parts, packets: 1, taken: 1, large, ..Batch::default() }
             }
             Some(Waiting::Stored(stored)) => {
                 let compressed = stored.compressed();
@@ -612,6 +620,7 @@ impl Outbox {
                 Batch {
                     is_lost: batch.is_none(),
                     parts: batch.unwrap_or_default(),
+                    packets: stored.packets - stored.dropped,
                     taken: stored.packets,
                     taken_bytes: compressed,
                     ..Batch::default()
@@ -797,9 +806,11 @@ mod tests {
             let batch = outbox.next_batch(&mut true).await;
             outbox.sent(&batch);
             assert!(!batch.is_lost);
+            let before = packets.len();
             if !batch.parts.is_empty() {
                 packets.extend(read(&batch));
             }
+            assert_eq!(batch.packets, packets.len() - before);
         }
         assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (0, 0));
         packets

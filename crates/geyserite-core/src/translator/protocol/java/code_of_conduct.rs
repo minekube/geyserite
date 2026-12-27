@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::clientbound::ClientboundCodeOfConductPacke
 use crate::geyser::Geyser;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
 
@@ -37,6 +38,7 @@ fn show_form(session: &GeyserSession, code_of_conduct: String) {
     session.send_form(form.on_values(move |session, values| {
         let Some(mut values) = values else {
             let reason = MinecraftLocale::get_locale_string("multiplayer.disconnect.code_of_conduct", &session.locale());
+            session.telemetry().ends_because(EndReason::LoginDeclined);
             session.disconnect(&reason);
             return;
         };

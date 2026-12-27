@@ -82,13 +82,16 @@ pub struct ProcessStatistics {
 impl ProcessStatistics {
     pub fn now() -> Self {
         let (average_tick, slowest_tick) = TICKS.take();
+        Self { average_tick, slowest_tick, ..Self::without_ticks() }
+    }
+
+    /// Everything but the ticks, which only count until somebody looks at them
+    pub(crate) fn without_ticks() -> Self {
         let mut statistics = Self {
             resident_bytes: resident_bytes(),
             memory: memory::status(),
             file_bytes: byte_store::file_length(),
             processor_time: processor_time(),
-            average_tick,
-            slowest_tick,
             ..Self::default()
         };
         let mut chunks = HashSet::new();
@@ -177,13 +180,31 @@ pub(crate) fn resident_bytes() -> Option<u64> {
 }
 
 #[cfg(unix)]
-fn processor_time() -> Duration {
+fn usage() -> libc::rusage {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: getrusage fills the buffer, and zeros are valid if it doesn't
-    let usage = unsafe {
+    unsafe {
         libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr());
         usage.assume_init()
-    };
+    }
+}
+
+/// The most memory the process ever had
+#[cfg(unix)]
+pub(crate) fn peak_bytes() -> Option<u64> {
+    // Only macOS tells bytes
+    let unit = if cfg!(target_vendor = "apple") { 1 } else { 1024 };
+    u64::try_from(usage().ru_maxrss).ok().filter(|peak| *peak > 0).map(|peak| peak * unit)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn peak_bytes() -> Option<u64> {
+    None
+}
+
+#[cfg(unix)]
+fn processor_time() -> Duration {
+    let usage = usage();
     let duration = |time: libc::timeval| {
         Duration::from_secs(time.tv_sec as u64) + Duration::from_micros(time.tv_usec as u64)
     };

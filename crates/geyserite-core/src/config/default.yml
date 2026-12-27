@@ -345,6 +345,22 @@ enable-metrics: false
 # The bstats metrics uuid. Do not touch!
 metrics-uuid: 00000000-0000-0000-0000-000000000000
 
+# Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
+# Only Geyserite has this. See docs/telemetry.md for what is sent.
+telemetry:
+  # The address of the collector, for OTLP over HTTP, such as "http://127.0.0.1:4318". Nothing is sent if this is empty.
+  # OTEL_EXPORTER_OTLP_ENDPOINT and the other standard environment variables of OpenTelemetry come before this section.
+  # Passwords and tokens for the collector belong into OTEL_EXPORTER_OTLP_HEADERS.
+  endpoint: ''
+
+  # How many seconds are between two reports.
+  interval: 60
+
+  # What tells who the player was at the end of a session: "none", "uuid" for the one on the Java server, or "name".
+  # With Floodgate the UUID has the XUID of the player in it, unless they linked a Java account.
+  # Nothing else that is sent tells anything about who a player is.
+  player-identity: none
+
 # If debug messages should be sent through console
 debug-mode: false
 

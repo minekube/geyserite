@@ -37,6 +37,7 @@ use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
 use crate::privacy::runtime_detail;
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
 
@@ -534,6 +535,7 @@ impl BlockBreakHandler {
                         other,
                         runtime_detail(&session.bedrock_username())
                     );
+                    session.telemetry().ends_because(EndReason::ClientError);
                     session.disconnect("Invalid block breaking action received!");
                 }
             }

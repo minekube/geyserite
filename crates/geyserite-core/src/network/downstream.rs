@@ -17,6 +17,7 @@ use std::sync::{Arc, LazyLock};
 use std::task::ready;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::network::Traffic;
 use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec, ReceivedPacket};
 use geyserite_protocol_java::crypt::ConnectionSettings;
@@ -148,6 +149,8 @@ const WRITTEN_TOGETHER: usize = 64 * 1024;
 struct Queued {
     packets: AtomicUsize,
     bytes: AtomicUsize,
+    /// What went over the connection so far
+    traffic: Traffic,
 }
 
 /// What the writing task does, in the order it was asked to
@@ -203,6 +206,7 @@ async fn write_packets(
             let start = encoded.len();
             match codec.encode_to(&packet, &mut encoded) {
                 Ok(()) => {
+                    queued.traffic.sent.add(encoded.len() - start, framed_size(&packet), 1);
                     log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len() - start);
                     after_write.extend(lifecycle_event_after_write(packet.diagnostic_kind(), true));
                 }
@@ -219,6 +223,27 @@ async fn write_packets(
         for event in after_write {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
+    }
+}
+
+fn var_int_size(value: usize) -> usize {
+    (usize::BITS - (value | 1).leading_zeros()).div_ceil(7) as usize
+}
+
+fn with_length(size: usize) -> usize {
+    var_int_size(size) + size
+}
+
+/// How many bytes a packet has with its length if it isn't compressed, for the statistics
+fn framed_size(packet: &RawPacket) -> usize {
+    with_length(var_int_size(packet.id as usize) + packet.data.len())
+}
+
+/// The same for one that may still be compressed. That one has its id in it.
+fn received_size(packet: &ReceivedPacket) -> usize {
+    match packet {
+        ReceivedPacket::Whole(packet) => framed_size(packet),
+        ReceivedPacket::Compressed(_) => with_length(packet.decompressed_size()),
     }
 }
 
@@ -359,6 +384,7 @@ pub struct DownstreamReader {
     large_packet: Option<SemaphorePermit<'static>>,
     /// What is wrong with a packet that came after those that were read
     broken: Option<ReadError>,
+    queued: Arc<Queued>,
 }
 
 impl DownstreamReader {
@@ -388,7 +414,7 @@ impl DownstreamReader {
                 };
             }
             match self.codec.decode_unless(&mut self.buffer, waits_compressed) {
-                Ok(Some(packet)) => return Ok(packet),
+                Ok(Some(packet)) => return Ok(self.count(packet)),
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
@@ -417,6 +443,7 @@ impl DownstreamReader {
                     if let Some(buffer) = &mut self.kernel_buffer {
                         buffer.received(size, now, self.reader.as_ref());
                     }
+                    self.queued.traffic.received.add(size, 0, 0);
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
                 }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
@@ -436,10 +463,17 @@ impl DownstreamReader {
         if self.large_packet.is_some() || size > LARGE_PACKET || self.broken.is_some() || !*self.connected.borrow() {
             return None;
         }
-        self.codec.decode_unless(&mut self.buffer, waits_compressed).unwrap_or_else(|error| {
+        let packet = self.codec.decode_unless(&mut self.buffer, waits_compressed).unwrap_or_else(|error| {
             self.broken = Some(ReadError::Failed(error.to_string()));
             None
-        })
+        });
+        packet.map(|packet| self.count(packet))
+    }
+
+    /// Only for the statistics
+    fn count(&self, packet: ReceivedPacket) -> ReceivedPacket {
+        self.queued.traffic.received.add(0, received_size(&packet), 1);
+        packet
     }
 
     /// Expects the settings in everything that comes after the packet read last
@@ -501,6 +535,7 @@ impl DownstreamSession {
             kernel_buffer,
             large_packet: None,
             broken: None,
+            queued: session.queued.clone(),
             connected,
             caught_up: CaughtUp::new(Instant::now()),
         };
@@ -545,6 +580,16 @@ impl DownstreamSession {
         self.queued.packets.fetch_add(1, Ordering::Relaxed);
         self.queued.bytes.fetch_add(queued_size(packet), Ordering::Relaxed);
         self.outgoing.send(Outgoing::Packet(packet.clone())).map_err(|_| JavaProtocolError::ConnectionClosed)
+    }
+
+    /// What went over the connection so far
+    pub fn traffic(&self) -> &Traffic {
+        &self.queued.traffic
+    }
+
+    /// Whether everything was written that ever will be, as the connection is closed
+    pub fn is_written(&self) -> bool {
+        self.outgoing.is_closed()
     }
 
     /// How many packets wait to be sent
@@ -698,6 +743,24 @@ mod tests {
 
         let header = proxy_protocol_header(address("198.51.100.9:19132"), address("[::1]:25565"));
         assert_eq!(header[20..], [0, 0, 0, 0, 0x4a, 0xbc, 0, 0]);
+    }
+
+    #[test]
+    fn a_packet_counts_the_same_while_it_is_compressed() {
+        // Ids and lengths of one byte and more
+        for (id, bytes) in [(1, 100), (300, 100), (1, 126), (1, 127), (300, 200_000)] {
+            let mut codec = PacketCodec::new();
+            codec.enable_compression(0);
+            let packet = RawPacket::new(id, vec![7; bytes].into());
+            let encoded = codec.encode(&packet).unwrap();
+            let sizes = [true, false].map(|waits| {
+                let received = codec.decode_unless(&mut BytesMut::from(&encoded[..]), |_, _| waits).unwrap().unwrap();
+                assert_eq!(matches!(received, ReceivedPacket::Compressed(_)), waits);
+                received_size(&received)
+            });
+            let uncompressed = PacketCodec::new().encode(&packet).unwrap().len();
+            assert_eq!(sizes, [uncompressed; 2], "{id} with {bytes} bytes");
+        }
     }
 
     async fn connected() -> (DownstreamSession, DownstreamReader, TcpStream) {

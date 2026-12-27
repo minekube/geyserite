@@ -9,6 +9,7 @@ use crate::auth::microsoft::MsaDeviceCode;
 use crate::geyser::Geyser;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 use crate::text::GeyserLocale;
 
 pub fn build_and_show_login_window(session: &GeyserSession) {
@@ -26,9 +27,14 @@ pub fn build_and_show_login_window(session: &GeyserSession) {
         .button("geyser.auth.login.form.notice.btn_disconnect");
     session.send_form(form.on_button(|session, button| match button {
         Some(0) => session.authenticate_with_microsoft_code(false),
-        Some(_) => session.disconnect(&session.translate("geyser.auth.login.form.disconnect")),
+        Some(_) => decline(session, &session.translate("geyser.auth.login.form.disconnect")),
         None => build_and_show_login_window(session),
     }));
+}
+
+fn decline(session: &GeyserSession, reason: &str) {
+    session.telemetry().ends_because(EndReason::LoginDeclined);
+    session.disconnect(reason);
 }
 
 fn translate_key(key: &str, locale: &str) -> String {
@@ -56,7 +62,7 @@ pub fn build_and_show_token_expired_window(session: &GeyserSession) {
 fn authenticate_or_kick(session: &Arc<GeyserSession>, button: Option<usize>) {
     match button {
         Some(0) => session.authenticate_with_microsoft_code(true),
-        _ => session.disconnect("%disconnect.quitting"),
+        _ => decline(session, "%disconnect.quitting"),
     }
 }
 
@@ -73,7 +79,7 @@ pub fn build_and_show_microsoft_code_window(session: &GeyserSession, code: &MsaD
     let form = Form::modal("%xbox.signin", &message, "%gui.done", "%menu.disconnect");
     session.send_form(form.on_choice(|session, done| match done {
         Some(true) => {}
-        Some(false) => session.disconnect(&session.translate("geyser.auth.login.form.disconnect")),
+        Some(false) => decline(session, &session.translate("geyser.auth.login.form.disconnect")),
         None => build_and_show_login_window(session),
     }));
 }

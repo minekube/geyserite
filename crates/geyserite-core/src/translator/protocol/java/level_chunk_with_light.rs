@@ -49,6 +49,7 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
         match translate_chunk(session, &mappings, packet) {
             Ok(chunk) => {
                 session.send_packet(&chunk);
+                session.telemetry().translated_chunk(session);
             }
             Err(error) => {
                 tracing::error!("Error while encoding the chunk {x} {z}: {error}");

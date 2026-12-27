@@ -9,6 +9,7 @@
 use bedrock_protocol_rs::packet::PacketViolationWarningPacket;
 
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 use crate::translator::PacketTranslator;
 use crate::GeyserImpl;
 
@@ -51,6 +52,7 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
             crate::privacy::runtime_detail(&session.bedrock_username()),
             crate::privacy::runtime_detail(&message)
         ));
+        session.telemetry().ends_because(EndReason::ClientError);
         session.disconnect("An error occurred! Please contact an administrator.");
     }
 }

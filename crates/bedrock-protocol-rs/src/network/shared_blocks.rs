@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn one_compresses_and_the_others_take_it() {
         let packet = vec![0x5A; 9000];
-        let compressed = std::sync::atomic::AtomicUsize::new(0);
+        let compressed = AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..8 {
                 scope.spawn(|| {

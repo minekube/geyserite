@@ -6,13 +6,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::{Buf, Bytes, BytesMut};
-use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
+use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability, Statistics as RakNetStats};
 use tracing::{debug, trace, warn};
 
 use super::encryption::{BedrockEncryption, CHECKSUM_SIZE};
 use super::error::ConnectionError;
 use super::nethernet::{NetherNetChannel, NetherNetStats, SourcedAddress};
-use super::packet_codec::PacketCodec;
+use super::packet_codec::{size_in_batch, PacketCodec};
+use super::traffic::Traffic;
 use crate::packet::VersionedPacket;
 use crate::types::{VarIntRead, VarIntWrite};
 
@@ -76,6 +77,11 @@ impl Transport {
     }
 }
 
+/// How many bytes packets have with their lengths, and how many there are
+fn contents(packets: &[Bytes]) -> (usize, usize) {
+    (packets.iter().map(|packet| size_in_batch(packet)).sum(), packets.len())
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -100,6 +106,7 @@ pub struct Connection {
     received_encrypted: AtomicBool,
     /// Protocol version (set after negotiation)
     protocol_version: std::sync::atomic::AtomicI32,
+    traffic: Traffic,
 }
 
 impl Connection {
@@ -190,6 +197,7 @@ impl Connection {
             closed: AtomicBool::new(false),
             received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
+            traffic: Traffic::default(),
         }
     }
 
@@ -300,6 +308,19 @@ impl Connection {
         }
     }
 
+    /// How a RakNet connection is doing.
+    pub fn raknet_stats(&self) -> Option<RakNetStats> {
+        match &self.transport {
+            Transport::RakNet(connection) => Some(connection.statistics()),
+            Transport::NetherNet(_) => None,
+        }
+    }
+
+    /// The batches that went over the connection so far.
+    pub fn traffic(&self) -> &Traffic {
+        &self.traffic
+    }
+
     /// How long the way to the client and back takes, or zero while that is unknown.
     ///
     /// Ported from: org/cloudburstmc/netty/channel/TransportChannel.java
@@ -393,15 +414,16 @@ impl Connection {
     /// Bedrock protocol batches multiple game packets into a single frame
     /// for efficiency. Each `data` item is a serialized game packet (varint packet ID + payload).
     pub async fn send_raw_batch(&self, packets: &[Bytes]) -> Result<(), ConnectionError> {
-        let result = self.hand_over(None, |codec, message| codec.append_batch(packets, message));
+        let result = self.hand_over(None, contents(packets), |codec, message| codec.append_batch(packets, message));
         self.finish(result).await
     }
 
     /// Sends a batch whose packets have their lengths in front already. The parts are only put together by
-    /// the compression, so none of them is there twice.
-    pub async fn send_framed_batch(&self, parts: Vec<Bytes>) -> Result<(), ConnectionError> {
+    /// the compression, so none of them is there twice. `packets` tells how many there are, for the statistics.
+    pub async fn send_framed_batch(&self, parts: Vec<Bytes>, packets: usize) -> Result<(), ConnectionError> {
+        let size = parts.iter().map(Bytes::len).sum();
         // The parts are gone once they are compressed
-        let result = self.hand_over(None, move |codec, message| codec.append_framed(&parts, message));
+        let result = self.hand_over(None, (size, packets), move |codec, message| codec.append_framed(&parts, message));
         self.finish(result).await
     }
 
@@ -413,7 +435,7 @@ impl Connection {
         key: [u8; 32],
     ) -> Result<(), ConnectionError> {
         self.require_bedrock_encryption()?;
-        let result = self.hand_over(Some(key), |codec, message| codec.append_batch(&[packet], message));
+        let result = self.hand_over(Some(key), contents(std::slice::from_ref(&packet)), |codec, message| codec.append_batch(&[packet], message));
         self.finish(result).await
     }
 
@@ -429,10 +451,11 @@ impl Connection {
     }
 
     /// Hands the batch that `append` writes to the transport, and encrypts everything after it if there is a key.
-    /// There is no point to wait at, so nobody who gives up on sending can leave a batch half sent.
+    /// The sizes are for the statistics. There is no point to wait at, so nobody who gives up on sending can leave a batch half sent.
     fn hand_over(
         &self,
         next_key: Option<[u8; 32]>,
+        (size, packets): (usize, usize),
         append: impl FnOnce(&PacketCodec, &mut Vec<u8>) -> std::io::Result<()>,
     ) -> Result<(), ConnectionError> {
         if self.closed.load(Ordering::Acquire) {
@@ -454,8 +477,10 @@ impl Connection {
             Some(encryption) => encryption.encrypt(&mut message, start),
             None => {}
         }
-        self.handed_over.fetch_add(message.len() as u64, Ordering::Relaxed);
+        let bytes = message.len();
+        self.handed_over.fetch_add(bytes as u64, Ordering::Relaxed);
         self.transport.send(message.into())?;
+        self.traffic.sent.add(bytes, size, packets);
         if let Some(key) = next_key {
             *encryption = Some(BedrockEncryption::new(key));
         }
@@ -535,6 +560,7 @@ impl Connection {
                 continue;
             }
 
+            self.traffic.received.add(data.len(), 0, 0);
             // Check for game packet wrapper (0xFE)
             if let Some(frame_id) = self.transport.frame_id() {
                 if data[0] != frame_id {
@@ -569,6 +595,8 @@ impl Connection {
         let packets = codec
             .decode_batch(batch)
             .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+        let (size, count) = contents(&packets);
+        self.traffic.received.add(0, size, count);
 
         trace!(
             packet_count = packets.len(),
@@ -656,6 +684,7 @@ impl Connection {
 mod tests {
     use std::sync::atomic::AtomicUsize;
 
+    use super::super::traffic::Moved;
     use super::*;
     use crate::packet::{DisconnectPacket, ServerToClientHandshakePacket};
 
@@ -811,7 +840,7 @@ mod tests {
         connection.send_raw_batch(&small).await.unwrap();
         // A part can end in the middle of a packet
         let framed = [&b"\x04\x12one\x04"[..], b"\x13two"].map(Bytes::from_static);
-        connection.send_framed_batch(framed.to_vec()).await.unwrap();
+        connection.send_framed_batch(framed.to_vec(), 2).await.unwrap();
         connection.send_raw_batch(&large).await.unwrap();
         connection.disconnect("bye").await;
 
@@ -827,5 +856,30 @@ mod tests {
         let packets = PacketCodec::new().decode_batch(last).unwrap();
         assert_eq!(packets[0][0], DisconnectPacket::packet_id() as u8);
         assert!(connection.is_closed());
+    }
+
+    #[tokio::test]
+    async fn counts_what_it_sends_and_receives() {
+        let (connection, client) = connected().await;
+        connection.enable_compression(100, 6);
+        let packets = [Bytes::from_static(b"\x12one"), vec![7; 1000].into()];
+        connection.send_raw_batch(&packets).await.unwrap();
+        connection.send_framed_batch(vec![Bytes::from_static(b"\x04\x12one")], 1).await.unwrap();
+        let messages = [client.recv().await.unwrap(), client.recv().await.unwrap()];
+        let bytes = messages.iter().map(|message| message.len() as u64).sum();
+        // With the lengths, which are 1 and 2 bytes
+        let sent = Moved { bytes, uncompressed: 5 + 1002 + 5, packets: 3 };
+        assert_eq!(connection.traffic().sent.read(), sent);
+        assert_eq!(connection.traffic().received.read(), Moved::default());
+
+        // The client sends the same back
+        for message in messages {
+            client.send(message, Reliability::ReliableOrdered).unwrap();
+            connection.recv().await.unwrap();
+        }
+        assert_eq!(connection.traffic().received.read(), sent);
+        let network = connection.raknet_stats().unwrap();
+        assert!(network.bytes_sent > bytes && network.bytes_received > bytes, "{network:?}");
+        assert!(network.datagrams_sent >= 2 && network.datagrams_received >= 2, "{network:?}");
     }
 }

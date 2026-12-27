@@ -5,7 +5,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java
 //!
 //! The fields are in the order in which they are written to a file. `default.yml` is the file Java
-//! writes; the comments of the options come from there.
+//! writes with `telemetry`, which only Geyserite has; the comments of the options come from there.
 
 pub mod custom_skulls;
 mod document;
@@ -27,7 +27,12 @@ pub use loader::{ConfigError, ConfigLoader};
 pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
 
 /// The options that no log and no dump shows. In Java these have the annotation `@Secret`.
-pub(crate) const SECRETS: [&str; 2] = ["bedrock.signaling.builtin.https.password", "bedrock.signaling.nxs.token"];
+pub(crate) const SECRETS: [&str; 3] = [
+    "bedrock.signaling.builtin.https.password",
+    "bedrock.signaling.nxs.token",
+    // Some collectors want a password or a token in it
+    "telemetry.endpoint",
+];
 
 /// Current config version for migrations
 pub const CONFIG_VERSION: i32 = 12;
@@ -112,6 +117,8 @@ pub struct GeyserConfig {
     /// bStats metrics UUID (do not modify)
     #[serde(rename = "metrics-uuid", default = "generate_uuid")]
     pub metrics_uuid: Uuid,
+    /// OpenTelemetry. No Java counterpart
+    pub telemetry: TelemetryConfig,
     /// Enable debug messages in console
     #[serde(rename = "debug-mode", default)]
     pub debug_mode: bool,
@@ -156,6 +163,7 @@ impl Default for GeyserConfig {
             advanced: AdvancedConfig::default(),
             enable_metrics: false,
             metrics_uuid: generate_uuid(),
+            telemetry: TelemetryConfig::default(),
             debug_mode: false,
             config_version: CONFIG_VERSION,
         }
@@ -402,6 +410,47 @@ impl Default for AdvancedConfig {
             packet_capture: PacketCaptureConfig::default(),
         }
     }
+}
+
+/// What is sent to an OpenTelemetry collector, see `docs/telemetry.md`. The variables that all programs with
+/// OpenTelemetry have come before this.
+///
+/// No Java counterpart
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct TelemetryConfig {
+    /// The address of the collector. Nothing is sent without one
+    pub endpoint: String,
+    /// How many seconds are between two reports
+    pub interval: i32,
+    /// What tells who the player was at the end of a session
+    pub player_identity: PlayerIdentity,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self { endpoint: String::new(), interval: 60, player_identity: PlayerIdentity::None }
+    }
+}
+
+/// Without the address, as that is a secret
+impl std::fmt::Debug for TelemetryConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut debug = f.debug_struct("TelemetryConfig");
+        debug.field("interval", &self.interval).field("player_identity", &self.player_identity).finish_non_exhaustive()
+    }
+}
+
+/// What the telemetry tells about who a player is
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerIdentity {
+    #[default]
+    None,
+    /// The UUID on the Java server
+    Uuid,
+    /// The name of their Xbox account
+    Name,
 }
 
 fn default_pending_auth_timeout() -> i32 {

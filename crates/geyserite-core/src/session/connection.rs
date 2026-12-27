@@ -18,6 +18,7 @@ use crate::entity::class::AvatarEntity;
 use crate::entity::EntityApiView;
 use crate::skin::manager::send_skin_packet;
 use crate::skin::{provider, Avatar, Cape, Skin, SkinData, SkinGeometry};
+use crate::telemetry::EndReason;
 
 pub struct SessionConnection {
     session: Arc<GeyserSession>,
@@ -147,6 +148,7 @@ impl GeyserConnection for SessionConnection {
     }
 
     fn disconnect(&self, reason: &str) {
+        self.session.telemetry().ends_because(EndReason::Extension);
         self.session.disconnect(reason);
     }
 

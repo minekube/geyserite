@@ -30,7 +30,7 @@ fn round_trip(stats: &NetherNetStats) -> String {
     stats.round_trip.map_or_else(|| "not measured yet".to_owned(), |time| format!("{} ms", time.as_millis()))
 }
 
-fn bytes(bytes: u64) -> String {
+pub(crate) fn bytes(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     match bytes {
         0..1024 => format!("{bytes} B"),
@@ -52,7 +52,9 @@ mod tests {
             round_trip: Some(Duration::from_millis(42)),
             queued_to_send: 3072,
             unread: 0,
+            datagrams_sent: 200,
             bytes_sent: 122_880,
+            datagrams_received: 3000,
             bytes_received: 2_097_152,
         };
         assert_eq!(summary("Steve", &stats), "Steve: round trip 42 ms, queued 3.0 KiB");

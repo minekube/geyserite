@@ -15,6 +15,7 @@ mod server;
 mod session;
 mod sliding_window;
 mod split_packet;
+mod statistics;
 mod ticks;
 mod unfinished;
 
@@ -24,4 +25,5 @@ pub use protocol::Reliability;
 pub use server::cookie::{CookieMode, Cookies};
 pub use server::{Listener, ListenerConfig, ServerHandler, Throttle, Throttled};
 pub use session::{Priority, Session};
+pub use statistics::Statistics;
 pub use unfinished::{limit_unfinished_bytes, unfinished_bytes, Share as UnfinishedShare};

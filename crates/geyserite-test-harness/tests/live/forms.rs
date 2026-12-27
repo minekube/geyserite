@@ -271,7 +271,7 @@ advanced:
     validate-bedrock-login: false
 "
     );
-    let mut proxy = Geyserite::start_with_config(&live.proxy.binary, directory, &config).await?;
+    let mut proxy = Geyserite::start_with_config(&live.proxy.binary, directory, &config, &[]).await?;
     // Everything before is about the login that nobody checks
     let started = proxy.log_length();
     let played = play(&Options { server: proxy.address, ..live.options() }).await;

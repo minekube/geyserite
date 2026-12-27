@@ -13,7 +13,7 @@ use super::document::Document;
 use super::{environment, migrations, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
-/// What Java writes for a new Standalone configuration.
+/// What Java writes for a new Standalone configuration, and `telemetry`, which only Geyserite has.
 const DEFAULT_FILE: &str = include_str!("default.yml");
 
 const HEADER: &str = "\
@@ -31,7 +31,13 @@ In most cases, especially with server hosting providers, further hosting-specifi
 --------------------------------";
 
 /// The options with a choice of names, which are read in any case.
-const CHOICES: [&str; 4] = ["bedrock.transport", "bedrock.signaling.mode", "java.auth-type", "gameplay.cooldown-type"];
+const CHOICES: [&str; 5] = [
+    "bedrock.transport",
+    "bedrock.signaling.mode",
+    "java.auth-type",
+    "gameplay.cooldown-type",
+    "telemetry.player-identity",
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {

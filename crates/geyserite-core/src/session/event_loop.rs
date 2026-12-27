@@ -389,6 +389,7 @@ impl GeyserSession {
                 runtime_detail(&self.bedrock_username()),
                 waiting / (1024 * 1024)
             );
+            self.telemetry().ends_because(crate::telemetry::EndReason::ServerError);
             self.disconnect("The server sent too much at once.");
         }
     }
@@ -465,6 +466,7 @@ fn take_turn(session: &GeyserSession, place: Place, task: impl FnOnce(&GeyserSes
 }
 
 fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: RawPacket) {
+    let _measured = session.telemetry().translates();
     let id = packet.id;
     let name = move || java_packet_name(ProtocolState::Game, id).unwrap_or("of an unknown type");
     translate_named(session, name, || handler.handle_packet(packet));

@@ -9,6 +9,7 @@ use dashmap::DashMap;
 use uuid::Uuid;
 
 use super::GeyserSession;
+use crate::telemetry::EndReason;
 
 /// Knows all players
 #[derive(Default)]
@@ -79,6 +80,7 @@ impl SessionManager {
     /// Disconnects everybody, with a text in their own language
     pub fn disconnect_all(&self, message: &str) {
         for session in self.all_sessions() {
+            session.telemetry().ends_because(EndReason::Shutdown);
             session.disconnect(&session.translate(message));
         }
     }

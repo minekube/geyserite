@@ -96,6 +96,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
                 geyser.players_changed();
             }
             session.upstream().read().joined_game();
+            session.telemetry().join_if_ready(session);
 
             // Send PlayerLoaded packet to Java server to complete login handshake
             session.send_player_loaded();

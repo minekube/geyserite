@@ -10,6 +10,7 @@ use serde_json::json;
 use crate::geyser::Geyser;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 use crate::translator::PacketTranslator;
 
 /// Sends the player to the Bedrock address an extension knows for the Java server
@@ -28,6 +29,8 @@ impl PacketTranslator<ClientboundTransferPacket> for JavaTransferPacketTranslato
                 return;
             }
         }
+        // The server doesn't want them anymore, and they can't go where it sends them
+        session.telemetry().ends_because(EndReason::KickedByServer);
         session.disconnect_with(&json!({ "translate": "disconnect.transfer" }));
     }
 }

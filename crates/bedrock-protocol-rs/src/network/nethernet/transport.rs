@@ -3,6 +3,7 @@
 //! No Java counterpart: Java uses libdatachannel, which keeps its own time and sockets.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use str0m::config::{DtlsCert, DtlsVersion, Fingerprint};
@@ -13,6 +14,7 @@ use super::dtls::{self, Unsent};
 use super::mux::{Datagram, Route};
 use super::names::LongNames;
 use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_QUEUED_BYTES};
+use crate::network::traffic::Traffic;
 
 /// How both sides know each other.
 pub(in crate::network) struct Parties {
@@ -39,20 +41,36 @@ pub(in crate::network) struct Wire {
     names: Option<LongNames>,
     unsent: Unsent,
     pub route: Route,
-    pub datagrams: small_queue::Receiver<Datagram>,
+    datagrams: small_queue::Receiver<Datagram>,
     /// This side of each address family, see [`super::mux::local_side`].
     local: Vec<SocketAddr>,
+    /// Each datagram counts as a packet.
+    traffic: Arc<Traffic>,
 }
 
 impl Wire {
-    pub fn new(link: Link, route: Route, datagrams: small_queue::Receiver<Datagram>, local: Vec<SocketAddr>) -> Self {
-        Self { rtc: link.rtc, names: link.names, unsent: link.unsent, route, datagrams, local }
+    pub fn new(
+        link: Link,
+        route: Route,
+        datagrams: small_queue::Receiver<Datagram>,
+        local: Vec<SocketAddr>,
+        traffic: Arc<Traffic>,
+    ) -> Self {
+        Self { rtc: link.rtc, names: link.names, unsent: link.unsent, route, datagrams, local, traffic }
+    }
+
+    /// Waits for the next datagram of the client. `None` once there will be no more.
+    pub async fn next(&mut self) -> Option<Datagram> {
+        let datagram = self.datagrams.recv().await?;
+        self.traffic.received.add(datagram.contents.len(), 0, 1);
+        Some(datagram)
     }
 
     pub async fn transmit(&mut self, datagram: &Transmit) {
         self.unsent.on_sent(&datagram.contents);
         let translated = self.names.as_ref().and_then(|names| names.leaving(&datagram.contents));
         let contents = translated.as_deref().unwrap_or(&datagram.contents);
+        self.traffic.sent.add(contents.len(), 0, 1);
         self.route.send(contents, datagram.destination).await;
     }
 
