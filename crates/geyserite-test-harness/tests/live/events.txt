@@ -659,8 +659,9 @@ blaze {}
 ~ blaze +OnFire
 ~ small_fireball appears
 
+# It only sees players who are at most 4 blocks higher or lower
 ghast {}
-> tp @0 7000.5 -55 12.5
+> tp @0 7000.5 -57 12.5
 ~ ghast #22=1
 ~ fireball appears
 
