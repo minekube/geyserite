@@ -156,9 +156,10 @@ impl BoundingBox {
         }
     }
 
-    /// Check if this bounding box is empty (has zero or negative dimensions)
+    /// Whether a side has no length, apart from what comes from rounding
     pub fn is_empty(&self) -> bool {
-        self.size_x <= 0.0 || self.size_y <= 0.0 || self.size_z <= 0.0
+        const EPSILON: f64 = 1.0E-7;
+        [Axis::X, Axis::Y, Axis::Z].iter().any(|axis| self.get_max(*axis) - self.get_min(*axis) < EPSILON)
     }
 
     // Setters
@@ -404,6 +405,12 @@ mod tests {
         assert_eq!(bb.middle_y(), 0.5);
         assert_eq!(bb.middle_z(), 0.5);
         assert_eq!(bb.size_x(), 1.0);
+    }
+
+    #[test]
+    fn a_box_that_is_flat_apart_from_rounding_is_empty() {
+        let is_empty = |height| BoundingBox::from_min_max(0.0, 64.0, 0.0, 1.0, 64.0 + height, 1.0).is_empty();
+        assert_eq!([-1.0, 0.0, 5.0E-8, 2.0E-7, 1.0].map(is_empty), [true, true, true, false, false]);
     }
 
     #[test]
