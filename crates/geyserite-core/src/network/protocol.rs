@@ -7,7 +7,7 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! The versions are those of Geyser `c1372cfba`.
+//! The versions are those of Geyser `d34130ba1`.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
