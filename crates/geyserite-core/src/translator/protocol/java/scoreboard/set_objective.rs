@@ -50,7 +50,9 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
 
 /// Objective and display components are server-provided free-form text, not diagnostics.
 pub(crate) fn log_duplicate_objective(objective_len: usize) {
-    tracing::warn!("Tried to register duplicate objective (objective_len={objective_len})");
+    if *crate::scoreboard::SHOW_SCOREBOARD_LOGS {
+        tracing::warn!("An objective with the same name already exists! Ignoring new objective! (objective_len={objective_len})");
+    }
 }
 
 pub(crate) fn log_objective_packet(

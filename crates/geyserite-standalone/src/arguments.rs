@@ -24,6 +24,8 @@ const PROPERTIES: [(&str, &str); 7] = [
 #[derive(Debug, PartialEq)]
 pub struct Arguments {
     pub config: PathBuf,
+    /// Whether somebody chose the config, and wants to know that it is used
+    pub names_config: bool,
     /// Config options such as `bedrock.port`, with their values
     pub overrides: Vec<(String, String)>,
     /// Environment variables that system properties stand for, with their values
@@ -46,6 +48,7 @@ impl Arguments {
     pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, Exit> {
         let mut parsed = Self {
             config: "config.yml".into(),
+            names_config: false,
             overrides: Vec::new(),
             variables: Vec::new(),
             ignored: Vec::new(),
@@ -69,6 +72,7 @@ impl Arguments {
                         .or_else(|| arguments.next())
                         .ok_or_else(|| Exit::Wrong(log("geyser.bootstrap.args.config_not_specified", "-c")))?
                         .into();
+                    parsed.names_config = true;
                 }
                 "--downstream-lifecycle-diagnostic" => {
                     let file: PathBuf = value.or_else(|| arguments.next()).ok_or_else(|| unrecognised(name))?.into();
@@ -108,6 +112,13 @@ impl Arguments {
             }
         }
         Ok(parsed)
+    }
+}
+
+impl Arguments {
+    /// What is printed before the start.
+    pub fn greeting(&self) -> Option<String> {
+        self.names_config.then(|| log("geyser.bootstrap.args.config_specified", &self.config.to_string_lossy()))
     }
 }
 
@@ -163,6 +174,8 @@ mod tests {
         assert_eq!(parse(&[]).unwrap().config, PathBuf::from("config.yml"));
         assert_eq!(parse(&["--nogui", "-c", "a.yml"]).unwrap().config, PathBuf::from("a.yml"));
         assert_eq!(parse(&["gui", "--config=b.yml"]).unwrap().config, PathBuf::from("b.yml"));
+        assert_eq!(parse(&["-c", "a.yml"]).unwrap().greeting().unwrap(), "Using config file a.yml");
+        assert_eq!(parse(&[]).unwrap().greeting(), None);
         assert_eq!(overrides(&["--motd.primary-motd=a=b"]), [("motd.primary-motd".to_owned(), "a=b".to_owned())]);
     }
 

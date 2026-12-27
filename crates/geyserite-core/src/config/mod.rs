@@ -20,6 +20,7 @@ use geyserite_api::{BedrockListener, RemoteServer};
 use uuid::Uuid;
 
 pub use custom_skulls::GeyserCustomSkullConfiguration;
+pub(crate) use environment::is_on;
 pub use environment::variable_of_property;
 pub use loader::{ConfigError, ConfigLoader};
 

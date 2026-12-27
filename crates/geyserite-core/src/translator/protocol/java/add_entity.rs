@@ -1,7 +1,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaAddEntityTranslator.java
 //! Ported from: org/geysermc/geyser/entity/spawn/EntitySpawnContext.java
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{EventBus, GeyserEntity, ServerSpawnEntityEvent};
 use geyserite_protocol_java::packets::clientbound::ObjectData;
@@ -19,6 +19,7 @@ use crate::geyser::Geyser;
 use crate::session::{GeyserSession, SessionConnection};
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::Avatar;
+use crate::text::GeyserLocale;
 use crate::translator::PacketTranslator;
 
 #[derive(Default)]
@@ -99,6 +100,15 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
     }
 }
 
+pub(crate) fn log_unlisted_player(uuid: impl std::fmt::Display) {
+    let uuid = uuid.to_string();
+    tracing::error!("{}", GeyserLocale::get_locale_string_log_args("geyser.entity.player.failed_list", &[&uuid]));
+}
+
+/// The system property `Geyser.ShowPlayerListLogs` in Java
+static SHOW_PLAYER_LIST_LOGS: LazyLock<bool> =
+    LazyLock::new(|| crate::config::is_on("GEYSER_SHOW_PLAYER_LIST_LOGS", true));
+
 /// Players must be in the player list before they can be spawned.
 fn spawn_player(session: &GeyserSession, context: SpawnContext) {
     let own = session.player_entity();
@@ -109,10 +119,9 @@ fn spawn_player(session: &GeyserSession, context: SpawnContext) {
     } else {
         let player = session.entity_cache().read().spawnable_player(&context.uuid);
         let Some((player, is_new)) = player else {
-            tracing::error!(
-                "Can't spawn the player {}, as they are not in the player list",
-                crate::privacy::runtime_detail(&context.uuid)
-            );
+            if *SHOW_PLAYER_LIST_LOGS {
+                log_unlisted_player(crate::privacy::runtime_detail(&context.uuid));
+            }
             return;
         };
         if is_new {

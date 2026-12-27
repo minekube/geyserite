@@ -57,8 +57,11 @@ pub(crate) fn log_score_without_objective(
     player: impl Display,
     objective_len: usize,
 ) {
-    tracing::debug!(
-        "Tried to update score {} for {} without objective (objective_len={})",
+    if !*crate::scoreboard::SHOW_SCOREBOARD_LOGS {
+        return;
+    }
+    tracing::info!(
+        "Tried to update score {} for {} without the existence of its requested objective (objective_len={})",
         owner,
         player,
         objective_len

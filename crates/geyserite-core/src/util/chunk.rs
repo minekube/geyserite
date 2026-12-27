@@ -210,6 +210,10 @@ pub fn send_empty_chunks(
     }
 }
 
+/// The system property `Geyser.ShowChunkHeightWarningLogs` in Java
+static SHOW_CHUNK_HEIGHT_WARNING_LOGS: LazyLock<bool> =
+    LazyLock::new(|| crate::config::is_on("GEYSER_SHOW_CHUNK_HEIGHT_WARNING_LOGS", true));
+
 /// Takes over the height of the dimension of the server, and warns if Bedrock doesn't support it.
 /// This must be done after the player has switched dimensions.
 pub fn load_dimension(session: &GeyserSession) {
@@ -217,7 +221,8 @@ pub fn load_dimension(session: &GeyserSession) {
     let (min_y, max_y) = (dimension.min_y, dimension.min_y + dimension.height);
 
     let bedrock = session.bedrock_dimension_type();
-    if min_y < bedrock.min_y || (bedrock.do_upper_height_warn && max_y > bedrock.max_y()) {
+    let fits = min_y >= bedrock.min_y && !(bedrock.do_upper_height_warn && max_y > bedrock.max_y());
+    if !fits && *SHOW_CHUNK_HEIGHT_WARNING_LOGS {
         tracing::warn!(
             "{}",
             GeyserLocale::get_locale_string_log_args(

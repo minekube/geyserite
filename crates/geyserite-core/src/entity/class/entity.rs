@@ -2,6 +2,8 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/type/Entity.java
 
+use std::sync::LazyLock;
+
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag,
     MoveEntityDeltaPacket, RemoveEntityPacket, SetEntityDataPacket,
@@ -51,6 +53,10 @@ pub fn initialize_metadata(cx: Cx) {
     }
 }
 
+/// The system property `Geyser.PrintEntitySpawnDebug` in Java
+static PRINT_ENTITY_SPAWN_DEBUG: LazyLock<bool> =
+    LazyLock::new(|| crate::config::is_on("GEYSER_PRINT_ENTITY_SPAWN_DEBUG", false));
+
 pub fn spawn(cx: Cx) {
     let base = cx.base();
     let position = base::spawn_position(cx.session, cx.entity.bedrock_position());
@@ -73,6 +79,11 @@ pub fn spawn(cx: Cx) {
     cx.class().add_spawn_data(cx, &mut packet);
     base.set_valid(true);
     cx.session.send_packet(&packet);
+    // The level is off without the debug mode
+    if *PRINT_ENTITY_SPAWN_DEBUG {
+        let (java_type, java_id) = (cx.entity.java_entity_type(), base.entity_id());
+        tracing::debug!("Spawned entity {java_type:?} at location {:?} with id {geyser_id} (java id {java_id})", base.position());
+    }
 }
 
 pub fn despawn(cx: Cx) {

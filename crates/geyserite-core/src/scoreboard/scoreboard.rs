@@ -178,6 +178,13 @@ impl Scoreboard {
         color: Option<TeamColor>,
     ) -> bool {
         if self.teams.contains_key(name) {
+            if *super::SHOW_SCOREBOARD_LOGS {
+                tracing::info!(
+                    "Ignoring a team for {}. It overrides without removing old team. (team_len={})",
+                    crate::privacy::runtime_detail(&session.username()),
+                    name.len()
+                );
+            }
             return false;
         }
         let team = Team::register(self, session, players, prefix, suffix, visibility, color);

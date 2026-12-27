@@ -24,6 +24,7 @@ use serde::{Deserialize, Deserializer};
 use tokio::runtime::Handle;
 
 use super::translations::Translations;
+use super::GeyserLocale;
 
 /// The languages that are loaded, by their Bedrock locales
 static LOCALE_MAPPINGS: LazyLock<RwLock<HashMap<String, Arc<Translations>>>> = LazyLock::new(Default::default);
@@ -315,8 +316,10 @@ impl MinecraftLocale {
         fs::create_dir_all(Self::get_locale_folder(config_folder).join("overrides"))?;
         // Every language is read with the renamed and removed keys. Without internet, those of an
         // earlier start are still there.
-        if let Err(error) = Self::load_deprecations_from_path(Self::get_locale_path(config_folder, "deprecated")) {
-            tracing::warn!("Unable to load the renamed translations: {error}");
+        let deprecated = Self::get_locale_path(config_folder, "deprecated");
+        if let Err(error) = Self::load_deprecations_from_path(&deprecated) {
+            let file = deprecated.to_string_lossy();
+            tracing::error!("{}: {error}", GeyserLocale::get_locale_string_log_args("geyser.locale.fail.json", &[&file]));
         }
         Self::load_locale_from_folder(config_folder, DEFAULT_LOCALE)
     }

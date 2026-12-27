@@ -26,9 +26,8 @@ const MAGIC_RAKNET_LENGTH: usize = 338;
 
 /// Whether the debug log mentions pings, which come all the time. The system property
 /// `Geyser.PrintPingsInDebugMode` in Java.
-static PRINT_DEBUG_PINGS: LazyLock<bool> = LazyLock::new(|| {
-    std::env::var("GEYSER_PRINT_PINGS_IN_DEBUG_MODE").map_or(true, |value| value.eq_ignore_ascii_case("true"))
-});
+static PRINT_DEBUG_PINGS: LazyLock<bool> =
+    LazyLock::new(|| crate::config::is_on("GEYSER_PRINT_PINGS_IN_DEBUG_MODE", true));
 
 /// The answer to a ping of this client.
 pub(crate) fn on_query(geyser: &Geyser, address: SocketAddr) -> ServerStatus {

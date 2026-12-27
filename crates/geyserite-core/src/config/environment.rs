@@ -12,11 +12,12 @@ use tracing::{debug, info, warn};
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 23] = [
+const NON_CONFIG_KEYS: [&str; 30] = [
     "GEYSER_ADDITIONAL_HEADERS",
     "GEYSER_ADVERTISE_ADDRESSES",
     "GEYSER_DEBUG_TEXT_DISPLAYS",
     "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS",
+    "GEYSER_LISTEN_COUNT",
     "GEYSER_MAX_CONNECTIONS_PER_ADDRESS",
     "GEYSER_MEMORY_FILE",
     "GEYSER_MEMORY_LIMIT",
@@ -24,13 +25,19 @@ const NON_CONFIG_KEYS: [&str; 23] = [
     "GEYSER_NETHERNET_LOG_LEVEL",
     "GEYSER_NO_PLAYER_LIST_PS",
     "GEYSER_OOM_SCORE_ADJ",
+    "GEYSER_PRINT_ENTITY_SPAWN_DEBUG",
     "GEYSER_PRINT_PINGS_IN_DEBUG_MODE",
+    "GEYSER_PRINT_SECURE_CHAT_INFORMATION",
     "GEYSER_PROFILING_PORT",
     "GEYSER_RAKNET_PORT",
     "GEYSER_RAK_GLOBAL_PACKET_LIMIT",
     "GEYSER_RAK_PACKET_LIMIT",
     "GEYSER_RAK_RATE_LIMITING_DISABLED",
     "GEYSER_RAK_SEND_COOKIE",
+    "GEYSER_SHOW_CHUNK_HEIGHT_WARNING_LOGS",
+    "GEYSER_SHOW_PLAYER_LIST_LOGS",
+    "GEYSER_SHOW_RESOURCE_PACK_LENGTH_WARNING",
+    "GEYSER_SHOW_SCOREBOARD_LOGS",
     "GEYSER_SIGNALING_ADDRESS",
     "GEYSER_SIGNALING_PORT",
     "GEYSER_STUN_SERVERS",
@@ -51,6 +58,17 @@ const PLUGIN_KEYS: [&str; 5] = [
 pub fn variable_of_property(property: &str) -> Option<&'static str> {
     let letters = |name: &str| name.replace(['.', '_'], "").to_lowercase();
     NON_CONFIG_KEYS.into_iter().find(|variable| letters(variable) == letters(property))
+}
+
+/// Whether something is on that is a system property in Java, such as `Geyser.ShowScoreboardLogs`.
+/// Anything but "true" turns it off.
+pub(crate) fn is_on(variable: &'static str, default: bool) -> bool {
+    debug_assert!(NON_CONFIG_KEYS.contains(&variable), "{variable} would count as an option of the config");
+    reads_as_on(std::env::var(variable).ok().as_deref(), default)
+}
+
+pub(super) fn reads_as_on(value: Option<&str>, default: bool) -> bool {
+    value.map_or(default, |value| value.eq_ignore_ascii_case("true"))
 }
 
 /// Applies `environment` and returns the variables that name no option.

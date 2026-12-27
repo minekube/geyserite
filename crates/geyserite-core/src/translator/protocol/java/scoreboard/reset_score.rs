@@ -49,8 +49,11 @@ pub(crate) fn log_reset_without_objective(
     player: impl std::fmt::Display,
     objective_len: usize,
 ) {
-    tracing::debug!(
-        "Tried to reset score {} for {} without objective (objective_len={})",
+    if !*crate::scoreboard::SHOW_SCOREBOARD_LOGS {
+        return;
+    }
+    tracing::info!(
+        "Tried to reset score {} for {} without the existence of its requested objective (objective_len={})",
         owner,
         player,
         objective_len

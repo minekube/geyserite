@@ -55,6 +55,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(greeting) = arguments.greeting() {
+        println!("{greeting}");
+    }
     // Before there is a second thread that could read them
     for (name, value) in &arguments.variables {
         std::env::set_var(name, value);

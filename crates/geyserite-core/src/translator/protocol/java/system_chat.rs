@@ -24,6 +24,10 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
         let translation = if component.get("text").is_none() { component.get("translate") } else { None };
         match translation.and_then(Value::as_str) {
             Some("chat.disabled.missingProfileKey") => {
+                // The system property `Geyser.PrintSecureChatInformation` in Java
+                if !crate::config::is_on("GEYSER_PRINT_SECURE_CHAT_INFORMATION", true) {
+                    return;
+                }
                 // We likely got this message as a response to a player trying to chat
                 let info = |key, args: &[&str]| GeyserLocale::get_player_locale_string(key, &locale, args);
                 session.send_message(&info("geyser.chat.secure_info_1", &[]));

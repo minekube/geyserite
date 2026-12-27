@@ -5,8 +5,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use anyhow::Context;
 use geyserite_core::command::GeyserCommand;
 use geyserite_core::config::{ConfigLoader, GeyserConfig};
+use geyserite_core::text::GeyserLocale;
 use geyserite_core::GeyserBootstrap;
 use tokio::sync::Notify;
 use tracing::{error, info, warn};
@@ -51,7 +53,7 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
     }
 
     fn load_config(&self) -> anyhow::Result<GeyserConfig> {
-        Ok(self.loader.load()?)
+        self.loader.load().with_context(failed)
     }
 
     fn set_debug(&self, debug: bool, nethernet: bool) {
@@ -101,6 +103,11 @@ pub fn report_folders(config: &Path) {
     }
 }
 
+/// Ported from: `ConfigLoader.load`, what it says without a config
+fn failed() -> String {
+    GeyserLocale::get_locale_string_log("geyser.config.failed")
+}
+
 fn not_writable(folder: &Path, error: &std::io::Error) -> String {
     #[cfg(unix)]
     let user = format!("the user {}, who runs Geyserite", rustix::process::geteuid().as_raw());
@@ -144,6 +151,19 @@ mod tests {
         assert_eq!(unused_data(config.path(), config.path()), [""; 0]);
         // The default, a config in the folder that Geyserite is started in
         assert_eq!(folder(Path::new("config.yml")), PathBuf::from("."));
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_read_is_called_so_in_the_language_of_the_server() {
+        GeyserLocale::init(Path::new("languages"), None);
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("config.yml");
+        std::fs::write(&file, "bedrock: [").unwrap();
+        let arguments = Arguments::parse(["-c".into(), file.into()]).unwrap();
+        let error = config_loader(&arguments).load().with_context(failed).unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.starts_with(&format!("{}: ", GeyserLocale::get_locale_string_log("geyser.config.failed"))), "{text}");
+        assert!(!text.starts_with("geyser.config"), "{text}");
     }
 
     #[cfg(unix)]

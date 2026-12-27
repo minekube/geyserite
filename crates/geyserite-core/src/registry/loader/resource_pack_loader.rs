@@ -183,6 +183,10 @@ fn pack_files(folder: &Path) -> Vec<PathBuf> {
     }
 }
 
+/// The system property `Geyser.ShowResourcePackLengthWarning` in Java
+static SHOW_LENGTH_WARNING: LazyLock<bool> =
+    LazyLock::new(|| crate::config::is_on("GEYSER_SHOW_RESOURCE_PACK_LENGTH_WARNING", true));
+
 /// Reads who the pack is. `location` is what the pack is called in the log.
 fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManifest, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
@@ -190,7 +194,7 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
     let names: Vec<_> = pack.file_names().collect::<Result<_, _>>().map_err(|error| error.to_string())?;
     for name in &names {
         let length = name.encode_utf16().count();
-        if length >= MAX_PATH_LENGTH {
+        if length >= MAX_PATH_LENGTH && *SHOW_LENGTH_WARNING {
             tracing::warn!(
                 "The resource pack {location} has a file in it that meets or exceeds 80 characters in its path \
                  ({name}, {length} characters long). This will cause problems on some Bedrock platforms. Please \

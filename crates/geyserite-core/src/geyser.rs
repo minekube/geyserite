@@ -289,12 +289,11 @@ impl Geyser {
         let config_folder = self.config_folder();
         crate::skin::provided::load(config_folder);
         if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
-            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
+            let text = GeyserLocale::get_locale_string_log_args("geyser.locale.fail.json", &["en_us"]);
+            tracing::error!("{text}: {error}");
         }
         tokio::spawn(async move {
-            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
-                warn!(%error, "Unable to download the Minecraft translations");
-            }
+            crate::util::asset_utils::prepare_locales(config_folder).await;
         });
     }
 

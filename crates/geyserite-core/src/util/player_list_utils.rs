@@ -156,9 +156,8 @@ pub fn send_skin_using_player_list(
 ///
 /// Ported from: `PlayerListUtils.shouldLimitPlayerListEntries`
 pub fn should_limit_player_list_entries(session: &GeyserSession) -> bool {
-    static HIDE_PLAYER_LIST_PS: LazyLock<bool> = LazyLock::new(|| {
-        std::env::var("GEYSER_NO_PLAYER_LIST_PS").is_ok_and(|value| value.eq_ignore_ascii_case("true"))
-    });
+    static HIDE_PLAYER_LIST_PS: LazyLock<bool> =
+        LazyLock::new(|| crate::config::is_on("GEYSER_NO_PLAYER_LIST_PS", false));
     *HIDE_PLAYER_LIST_PS && session.device_os() == crate::auth::DeviceOS::PlayStation
 }
 

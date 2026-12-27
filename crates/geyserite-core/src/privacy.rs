@@ -468,6 +468,7 @@ pub(crate) mod tests {
             crate::translator::protocol::java::scoreboard::reset_score::log_score_reset(
                 policy.detail("Eve"), text_sentinel.len(),
             );
+            crate::translator::protocol::java::add_entity::log_unlisted_player(policy.detail("Eve"));
         });
         for secret in ["203.0.113.77", "2001:db8::77", "Eve", "2533274791234567", packet_sentinel, text_sentinel, "9999991", "9999992", "9999993"] {
             assert!(!disabled.contains(secret), "disabled production log leaked {secret}");
@@ -547,6 +548,7 @@ pub(crate) mod tests {
             crate::translator::protocol::java::scoreboard::reset_score::log_score_reset(
                 policy.detail("Eve"), text_sentinel.len(),
             );
+            crate::translator::protocol::java::add_entity::log_unlisted_player(policy.detail("Eve"));
         });
         for secret in [remote_text, "2533274791234567", "Eve", "Alex"] {
             assert!(enabled.contains(secret), "enabled production log omitted {secret}");

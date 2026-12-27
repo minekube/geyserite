@@ -17,7 +17,7 @@ use serde::Deserialize;
 use sha1::Sha1;
 use tokio::sync::OnceCell;
 
-use crate::text::MinecraftLocale;
+use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::util::background::in_background;
 use crate::util::file_utils::hash_of_file;
 use crate::util::{remote_zip, WebUtils};
@@ -74,14 +74,29 @@ async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
 ///
 /// Ported from: `AssetUtils.generateAssetCache`, `MinecraftLocale.ensureEN_US`,
 /// `MinecraftLocale.downloadDeprecations` and `AssetUtils.downloadAndRunClientJarTasks`
-pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
+pub async fn prepare_locales(config_folder: &Path) {
+    let client = match generate_asset_cache().await {
+        Ok(client) => client,
+        Err(error) => {
+            let reason = format!("{error:#}");
+            tracing::error!("{}", GeyserLocale::get_locale_string_log_args("geyser.locale.fail.asset_cache", &[&reason]));
+            return;
+        }
+    };
+    if let Err(error) = run_client_jar_tasks(config_folder, &client).await {
+        tracing::error!("{} {error:#}", GeyserLocale::get_locale_string_log("geyser.locale.fail.en_us"));
+    }
+}
+
+/// Learns which languages there are, and where the client is.
+async fn generate_asset_cache() -> anyhow::Result<Download> {
     let manifest: VersionManifest = serde_json::from_slice(&get(VERSION_MANIFEST).await?)?;
     let version = manifest
         .versions
         .iter()
         .find(|version| version.id == MINECRAFT_VERSION)
-        .ok_or_else(|| anyhow::anyhow!("Mojang doesn't list Minecraft {MINECRAFT_VERSION}"))?;
-    let info: VersionInfo = serde_json::from_slice(&get(&version.url).await?)?;
+        .ok_or_else(|| anyhow::anyhow!(GeyserLocale::get_locale_string_log("geyser.locale.fail.latest_version")))?;
+    let mut info: VersionInfo = serde_json::from_slice(&get(&version.url).await?)?;
     let index: AssetIndex = serde_json::from_slice(&get(&info.asset_index.url).await?)?;
     let hashes = index
         .objects
@@ -93,11 +108,13 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         .collect();
     let _ = LOCALE_HASHES.set(hashes);
 
-    // English isn't among the assets, only inside the client
-    let client = info
-        .downloads
-        .get("client")
-        .ok_or_else(|| anyhow::anyhow!("Minecraft {MINECRAFT_VERSION} has no client download"))?;
+    info.downloads
+        .remove("client")
+        .ok_or_else(|| anyhow::anyhow!("Minecraft {MINECRAFT_VERSION} has no client download"))
+}
+
+/// English isn't among the assets, only inside the client.
+async fn run_client_jar_tasks(config_folder: &Path, client: &Download) -> anyhow::Result<()> {
     let hash_file = config_folder.join("cache").join(CLIENT_JAR_HASH_FILE);
     let locales = ["en_us", "deprecated"].map(|name| {
         let path = MinecraftLocale::get_locale_path(config_folder, name);
@@ -111,13 +128,14 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         std::fs::read_to_string(read_hash).is_ok_and(|hash| hash.trim() == sha1) && paths.iter().all(|path| path.exists())
     });
     if !current.await? {
-        tracing::info!("Downloading the English translations and default skins of Minecraft {MINECRAFT_VERSION}");
+        tracing::info!("{}", GeyserLocale::get_locale_string_log("geyser.locale.download.en_us"));
         let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
         let contents = remote_zip::read_files(&client.url, &names).await?;
         let sha1 = client.sha1.clone();
         // The hash comes last, as it tells that the others are there
         let files = files.into_iter().map(|(_, path)| path).zip(contents).chain([(hash_file, sha1.into_bytes())]);
         in_background(move || files.into_iter().try_for_each(|(path, content)| write(&path, &content))).await??;
+        tracing::info!("{}", GeyserLocale::get_locale_string_log("geyser.locale.download.en_us.done"));
     }
     let config_folder = config_folder.to_owned();
     in_background(move || {
@@ -167,18 +185,26 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
             return;
         }
         // Without a hash there was no internet at the start, but an earlier download may still be there
-        if let Some(hash) = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&java_locale)) {
+        let hash = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&java_locale));
+        if let Some(hash) = hash {
             let path = MinecraftLocale::get_locale_path(config_folder, &java_locale);
             if let Err(error) = download_locale(path, hash).await {
-                tracing::error!(%error, "Unable to download the translations for {java_locale}");
+                tracing::error!("Unable to download locale file hash: {error:#}");
             }
         }
         let (folder, name) = (config_folder.to_owned(), java_locale.clone());
         let loaded = in_background(move || MinecraftLocale::load_locale_from_folder(&folder, &name)).await;
         match loaded.unwrap_or_else(|error| Err(error.into())) {
             Ok(true) => {}
-            Ok(false) => tracing::warn!("Minecraft has no translations for {java_locale}"),
-            Err(error) => tracing::warn!(%error, "Unable to load the translations for {java_locale}"),
+            Ok(false) => {
+                let is_known = hash.is_some() || java_locale == "en_us";
+                let key = if is_known { "geyser.locale.fail.missing" } else { "geyser.locale.fail.invalid" };
+                tracing::warn!("{}", GeyserLocale::get_locale_string_log_args(key, &[&java_locale]));
+            }
+            Err(error) => {
+                let text = GeyserLocale::get_locale_string_log_args("geyser.locale.fail.json", &[&java_locale]);
+                tracing::error!("{text}: {error}");
+            }
         }
     };
     LOADING.run(&java_locale, load).await;

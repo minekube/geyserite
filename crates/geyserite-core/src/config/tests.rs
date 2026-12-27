@@ -434,11 +434,31 @@ fn finds_the_variable_of_a_system_property() {
         ("geyserSignalingAddress", Some("GEYSER_SIGNALING_ADDRESS")),
         ("geyserNetherNetLogLevel", Some("GEYSER_NETHERNET_LOG_LEVEL")),
         ("Geyser.NoPlayerListPS", Some("GEYSER_NO_PLAYER_LIST_PS")),
+        ("Geyser.ListenCount", Some("GEYSER_LISTEN_COUNT")),
+        ("Geyser.PrintEntitySpawnDebug", Some("GEYSER_PRINT_ENTITY_SPAWN_DEBUG")),
+        ("Geyser.PrintSecureChatInformation", Some("GEYSER_PRINT_SECURE_CHAT_INFORMATION")),
+        ("Geyser.ShowChunkHeightWarningLogs", Some("GEYSER_SHOW_CHUNK_HEIGHT_WARNING_LOGS")),
+        ("Geyser.ShowPlayerListLogs", Some("GEYSER_SHOW_PLAYER_LIST_LOGS")),
+        ("Geyser.ShowResourcePackLengthWarning", Some("GEYSER_SHOW_RESOURCE_PACK_LENGTH_WARNING")),
+        ("Geyser.ShowScoreboardLogs", Some("GEYSER_SHOW_SCOREBOARD_LOGS")),
         ("Geyser.RakRateLimitingDisabled", Some("GEYSER_RAK_RATE_LIMITING_DISABLED")),
         ("geyserTransport", None),
         ("io.netty.eventLoopThreads", None),
     ] {
         assert_eq!(variable_of_property(property), variable, "{property}");
+    }
+}
+
+#[test]
+fn only_true_turns_something_on() {
+    for (value, default, on) in [
+        (None, true, true),
+        (None, false, false),
+        (Some("TRUE"), false, true),
+        (Some("false"), true, false),
+        (Some("1"), true, false),
+    ] {
+        assert_eq!(environment::reads_as_on(value, default), on, "{value:?}");
     }
 }
 

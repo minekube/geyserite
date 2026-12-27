@@ -22,9 +22,7 @@ use crate::util::math::java_radians;
 use crate::util::nbt_map::Compound;
 
 /// Shows the id and the position of a text display instead of its text
-static DEBUG: LazyLock<bool> = LazyLock::new(|| {
-    std::env::var("GEYSER_DEBUG_TEXT_DISPLAYS").is_ok_and(|value| value.eq_ignore_ascii_case("true"))
-});
+static DEBUG: LazyLock<bool> = LazyLock::new(|| crate::config::is_on("GEYSER_DEBUG_TEXT_DISPLAYS", false));
 
 /// How far below the text the custom name is, in blocks
 const NAME_OFFSET: f32 = 0.1414;
