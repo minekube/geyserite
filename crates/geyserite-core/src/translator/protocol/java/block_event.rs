@@ -66,14 +66,14 @@ impl Direction {
         }
     }
 
-    /// Convert to Bedrock bell direction
-    pub fn to_bell_direction(&self) -> i32 {
+    /// The way that a bell swings on Bedrock, or none for up and down, which Java throws an exception for
+    pub fn to_bell_direction(&self) -> Option<i32> {
         match self {
-            Direction::South => 0,
-            Direction::West => 1,
-            Direction::North => 2,
-            Direction::East => 3,
-            _ => 0,
+            Direction::South => Some(0),
+            Direction::West => Some(1),
+            Direction::North => Some(2),
+            Direction::East => Some(3),
+            Direction::Up | Direction::Down => None,
         }
     }
 }
@@ -147,8 +147,11 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
         } else if block_id == BELL {
             // Bell ringing - needs BlockEntityDataPacket with NBT
             let direction = Direction::from_id((raw_value % 6) as i32);
-            let tag = bell_tag((x, y, z), direction.to_bell_direction());
-            update_block_entity(session, &tag, (x, y, z));
+            let Some(swing) = direction.to_bell_direction() else {
+                tracing::debug!("A bell can't swing {direction:?}");
+                return;
+            };
+            update_block_entity(session, &bell_tag((x, y, z), swing), (x, y, z));
 
             tracing::trace!("Bell ring at ({}, {}, {}) direction {:?}", x, y, z, direction);
         } else if block_id == DECORATED_POT {
@@ -238,10 +241,9 @@ mod tests {
 
     #[test]
     fn test_bell_direction() {
-        assert_eq!(Direction::South.to_bell_direction(), 0);
-        assert_eq!(Direction::West.to_bell_direction(), 1);
-        assert_eq!(Direction::North.to_bell_direction(), 2);
-        assert_eq!(Direction::East.to_bell_direction(), 3);
+        let swings = [2, 3, 4, 5].map(|id| Direction::from_id(id).to_bell_direction());
+        assert_eq!(swings, [Some(2), Some(0), Some(1), Some(3)]);
+        assert_eq!([Direction::Up, Direction::Down].map(|it| it.to_bell_direction()), [None, None]);
     }
 
     #[tokio::test]
