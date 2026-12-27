@@ -158,6 +158,14 @@ async fn servers_that_misbehave() -> Result<()> {
     .await;
     for (name, ending) in names.iter().zip(&endings) {
         println!("{name}: {}", ending.chars().take(300).collect::<String>());
+        let expected: &[&str] = match name {
+            _ if name.starts_with("Kick") => &["Go away"],
+            _ if name.starts_with("Close") => &["End of stream", "Disconnected", "Connection reset"],
+            // The proxy waits as long as the player, so either can give up first
+            _ if name.starts_with("Hang") => &["Timed out", "but not after"],
+            _ => &["the server said"],
+        };
+        ensure!(expected.iter().any(|text| ending.contains(text)), "{name} ended with {ending}");
     }
     println!("after {:?}, {} lines in the log", started.elapsed(), hostile.proxy.log_length());
     // A server that hangs doesn't notice that they left, but the proxy has closed the connections

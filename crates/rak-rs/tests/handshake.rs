@@ -152,6 +152,21 @@ async fn answers_pings() {
 }
 
 #[tokio::test]
+async fn ignores_what_is_larger_than_any_mtu() {
+    let raw = Raw::with_cookies(CookieMode::Active).await;
+    let ping = |size: usize| {
+        let mut ping = [&[id::UNCONNECTED_PING, 1, 2, 3, 4, 5, 6, 7, 8], &MAGIC[..], &[0; 8]].concat();
+        ping.resize(size, 0);
+        ping
+    };
+    raw.send(ping(2048)).await;
+    raw.receive().await;
+    raw.send(ping(2049)).await;
+    raw.send(ping(60_000)).await;
+    raw.assert_silent().await;
+}
+
+#[tokio::test]
 async fn the_first_reply_sends_a_cookie_and_the_mtu_that_got_through() {
     // 46 bytes of headers come on top of the padding
     for (padding, mtu) in [(1000, 1046u16), (1446, MAXIMUM_MTU), (64, MINIMUM_MTU)] {

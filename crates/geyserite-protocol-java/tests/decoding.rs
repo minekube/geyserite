@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bedrock_protocol_rs::codec::codecs;
+use bedrock_protocol_rs::codec::{codecs, PacketRecipient};
 use bytes::{Buf, Bytes, BytesMut};
 use geyserite_protocol_java::data::DataComponentType;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
@@ -93,8 +93,63 @@ fn bytes(random: &mut StdRng, most: usize) -> &'static [u8] {
     &BYTES[start..start + length]
 }
 
-/// Reads many inputs. Those that were read the furthest are the start of the next ones.
-fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
+/// How large a packet gets by repeating a part of it, and what it may take then. Our packets of Java servers may need
+/// 16 MiB, see `MAX_PACKET_MEMORY`.
+const REPEATED: usize = 1024 * 1024;
+const MAX_REPEATED_MEMORY: isize = 24 * 1024 * 1024;
+
+/// Finds what contains itself, whatever it is: some part of a packet that is repeated thousands of times is another
+/// level each time, or one more entry of a list. Runs with the stack of the threads that handle packets, so whatever
+/// goes too deep aborts the test.
+fn repeat(name: &str, starts: &[Vec<u8>], decode: impl Fn(&mut Bytes) + Send) -> Vec<String> {
+    let run = move || {
+        let mut problems = Vec::new();
+        let mut random = StdRng::seed_from_u64(setting("GEYSERITE_FUZZ_SEED", 1));
+        for _ in 0..setting("GEYSERITE_FUZZ_ROUNDS", 300) / 3 {
+            let start = &starts[random.gen_range(0..starts.len())];
+            if start.len() < 2 {
+                continue;
+            }
+            let from = random.gen_range(0..start.len() - 1);
+            let to = random.gen_range(from + 1..=start.len().min(from + 24));
+            let mut input = start[..from].to_vec();
+            // The length of a list can be in front of it
+            if from > 0 && random.gen() {
+                input.truncate(from - 1);
+                input.extend([0xFF, 0xFF, 0x3F]);
+            }
+            input.extend(start[from..to].repeat(REPEATED / (to - from)));
+            input.extend(&start[to..]);
+
+            let mut input = Bytes::from(input);
+            let (before, started) = (USED.get(), Instant::now());
+            MOST.set(before);
+            let failed = catch_unwind(AssertUnwindSafe(|| decode(&mut input))).is_err();
+            let (memory, time) = (MOST.get() - before, started.elapsed());
+            let what = if failed {
+                "panicked".to_owned()
+            } else if memory > MAX_REPEATED_MEMORY {
+                format!("took {memory} bytes")
+            } else if time > MAX_TIME * 4 {
+                format!("took {time:?}")
+            } else {
+                continue;
+            };
+            problems.push(format!("{name} {what}: {:02x?} and then {:02x?} repeated", &start[..from], &start[from..to]));
+            if problems.len() == 3 {
+                break;
+            }
+        }
+        problems
+    };
+    std::thread::scope(|scope| {
+        std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn_scoped(scope, run).unwrap().join().unwrap()
+    })
+}
+
+/// Reads many inputs. Those that were read the furthest are the start of the next ones, and are returned with the
+/// problems.
+fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> (Vec<String>, Vec<Vec<u8>>) {
     // If the test is aborted, this tells by what
     eprintln!("{name}");
     let mut problems = Vec::new();
@@ -138,7 +193,7 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
             break;
         }
     }
-    problems
+    (problems, starts)
 }
 
 /// Finds the problems of each item, with all the processors there are
@@ -160,12 +215,19 @@ fn packets_of_bedrock_clients() {
     let problems = in_threads(&codecs().collect::<Vec<_>>(), |codec| {
         let mut problems = Vec::new();
         for definition in codec.definitions() {
-            problems.extend(fuzz(&format!("{} {}", codec.protocol_version, definition.name), |input| {
+            let name = format!("{} {}", codec.protocol_version, definition.name);
+            let read = |input: &mut Bytes| {
                 if let Ok(packet) = codec.try_decode(input, definition.id) {
                     // What can be read can be written
                     let _ = codec.try_encode(&mut BytesMut::new(), packet.as_ref());
                 }
-            }));
+            };
+            let (found, starts) = fuzz(&name, read);
+            problems.extend(found);
+            // We only read what clients send
+            if definition.recipient != PacketRecipient::Client {
+                problems.extend(repeat(&name, &starts, read));
+            }
         }
         problems
     });
@@ -186,11 +248,12 @@ fn items_in_items_of_java_servers() {
     for around in around {
         for depth in [1, MAX_NESTING / 2, MAX_NESTING, 10 * MAX_NESTING] {
             let items = around.repeat(depth);
-            problems.extend(fuzz(&format!("{depth} times {around:?}"), |input| {
+            let (found, _) = fuzz(&format!("{depth} times {around:?}"), |input| {
                 let mut packet = Bytes::from([&items, &input[..]].concat());
                 let _ = ClientboundSetCursorItemPacket::deserialize(&mut packet);
                 input.advance(input.len().saturating_sub(packet.len()));
-            }));
+            });
+            problems.extend(found);
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -202,7 +265,10 @@ fn packets_of_java_servers() {
     for state in [ProtocolState::Status, ProtocolState::Login, ProtocolState::Configuration, ProtocolState::Game] {
         let registry = MINECRAFT_CODEC.get_registry(state).unwrap();
         for definition in (0..).map_while(|id| registry.get_clientbound_definition(id)) {
-            problems.extend(fuzz(definition.name(), |input| _ = definition.new_instance(input)));
+            let read = |input: &mut Bytes| _ = definition.new_instance(input);
+            let (found, starts) = fuzz(definition.name(), read);
+            problems.extend(found);
+            problems.extend(repeat(definition.name(), &starts, read));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
