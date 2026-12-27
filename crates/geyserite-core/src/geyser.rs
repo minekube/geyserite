@@ -116,6 +116,13 @@ struct Running {
     housekeeping: JoinHandle<()>,
 }
 
+/// How many bytes of compressed chunks are kept for players who join one after the other at the same place. One view
+/// has about 7 MB, which is too much for a small container.
+fn room_for_crowds(limit: Option<u64>) -> usize {
+    const SMALL_CONTAINER: u64 = 256 * 1024 * 1024;
+    if limit.is_some_and(|limit| limit < SMALL_CONTAINER) { 0 } else { 8 * 1024 * 1024 }
+}
+
 /// What several players get is only compressed once, but nobody needs that for long. Without this it would stay when
 /// nothing more is sent.
 async fn forget_blocks() {
@@ -274,6 +281,7 @@ impl Geyser {
 
         self.load_registries().await;
         crate::util::byte_store::start_file(self.config_folder());
+        bedrock_protocol_rs::network::set_room_for_crowds(room_for_crowds(crate::memory::limit()));
 
         // English is the fallback for every player, whatever the default locale is
         let config_folder = self.config_folder();
