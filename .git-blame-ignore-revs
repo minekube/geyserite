@@ -1,0 +1,5 @@
+# Commits that only change the format. GitHub leaves them out of blame on its own, git does after
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# cargo fmt --all
+7b8a5323cbbf52242118b6cf8190247db84e1f1f

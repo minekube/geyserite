@@ -17,6 +17,8 @@ check() {
   $*"
 }
 
+# rustfmt.toml has the format. The copied nbtx has its own, so it stays as it is
+check cargo fmt --all --check
 # Dependencies that nothing uses, and files that no `mod` names
 check cargo shear --locked --deny-warnings
 check cargo deny --locked check bans licenses sources

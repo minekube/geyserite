@@ -4,6 +4,7 @@
 
 | Check | Looks for |
 | --- | --- |
+| `cargo fmt` | The format in `rustfmt.toml` |
 | `cargo shear` | Dependencies that nothing uses, and files that no `mod` names |
 | `cargo deny` | Licenses, sources, versions in several copies and packages we don't want, see `deny.toml` |
 | `cargo clippy` | The lints in `Cargo.toml` and `clippy.toml`, and the defaults of rustc, clippy and Cargo |
@@ -15,6 +16,7 @@ No lint sees a lock that is held in the arguments of a call. `bun run locks` in 
 
 An exception stands where it is needed, as `#[expect(some_lint, reason = "...")]`. It is an error too once it isn't
 needed any more. `crates/sctp-proto` and `crates/str0m-rust-crypto` belong to others and stay as they are.
+The copied `crates/bedrock/nbtx` has the lints, but not the format.
 
 A pull request with newer packages is red if one of them brings a second version of another package. That isn't a
 broken update: somebody decides whether it is worth it, and adds the older version to `skip` in `deny.toml`.
