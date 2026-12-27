@@ -3,7 +3,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/BedrockPong.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-connection/src/main/java/org/cloudburstmc/protocol/bedrock/BedrockPong.java
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use rak_rs::{ListenerConfig, ServerHandler};
 
@@ -17,6 +17,8 @@ pub struct RakNetConfig {
     pub broadcast_port: u16,
     /// Answers a ping of this client. Must not block, like `accepts`.
     pub status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
+    /// Whether this address is a proxy that may tell the client's. Only asked with PROXY protocol.
+    pub is_proxy: Box<dyn Fn(IpAddr) -> bool + Send + Sync>,
     /// Whether a client may connect: the address that sends, which can be a proxy, and the client's.
     pub accepts: Box<dyn Fn(SocketAddr, SocketAddr) -> bool + Send + Sync>,
 }
@@ -28,9 +30,9 @@ pub struct Listener {
 
 impl Listener {
     pub async fn bind(address: SocketAddr, config: RakNetConfig) -> Result<Self, ConnectionError> {
-        let RakNetConfig { transport, broadcast_port, status, accepts } = config;
+        let RakNetConfig { transport, broadcast_port, status, is_proxy, accepts } = config;
         let broadcast_port = if broadcast_port == 0 { address.port() } else { broadcast_port };
-        let handler = Handler { broadcast_port, status, accepts };
+        let handler = Handler { broadcast_port, status, is_proxy, accepts };
         Ok(Self { inner: rak_rs::Listener::bind(address, transport, handler).await? })
     }
 
@@ -55,6 +57,7 @@ impl Listener {
 struct Handler {
     broadcast_port: u16,
     status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
+    is_proxy: Box<dyn Fn(IpAddr) -> bool + Send + Sync>,
     accepts: Box<dyn Fn(SocketAddr, SocketAddr) -> bool + Send + Sync>,
 }
 
@@ -68,6 +71,10 @@ impl ServerHandler for Handler {
             "MCPE;{};{};{};{};{};{guid};{};Survival;1;{port};{port};",
             status.motd, status.protocol, status.version, status.players, status.max_players, status.sub_motd,
         )
+    }
+
+    fn is_proxy(&self, sender: IpAddr) -> bool {
+        (self.is_proxy)(sender)
     }
 
     fn accepts(&self, sender: SocketAddr, client: SocketAddr) -> bool {
@@ -98,7 +105,29 @@ mod tests {
                 max_players: 2,
                 self_signed_auth: false,
             }),
+            is_proxy: Box::new(|_| true),
             accepts: Box::new(|_, _| true),
+        }
+    }
+
+    #[tokio::test]
+    async fn only_allowed_proxies_get_an_answer() {
+        let header = [
+            0x0d, 0x0a, 0x0d, 0x0a, 0x00, 0x0d, 0x0a, 0x51, 0x55, 0x49, 0x54, 0x0a, 0x21, 0x12, 0, 12, 8, 8, 8, 8, 127,
+            0, 0, 1, 0x30, 0x39, 0x4a, 0xbc,
+        ];
+        let magic = [0, 255, 255, 0, 254, 254, 254, 254, 253, 253, 253, 253, 18, 52, 86, 120];
+        let ping = [&header[..], &[0x01], &[0; 8], &magic, &[0; 8]].concat();
+        for allowed in [true, false] {
+            let mut config = config(0);
+            config.transport.proxy_protocol = true;
+            config.is_proxy = Box::new(move |sender| allowed && sender.is_loopback());
+            let listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+            let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            client.send_to(&ping, listener.address()).await.unwrap();
+            let mut pong = [0; 512];
+            let time = if allowed { Duration::from_secs(5) } else { Duration::from_millis(200) };
+            assert_eq!(tokio::time::timeout(time, client.recv(&mut pong)).await.is_ok(), allowed);
         }
     }
 

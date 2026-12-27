@@ -50,8 +50,9 @@ pub(super) async fn bind(
         });
     }
     let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
+    let proxied = senders.proxied();
     let transport = ListenerConfig {
-        proxy_protocol: senders.proxied(),
+        proxy_protocol: proxied,
         receive_buffer: receive_buffers::for_clients().unwrap_or(ListenerConfig::default().receive_buffer),
         ..limits(config, |name| std::env::var(name).ok())
     };
@@ -67,10 +68,10 @@ pub(super) async fn bind(
             transport,
             broadcast_port: bedrock.broadcast_port,
             status: Box::new(move |client| bedrock_ping_handler::on_query(geyser, client)),
+            is_proxy: Box::new(move |sender| senders.admit(sender)),
             accepts: Box::new(move |sender, client| {
                 attempts.fetch_add(1, Ordering::Relaxed);
-                senders.admit(sender.ip())
-                    && connection_requests::accept(geyser, client, senders.proxied().then_some(sender), None)
+                connection_requests::accept(geyser, client, proxied.then_some(sender), None)
             }),
         },
     )

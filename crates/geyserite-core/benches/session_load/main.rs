@@ -285,6 +285,7 @@ async fn listen() -> Listener {
         transport: ListenerConfig { max_mtu: 1400, ..Default::default() },
         broadcast_port: 0,
         status: Box::new(|_| unreachable!("the clients know the server")),
+        is_proxy: Box::new(|_| true),
         accepts: Box::new(|_, _| true),
     };
     Listener::bind(SocketAddr::from(([127, 0, 0, 1], free_port())), config).await.expect("a listener")
