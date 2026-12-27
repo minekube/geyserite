@@ -564,9 +564,11 @@ impl Session {
 
     /// The next datagram the peer has, with the index and time of the one that arrived.
     ///
-    /// Java forgets an index once the datagram was sent again. When the way takes longer than Java waits, every
-    /// acknowledgement is for such an index. Then nothing counts as arrived, the round trip is never measured again, so
-    /// Java never waits for longer, and nothing new is sent for good.
+    /// **Differs from Java on purpose.** `sendDatagram` of Java's session forgets an index once the datagram was sent
+    /// again, so only an acknowledgement for the last one counts. When the way takes longer than Java waits, every
+    /// acknowledgement is for an index before that. Then nothing counts as arrived, the round trip is never measured
+    /// again, so Java never waits for longer, and nothing new is sent for good. Here each of the indices that are still
+    /// known counts, with the time it was sent at. What goes over the line stays as in Java.
     fn take_acknowledged(&mut self, range: Range) -> Option<Datagram> {
         let mut datagram = self.take_sent(range).or_else(|| {
             let (&earlier, index) = self.resent.range(self.sent_indices(range)?).next()?;

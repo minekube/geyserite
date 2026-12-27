@@ -142,8 +142,8 @@ fn repeat(name: &str, starts: &[Vec<u8>], decode: impl Fn(&mut Bytes) + Send) ->
         }
         problems
     };
-    std::thread::scope(|scope| {
-        std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn_scoped(scope, run).unwrap().join().unwrap()
+    thread::scope(|scope| {
+        thread::Builder::new().stack_size(2 * 1024 * 1024).spawn_scoped(scope, run).unwrap().join().unwrap()
     })
 }
 

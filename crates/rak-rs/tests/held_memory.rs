@@ -21,12 +21,14 @@ unsafe impl GlobalAlloc for Counting {
         if USED.get() > 512 * 1024 * 1024 {
             return std::ptr::null_mut();
         }
-        System.alloc(layout)
+        // SAFETY: the caller keeps to the same rules
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: Layout) {
         USED.set(USED.get() - layout.size() as isize);
-        System.dealloc(memory, layout)
+        // SAFETY: the caller keeps to the same rules
+        unsafe { System.dealloc(memory, layout) }
     }
 }
 

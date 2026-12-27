@@ -232,6 +232,7 @@ async fn players_join_through_a_geyserite_that_another_program_starts() {
             keeps: Keeps::Nothing,
             keeps_blocks: false,
             downloads_packs: false,
+            is_original: false,
             answers_at_once: false,
         };
         let client = Client::join(player, &options).await.unwrap();
