@@ -27,6 +27,7 @@ use flate2::Compression;
 use parking_lot::Mutex;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit};
 
+use super::on_its_way::OnItsWay;
 use crate::session::waiting_budget::{Place, Share};
 use crate::util::byte_store::{self, StoredBytes};
 
@@ -36,6 +37,9 @@ const FLUSH_DELAY: Duration = Duration::from_millis(1);
 /// How many bytes the packets of a batch have at most, if there is more than one. In Java it is what one message of
 /// the transport can have, but then a client that is behind could get megabytes at once.
 const MAX_BATCH_SIZE: usize = 128 * 1024;
+
+/// The same while too much is on its way to all clients
+const SMALL_BATCH: usize = 32 * 1024;
 
 /// A batch with fewer bytes stays as it is while it waits
 const LEAST_STORED: usize = 4 * 1024;
@@ -352,12 +356,14 @@ pub(super) struct Outbox {
     share: Arc<Share>,
     /// In microseconds
     lowest_ping: AtomicU64,
+    on_its_way: OnItsWay,
 }
 
 impl Outbox {
-    pub fn new(max_batch_size: usize, share: Arc<Share>) -> Self {
+    pub fn new(max_batch_size: usize, share: Arc<Share>, on_its_way: OnItsWay) -> Self {
         Self {
             share,
+            on_its_way,
             lowest_ping: AtomicU64::new(u64::MAX),
             waiting: Mutex::default(),
             arrived: Notify::new(),
@@ -377,6 +383,11 @@ impl Outbox {
         // Nothing is known before the first one
         let lowest = if now == 0 { self.lowest_ping.load(Ordering::Relaxed) } else { self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now) };
         if lowest == u64::MAX { ping } else { Duration::from_micros(lowest) }
+    }
+
+    /// What the transport has for this client
+    pub fn on_its_way(&self) -> &OnItsWay {
+        &self.on_its_way
     }
 
     /// How many packets wait to be sent, with those that are sent right now
@@ -484,7 +495,9 @@ impl Outbox {
             _ => None,
         };
         if let Some(Waiting::Packets(packets)) = waiting.back_mut() {
-            if packets.size + size_in_batch(packet.bytes()) <= self.max_batch_size {
+            // A batch goes out as a whole, so it is smaller while there isn't much room for it
+            let most = if self.on_its_way.is_full() { SMALL_BATCH.min(self.max_batch_size) } else { self.max_batch_size };
+            if packets.size + size_in_batch(packet.bytes()) <= most {
                 return packets.push(packet, chunk);
             }
         }
@@ -645,7 +658,7 @@ mod tests {
     use crate::test_allocator::is_alone;
 
     fn outbox(max_batch_size: usize) -> Outbox {
-        Outbox::new(max_batch_size, share_for_test())
+        Outbox::new(max_batch_size, share_for_test(), OnItsWay::of_all())
     }
 
     fn packet(bytes: &'static [u8]) -> Packet<'static> {
@@ -699,7 +712,7 @@ mod tests {
     async fn the_budget_knows_what_waits() {
         const PACKET: usize = 100_000;
         let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
-        let outbox = Outbox::new(usize::MAX, Arc::new(budget.share()));
+        let outbox = Outbox::new(usize::MAX, Arc::new(budget.share()), OnItsWay::of_all());
         let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; PACKET].into())));
         let uncompressed = || (outbox.share().bytes(Place::Uncompressed), budget.for_processor());
         push(95);

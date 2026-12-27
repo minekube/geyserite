@@ -17,6 +17,7 @@ use bytes::Bytes;
 use tokio::time::Instant;
 
 use super::game_outcome_reporter::PlayerOutcome;
+use super::on_its_way::OnItsWay;
 use super::outbox::{LargePacket, Outbox, Packet, LEAST_STORED_AT_END};
 use super::protocol::is_supported;
 use crate::session::waiting_budget::Share;
@@ -48,11 +49,20 @@ fn may_be_on_its_way(round_trip: Duration) -> usize {
 /// Whether a client has to take something before the transport gets more for it
 fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
     let unsent = connection.unsent_bytes();
-    let with_sent = unsent + connection.unacknowledged_bytes();
+    let with_sent = count_on_its_way(outbox, connection);
     unsent > MAX_IN_TRANSPORT || {
         let usually = MAX_IN_TRANSPORT + may_be_on_its_way(outbox.round_trip(connection.ping()));
-        with_sent > outbox.share().may_wait(usually, LEAST_IN_TRANSPORT)
+        with_sent > outbox.on_its_way().may_have(outbox.share().may_wait(usually, LEAST_IN_TRANSPORT))
     }
+}
+
+/// Tells the limit for all clients what the transport has for this one, and returns it
+fn count_on_its_way(outbox: &Outbox, connection: &Connection) -> usize {
+    // Before the others, or something that was sent meanwhile would seem to be confirmed
+    let handed_over = connection.handed_over_bytes();
+    let bytes = connection.unsent_bytes() + connection.unacknowledged_bytes();
+    outbox.on_its_way().count(bytes, handed_over, outbox.round_trip(connection.ping()));
+    bytes
 }
 
 /// Who has less doesn't wait for the processor. Everybody else only waits until what they have is compressed.
@@ -125,6 +135,7 @@ async fn send_packets(
                 tracing::debug!("Failed to send {} packets to the Bedrock client: {error:?}", batch.taken);
                 open = false;
             }
+            count_on_its_way(&outbox, &connection);
         }
         outbox.sent(&batch);
     }
@@ -165,10 +176,14 @@ pub struct UpstreamSession {
 impl UpstreamSession {
     /// The share is the part of the player of what may wait for all players
     pub(crate) fn new(connection: Connection, protocol_version: i32, share: Arc<Share>) -> Self {
+        Self::among(connection, protocol_version, share, OnItsWay::of_all())
+    }
+
+    fn among(connection: Connection, protocol_version: i32, share: Arc<Share>, on_its_way: OnItsWay) -> Self {
         let address = connection.address();
         let connection = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
-        let outbox = Arc::new(Outbox::new(connection.max_batch_size(), share));
+        let outbox = Arc::new(Outbox::new(connection.max_batch_size(), share, on_its_way));
         let is_too_slow = Arc::new(AtomicBool::new(false));
         tokio::spawn(send_packets(outbox.clone(), connection.clone(), closed.clone(), is_too_slow.clone()));
         Self {
@@ -202,6 +217,11 @@ impl UpstreamSession {
             push(&self.outbox);
         }
         is_open
+    }
+
+    /// Tells how much is on its way. Has to be called now and then, as it gets less without anything that is sent.
+    pub(crate) fn count_on_its_way(&self) {
+        count_on_its_way(&self.outbox, &self.connection);
     }
 
     /// How many packets wait to be sent
@@ -420,6 +440,7 @@ mod tests {
 
     use bedrock_protocol_rs::network::{Listener, PacketCodec};
 
+    use super::super::on_its_way::Pool;
     use super::super::outbox::{noise as noise_of, share_for_test};
     use crate::session::waiting_budget::{Budget, Place};
     use super::*;
@@ -610,6 +631,40 @@ mod tests {
             }
         });
         (address, is_lost)
+    }
+
+    /// Others have so much on their way that this client only gets more once it confirms something
+    #[tokio::test]
+    async fn a_client_gets_on_while_too_much_is_on_its_way_to_others() {
+        let pool: &Pool = Box::leak(Box::new(Pool::new(Some(60 << 20))));
+        let others: Vec<_> = (0..99).map(|_| OnItsWay::of(pool)).collect();
+        others.iter().for_each(|other| other.count(100_000, 100_000, Duration::ZERO));
+        let mut listener = crate::session::listener_for_test().await;
+        let (address, is_lost) = path_to(listener.address()).await;
+        let client = rak_rs::Client { mtu_sizes: vec![1400], ..Default::default() };
+        let (client, connection) = tokio::join!(client.connect(address), listener.accept());
+        let client = client.unwrap();
+        let upstream = UpstreamSession::among(connection.unwrap(), 0, share_for_test(), OnItsWay::of(pool));
+
+        const PACKET: usize = 20_000;
+        is_lost.store(true, Ordering::Relaxed);
+        (0..50).for_each(|number| assert!(upstream.send(noise_of(number, PACKET))));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let connection = upstream.connection();
+        let on_its_way = connection.unsent_bytes() + connection.unacknowledged_bytes();
+        assert!((PACKET..5 * PACKET).contains(&on_its_way), "{on_its_way}");
+        assert!(upstream.queued() > 40 && !upstream.is_closed());
+        is_lost.store(false, Ordering::Relaxed);
+        let mut received = 0;
+        while received < 50 {
+            for packet in receive(&client).await {
+                assert!(packet == noise_of(received, PACKET), "{received}");
+                received += 1;
+            }
+        }
+        // It confirmed everything, and it isn't slower afterwards
+        assert!(connection.handed_over_bytes() > 50 * PACKET as u64);
+        drop(upstream);
     }
 
     /// Too much waits for others, so this client only ever has little on its way to it

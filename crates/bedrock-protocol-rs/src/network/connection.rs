@@ -1,7 +1,7 @@
 //! Individual Bedrock client connection
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -92,6 +92,8 @@ pub struct Connection {
     /// Enabled only after the plaintext ServerToClientHandshake packet was sent. Held until a batch is handed over to
     /// the transport, as the client can only read them in the order in which they were encrypted.
     encryption: Mutex<Option<BedrockEncryption>>,
+    /// The bytes of all batches that the transport ever got
+    handed_over: AtomicU64,
     /// Whether the connection is closed
     closed: AtomicBool,
     /// Whether something arrived that was encrypted
@@ -184,6 +186,7 @@ impl Connection {
             address,
             codec: Mutex::new(PacketCodec::uncompressed()),
             encryption: Mutex::new(None),
+            handed_over: AtomicU64::new(0),
             closed: AtomicBool::new(false),
             received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
@@ -451,11 +454,17 @@ impl Connection {
             Some(encryption) => encryption.encrypt(&mut message, start),
             None => {}
         }
+        self.handed_over.fetch_add(message.len() as u64, Ordering::Relaxed);
         self.transport.send(message.into())?;
         if let Some(key) = next_key {
             *encryption = Some(BedrockEncryption::new(key));
         }
         Ok(())
+    }
+
+    /// How many bytes the transport ever got. What it doesn't have anymore, the peer has confirmed.
+    pub fn handed_over_bytes(&self) -> u64 {
+        self.handed_over.load(Ordering::Relaxed)
     }
 
     /// How many bytes the transport still has to send

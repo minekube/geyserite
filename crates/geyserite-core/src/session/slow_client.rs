@@ -233,6 +233,7 @@ impl GeyserSession {
         let share = self.event_loop().share();
         let (unsent, unread, unacknowledged) = {
             let upstream = self.upstream().read();
+            upstream.count_on_its_way();
             let connection = upstream.connection();
             (upstream.unsent_bytes_in_memory(), connection.unread_bytes(), connection.unacknowledged_bytes())
         };
