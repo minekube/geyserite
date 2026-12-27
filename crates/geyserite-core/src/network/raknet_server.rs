@@ -19,7 +19,7 @@ use bedrock_protocol_rs::network::{
 };
 use tracing::{debug, warn};
 
-use super::{bedrock_ping_handler, connection_requests, trusted_proxies};
+use super::{bedrock_ping_handler, connection_requests, receive_buffers, trusted_proxies};
 use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
 
@@ -52,6 +52,7 @@ pub(super) async fn bind(
     let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
     let transport = ListenerConfig {
         proxy_protocol: senders.proxied(),
+        receive_buffer: receive_buffers::for_clients().unwrap_or(ListenerConfig::default().receive_buffer),
         ..limits(config, |name| std::env::var(name).ok())
     };
     debug!(

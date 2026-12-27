@@ -111,6 +111,11 @@ impl WebRtcPort {
         Self { mux, dispatch, broken }
     }
 
+    /// How many bytes the system keeps for all connections until they are read, instead of as many as it grants.
+    pub fn set_receive_buffer(&self, size: usize) {
+        self.mux.set_receive_buffer(size);
+    }
+
     /// Returns once the task that reads from this port panicked. Never does if the port was closed.
     pub fn broken(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut broken = self.broken.clone();

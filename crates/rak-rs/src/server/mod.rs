@@ -39,7 +39,7 @@ const ACCEPT_QUEUE: usize = 256;
 /// message that waits keeps all of the datagram it came in.
 const MAX_DATAGRAM: usize = 2048;
 const CLEANUP_INTERVAL: i64 = 1000;
-/// The default of most systems is too small for the bursts of several players loading chunks.
+/// The default of most systems is too small for the bursts of several players loading chunks. The system may grant less.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
 
 /// Answers for the server while a client has no connection yet. Called on the task that serves everyone,
@@ -71,6 +71,8 @@ pub struct ListenerConfig {
     pub throttle: Option<Throttle>,
     /// Whether a proxy tells the address of each client with a PROXY protocol header.
     pub proxy_protocol: bool,
+    /// How many bytes the system keeps until they are read. What doesn't fit is lost, and clients send it again.
+    pub receive_buffer: usize,
 }
 
 impl Default for ListenerConfig {
@@ -86,6 +88,7 @@ impl Default for ListenerConfig {
             cookie_secret: rand::random(),
             throttle: None,
             proxy_protocol: false,
+            receive_buffer: SOCKET_BUFFER,
         }
     }
 }
@@ -107,9 +110,9 @@ impl Listener {
     ) -> io::Result<Self> {
         let socket = UdpSocket::bind(address).await?;
         let options = socket2::SockRef::from(&socket);
-        for result in [options.set_recv_buffer_size(SOCKET_BUFFER), options.set_send_buffer_size(SOCKET_BUFFER)] {
+        for result in [options.set_recv_buffer_size(config.receive_buffer), options.set_send_buffer_size(SOCKET_BUFFER)] {
             if let Err(error) = result {
-                debug!("Could not enlarge a buffer of the RakNet socket: {error}");
+                debug!("Could not change a buffer of the RakNet socket: {error}");
             }
         }
         let address = socket.local_addr()?;

@@ -92,6 +92,7 @@ hickory-resolver = { version = "0.26.4", default-features = false, features = ["
 
 # What the system knows about the process
 libc.workspace = true
+socket2.workspace = true
 
 # For the file with what nobody reads right now
 tempfile.workspace = true

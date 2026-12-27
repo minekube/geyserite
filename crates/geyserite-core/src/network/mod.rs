@@ -17,6 +17,7 @@
 //! - `trusted_proxies`: the proxies that may say where a client comes from
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
+//! - `receive_buffers`: how much the kernel keeps of what was sent to us, with little memory
 //! - `protocol`: Protocol version handling and constants
 //! - `login_packet_handler`: how a Bedrock client agrees on a compression and logs in
 //! - `login_identity`: checks who a player is that logs in
@@ -61,6 +62,7 @@ pub(crate) mod outbox;
 pub(crate) mod place;
 pub mod protocol;
 mod raknet_server;
+mod receive_buffers;
 mod resource_packs;
 mod secret_value;
 mod server;
