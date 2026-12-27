@@ -93,6 +93,11 @@ impl SlidingWindow {
         }
     }
 
+    #[cfg(test)]
+    pub fn round_trip(&self) -> Option<f64> {
+        self.rtt.map(|(estimated, _)| estimated)
+    }
+
     /// Milliseconds to wait for an acknowledgement before sending again.
     pub fn retransmission_timeout(&self) -> i64 {
         match self.rtt {

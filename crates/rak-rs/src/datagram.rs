@@ -99,6 +99,8 @@ pub(crate) struct Datagram {
     pub next_send: i64,
     /// Of all frames together
     pub(crate) size: usize,
+    /// The indices it was sent with before, and when
+    pub earlier: Vec<(u32, i64)>,
 }
 
 impl Datagram {
