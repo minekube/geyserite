@@ -26,8 +26,9 @@ const MOST_BYTES: usize = 2 * 1024 * 1024;
 /// who joins would replace the skins that the next one needs.
 const SMALL: usize = 12 * 1024;
 const MOST_SMALL_BYTES: usize = 1024 * 1024;
-/// How many of those are for the small ones that were used last
-const MOST_RECENT_BYTES: usize = MOST_SMALL_BYTES / 4;
+/// How many of those are for the small ones that were used last. Whoever joins some chunks behind somebody else only
+/// finds these.
+const MOST_RECENT_BYTES: usize = MOST_SMALL_BYTES / 4 * 3;
 
 /// What a packet takes besides its compressed bytes. Many tiny ones would cost nothing without it.
 const OVERHEAD: usize = 160;
@@ -413,7 +414,7 @@ mod tests {
         const CHUNKS: usize = 330;
         const SIZE: usize = 8000;
         // How many players, and how many chunks each is behind the one before
-        for (players, behind) in [(10, 0), (50, 0), (5, 4)] {
+        for (players, behind) in [(10, 0), (50, 0), (5, 4), (5, 16), (2, 40)] {
             let start = Instant::now();
             let mut table = Table::default();
             let mut compressed = 0;

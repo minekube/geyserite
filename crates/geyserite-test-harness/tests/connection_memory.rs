@@ -115,6 +115,7 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
             transport: ListenerConfig::default(),
             broadcast_port: 0,
             status: Box::new(|_| status()),
+            is_proxy: Box::new(|_| true),
             accepts: Box::new(|_, _| true),
         };
         let mut listener = Listener::bind(any, config).await.unwrap();

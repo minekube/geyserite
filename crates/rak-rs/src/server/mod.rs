@@ -12,7 +12,7 @@ mod limits;
 
 use std::collections::HashMap;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -49,6 +49,13 @@ const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
 pub trait ServerHandler: Send + Sync + 'static {
     /// What a ping shows. `guid` identifies this server.
     fn ping(&self, guid: u64, client: SocketAddr) -> String;
+
+    /// Whether `sender` is a proxy that may tell the address of a client. Only asked with PROXY protocol. Nobody else gets
+    /// an answer.
+    fn is_proxy(&self, sender: IpAddr) -> bool {
+        let _ = sender;
+        true
+    }
 
     /// Whether `client` may connect. `sender` is the proxy in front of it, or the client itself.
     fn accepts(&self, sender: SocketAddr, client: SocketAddr) -> bool {
@@ -363,6 +370,12 @@ impl Server {
         if let Some((client, seen)) = self.clients.get_mut(&sender).filter(|(_, seen)| now - *seen < expires_after) {
             *seen = now;
             return Some(*client);
+        }
+        // Java remembers the client first and only then refuses it. But what is remembered has a limit here, and nobody
+        // else may use it up.
+        if !guarded(|| self.handler.is_proxy(sender.ip())).unwrap_or(false) {
+            debug!("Dropped a datagram of somebody who is no allowed proxy");
+            return None;
         }
         let client = match proxy_protocol::decode(datagram) {
             Ok(header) => {

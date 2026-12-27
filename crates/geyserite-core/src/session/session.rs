@@ -4969,6 +4969,7 @@ pub(crate) async fn listener_for_test() -> bedrock_protocol_rs::network::Listene
             max_players: 0,
             self_signed_auth: false,
         }),
+        is_proxy: Box::new(|_| true),
         accepts: Box::new(|_, _| true),
     };
     Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap()

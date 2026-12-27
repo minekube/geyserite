@@ -24,12 +24,18 @@ const QUIET: Duration = Duration::from_millis(200);
 #[derive(Clone, Default)]
 struct Handler {
     banned: Option<IpAddr>,
+    /// Who is no proxy
+    no_proxy: Option<IpAddr>,
     asked: Arc<Mutex<Vec<(SocketAddr, SocketAddr)>>>,
 }
 
 impl ServerHandler for Handler {
     fn ping(&self, guid: u64, client: SocketAddr) -> String {
         format!("MCPE;{guid};{};§a", client.ip())
+    }
+
+    fn is_proxy(&self, sender: IpAddr) -> bool {
+        self.no_proxy != Some(sender)
     }
 
     fn accepts(&self, sender: SocketAddr, client: SocketAddr) -> bool {
@@ -405,6 +411,23 @@ async fn learns_the_client_behind_a_proxy() {
         raw.send(datagram(2, &[id::DISCONNECTION_NOTIFICATION])).await;
         assert_eq!(connection.wait_closed().await, DisconnectReason::ClosedByRemotePeer);
     }
+}
+
+/// Anybody could use up the room for the clients of proxies otherwise
+#[tokio::test]
+async fn nobody_but_a_proxy_tells_the_address_of_a_client() {
+    let header = [
+        0x0d, 0x0a, 0x0d, 0x0a, 0x00, 0x0d, 0x0a, 0x51, 0x55, 0x49, 0x54, 0x0a, 0x21, 0x12, 0, 12, 8, 8, 8, 8, 127, 0,
+        0, 1, 0x30, 0x39, 0x4a, 0xbc,
+    ];
+    let handler = Handler { no_proxy: Some("127.0.0.1".parse().unwrap()), ..Default::default() };
+    let raw = Raw::new(ListenerConfig { proxy_protocol: true, ..Default::default() }, handler.clone()).await;
+    raw.send([&header[..], &first_request(11, 1000)].concat()).await;
+    raw.assert_silent().await;
+    // Its header isn't remembered either
+    raw.send(first_request(11, 1000)).await;
+    raw.assert_silent().await;
+    assert!(handler.asked.lock().unwrap().is_empty());
 }
 
 /// Breaks on what the first client asks.

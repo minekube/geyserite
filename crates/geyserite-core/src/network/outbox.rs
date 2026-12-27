@@ -502,8 +502,9 @@ impl Outbox {
             _ => None,
         };
         if let Some(Waiting::Packets(packets)) = waiting.back_mut() {
-            // A batch goes out as a whole, so it is smaller while there isn't much room for it
-            let most = if self.on_its_way.is_full() { SMALL_BATCH.min(self.max_batch_size) } else { self.max_batch_size };
+            // A batch goes out as a whole, so it is smaller while there isn't much room for it. Once there is none left it
+            // would be too late: those that wait already are as large as usual.
+            let most = if self.on_its_way.is_nearly_full() { SMALL_BATCH.min(self.max_batch_size) } else { self.max_batch_size };
             if packets.size + size_in_batch(packet.bytes()) <= most {
                 return packets.push(packet, chunk);
             }
@@ -662,6 +663,7 @@ pub(crate) fn noise(seed: u64, size: usize) -> Bytes {
 mod tests {
     use bedrock_protocol_rs::network::PacketCodec;
 
+    use super::super::on_its_way::Pool;
     use crate::session::waiting_budget::Budget;
     use super::*;
     use crate::test_allocator::is_alone;
@@ -690,6 +692,22 @@ mod tests {
             }
             outbox.sent(&batch);
             batches.push(read(&batch));
+        }
+    }
+
+    #[tokio::test]
+    async fn batches_are_small_before_the_room_for_all_clients_is_used_up() {
+        const LIMIT: usize = (60 << 20) / 20;
+        for (on_its_way, is_small) in [(0, false), (LIMIT / 2, false), (LIMIT - 200 * 1024, true), (LIMIT + 1, true)] {
+            let pool = Box::leak(Box::new(Pool::new(Some(60 << 20))));
+            let other = OnItsWay::of(pool);
+            other.count(on_its_way, 0, Duration::ZERO);
+            let outbox = Outbox::new(MAX_BATCH_SIZE, share_for_test(), OnItsWay::of(pool));
+            (0..100).for_each(|_| outbox.push(Packet::Owned(vec![7; 1000].into())));
+            outbox.close();
+            let sizes: Vec<_> = batches(&outbox).await.iter().map(|batch| batch.iter().map(Bytes::len).sum::<usize>()).collect();
+            assert_eq!(sizes.iter().sum::<usize>(), 100_000);
+            assert_eq!(sizes.iter().all(|size| *size <= SMALL_BATCH), is_small, "{on_its_way}: {sizes:?}");
         }
     }
 
