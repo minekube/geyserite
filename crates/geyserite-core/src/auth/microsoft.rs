@@ -888,9 +888,103 @@ struct SavedTokens<'a> {
     minecraft_profile: Option<Cow<'a, MinecraftProfile>>,
 }
 
+/// A saved login that can't be used. It says nothing of what is in it, as that is as good as a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SavedLoginError {
+    #[error("the saved login can't be read ({0:?} at column {1})")]
+    Unreadable(serde_json::error::Category, usize),
+    #[error("the saved login has no refresh token")]
+    NoRefreshToken,
+    #[error("the saved login belongs to another application")]
+    OtherApplication,
+}
+
+impl From<serde_json::Error> for SavedLoginError {
+    /// The text of the error can contain the value that it was about
+    fn from(error: serde_json::Error) -> Self {
+        Self::Unreadable(error.classify(), error.column())
+    }
+}
+
+/// The login of a player as MinecraftAuth saves it, which a Java Geyser has in the same file
+mod java_save {
+    use super::{Deserialize, Uuid};
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Login {
+        pub msa_application_config: ApplicationConfig,
+        pub msa_token: MsaToken,
+        pub xbl_user_token: Option<XblToken>,
+        pub java_xsts_token: Option<XblToken>,
+        pub minecraft_token: Option<MinecraftToken>,
+        pub minecraft_profile: Option<MinecraftProfile>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ApplicationConfig {
+        pub client_id: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct MsaToken {
+        pub expire_time_ms: i64,
+        pub access_token: String,
+        pub refresh_token: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct XblToken {
+        pub expire_time_ms: i64,
+        pub token: String,
+        pub user_hash: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct MinecraftToken {
+        pub expire_time_ms: i64,
+        pub r#type: String,
+        pub token: String,
+    }
+
+    #[derive(Deserialize)]
+    pub struct MinecraftProfile {
+        pub id: Uuid,
+        pub name: String,
+    }
+
+    /// Ported from: `MinecraftAuth4To5Migrator.findRefreshToken`
+    pub fn find_refresh_token(json: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
+        match json.get("refreshToken") {
+            Some(serde_json::Value::String(token)) => Some(token),
+            _ => json.values().filter_map(serde_json::Value::as_object).find_map(find_refresh_token),
+        }
+    }
+}
+
 impl JavaAuthManager {
-    /// Reads what [`Self::to_json`] wrote
-    pub fn from_json(json: &str) -> serde_json::Result<Self> {
+    /// Reads what [`Self::to_json`] wrote, or MinecraftAuth in a Java Geyser
+    ///
+    /// Ported from: `GeyserSession.authenticateWithAuthChain`, `JavaAuthManager.fromJson`
+    pub fn from_json(json: &str) -> Result<Self, SavedLoginError> {
+        let saved: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json)?;
+        // MinecraftAuth 4
+        if saved.contains_key("mcProfile") {
+            let refresh_token = java_save::find_refresh_token(&saved).ok_or(SavedLoginError::NoRefreshToken)?;
+            let msa_token = MsaToken {
+                expire_time_ms: 0,
+                access_token: String::new(),
+                refresh_token: Some(refresh_token.to_owned()),
+            };
+            return Ok(Self::new(Arc::new(MicrosoftAuthClient::geyser()), msa_token));
+        }
+        if saved.contains_key("msaApplicationConfig") {
+            return Self::from_java_save(serde_json::from_str(json)?);
+        }
         let saved: SavedTokens = serde_json::from_str(json)?;
         Ok(Self {
             client: Arc::new(MicrosoftAuthClient::geyser()),
@@ -899,6 +993,30 @@ impl JavaAuthManager {
             xsts_token: saved.xsts_token.map(Cow::into_owned),
             minecraft_token: saved.minecraft_token.map(Cow::into_owned),
             minecraft_profile: saved.minecraft_profile.map(Cow::into_owned),
+        })
+    }
+
+    fn from_java_save(saved: java_save::Login) -> Result<Self, SavedLoginError> {
+        // The tokens only count for the application that got them. Geyser always uses this one.
+        if saved.msa_application_config.client_id != GEYSER_CLIENT_ID {
+            return Err(SavedLoginError::OtherApplication);
+        }
+        let java_save::MsaToken { expire_time_ms, access_token, refresh_token } = saved.msa_token;
+        Ok(Self {
+            client: Arc::new(MicrosoftAuthClient::geyser()),
+            msa_token: MsaToken { expire_time_ms, access_token, refresh_token },
+            xbl_user_token: saved.xbl_user_token.map(|java_save::XblToken { expire_time_ms, token, user_hash }| {
+                XblUserToken { expire_time_ms, token, user_hash }
+            }),
+            xsts_token: saved.java_xsts_token.map(|java_save::XblToken { expire_time_ms, token, user_hash }| {
+                XblXstsToken { expire_time_ms, token, user_hash }
+            }),
+            minecraft_token: saved.minecraft_token.map(|java_save::MinecraftToken { expire_time_ms, r#type, token }| {
+                MinecraftToken { expire_time_ms, token_type: r#type, token }
+            }),
+            minecraft_profile: saved
+                .minecraft_profile
+                .map(|java_save::MinecraftProfile { id, name }| MinecraftProfile { id, name }),
         })
     }
 
@@ -1176,6 +1294,67 @@ mod tests {
         assert_eq!(read.minecraft_profile().unwrap().id, Uuid::from_u128(5));
         assert!(read.xsts_token().is_none());
         assert!(JavaAuthManager::from_json("{}").is_err());
+    }
+
+    /// As `JavaAuthManager.toJson` writes it, with made-up tokens
+    fn java_login(client_id: &str) -> String {
+        serde_json::json!({
+            "_saveVersion": 1,
+            "msaApplicationConfig": {
+                "_saveVersion": 1, "clientId": client_id, "scope": SCOPE_OFFLINE_ACCESS, "clientSecret": null,
+                "redirectUri": null, "environment": "LIVE",
+            },
+            "deviceType": "Win32",
+            "deviceKeyPair": { "algorithm": "EC", "publicKey": "AA==", "privateKey": "AA==" },
+            "deviceId": "00000000-0000-0000-0000-000000000009",
+            "msaToken": { "_saveVersion": 1, "expireTimeMs": 1, "accessToken": "access", "refreshToken": "refresh" },
+            "xblDeviceToken": { "_saveVersion": 1, "expireTimeMs": 2, "token": "device", "deviceId": "d" },
+            "xblUserToken": { "_saveVersion": 1, "expireTimeMs": 3, "token": "user", "userHash": "hash" },
+            "javaXstsToken": { "_saveVersion": 1, "expireTimeMs": 4, "token": "xsts", "userHash": "hash" },
+            "minecraftToken": { "_saveVersion": 1, "expireTimeMs": 5, "type": "Bearer", "token": "minecraft" },
+            "minecraftProfile": { "_saveVersion": 1, "id": "00000000-0000-0000-0000-000000000005", "name": "Player" },
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn a_login_of_a_java_geyser_can_be_used() {
+        let login = JavaAuthManager::from_json(&java_login(GEYSER_CLIENT_ID)).unwrap();
+        // Written in our own form it is still the same
+        for login in [JavaAuthManager::from_json(&login.to_json().unwrap()).unwrap(), login] {
+            let msa = login.msa_token();
+            assert_eq!((msa.expire_time_ms, &*msa.access_token), (1, "access"));
+            assert_eq!(msa.refresh_token.as_deref(), Some("refresh"));
+            let (user, xsts) = (login.xbl_user_token().unwrap(), login.xsts_token().unwrap());
+            assert_eq!((user.expire_time_ms, &*user.token, &*user.user_hash), (3, "user", "hash"));
+            assert_eq!((xsts.expire_time_ms, &*xsts.token, &*xsts.user_hash), (4, "xsts", "hash"));
+            let token = login.minecraft_token().unwrap();
+            assert_eq!((token.expire_time_ms, &*token.authorization_header()), (5, "Bearer minecraft"));
+            let profile = login.minecraft_profile().unwrap();
+            assert_eq!((profile.id, &*profile.name), (Uuid::from_u128(5), "Player"));
+        }
+        let other = JavaAuthManager::from_json(&java_login("00000000402b5328")).err();
+        assert_eq!(other, Some(SavedLoginError::OtherApplication));
+    }
+
+    #[test]
+    fn an_old_login_of_a_java_geyser_is_refreshed() {
+        // MinecraftAuth 4 nests each step in the next one
+        let old = r#"{"mcProfile":{"id":"5","mcToken":{"xblXsts":{"initialXblSession":{"msaToken":
+            {"expireTimeMs":9,"accessToken":"old","refreshToken":"refresh"}}}}},"playerCertificates":{}}"#;
+        let login = JavaAuthManager::from_json(old).unwrap();
+        assert_eq!(login.msa_token().refresh_token.as_deref(), Some("refresh"));
+        assert!(login.msa_token().is_expired() && login.minecraft_token().is_none());
+        assert_eq!(JavaAuthManager::from_json(r#"{"mcProfile":{}}"#).err(), Some(SavedLoginError::NoRefreshToken));
+    }
+
+    #[test]
+    fn a_broken_login_does_not_tell_its_secrets() {
+        let login = java_login(GEYSER_CLIENT_ID);
+        for broken in [login.replace(":5,", ":\"secret\","), r#"{"msaToken":"secret"}"#.into(), "\"secret\"".into()] {
+            let error = JavaAuthManager::from_json(&broken).err().unwrap();
+            assert!(!format!("{error} {error:?}").contains("secret"), "{error}");
+        }
     }
 
     #[test]

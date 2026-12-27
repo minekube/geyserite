@@ -34,7 +34,7 @@ pub use microsoft::{
     MsaToken, MsaDeviceCode, XblUserToken, XblXstsToken, XblDeviceToken,
     MinecraftToken, MinecraftProfile,
     // High-level auth manager
-    JavaAuthManager,
+    JavaAuthManager, SavedLoginError,
     // Traits
     Expirable,
     // Functions

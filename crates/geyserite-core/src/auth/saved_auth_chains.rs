@@ -3,8 +3,11 @@
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 //!
-//! Only for the players named in `saved-user-logins`. The file has the name of Java's, but MinecraftAuth
-//! writes the logins in it in a form of its own, so players of a Java Geyser log in once more.
+//! Only for the players named in `saved-user-logins`. The file is the one of a Java Geyser. MinecraftAuth writes
+//! the logins in it in a form of its own, which [`JavaAuthManager::from_json`] reads as well. Once a player has
+//! joined, their login is there in ours.
+//!
+//! [`JavaAuthManager::from_json`]: crate::auth::JavaAuthManager::from_json
 
 use std::collections::HashMap;
 use std::fs;
@@ -28,7 +31,9 @@ impl SavedAuthChains {
         let file = folder.join(SAVED_AUTH_CHAINS_FILE);
         let mut chains: HashMap<String, String> = match fs::read_to_string(&file) {
             Ok(json) => serde_json::from_str(&json).unwrap_or_else(|error| {
-                tracing::error!("Cannot load saved user tokens! {error}");
+                // Its text could contain a login
+                let (line, column) = (error.line(), error.column());
+                tracing::error!("Cannot load saved user tokens! {:?} in line {line}, column {column}", error.classify());
                 HashMap::new()
             }),
             Err(error) => {
