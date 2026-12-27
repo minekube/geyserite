@@ -3614,6 +3614,8 @@ fn test_fast_retransmission_wraps_tsn() -> Result<()> {
         assert_eq!(a.outbound_queue.get(acked_tsn).unwrap().nsent, 1);
         assert!(!a.will_retransmit_fast);
         assert_eq!(a.stats.get_num_fast_retrans(), 2);
+        let stats = a.transport_stats();
+        assert_eq!((stats.fast_retransmits, stats.retransmitted_chunks), (1, 2));
     }
     Ok(())
 }

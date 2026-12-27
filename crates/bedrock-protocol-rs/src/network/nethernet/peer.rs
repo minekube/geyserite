@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use str0m::channel::ChannelId;
+use sctp_proto::TransportStats as SctpStats;
 use str0m::{Event, IceConnectionState, Input, Output};
 use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
@@ -129,9 +130,10 @@ impl JoinFailure {
     }
 }
 
-/// How a connection is doing. The path and the round trip are as of about a second ago.
+/// How a connection is doing. The path, the round trip and the SCTP association are as of about a second ago.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetherNetStats {
+    pub sctp: SctpStats,
     /// How this side and the client were found, such as `host -> srflx`.
     pub path: String,
     /// Unknown until the first check of the selected path came back.
@@ -150,6 +152,7 @@ pub struct NetherNetStats {
 /// What the transport reports now and then.
 #[derive(Default)]
 struct Measured {
+    sctp: SctpStats,
     path: String,
     round_trip: Option<Duration>,
 }
@@ -246,6 +249,7 @@ impl NetherNetChannel {
         let measured = shared.measured.lock().unwrap_or_else(PoisonError::into_inner);
         let (sent, received) = (shared.traffic.sent.read(), shared.traffic.received.read());
         NetherNetStats {
+            sctp: measured.sctp,
             path: measured.path.clone(),
             round_trip: measured.round_trip,
             queued_to_send: shared.held(),
@@ -424,6 +428,8 @@ pub(in crate::network) struct Peer {
     waiting: Waiting,
     /// How much of it the transport takes at once.
     handed_over_at_most: usize,
+    /// Whether to look at the SCTP association again, which the transport doesn't show.
+    observes_sctp: bool,
     messages: small_queue::Sender<Bytes>,
     shared: Arc<Shared>,
     /// Handed out once the client is connected.
@@ -481,6 +487,7 @@ impl Peer {
             commands,
             waiting: Waiting::default(),
             handed_over_at_most: FIRST_HANDED_OVER,
+            observes_sctp: true,
             messages,
             shared,
             channel: Some(channel),
@@ -614,7 +621,15 @@ impl Peer {
     }
 
     fn input(&mut self, input: Input) -> Result<(), Ended> {
-        self.wire.rtc.handle_input(input).map_err(|error| failed(&error))
+        if !self.observes_sctp || !matches!(input, Input::Timeout(_)) {
+            return self.wire.rtc.handle_input(input).map_err(|error| failed(&error));
+        }
+        let (result, sctp) = sctp_proto::observe_timeout(|| self.wire.rtc.handle_input(input));
+        if let Some(sctp) = sctp {
+            self.shared.measured.lock().unwrap_or_else(PoisonError::into_inner).sctp = sctp;
+            self.observes_sctp = false;
+        }
+        result.map_err(|error| failed(&error))
     }
 
     /// Whether what the client sends now can be taken. It is encrypted, so acknowledgements are lost as well then.
@@ -680,6 +695,7 @@ impl Peer {
                 let pair = stats.selected_candidate_pair;
                 measured.round_trip = pair.and_then(|pair| pair.current_round_trip_time).or(measured.round_trip);
                 self.handed_over_at_most = handed_over_at_most(measured.round_trip);
+                self.observes_sctp = true;
             }
             _ => {}
         }

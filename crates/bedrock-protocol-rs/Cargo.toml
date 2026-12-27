@@ -75,6 +75,7 @@ tokio-tungstenite.workspace = true
 futures.workspace = true
 
 # NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
+sctp-proto = "0.10.9"
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
 if-addrs = "=0.15.0"
 socket2.workspace = true

@@ -34,6 +34,7 @@ pub use address::{AddressSource, SourcedAddress};
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
 pub use listener::{NetherNetConfig, NetherNetListener, WebRtcPort};
 pub use peer::{JoinFailure, NetherNetStats};
+pub use sctp_proto::TransportStats as SctpStats;
 pub use signaling::ResponseHeaders;
 pub use status::ServerStatus;
 pub use stun::{Discovered, StunServers};

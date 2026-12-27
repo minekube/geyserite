@@ -2,32 +2,46 @@
 //!
 //! Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java
-//!
-//! The WebRTC library tells neither the retransmit timeout, the windows nor how often something was
-//! sent again, so these are left out, and it counts the bytes instead.
 
 use bedrock_protocol_rs::network::nethernet::NetherNetStats;
 
 /// One line for a list of players.
 pub fn summary(player: &str, stats: &NetherNetStats) -> String {
-    format!("{player}: round trip {}, queued {}", round_trip(stats), bytes(stats.queued_to_send as u64))
+    let sctp = &stats.sctp;
+    format!(
+        "{player}: round trip {} ms, queued {}, retransmitted {}, timeouts {}",
+        sctp.rtt.as_millis(),
+        bytes(stats.queued_to_send as u64),
+        sctp.retransmitted_chunks,
+        sctp.timeouts
+    )
 }
 
 /// Everything about one player, a line each.
 pub fn details(player: &str, stats: &NetherNetStats) -> String {
+    let sctp = &stats.sctp;
     let path = if stats.path.is_empty() { String::new() } else { format!(" ({})", stats.path) };
-    format!(
-        "{player}{path}\n  Round trip: {}\n  Queued: {} to send, {} received\n  Total: {} sent, {} received",
-        round_trip(stats),
-        bytes(stats.queued_to_send as u64),
-        bytes(stats.unread as u64),
-        bytes(stats.bytes_sent),
-        bytes(stats.bytes_received)
-    )
-}
-
-fn round_trip(stats: &NetherNetStats) -> String {
-    stats.round_trip.map_or_else(|| "not measured yet".to_owned(), |time| format!("{} ms", time.as_millis()))
+    [
+        format!("{player}{path}"),
+        format!("  Round trip: {} ms, retransmit timeout {} ms", sctp.rtt.as_millis(), sctp.rto.as_millis()),
+        format!(
+            "  Windows: congestion {}, client receive {}",
+            bytes(sctp.congestion_window.into()),
+            bytes(sctp.peer_receive_window.into())
+        ),
+        format!(
+            "  Queued: {} to send ({} chunks in flight), {} received",
+            bytes(stats.queued_to_send as u64),
+            sctp.unacknowledged_chunks,
+            bytes((sctp.receive_queue + stats.unread) as u64)
+        ),
+        format!(
+            "  Retransmitted: {} chunks ({} fast retransmits), timeouts: {}",
+            sctp.retransmitted_chunks, sctp.fast_retransmits, sctp.timeouts
+        ),
+        format!("  Gap reports from the client: {}", sctp.gap_reports),
+    ]
+    .join("\n")
 }
 
 pub(crate) fn bytes(bytes: u64) -> String {
@@ -43,13 +57,26 @@ pub(crate) fn bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bedrock_protocol_rs::network::nethernet::SctpStats;
     use std::time::Duration;
 
     #[test]
     fn describes_a_connection() {
         let stats = NetherNetStats {
+            sctp: SctpStats {
+                rtt: Duration::from_millis(42),
+                rto: Duration::from_millis(300),
+                congestion_window: 122_880,
+                peer_receive_window: 262_144,
+                unacknowledged_chunks: 12,
+                receive_queue: 0,
+                retransmitted_chunks: 15,
+                fast_retransmits: 4,
+                timeouts: 1,
+                gap_reports: 30,
+            },
             path: "host -> srflx".to_owned(),
-            round_trip: Some(Duration::from_millis(42)),
+            round_trip: Some(Duration::from_millis(41)),
             queued_to_send: 3072,
             unread: 0,
             datagrams_sent: 200,
@@ -57,14 +84,17 @@ mod tests {
             datagrams_received: 3000,
             bytes_received: 2_097_152,
         };
-        assert_eq!(summary("Steve", &stats), "Steve: round trip 42 ms, queued 3.0 KiB");
+        assert_eq!(summary("Steve", &stats), "Steve: round trip 42 ms, queued 3.0 KiB, retransmitted 15, timeouts 1");
         assert_eq!(
             details("Steve", &stats),
-            "Steve (host -> srflx)\n  Round trip: 42 ms\n  Queued: 3.0 KiB to send, 0 B received\n  \
-             Total: 120.0 KiB sent, 2.0 MiB received"
+            "Steve (host -> srflx)\n  Round trip: 42 ms, retransmit timeout 300 ms\n  \
+             Windows: congestion 120.0 KiB, client receive 256.0 KiB\n  \
+             Queued: 3.0 KiB to send (12 chunks in flight), 0 B received\n  \
+             Retransmitted: 15 chunks (4 fast retransmits), timeouts: 1\n  \
+             Gap reports from the client: 30"
         );
-        let new = NetherNetStats { path: String::new(), round_trip: None, ..stats };
-        assert!(details("Steve", &new).starts_with("Steve\n  Round trip: not measured yet\n"));
+        let new = NetherNetStats { path: String::new(), ..stats };
+        assert!(details("Steve", &new).starts_with("Steve\n  Round trip: 42 ms, "));
     }
 
     #[test]

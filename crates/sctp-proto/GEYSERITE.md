@@ -12,6 +12,8 @@ Changed here:
   answer. str0m asks until nothing comes, and each time the whole window was free, so everything went out at once.
 - The shortest time until something is sent again is 400 ms instead of 1000, as in `NetherNetNative` of
   Cloudburst Network and in the client.
+- `TransportStats` says how an association is doing, with counters for what was sent again and for gaps the peer
+  reported. str0m keeps its association to itself, so `observe_timeout` gives the statistics to whoever calls str0m.
 
 It is no member of the workspace. Its tests: `cargo test --manifest-path crates/sctp-proto/Cargo.toml`
 

@@ -1,5 +1,5 @@
 use crate::association::state::{AckMode, AckState, AssociationState};
-use crate::association::stats::AssociationStats;
+use crate::association::stats::{AssociationStats, TransportStats};
 use crate::chunk::Chunk;
 use crate::chunk::ErrorCauseUnrecognizedChunkType;
 use crate::chunk::USER_INITIATED_ABORT;
@@ -788,6 +788,29 @@ impl Association {
                 self.on_retransmission_timeout(timer, n_rtos);
                 self.timers.start(timer, now, self.rto_mgr.get_rto());
             }
+        }
+        if stats::is_observed() {
+            stats::observed(self.transport_stats());
+        }
+    }
+
+    /// How this Association is doing
+    pub fn transport_stats(&self) -> TransportStats {
+        TransportStats {
+            rtt: Duration::from_millis(self.rto_mgr.srtt),
+            rto: self.rtt(),
+            congestion_window: self.cwnd,
+            peer_receive_window: self.rwnd,
+            unacknowledged_chunks: self.outbound_queue.inflight_len(),
+            receive_queue: self
+                .streams
+                .values()
+                .map(|s| s.get_num_bytes_in_reassembly_queue())
+                .sum(),
+            retransmitted_chunks: self.stats.n_retransmitted_chunks,
+            fast_retransmits: self.stats.n_fast_retrans_packets,
+            timeouts: self.stats.n_t3timeouts,
+            gap_reports: self.stats.n_gap_sacks,
         }
     }
 
@@ -2524,6 +2547,9 @@ impl Association {
         }
 
         self.stats.inc_sacks();
+        if !d.gap_ack_blocks.is_empty() {
+            self.stats.n_gap_sacks += 1;
+        }
 
         if sna32gt(self.cumulative_tsn_ack_point, d.cumulative_tsn_ack) {
             // RFC 4960 sec 6.2.1.  Processing a Received SACK
@@ -3807,6 +3833,8 @@ impl Association {
                 !self.outbound_queue.is_abandoned(data.tsn)
             });
             if !to_fast_retrans.is_empty() {
+                self.stats.n_fast_retrans_packets += 1;
+                self.stats.n_retransmitted_chunks += to_fast_retrans.len() as u64;
                 if let Ok(raw) = self.create_packet(to_fast_retrans).marshal() {
                     raw_packets.push(raw);
                 } else {
@@ -4008,6 +4036,7 @@ impl Association {
 
         // A later fragment may exhaust the message's policy after an earlier
         // fragment was selected in this pass. Neither should be retransmitted.
+        self.stats.n_retransmitted_chunks += chunks.len() as u64;
         for chunk in &mut chunks {
             let c = self.outbound_queue.get_mut(chunk.tsn).unwrap();
             c.retransmit = false;

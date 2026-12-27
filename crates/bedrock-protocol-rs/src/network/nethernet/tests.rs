@@ -349,6 +349,11 @@ async fn a_client_joins_talks_and_leaves() {
     assert!(stats.round_trip.is_some_and(|time| time < Duration::from_secs(1)), "{stats:?}");
     assert!(stats.bytes_sent > 25_000 && stats.datagrams_sent > 20, "{stats:?}");
     assert!(stats.bytes_received > stats.datagrams_received && stats.unread == 0 && stats.queued_to_send == 0, "{stats:?}");
+    // What str0m doesn't show of its SCTP association
+    let sctp = stats.sctp;
+    assert!(sctp.rtt < sctp.rto && sctp.rto <= Duration::from_secs(60), "{sctp:?}");
+    assert!(sctp.congestion_window > 1200 && sctp.peer_receive_window > 25_000, "{sctp:?}");
+    assert_eq!((sctp.unacknowledged_chunks, sctp.receive_queue, sctp.timeouts), (0, 0, 0), "{sctp:?}");
 
     drop(player.sender);
     assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
