@@ -161,6 +161,7 @@ fn share_port(_: &socket2::Socket) -> bool {
 }
 
 impl Listener {
+    #[expect(clippy::unused_async, reason = "it starts tasks, so it only works inside of a runtime")]
     pub async fn bind(
         address: SocketAddr,
         mut config: ListenerConfig,
