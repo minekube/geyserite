@@ -28,6 +28,9 @@
 //! to the proxy, as a real one does, and `trip` is only the time of the proxy. `--moves-every 3` moves each mob in every
 //! third tick, as a real server does at most, and not in each.
 //!
+//! `--late yes` prints every second how late the players answer the Java servers. That shows if a proxy that had no
+//! processor for a moment gets going again, and if a vanilla server would have sent somebody away by then.
+//!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
 //!
@@ -49,6 +52,7 @@
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
 #[expect(dead_code, reason = "this only needs a part of it")]
 mod login;
+mod answers;
 mod distance;
 mod holders;
 mod numbers;
@@ -92,6 +96,7 @@ use tokio::sync::watch;
 use tokio::time::{interval, sleep, Instant};
 use uuid::Uuid;
 
+use answers::Answers;
 use numbers::{at, Numbers};
 use server::Server;
 use peer::Place;
@@ -105,6 +110,8 @@ const CHUNKS: usize = (2 * VIEW_DISTANCE as usize + 1).pow(2);
 const CHUNKS_PER_TICK: usize = 9;
 const LEVEL_CHUNKS_LOAD_START: u8 = 13;
 const TICK: Duration = Duration::from_millis(50);
+/// After how many ticks the servers ask if the player is still there. Vanilla asks every 15 seconds.
+const QUESTION: i32 = 10;
 /// They are far away from each other in one, so that nobody sees a chunk of another world
 const CHUNKS_BETWEEN_WORLDS: i32 = 100;
 /// How far everybody walks before they turn around, in chunks
@@ -134,6 +141,8 @@ struct Settings {
     in_step: bool,
     /// A folder with the region files of a real world
     chunks: Option<PathBuf>,
+    /// Whether to print every second how late the players answer
+    late: bool,
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
@@ -155,7 +164,7 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--stall", "--holders", "--waits", "--answers", "--moves-every"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--late", "--peaks", "--distance", "--stall", "--holders", "--waits", "--answers", "--moves-every"];
         ensure!(
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -189,6 +198,11 @@ impl Settings {
             },
             in_step: value("--walk").as_deref() == Some("together"),
             chunks: value("--chunks").map(PathBuf::from),
+            late: match value("--late").as_deref() {
+                None | Some("no") => false,
+                Some("yes") => true,
+                Some(_) => bail!("--late takes yes or no"),
+            },
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
@@ -215,6 +229,10 @@ async fn main() -> Result<()> {
         println!("{} real chunks", traffic::real::load(folder)?);
     }
     let trips = Trips::default();
+    let answers = Arc::new(Answers::default());
+    if settings.late {
+        tokio::spawn(answers.clone().print());
+    }
     let traffic = Arc::new(Traffic::new(&settings));
     let (moves, moved) = watch::channel(0);
     let server = {
@@ -225,7 +243,7 @@ async fn main() -> Result<()> {
             Some(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, settings.java_port)),
             None => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         };
-        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone(), moved.clone())).await?
+        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone(), answers.clone(), moved.clone())).await?
     };
 
     if let Some(proxy) = &settings.proxy {
@@ -567,6 +585,7 @@ async fn play(
     worlds: usize,
     traffic: Arc<Traffic>,
     trips: Trips,
+    answers: Arc<Answers>,
     mut moves: watch::Receiver<i32>,
 ) -> Result<()> {
     moves.mark_unchanged();
@@ -596,6 +615,7 @@ async fn play(
     let started = Instant::now();
     let mut ticks = interval(TICK);
     let mut tick = 0;
+    let mut questions = answers.of(index);
     loop {
         tokio::select! {
             read = player.stream.read_buf(&mut player.received) => {
@@ -606,6 +626,7 @@ async fn play(
                     if packet.id == keep_alive {
                         let sent = ServerboundKeepAlivePacket::deserialize(&mut packet.data)?.id;
                         trips.lock().unwrap().push(started.elapsed().saturating_sub(Duration::from_micros(sent as u64)));
+                        questions.answered(TICK * QUESTION as u32);
                     }
                     let x = if packet.id == moved {
                         ServerboundMovePlayerPosPacket::deserialize(&mut packet.data)?.x
@@ -635,7 +656,7 @@ async fn play(
                 }
                 send_world(&mut player, &traffic, peaks::away(place)).await?;
             }
-            _ = ticks.tick() => {
+            due = ticks.tick() => {
                 tick += 1;
                 player.stream.write_all(&traffic.tick(place, tick, &mut player.codec)?).await?;
                 if traffic.walks {
@@ -643,7 +664,8 @@ async fn play(
                         player.stream.write_all(&player.codec.encode(&packet)?).await?;
                     }
                 }
-                if tick % 10 == 0 {
+                if tick % QUESTION == 0 {
+                    questions.asked(due);
                     let id = started.elapsed().as_micros() as i64;
                     let packet = traffic::packet(ClientboundKeepAlivePacket { id });
                     player.stream.write_all(&player.codec.encode(&packet)?).await?;

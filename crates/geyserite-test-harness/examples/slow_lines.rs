@@ -52,6 +52,8 @@ async fn main() -> Result<()> {
             keeps: Keeps::Nothing,
             keeps_blocks: false,
             downloads_packs: false,
+            is_original: false,
+            answers_at_once: false,
         };
         let name = format!("slow{index}");
         clients.push(Client::join(Player::new(&name), &options).await?);
