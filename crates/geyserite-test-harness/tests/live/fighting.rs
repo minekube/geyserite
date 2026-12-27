@@ -3,7 +3,7 @@
 use anyhow::{ensure, Result};
 use bedrock_protocol_rs::packet::PlayerStartItemCooldownPacket;
 use bedrock_protocol_rs::types::EntityFlag;
-use geyserite_test_harness::client::{Client, Keys};
+use geyserite_test_harness::client::{Client, ClientState, Keys};
 
 use crate::live::{Live, GROUND};
 use crate::movement::{arrive, heal, is_where_the_server_thinks, number, walk};
@@ -113,7 +113,10 @@ pub async fn throwing(live: &Live) -> Result<()> {
     ensure!(steve.state().feet().z < 8.0, "they can not walk away from the wall");
     is_where_the_server_thinks(live, &steve).await?;
     steve.use_item().await?;
+    steve.until("they see the pearl fly", |state| state.entities_of("minecraft:ender_pearl").next().is_some()).await?;
     has_left(live, &steve, "minecraft:ender_pearl", 1).await?;
+    // Or it takes them away from where the next command puts them
+    steve.until("the pearl lands", |state| state.entities_of("minecraft:ender_pearl").next().is_none()).await?;
 
     live.teleport(&steve, X, GROUND, 0).await?;
     let potion = "minecraft:splash_potion[minecraft:potion_contents={potion:\"minecraft:swiftness\"}]";
@@ -128,14 +131,15 @@ pub async fn throwing(live: &Live) -> Result<()> {
         .until("the potion makes them faster", |state| state.attributes.get("minecraft:movement").copied() > speed)
         .await?;
 
+    // With the 7 points that a level needs at first, only the level is more
+    let experience = |state: &ClientState| ["minecraft:player.level", "minecraft:player.experience"].map(|name| state.attributes.get(name).copied());
+    let before = experience(&steve.state());
     take(live, &steve, "minecraft:experience_bottle", 2).await?;
     steve.look(SOUTH, 90.0);
     steve.press(Keys::NONE, 3).await?;
     steve.use_item().await?;
     has_left(live, &steve, "minecraft:experience_bottle", 1).await?;
-    steve
-        .until("they get experience", |state| state.attributes.get("minecraft:player.experience") > Some(&0.0))
-        .await?;
+    steve.until("they get experience", |state| experience(state) > before).await?;
     steve.leave().await;
     Ok(())
 }
