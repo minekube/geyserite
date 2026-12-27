@@ -1,6 +1,8 @@
 //! What a peer can make this side hold, measured on the heap instead of with the counters, which
 //! repeats, replacements and overlaps could trick
 
+#![expect(clippy::print_stdout, reason = "it is a test")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::net::{IpAddr, Ipv4Addr};
@@ -14,6 +16,7 @@ thread_local! {
     static USED: Cell<isize> = const { Cell::new(0) };
 }
 
+// SAFETY: the allocator of the system does all of it, this only counts
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         USED.set(USED.get() + layout.size() as isize);

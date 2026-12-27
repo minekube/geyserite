@@ -152,6 +152,16 @@ async fn answers_pings() {
 }
 
 #[tokio::test]
+async fn agrees_on_no_mtu_whose_datagrams_are_ignored() {
+    let config = ListenerConfig { max_mtu: 9000, ..Default::default() };
+    let raw = Raw::new(config, Handler::default()).await;
+    raw.send(first_request(11, 2030)).await;
+    let reply = raw.receive().await;
+    assert_eq!(reply[0], id::OPEN_CONNECTION_REPLY_1);
+    assert_eq!(u16::from_be_bytes(*reply.last_chunk().unwrap()), 2048);
+}
+
+#[tokio::test]
 async fn ignores_what_is_larger_than_any_mtu() {
     let raw = Raw::with_cookies(CookieMode::Active).await;
     let ping = |size: usize| {
@@ -162,7 +172,8 @@ async fn ignores_what_is_larger_than_any_mtu() {
     raw.send(ping(2048)).await;
     raw.receive().await;
     raw.send(ping(2049)).await;
-    raw.send(ping(60_000)).await;
+    // macOS sends no more than 9216 bytes
+    raw.send(ping(if cfg!(target_os = "macos") { 9000 } else { 60_000 })).await;
     raw.assert_silent().await;
 }
 

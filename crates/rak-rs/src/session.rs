@@ -46,8 +46,9 @@ const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const IDLE_SPLITS: usize = 4;
 /// A join needs far more room for datagrams than the game after it.
 const IDLE_TRANSMITS: usize = 32;
-/// How many earlier indices of a datagram are known, half of them the first ones and half the last ones. However long
-/// the way takes suddenly, the first acknowledgement that arrives is for one of the first.
+/// How many earlier indices of a datagram are known: the first one, the last one, and others from all the time in
+/// between. If the way suddenly takes long, the first acknowledgement that arrives is for one of the first. If the line
+/// was gone before that, it is for one from somewhere in the middle.
 const MAX_EARLIER_INDICES: usize = 8;
 /// What one of them needs, in both lists
 const EARLIER_INDEX_SIZE: usize = 32;
@@ -691,8 +692,14 @@ impl Session {
     /// Sends a datagram with a new index, but the peer can still acknowledge the ones it had.
     fn send_again(&mut self, now: i64, mut datagram: Datagram) {
         if datagram.earlier.len() == MAX_EARLIER_INDICES {
-            self.earlier_indices.remove(&datagram.earlier.remove(MAX_EARLIER_INDICES / 2).0);
+            // The one that is missed the least, as the ones around it were sent at nearly the same time
+            let time = |index: usize| datagram.earlier[index].1;
+            let around = |index: &usize| time(index + 1) - time(index - 1);
+            let closest = (1..MAX_EARLIER_INDICES - 1).min_by_key(around).unwrap_or(1);
+            self.earlier_indices.remove(&datagram.earlier.remove(closest).0);
         }
+        // Most are only sent again once, and this would make room for four
+        datagram.earlier.reserve_exact(1);
         datagram.earlier.push((datagram.index, datagram.send_time));
         self.earlier_indices.extend(datagram.earlier.iter().map(|&(index, _)| (index, self.next_datagram)));
         self.send_datagram(now, datagram, false);

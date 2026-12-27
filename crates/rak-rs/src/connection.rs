@@ -406,6 +406,8 @@ impl Runner {
                     let now = now();
                     self.check_handshake(now);
                     self.session.tick(now);
+                    // First, or what the tick sent would be counted nowhere for a moment, as if the peer had it
+                    self.unsent.unacknowledged.store(self.session.unacknowledged_bytes(), Ordering::Relaxed);
                     self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
                     self.measured.set_ping(self.session.ping());
                     ticks.ticked(now, self.due());
@@ -504,6 +506,7 @@ impl Runner {
     }
 
     fn deliver(&mut self, message: Bytes) -> Result<(), Malformed> {
+        let message = without_datagram(message);
         let size = message.len() + MESSAGE_OVERHEAD;
         let unread = self.unread.fetch_add(size, Ordering::Relaxed) + size;
         // Sending fails without a reader too, but then the connection was dropped, which ends it as well
@@ -560,7 +563,7 @@ impl Runner {
                 if early.len() >= MAX_EARLY_MESSAGES || bytes + message.len() > MAX_EARLY_BYTES {
                     self.session.disconnect(now(), DisconnectReason::QueueTooLong);
                 } else {
-                    early.push(message);
+                    early.push(without_datagram(message));
                 }
             }
         }
@@ -638,6 +641,12 @@ fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
     addresses
 }
 
+/// A message that waits keeps all of the datagram it came in, but only counts its own bytes. So small ones are copied.
+fn without_datagram(message: Bytes) -> Bytes {
+    const SMALL: usize = 1024;
+    if message.len() < SMALL { Bytes::copy_from_slice(&message) } else { message }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,6 +658,18 @@ mod tests {
         let task = size_of_val(&runner.run());
         let runner = size_of::<Runner>();
         assert!(task < 2 * runner, "{task} bytes for a runner of {runner}");
+    }
+
+    #[tokio::test]
+    async fn a_small_message_that_waits_does_not_keep_its_datagram() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let (connection, mut runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
+        for size in [1, 1000] {
+            let datagram = Bytes::from(vec![0xfe; 2048]);
+            runner.deliver(datagram.slice(20..20 + size)).unwrap();
+            assert!(datagram.is_unique(), "a message of {size} bytes");
+            assert_eq!(connection.recv().await.unwrap(), vec![0xfe; size]);
+        }
     }
 
     #[tokio::test]

@@ -4,6 +4,8 @@
 //!
 //! The line is fast at first and then only carries 100 KB a second. What doesn't fit into its queue is dropped.
 
+#![expect(clippy::print_stdout, clippy::unwrap_used, reason = "it is an example")]
+
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -133,7 +135,7 @@ async fn line(server: SocketAddr, speed: Arc<AtomicUsize>, counts: Arc<Counts>, 
     tokio::spawn(async move {
         let mut free = Instant::now();
         while let Some(data) = next.recv().await {
-            free = free.max(Instant::now()) + Duration::from_secs_f64(data.len() as f64 / speed.load(Ordering::Relaxed) as f64);
+            free = free.max(Instant::now()) + Duration::try_from_secs_f64(data.len() as f64 / speed.load(Ordering::Relaxed) as f64).unwrap();
             sleep_until(free).await;
             counts.through.fetch_add(data.len(), Ordering::Relaxed);
             let (near, client) = (near.clone(), client.clone());

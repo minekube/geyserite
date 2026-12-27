@@ -1,5 +1,7 @@
 //! Sessions over slow, lossy and shared lines. Time and network are simulated, both ends are real sessions.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -27,13 +29,15 @@ struct Line {
     load: usize,
     /// From when until when the server stands still, in milliseconds
     stop: (i64, i64),
+    /// From when until when everything gets lost, as for a phone that changes its network
+    gap: (i64, i64),
     players: usize,
     /// Whether something else is downloaded over the same line, as TCP does it
     download: bool,
 }
 
 const LINE: Line =
-    Line { rate: |_| 250.0 * KB, way: |_| 100, buffer: 64.0 * KB, loss: (0.0, 0.0), jitter: 0.0, load: 0, stop: (0, 0), players: 1, download: false };
+    Line { rate: |_| 250.0 * KB, way: |_| 100, buffer: 64.0 * KB, loss: (0.0, 0.0), jitter: 0.0, load: 0, stop: (0, 0), gap: (0, 0), players: 1, download: false };
 
 /// Far less than the line takes
 const GAME: Line = Line { rate: |_| 1000.0 * KB, load: 30_000, ..LINE };
@@ -116,10 +120,11 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
         while down.front().is_some_and(|(at, _)| *at <= now) {
             match down.pop_front().unwrap().1 {
                 Packet::Of(player, datagram) => players[player].client.receive(now, datagram).unwrap(),
-                download => up.push_back((now + (line.way)(now), download)),
+                download @ Packet::Download(_) => up.push_back((now + (line.way)(now), download)),
             }
         }
         let stands_still = (line.stop.0..line.stop.1).contains(&now);
+        let is_gone = (line.gap.0..line.gap.1).contains(&now);
         while !stands_still && up.front().is_some_and(|(at, _)| *at <= now) {
             match up.pop_front().unwrap().1 {
                 Packet::Of(player, datagram) => players[player].server.receive(now, datagram).unwrap(),
@@ -154,7 +159,7 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
             }
             leaving.extend(std::iter::from_fn(|| player.server.poll_transmit()).map(|datagram| Packet::Of(index, datagram)));
             for datagram in std::iter::from_fn(|| player.client.poll_transmit()) {
-                if random.next() >= line.loss.1 {
+                if random.next() >= line.loss.1 && !is_gone {
                     last_up = last_up.max(now + (line.way)(now) + (random.next() * line.jitter) as i64);
                     up.push_back((last_up, Packet::Of(index, datagram)));
                 }
@@ -188,7 +193,7 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
                 continue;
             }
             free_at = free_at.max(now as f64) + size / rate;
-            if random.next() >= line.loss.0 {
+            if random.next() >= line.loss.0 && !is_gone {
                 last_down = last_down.max(free_at.ceil() as i64 + (line.way)(now) + (random.next() * line.jitter) as i64);
                 down.push_back((last_down, packet));
             }
@@ -240,6 +245,10 @@ const LINES: &[(&str, Line)] = &[
     ("game, 20, then 80 ms, 1 %", Line { way: |now| if now > 10_000 { 40 } else { 10 }, loss: (0.01, 0.01), ..GAME }),
     ("game, 20 ms, the server stops for 2 s", Line { way: |_| 10, stop: (10_000, 12_000), ..GAME }),
     ("game, 20 ms, 2 s, then 300 ms", Line { way: |now| if now > 10_000 { 150 } else { 10 }, stop: (10_000, 12_000), ..GAME }),
+    ("game, 20 ms, nothing for 0.5 s, then 400 ms", Line { way: |now| if now > 10_000 { 200 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
+    ("game, 20 ms, nothing for 0.5 s, then 600 ms", Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
+    ("game, 20 ms, nothing for 0.5 s, then 1000 ms", Line { way: |now| if now > 10_000 { 500 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
+    ("game, 20 ms, nothing for 3 s, then 600 ms", Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 13_000), ..GAME }),
     ("two players", Line { players: 2, ..LINE }),
     ("two players, 1 %", Line { players: 2, loss: (0.01, 0.01), ..LINE }),
     ("two players, 500 KB/s, buffer 512 KB", Line { rate: |_| 500.0 * KB, players: 2, buffer: 512.0 * KB, ..LINE }),
@@ -271,6 +280,21 @@ fn a_game_goes_on_when_its_round_trip_gets_longer() {
     ];
     for ((name, outcome), (_, least)) in outcomes(&least.map(|line| line.0), 40).into_iter().zip(least) {
         assert!(outcome.speeds[0] > least && outcome.longest_pause < 4.0 && outcome.ended.is_empty(), "{name}: {outcome:?}");
+    }
+}
+
+/// Whatever was sent in the gap never gets acknowledged, only what came after it. With less than all of the time in the
+/// known indices, 0.1 KB/s arrive from then on. A long round trip only gets what the window of Java allows.
+#[test]
+fn a_game_goes_on_after_a_gap_and_with_a_longer_round_trip() {
+    let least = [
+        ("game, 20 ms, nothing for 0.5 s, then 400 ms", 24.0),
+        ("game, 20 ms, nothing for 0.5 s, then 600 ms", 14.0),
+        ("game, 20 ms, nothing for 0.5 s, then 1000 ms", 6.0),
+        ("game, 20 ms, nothing for 3 s, then 600 ms", 12.0),
+    ];
+    for ((name, outcome), (_, least)) in outcomes(&least.map(|line| line.0), 40).into_iter().zip(least) {
+        assert!(outcome.speeds[0] > least && outcome.longest_pause < 5.0 && outcome.ended.is_empty(), "{name}: {outcome:?}");
     }
 }
 

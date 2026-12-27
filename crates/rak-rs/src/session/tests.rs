@@ -272,14 +272,20 @@ fn an_acknowledgement_counts_for_every_index_a_datagram_had() {
 }
 
 #[test]
-fn only_the_first_and_the_last_indices_of_a_datagram_are_known() {
-    for (index, is_known) in [(0, true), (3, true), (4, false), (7, false), (8, true), (12, true)] {
-        let mut session = session();
-        let indices = sent_until(&mut session, 25_000);
-        assert_eq!((indices.len(), session.earlier_indices.len()), (13, MAX_EARLIER_INDICES));
-        acknowledge(&mut session, 25_000, indices[index]);
-        assert_eq!((session.sent.is_empty(), session.earlier_indices.is_empty()), (is_known, is_known), "{index}");
-    }
+fn the_known_indices_of_a_datagram_are_from_all_the_time_it_was_sent() {
+    let is_known: Vec<bool> = (0..13)
+        .map(|index| {
+            let mut session = session();
+            let indices = sent_until(&mut session, 25_000);
+            assert_eq!((indices.len(), session.earlier_indices.len()), (13, MAX_EARLIER_INDICES));
+            acknowledge(&mut session, 25_000, indices[index]);
+            assert_eq!(session.sent.is_empty(), session.earlier_indices.is_empty(), "{index}");
+            session.sent.is_empty()
+        })
+        .collect();
+    assert!(is_known[0] && is_known[11] && is_known[12], "{is_known:?}");
+    assert_eq!(is_known.iter().filter(|known| **known).count(), MAX_EARLIER_INDICES + 1);
+    assert!(is_known.windows(2).all(|two| two[0] || two[1]), "nothing is known of a longer time: {is_known:?}");
 }
 
 #[test]

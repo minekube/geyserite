@@ -39,6 +39,8 @@ const ACCEPT_QUEUE: usize = 256;
 /// message that waits keeps all of the datagram it came in.
 const MAX_DATAGRAM: usize = 2048;
 const CLEANUP_INTERVAL: i64 = 1000;
+/// How many clients of proxies are known at once. Anybody who reaches the port can claim to be a proxy with many.
+const MAX_PROXIED_CLIENTS: usize = 65_536;
 /// The default of most systems is too small for the bursts of several players loading chunks. The system may grant less.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
 
@@ -105,9 +107,11 @@ pub struct Listener {
 impl Listener {
     pub async fn bind(
         address: SocketAddr,
-        config: ListenerConfig,
+        mut config: ListenerConfig,
         handler: impl ServerHandler,
     ) -> io::Result<Self> {
+        // Nobody may agree on datagrams that are ignored
+        config.max_mtu = config.max_mtu.min(MAX_DATAGRAM as u16);
         let socket = UdpSocket::bind(address).await?;
         let options = socket2::SockRef::from(&socket);
         for result in [options.set_recv_buffer_size(config.receive_buffer), options.set_send_buffer_size(SOCKET_BUFFER)] {
@@ -310,6 +314,10 @@ impl Server {
         if now >= self.next_cleanup {
             self.next_cleanup = now + CLEANUP_INTERVAL;
             self.clients.retain(|_, (_, seen)| now - *seen < expires_after);
+        }
+        if self.clients.len() >= MAX_PROXIED_CLIENTS && !self.clients.contains_key(&sender) {
+            debug!("Dropped a datagram of a new client, as proxies have {MAX_PROXIED_CLIENTS} already");
+            return None;
         }
         self.clients.insert(sender, (client, now));
         Some(client)
