@@ -21,6 +21,9 @@ const PART: u64 = 20;
 const LEAST: usize = 16 * 1024;
 const LEAST_WITH_FEW: usize = 32 * 1024;
 
+/// The most that a client may usually have, see `upstream`
+const MOST_USUALLY: usize = 640 * 1024;
+
 /// For how long it is counted what a client confirmed, twice
 const HALF: Duration = Duration::from_millis(500);
 
@@ -93,8 +96,8 @@ impl Pool {
         self.bytes.load(Ordering::Relaxed)
     }
 
-    fn is_full(&self) -> bool {
-        self.limit.is_some_and(|limit| self.bytes.load(Ordering::Relaxed) > limit)
+    fn has_less_left_than(&self, bytes: usize) -> bool {
+        self.limit.is_some_and(|limit| limit.saturating_sub(self.bytes.load(Ordering::Relaxed)) < bytes)
     }
 
     /// The most that somebody may need so that all of them fit, and what each can always have
@@ -147,9 +150,9 @@ impl OnItsWay {
         Self { client, pool }
     }
 
-    /// Whether all clients together have as much as they may
-    pub fn is_full(&self) -> bool {
-        self.pool.is_full()
+    /// Whether somebody could already get less than usual, as all clients together have nearly as much as they may
+    pub fn is_nearly_full(&self) -> bool {
+        self.pool.has_less_left_than(MOST_USUALLY)
     }
 
     /// Tells how much the transport has of `handed_over`, which is everything that it ever got
@@ -206,7 +209,7 @@ mod tests {
     use super::*;
 
     const KIB: usize = 1024;
-    const USUALLY: usize = 640 * KIB;
+    const USUALLY: usize = MOST_USUALLY;
 
     fn pool(memory_limit: Option<u64>) -> &'static Pool {
         Box::leak(Box::new(Pool::new(memory_limit)))
@@ -240,7 +243,7 @@ mod tests {
         assert_eq!(second.may_have(USUALLY), 100 * KIB);
         first.count(limit - KIB, 0, Duration::ZERO);
         assert_eq!(second.may_have(USUALLY), LEAST_WITH_FEW);
-        assert!(!pool.is_full());
+        assert!(!pool.has_less_left_than(KIB));
     }
 
     #[test]
@@ -253,7 +256,7 @@ mod tests {
         // 1 MB a second needs 200 KB on their way with 200 ms
         after_playing(&far, 1_000_000, 200, 200_000, start);
         after_playing(&near, 1_000_000, 2, 2_000, start);
-        assert!(pool.is_full());
+        assert!(pool.has_less_left_than(1));
         assert!((500_000..=USUALLY).contains(&far.may_have(USUALLY)), "{}", far.may_have(USUALLY));
         assert!((40_000..70_000).contains(&near.may_have(USUALLY)), "{}", near.may_have(USUALLY));
         for client in &silent {
