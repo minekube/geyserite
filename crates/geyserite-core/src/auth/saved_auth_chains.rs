@@ -34,6 +34,7 @@ impl SavedAuthChains {
                 // Its text could contain a login
                 let (line, column) = (error.line(), error.column());
                 tracing::error!("Cannot load saved user tokens! {:?} in line {line}, column {column}", error.classify());
+                keep_broken(&file);
                 HashMap::new()
             }),
             Err(error) => {
@@ -78,6 +79,19 @@ impl SavedAuthChains {
     }
 }
 
+/// The next login writes the file again. In Java a broken one stays as it is, so that somebody can still repair it.
+fn keep_broken(file: &Path) {
+    let free = (1..).map(|number| match number {
+        1 => format!("{SAVED_AUTH_CHAINS_FILE}.broken"),
+        _ => format!("{SAVED_AUTH_CHAINS_FILE}.broken-{number}"),
+    });
+    let kept = free.map(|name| file.with_file_name(name)).find(|path| !path.exists()).expect("there is always a free number");
+    match fs::rename(file, &kept) {
+        Ok(()) => tracing::error!("It is now {}. Once it is repaired, give it its old name again", kept.display()),
+        Err(error) => tracing::error!("Unable to keep it under another name! {error}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,9 +132,18 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_file_is_no_login() {
+    fn a_broken_file_is_no_login_and_is_kept() {
         let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join(SAVED_AUTH_CHAINS_FILE), "{").unwrap();
-        assert_eq!(SavedAuthChains::load(folder.path(), &["Alex".to_owned()]).get("Alex"), None);
+        let players = ["Alex".to_owned()];
+        let read = |name: &str| fs::read_to_string(folder.path().join(name)).unwrap();
+        for (broken, kept) in [("{", "saved-auth-chains.json.broken"), ("[", "saved-auth-chains.json.broken-2")] {
+            fs::write(folder.path().join(SAVED_AUTH_CHAINS_FILE), broken).unwrap();
+            let chains = SavedAuthChains::load(folder.path(), &players);
+            assert_eq!(chains.get("Alex"), None);
+            chains.insert("Alex", "a".into());
+            assert_eq!(read(kept), broken);
+            assert_eq!(SavedAuthChains::load(folder.path(), &players).get("Alex").as_deref(), Some("a"));
+        }
+        assert_eq!(read("saved-auth-chains.json.broken"), "{");
     }
 }

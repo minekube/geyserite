@@ -52,15 +52,31 @@ pub fn read_to_bytes(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
 }
 
 /// Writes a file that only the user who runs Geyser may read, for logins and keys.
+///
+/// Only the owner of a file may change who reads it. If it belongs to somebody else, it is written all the same,
+/// as Java does, and a warning says so.
 pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    write_after(path, contents, |file| {
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        #[cfg(not(unix))]
+        let _ = file;
+        Ok(())
+    })
+}
+
+/// The old contents stay until `restrict` has been tried, so that nobody else can read the new ones
+fn write_after(path: &Path, contents: &[u8], restrict: impl FnOnce(&File) -> io::Result<()>) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create(true).truncate(false);
+    // Only for new files
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(path)?;
-    // The mode above is only for new files
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    if let Err(error) = restrict(&file) {
+        tracing::warn!("Other users of this machine may be able to read {}: {error}", path.display());
+    }
+    file.set_len(0)?;
     file.write_all(contents)
 }
 
@@ -185,6 +201,35 @@ mod tests {
             let content: Vec<_> = (0..length).map(|index| (index % 251) as u8).collect();
             fs::write(&file, &content).unwrap();
             assert_eq!(calculate_sha256(&file).unwrap(), Sha256::digest(&content).to_vec(), "{length}");
+        }
+    }
+
+    #[test]
+    fn a_private_file_of_somebody_else_is_written_all_the_same() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("file");
+        fs::write(&path, "the old contents").unwrap();
+        write_after(&path, b"new", |_| {
+            assert_eq!(fs::read_to_string(&path).unwrap(), "the old contents");
+            Err(io::ErrorKind::PermissionDenied.into())
+        })
+        .unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_owner_reads_a_private_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let old = folder.path().join("old");
+        fs::write(&old, "the old contents").unwrap();
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o644)).unwrap();
+        for path in [old, folder.path().join("new")] {
+            write_private(&path, b"secret").unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), "secret");
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
     }
 

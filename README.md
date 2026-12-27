@@ -45,7 +45,8 @@ cargo build --release
 The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone. Everything
 else is in the folder that Geyserite is started in, wherever the config is, as with Geyser: the cache, locales, logs,
 packs, custom mappings and skulls, and the key that players trust. Only the Microsoft logins of `saved-user-logins` are
-next to the config. The first line of the log names both. Until December 2026 Geyserite kept everything next to the config.
+next to the config. Geyserite also reads those of a Geyser for Java, but whoever joined with Geyserite has to log in once
+more if you go back. The first line of the log names both folders. Until December 2026 Geyserite kept everything next to the config.
 If there is still something, the log lists what to move. A config of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
 container, `GEYSER_BEDROCK_PORT=19133`; `--help` lists the arguments. Commands such as `geyser help` and
 `geyser stop` work in the console, and Ctrl+C or SIGTERM stop Geyserite as well.

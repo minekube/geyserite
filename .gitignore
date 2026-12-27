@@ -30,6 +30,7 @@ minecraft-server/
 /e2e/fixtures/config/cache/
 /e2e/fixtures/config/nethernet/
 saved-auth-chains.json
+saved-auth-chains.json.broken*
 /cache/
 logs/
 captures/
