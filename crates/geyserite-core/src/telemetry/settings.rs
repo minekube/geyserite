@@ -1,6 +1,7 @@
 //! Where the telemetry goes, from the config and the standard variables of OpenTelemetry
 //!
-//! No Java counterpart. <https://opentelemetry.io/docs/specs/otel/protocol/exporter/>
+//! No Java counterpart: Java Geyser only has the statistics of bStats.
+//! <https://opentelemetry.io/docs/specs/otel/protocol/exporter/>
 
 use std::time::Duration;
 

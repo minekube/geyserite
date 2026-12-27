@@ -51,7 +51,7 @@ rustix = { workspace = true, features = ["process", "termios"] }
 [dev-dependencies]
 bytes.workspace = true
 geyserite-protocol-java.workspace = true
-geyserite-test-harness = { path = "../geyserite-test-harness" }
+geyserite-test-harness.workspace = true
 rand.workspace = true
 serde_json.workspace = true
 uuid.workspace = true # Also of the examples

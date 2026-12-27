@@ -259,10 +259,12 @@ impl Collector {
     pub async fn until<T>(&self, what: &str, find: impl Fn(&Collected) -> Option<T>) -> Result<T> {
         let found = timeout(PATIENCE, async {
             loop {
-                if let Some(problem) = self.shared.problem.lock().clone() {
+                let problem = self.shared.problem.lock().clone();
+                if let Some(problem) = problem {
                     bail!("a request is wrong: {problem}");
                 }
-                if let Some(found) = find(&self.collected()) {
+                let found = find(&self.collected());
+                if let Some(found) = found {
                     return Ok(found);
                 }
                 sleep(Duration::from_millis(20)).await;

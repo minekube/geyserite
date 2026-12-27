@@ -1,6 +1,6 @@
 //! What is counted for a session, and the metrics that all sessions together become
 //!
-//! No Java counterpart.
+//! No Java counterpart: Java Geyser only has the statistics of bStats.
 //!
 //! The counters are in the connections and the session. Nothing here runs for a packet.
 
@@ -125,7 +125,7 @@ impl Histogram {
         self.nanoseconds.fetch_add(duration.as_nanos() as u64, Relaxed);
     }
 
-    pub fn read(&self) -> super::otlp::Durations {
+    pub fn durations(&self) -> super::otlp::Durations {
         use std::sync::atomic::Ordering::Relaxed;
         super::otlp::Durations {
             bounds: self.bounds,
@@ -161,7 +161,7 @@ mod tests {
         for milliseconds in [1, 100, 101, 5000] {
             histogram.add(Duration::from_millis(milliseconds));
         }
-        let durations = histogram.read();
+        let durations = histogram.durations();
         assert_eq!((&durations.counts[..], durations.sum), (&[2, 1, 1][..], 5.202));
     }
 }

@@ -108,7 +108,7 @@ backtrace.workspace = true
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 errno.workspace = true
 findshlibs.workspace = true
-geyserite-test-harness = { path = "../geyserite-test-harness" }
+geyserite-test-harness.workspace = true
 pprof.workspace = true
 rak-rs.workspace = true
 rcgen.workspace = true

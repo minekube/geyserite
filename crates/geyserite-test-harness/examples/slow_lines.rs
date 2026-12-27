@@ -8,6 +8,8 @@
 //! The server needs a command `slow one <round> <player>` and `slow all <round>` that teleports them. It prints a
 //! line every second: the memory of the proxy, what the kernel keeps for its connections, the chunks of the clients.
 
+#![expect(clippy::print_stdout, clippy::unwrap_used, reason = "it is an example")]
+
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -95,7 +97,8 @@ async fn main() -> Result<()> {
         sleep(Duration::from_secs(1)).await;
     }
     for client in &clients {
-        if let Some(reason) = client.state().ended.clone() {
+        let ended = client.state().ended.clone();
+        if let Some(reason) = ended {
             println!("GONE {} {reason}", client.name());
         }
     }
@@ -197,7 +200,7 @@ async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>, delay: Duration) -> Re
         let mut free = Instant::now();
         while let Some(data) = next.recv().await {
             let takes = data.len() as f64 / speed.load(Ordering::Relaxed) as f64;
-            free = free.max(Instant::now()) + Duration::from_secs_f64(takes);
+            free = free.max(Instant::now()) + Duration::try_from_secs_f64(takes).unwrap();
             tokio::time::sleep_until(free).await;
             let (near, client) = (near.clone(), client.clone());
             tokio::spawn(async move {

@@ -1,6 +1,6 @@
 //! What the telemetry knows about one session
 //!
-//! No Java counterpart.
+//! No Java counterpart: Java Geyser only has the statistics of bStats.
 //!
 //! Without telemetry this is when the session started, why it ended and an empty pointer.
 
@@ -330,7 +330,7 @@ impl SessionTelemetry {
             bytes(bedrock.sent.read().bytes),
             bytes(bedrock.received.read().bytes)
         );
-        if let Some(java) = server.as_ref().map(|server| server.traffic()) {
+        if let Some(java) = server.as_ref().map(crate::network::DownstreamSession::traffic) {
             usage += &format!(
                 ", Java: {} sent, {} received",
                 bytes(java.sent.read().bytes),

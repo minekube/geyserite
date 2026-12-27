@@ -1,6 +1,6 @@
 //! Counts what goes over a connection, for whoever wants to know it
 //!
-//! No Java counterpart.
+//! No Java counterpart: Java counts nothing of its connections.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 

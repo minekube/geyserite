@@ -1,6 +1,6 @@
 //! Sends the telemetry to the collector, now and then
 //!
-//! No Java counterpart.
+//! No Java counterpart: Java Geyser only has the statistics of bStats.
 //!
 //! Nothing waits for this. If the collector is slow or gone, only what waits here is lost, and that is counted. The
 //! metrics are sums since the start, so a request that fails loses nothing of them.
@@ -384,10 +384,10 @@ impl Telemetry {
             (&LENGTHS, &self.lengths),
         ];
         for (metric, histogram) in all {
-            metrics.durations(metric, [(&[][..], histogram.read())]);
+            metrics.durations(metric, [(&[][..], histogram.durations())]);
         }
         let labels = LoginStep::ALL.map(|step| [label_of(step)]);
-        metrics.durations(&STEPS, labels.iter().zip(&self.steps).map(|(labels, histogram)| (&labels[..], histogram.read())));
+        metrics.durations(&STEPS, labels.iter().zip(&self.steps).map(|(labels, histogram)| (&labels[..], histogram.durations())));
     }
 }
 

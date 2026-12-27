@@ -340,7 +340,7 @@ mod tests {
         }
         assert_eq!((known(&repeated), repeated.bytes), ((0..5).chain(150..195).collect(), ROOM));
 
-        repeated.forget_old(ROOM, later + KEPT_FOR_CROWD - Duration::from_secs(1));
+        repeated.forget_old(ROOM, later + KEPT_FOR_CROWD.saturating_sub(Duration::from_secs(1)));
         assert_eq!(repeated.kept.len(), 50);
         repeated.forget_old(ROOM, later + KEPT_FOR_CROWD);
         assert_eq!((repeated.kept.capacity(), repeated.bytes), (0, 0));

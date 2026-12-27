@@ -117,6 +117,7 @@ geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
 geyserite-health = { path = "crates/geyserite-health" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
+geyserite-test-harness = { path = "crates/geyserite-test-harness" }
 
 # NBT, forked from bedrock-rs
 nbtx = { path = "crates/bedrock/nbtx" }

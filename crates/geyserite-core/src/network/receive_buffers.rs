@@ -1,14 +1,13 @@
 //! How much the kernel may keep for us of what others send, if the memory is limited
 //!
 //! That counts for the limit of a container, and it fills up as soon as we don't get to read for a moment. What
-//! doesn't fit waits at the server, and a client sends it again. Java leaves all of this to the kernel, and so does
-//! everybody here without such a limit.
+//! doesn't fit waits at the server, and a client sends it again.
+//!
+//! No Java counterpart: Java leaves all of this to the kernel, and so does everybody here without such a limit.
 
 use std::io;
 use std::net::SocketAddr;
-#[cfg(target_os = "linux")]
-use std::time::Duration;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tokio::net::{TcpSocket, TcpStream};
 
@@ -20,23 +19,20 @@ const SMALL_MEMORY: u64 = 512 * 1024 * 1024;
 /// second if there and back takes 50 ms.
 const LARGE: u32 = 128 * 1024;
 /// While a player just walks around
-#[cfg(target_os = "linux")]
 const SMALL: u32 = 16 * 1024;
 /// So much on its way at once nearly fills the small one
-#[cfg(target_os = "linux")]
 const MUCH: u128 = 12 * 1024;
 /// How long that must not happen before the buffer gets small
-#[cfg(target_os = "linux")]
 const QUIET_TIME: Duration = Duration::from_secs(2);
 /// Chunks come 20 times a second, so what comes in less time tells nothing
-#[cfg(target_os = "linux")]
 const SHORTEST_TIME: Duration = Duration::from_millis(50);
 /// The largest segment a server may send. On the same machine it would be 64 KiB, and one that doesn't fit into the
 /// buffer as a whole is only sent after waiting in vain. Others have less than this anyway.
 #[cfg(target_os = "linux")]
 const SEGMENT: u32 = 4096;
 
-/// For all clients together, which share one socket. That is more than most systems have by default, as in Java.
+/// For all clients together, which share one socket. That is more than most systems have by default, as in Java. Linux
+/// takes twice of it, so 1 MiB, if `net.core.rmem_max` allows that.
 const CLIENTS: usize = 512 * 1024;
 
 fn is_limited(memory_limit: Option<u64>) -> bool {
@@ -61,26 +57,14 @@ pub(super) async fn connect(
     socket.set_recv_buffer_size(LARGE)?;
     #[cfg(target_os = "linux")]
     let adjusts = socket2::SockRef::from(&socket).set_tcp_mss(SEGMENT).is_ok();
-    let stream = socket.connect(address).await?;
-    #[cfg(target_os = "linux")]
-    return Ok((stream, adjusts.then(|| ServerBuffer::new(Instant::now()))));
+    // Others don't say how an open connection takes another size, so there it stays as it is
     #[cfg(not(target_os = "linux"))]
-    Ok((stream, None))
+    let adjusts = false;
+    let stream = socket.connect(address).await?;
+    Ok((stream, adjusts.then(|| ServerBuffer::new(Instant::now()))))
 }
 
-/// The buffer for one server, which is only large while it is needed. Others than Linux don't say how an open
-/// connection takes that, so there it stays as it is.
-#[cfg(not(target_os = "linux"))]
-pub(super) enum ServerBuffer {}
-
-#[cfg(not(target_os = "linux"))]
-impl ServerBuffer {
-    pub(super) fn received(&mut self, _bytes: usize, _now: Instant, _stream: &TcpStream) {
-        match *self {}
-    }
-}
-
-#[cfg(target_os = "linux")]
+/// The buffer for one server, which is only large while it is needed
 pub(super) struct ServerBuffer {
     is_large: bool,
     /// There and back, once something came
@@ -92,7 +76,6 @@ pub(super) struct ServerBuffer {
     much: Instant,
 }
 
-#[cfg(target_os = "linux")]
 impl ServerBuffer {
     fn new(now: Instant) -> Self {
         Self { is_large: true, round_trip: None, received: 0, since: now, much: now }
@@ -100,7 +83,14 @@ impl ServerBuffer {
 
     /// So many bytes were read
     pub(super) fn received(&mut self, bytes: usize, now: Instant, stream: &TcpStream) {
-        let round_trip = *self.round_trip.get_or_insert_with(|| round_trip(stream));
+        let round_trip = *self.round_trip.get_or_insert_with(|| {
+            #[cfg(target_os = "linux")]
+            if let Some(round_trip) = round_trip(stream) {
+                return round_trip;
+            }
+            // As if it was far away, so that the buffer stays large while something comes
+            Duration::from_secs(1)
+        });
         if self.is_much(bytes, now, round_trip) {
             self.much = now;
         }
@@ -129,7 +119,7 @@ impl ServerBuffer {
 
 /// How long there and back takes at least
 #[cfg(target_os = "linux")]
-fn round_trip(stream: &TcpStream) -> Duration {
+fn round_trip(stream: &TcpStream) -> Option<Duration> {
     use std::os::fd::AsRawFd;
 
     // SAFETY: it only has numbers
@@ -140,10 +130,9 @@ fn round_trip(stream: &TcpStream) -> Duration {
         libc::getsockopt(stream.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_INFO, (&raw mut info).cast(), &mut size)
     };
     match (result, info.tcpi_min_rtt) {
-        (0, 0) => Duration::from_micros(info.tcpi_rtt.into()),
-        (0, least) => Duration::from_micros(least.into()),
-        // As if it was far away, so that the buffer stays large while something comes
-        _ => Duration::from_secs(1),
+        (0, 0) => Some(Duration::from_micros(info.tcpi_rtt.into())),
+        (0, least) => Some(Duration::from_micros(least.into())),
+        _ => None,
     }
 }
 
@@ -152,6 +141,8 @@ mod tests {
     use super::*;
 
     const MIB: u64 = 1024 * 1024;
+    const NEAR: Duration = Duration::from_micros(50);
+    const FAR: Duration = Duration::from_millis(100);
 
     #[tokio::test]
     async fn without_a_small_limit_it_is_up_to_the_kernel() {
@@ -162,15 +153,32 @@ mod tests {
         assert!(connect(listener.local_addr().unwrap(), None).await.unwrap().1.is_none());
     }
 
+    #[test]
+    fn it_is_much_if_the_small_buffer_would_be_full() {
+        let start = Instant::now();
+        let much = |round_trip, bytes: &[usize], pause: u64| {
+            let mut buffer = ServerBuffer::new(start);
+            bytes.iter().zip(0..).any(|(bytes, index)| {
+                buffer.is_much(*bytes, start + Duration::from_millis(index * pause), round_trip)
+            })
+        };
+        // A row of chunks as Paper sends it
+        assert!(!much(NEAR, &[10_000; 20], 50));
+        assert!(much(FAR, &[10_000; 20], 50));
+        // Next to us nothing is on its way for long
+        assert!(!much(NEAR, &[1_000_000; 5], 50));
+        assert!(much(Duration::from_millis(20), &[20_000; 5], 20));
+        // Entities that move
+        assert!(!much(FAR, &[500; 100], 50));
+        assert!(much(FAR, &[14_000], 0));
+    }
+
     #[cfg(target_os = "linux")]
     mod linux {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
         use super::*;
-
-        const NEAR: Duration = Duration::from_micros(50);
-        const FAR: Duration = Duration::from_millis(100);
 
         fn unread(stream: &TcpStream) -> usize {
             use std::os::fd::AsRawFd;
@@ -243,30 +251,10 @@ mod tests {
             assert_eq!(socket2::SockRef::from(&stream).recv_buffer_size().unwrap(), 2 * LARGE as usize);
         }
 
-        #[test]
-        fn it_is_much_if_the_small_buffer_would_be_full() {
-            let start = Instant::now();
-            let much = |round_trip, bytes: &[usize], pause: u64| {
-                let mut buffer = ServerBuffer::new(start);
-                bytes.iter().zip(0..).any(|(bytes, index)| {
-                    buffer.is_much(*bytes, start + Duration::from_millis(index * pause), round_trip)
-                })
-            };
-            // A row of chunks as Paper sends it
-            assert!(!much(NEAR, &[10_000; 20], 50));
-            assert!(much(FAR, &[10_000; 20], 50));
-            // Next to us nothing is on its way for long
-            assert!(!much(NEAR, &[1_000_000; 5], 50));
-            assert!(much(Duration::from_millis(20), &[20_000; 5], 20));
-            // Entities that move
-            assert!(!much(FAR, &[500; 100], 50));
-            assert!(much(FAR, &[14_000], 0));
-        }
-
         #[tokio::test]
         async fn the_distance_of_a_server_is_known() {
             let (stream, ..) = connected("127.0.0.1:0").await;
-            assert!((Duration::from_nanos(1)..Duration::from_millis(50)).contains(&round_trip(&stream)));
+            assert!((Duration::from_nanos(1)..Duration::from_millis(50)).contains(&round_trip(&stream).unwrap()));
         }
     }
 }

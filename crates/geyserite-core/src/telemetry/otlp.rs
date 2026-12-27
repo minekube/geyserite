@@ -1,7 +1,7 @@
 //! Writes the messages of OTLP, the protocol of OpenTelemetry collectors
 //!
-//! No Java counterpart. The names and numbers of the fields are those of `opentelemetry-proto` 1.x, whose messages
-//! are stable. The tests read what is written here with the official crate.
+//! No Java counterpart: Java Geyser only has the statistics of bStats. The names and numbers of the fields are those
+//! of `opentelemetry-proto` 1.x, whose messages are stable. The tests read what is written here with the official crate.
 
 /// A message of Protocol Buffers. Fields with their default value may be left out.
 #[derive(Default)]
