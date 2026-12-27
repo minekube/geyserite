@@ -275,8 +275,10 @@ impl Entity for SessionPlayerEntity {
         !self.has_nametag.swap(true, Ordering::AcqRel)
     }
 
+    /// Matches Java: intentionally empty, `AvatarEntity.setCustomName` does nothing for a `PlayerEntity`
     fn set_custom_name(&self, _name: Option<String>, _ctx: &NametagContext) {}
 
+    /// Matches Java: intentionally empty, `AvatarEntity.setCustomNameVisible` does nothing for a `PlayerEntity`
     fn set_custom_name_visible(&self, _visible: bool, _ctx: &NametagContext) {}
 }
 

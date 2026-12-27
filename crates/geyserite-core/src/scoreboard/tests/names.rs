@@ -124,6 +124,9 @@ async fn any_passengers_hide_player_name() {
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
+    // Like all of these, the name is only sent when something else asks for it
+    t.expect_none();
+    t.update_metadata(2);
     t.expect(data(2, &[(NAME, string(""))]));
 }
 
@@ -138,6 +141,7 @@ async fn team_visibility_overrides_passengers() {
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
     // Java checks the team visibility before passengers, so the name stays
+    t.update_metadata(2);
     t.expect_none();
 }
 
@@ -152,6 +156,7 @@ async fn passengers_dont_hide_armor_stand_name() {
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
     // Java only checks if the custom name is visible for armor stands, so the name stays
+    t.update_metadata(2);
     t.expect_none();
 }
 

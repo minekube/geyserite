@@ -549,7 +549,8 @@ async fn a_boost_runs_out_while_somebody_else_rides() {
     }
 }
 
-/// The server may tell about the new vehicle before it tells that the player left the old one
+/// The server may tell about the new vehicle before it tells that the player left the old one. Java then forgets the
+/// new one as well, as `Entity.stopRiding` doesn't look which one it is.
 #[tokio::test]
 async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
     use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
@@ -583,7 +584,9 @@ async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
         for (entity_id, passenger_ids) in packets {
             JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id, passenger_ids });
         }
-        assert_eq!(session.mounted_vehicle_id(), Some(pig.geyser_id()));
+        let vehicle = (!new_one_first).then(|| pig.geyser_id());
+        assert_eq!(session.player_entity().vehicle(), vehicle, "{kind:?} {new_one_first}");
+        assert_eq!(session.mounted_vehicle_id(), vehicle, "{kind:?} {new_one_first}");
         assert!(!old.base().get_flag(EntityFlag::HasDashCooldown), "{kind:?} {new_one_first}");
         if kind == EntityType::HappyGhast {
             assert_eq!(camera(), Some(EntityDataValue::Float(4.0)), "{new_one_first}");

@@ -355,6 +355,12 @@ impl Test {
         self.translate(JavaSetPassengersTranslator, packet);
     }
 
+    /// `Entity.updateBedrockMetadata`
+    fn update_metadata(&self, id: i32) {
+        let entity = self.session.get_entity_by_java_id(id).expect("the entity was spawned");
+        entity.cx(&self.session).update_bedrock_metadata();
+    }
+
     fn sent(&self) -> Vec<Bytes> {
         std::mem::take(&mut *self.session.sent_packets.lock())
     }
