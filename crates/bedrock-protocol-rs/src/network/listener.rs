@@ -41,6 +41,11 @@ impl Listener {
         self.inner.accept().await.map(Connection::from_rak).ok_or(ConnectionError::Closed)
     }
 
+    /// How many sockets share the port.
+    pub fn sockets(&self) -> usize {
+        self.inner.sockets()
+    }
+
     /// Where it listens.
     pub fn address(&self) -> SocketAddr {
         self.inner.address()

@@ -160,7 +160,6 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
   { pattern: /\/level\/block\/Blocks\.java$/, reason: "generated from the data of Minecraft, Rust reads the blocks from the mappings" },
   { pattern: /\/GeyserExtension(?:ClassLoader|Container)\.java$/, reason: "loads extensions from jars, the ones in Rust are compiled into the program" },
   { pattern: /\/(?:Geyser)?ExtensionLogger\.java$/, reason: "extensions in Rust log with tracing, which says where a line is from" },
-  { pattern: /\/raknet\/Bootstraps\.java$/, reason: "lets several sockets share the RakNet port, Rust reads all players from one" },
 ];
 
 /** Java files that headers may name although no submodule has them */

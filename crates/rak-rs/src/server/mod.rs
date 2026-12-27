@@ -1,4 +1,4 @@
-//! The server side: one socket for pings, handshakes and all connections.
+//! The server side: a socket for pings, handshakes and all connections, or several that share a port.
 //!
 //! Ported from: org/cloudburstmc/netty/channel/raknet/RakServerChannel.java
 //! Ported from: org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerConfig.java
@@ -75,6 +75,9 @@ pub struct ListenerConfig {
     pub proxy_protocol: bool,
     /// How many bytes the system keeps until they are read. What doesn't fit is lost, and clients send it again.
     pub receive_buffer: usize,
+    /// How many sockets share the port, each with a task, clients and limits of its own. Linux spreads the clients by
+    /// their address. One where the system has no `SO_REUSEPORT`.
+    pub sockets: usize,
 }
 
 impl Default for ListenerConfig {
@@ -91,6 +94,7 @@ impl Default for ListenerConfig {
             throttle: None,
             proxy_protocol: false,
             receive_buffer: SOCKET_BUFFER,
+            sockets: 1,
         }
     }
 }
@@ -100,8 +104,53 @@ impl Default for ListenerConfig {
 pub struct Listener {
     address: SocketAddr,
     accepted: mpsc::Receiver<Connection>,
-    shutdown: Option<oneshot::Sender<()>>,
+    servers: Vec<RunningServer>,
+}
+
+#[derive(Debug)]
+struct RunningServer {
+    shutdown: oneshot::Sender<()>,
     task: JoinHandle<()>,
+}
+
+/// The sockets of a listener. They only share the port if the system knows how.
+fn bind_sockets(mut address: SocketAddr, config: &ListenerConfig) -> io::Result<Vec<UdpSocket>> {
+    let mut sockets = Vec::new();
+    let count = config.sockets.max(1);
+    while sockets.len() < count {
+        let kind = socket2::Domain::for_address(address);
+        let socket = socket2::Socket::new(kind, socket2::Type::DGRAM, Some(socket2::Protocol::UDP))?;
+        socket.set_nonblocking(true)?;
+        let is_shared = count > 1 && share_port(&socket);
+        for result in [socket.set_recv_buffer_size(config.receive_buffer), socket.set_send_buffer_size(SOCKET_BUFFER)] {
+            if let Err(error) = result {
+                debug!("Could not change a buffer of the RakNet socket: {error}");
+            }
+        }
+        socket.bind(&address.into())?;
+        let socket = UdpSocket::from_std(socket.into())?;
+        // The others need the port that the system chose for the first one
+        address = socket.local_addr()?;
+        sockets.push(socket);
+        if !is_shared {
+            break;
+        }
+    }
+    Ok(sockets)
+}
+
+#[cfg(unix)]
+fn share_port(socket: &socket2::Socket) -> bool {
+    let result = socket.set_reuse_port(true);
+    if let Err(error) = &result {
+        debug!("so_reuseport is not available: {error}");
+    }
+    result.is_ok()
+}
+
+#[cfg(not(unix))]
+fn share_port(_: &socket2::Socket) -> bool {
+    false
 }
 
 impl Listener {
@@ -112,37 +161,40 @@ impl Listener {
     ) -> io::Result<Self> {
         // Nobody may agree on datagrams that are ignored
         config.max_mtu = config.max_mtu.min(MAX_DATAGRAM as u16);
-        let socket = UdpSocket::bind(address).await?;
-        let options = socket2::SockRef::from(&socket);
-        for result in [options.set_recv_buffer_size(config.receive_buffer), options.set_send_buffer_size(SOCKET_BUFFER)] {
-            if let Err(error) = result {
-                debug!("Could not change a buffer of the RakNet socket: {error}");
-            }
-        }
-        let address = socket.local_addr()?;
+        let sockets = bind_sockets(address, &config)?;
+        let address = sockets[0].local_addr()?;
         let (accept, accepted) = mpsc::channel(ACCEPT_QUEUE);
-        #[expect(clippy::disallowed_methods, reason = "every connection only ends once")]
-        let (ended_sender, ended) = mpsc::unbounded_channel();
-        let server = Server {
-            socket: Arc::new(socket),
-            rate_limiter: RateLimiter::new(config.packet_limit, config.global_packet_limit),
-            throttled: Throttled::new(config.throttle),
-            cookies: Cookies::new(config.cookie_secret),
-            config,
-            handler: Box::new(handler),
-            children: HashMap::new(),
-            next_child: 0,
-            clients: HashMap::new(),
-            next_cleanup: 0,
-            accept,
-            ended_sender,
-        };
-        let (shutdown, stop) = oneshot::channel();
-        Ok(Self { address, accepted, shutdown: Some(shutdown), task: tokio::spawn(server.run(ended, stop)) })
+        let handler: Arc<dyn ServerHandler> = Arc::new(handler);
+        let servers = sockets.into_iter().map(|socket| {
+            #[expect(clippy::disallowed_methods, reason = "every connection only ends once")]
+            let (ended_sender, ended) = mpsc::unbounded_channel();
+            let server = Server {
+                socket: Arc::new(socket),
+                rate_limiter: RateLimiter::new(config.packet_limit, config.global_packet_limit),
+                throttled: Throttled::new(config.throttle),
+                cookies: Cookies::new(config.cookie_secret),
+                config: config.clone(),
+                handler: handler.clone(),
+                children: HashMap::new(),
+                next_child: 0,
+                clients: HashMap::new(),
+                next_cleanup: 0,
+                accept: accept.clone(),
+                ended_sender,
+            };
+            let (shutdown, stop) = oneshot::channel();
+            RunningServer { shutdown, task: tokio::spawn(server.run(ended, stop)) }
+        });
+        Ok(Self { address, accepted, servers: servers.collect() })
     }
 
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    /// How many sockets share the port.
+    pub fn sockets(&self) -> usize {
+        self.servers.len()
     }
 
     /// The next client whose handshake is over, or `None` if the listener broke.
@@ -152,17 +204,34 @@ impl Listener {
 
     /// Disconnects everyone and returns once the port is free again.
     pub async fn close(mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
+        let mut tasks = Tasks(Vec::new());
+        for RunningServer { shutdown, task } in self.servers.drain(..) {
             // Fails if the task is gone already
             let _ = shutdown.send(());
+            tasks.0.push(task);
         }
-        let _ = (&mut self.task).await;
+        for task in &mut tasks.0 {
+            let _ = task.await;
+        }
     }
 }
 
 impl Drop for Listener {
     fn drop(&mut self) {
-        self.task.abort();
+        for server in &self.servers {
+            server.task.abort();
+        }
+    }
+}
+
+/// Tasks that end with whoever waits for them.
+struct Tasks(Vec<JoinHandle<()>>);
+
+impl Drop for Tasks {
+    fn drop(&mut self) {
+        for task in &self.0 {
+            task.abort();
+        }
     }
 }
 
@@ -194,7 +263,7 @@ fn guarded<T>(ask: impl FnOnce() -> T) -> Option<T> {
 struct Server {
     socket: Arc<UdpSocket>,
     config: ListenerConfig,
-    handler: Box<dyn ServerHandler>,
+    handler: Arc<dyn ServerHandler>,
     rate_limiter: RateLimiter,
     throttled: Throttled,
     cookies: Cookies,

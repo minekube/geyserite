@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/network/RaknetServer.java
 //! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakConnectionRequestHandler.java
 //! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakServerInitializer.java
+//! Ported from: org/geysermc/geyser/network/bedrock/raknet/Bootstraps.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/RaknetServer.java
 //!
 //! What Java reads from system properties comes from environment variables here, such as
@@ -61,7 +62,7 @@ pub(super) async fn bind(
         transport.max_mtu, transport.packet_limit, transport.global_packet_limit, transport.cookie_mode,
         transport.throttle
     );
-    Listener::bind(
+    let listener = Listener::bind(
         address,
         RakNetConfig {
             transport,
@@ -74,7 +75,19 @@ pub(super) async fn bind(
             }),
         },
     )
-    .await
+    .await?;
+    debug!("Listen thread count: {}", listener.sockets());
+    Ok(listener)
+}
+
+/// How many sockets share the port. Other systems than Linux let them, but then one gets all players.
+///
+/// Ported from: `Bootstraps.isReusePortAvailable` and the constructor of `RaknetServer`
+fn sockets(listen_count: Option<String>, spreads_players: bool) -> usize {
+    if !spreads_players {
+        return 1;
+    }
+    positive_or_default("GEYSER_LISTEN_COUNT", listen_count, 1) as usize
 }
 
 /// Who may send to RakNet.
@@ -128,6 +141,7 @@ fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> L
         global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
         cookie_mode: if is_true(property("GEYSER_RAK_SEND_COOKIE"), true) { CookieMode::Active } else { CookieMode::Invalid },
         throttle,
+        sockets: sockets(property("GEYSER_LISTEN_COUNT"), cfg!(target_os = "linux")),
         ..defaults
     }
 }
@@ -235,6 +249,15 @@ mod tests {
         let behind_waterdog = limits(&config, |_| None);
         assert_eq!((behind_waterdog.packet_limit, behind_waterdog.global_packet_limit), (0, 100_000));
         assert!(behind_waterdog.throttle.is_none());
+    }
+
+    #[test]
+    fn several_sockets_have_to_be_asked_for() {
+        let count = |value: Option<&str>| sockets(value.map(str::to_owned), true);
+        assert_eq!([None, Some("4"), Some("0"), Some("-1"), Some("x")].map(count), [1, 4, 1, 1, 1]);
+        assert_eq!(sockets(Some("4".to_owned()), false), 1);
+        let limits = limits(&GeyserConfig::default(), |name| (name == "GEYSER_LISTEN_COUNT").then(|| "4".to_owned()));
+        assert_eq!(limits.sockets, if cfg!(target_os = "linux") { 4 } else { 1 });
     }
 
     #[test]

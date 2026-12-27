@@ -368,3 +368,39 @@ async fn throttles_the_connections_of_one_address() {
     }
     client.connect(listener.address()).await.unwrap();
 }
+
+/// Ported from: `Bootstraps` and `RaknetServer.bind` of Geyser, with `Geyser.ListenCount`
+#[cfg(unix)]
+#[tokio::test]
+async fn several_sockets_share_a_port_and_all_of_them_close() {
+    const CLIENTS: usize = 24;
+    // One address may not open that many otherwise
+    let config = ListenerConfig { sockets: 4, throttle: None, packet_limit: 0, ..Default::default() };
+    let mut listener = listen(config).await;
+    let address = listener.address();
+    assert_eq!(listener.sockets(), 4);
+    // Nobody else gets the port, as long as they don't want to share it
+    assert!(UdpSocket::bind(address).await.is_err());
+
+    let mut clients = JoinSet::new();
+    for _ in 0..CLIENTS {
+        clients.spawn(async move { Client::default().connect(address).await.unwrap() });
+    }
+    let mut servers = Vec::new();
+    while servers.len() < CLIENTS {
+        servers.push(timeout(SOON, listener.accept()).await.unwrap().unwrap());
+    }
+    let clients = clients.join_all().await;
+    for client in &clients {
+        client.send(message(3000), Reliability::ReliableOrdered).unwrap();
+    }
+    for server in &servers {
+        assert_eq!(timeout(SOON, server.recv()).await.unwrap().unwrap(), message(3000));
+    }
+
+    timeout(SOON, listener.close()).await.unwrap();
+    for client in &clients {
+        assert!(timeout(SOON, client.recv()).await.unwrap().is_none());
+    }
+    UdpSocket::bind(address).await.unwrap();
+}
