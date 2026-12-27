@@ -5,7 +5,10 @@ use crate::wire::prelude::*;
 use bytes::{BufMut, Bytes, BytesMut};
 
 use crate::types::{ItemData, ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{check_len, limits, read_entries, read_len, read_list, write_list, BlockPos, Codec, StackSince, TwiceOpt, U8, VarInt, VarUint};
+use crate::wire::{
+    check_len, limits, read_entries, read_len, read_list, write_list, BlockPos, Codec, StackSince, TwiceOpt, VarInt,
+    VarUint, U8,
+};
 
 wire_enum! {
     pub enum InventoryTransactionType {
@@ -77,7 +80,9 @@ impl InventorySource {
     fn write_plain(&self, buf: &mut BytesMut) {
         buf.write_unsigned_var_int(self.source_type as i32 as u32);
         match self.source_type {
-            InventorySourceType::Container | InventorySourceType::UntrackedInteractionUi | InventorySourceType::NonImplementedTodo => {
+            InventorySourceType::Container
+            | InventorySourceType::UntrackedInteractionUi
+            | InventorySourceType::NonImplementedTodo => {
                 buf.write_var_int(self.container_id);
             }
             InventorySourceType::WorldInteraction => buf.write_unsigned_var_int(self.flag as u32),
@@ -89,7 +94,9 @@ impl InventorySource {
         let source_type = InventorySourceType::from_id(buf.read_unsigned_var_int()? as i32);
         let mut source = Self { source_type, container_id: -1, flag: InventorySourceFlag::None };
         match source_type {
-            InventorySourceType::Container | InventorySourceType::UntrackedInteractionUi | InventorySourceType::NonImplementedTodo => {
+            InventorySourceType::Container
+            | InventorySourceType::UntrackedInteractionUi
+            | InventorySourceType::NonImplementedTodo => {
                 source.container_id = buf.read_var_int()?;
             }
             InventorySourceType::WorldInteraction => source.flag = VarUint::read(buf, version)?,
@@ -101,7 +108,8 @@ impl InventorySource {
     /// The container and the flag are optional values
     fn write_optional(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         buf.write_unsigned_var_int(self.source_type as i32 as u32);
-        let container = matches!(self.source_type, InventorySourceType::Container | InventorySourceType::NonImplementedTodo);
+        let container =
+            matches!(self.source_type, InventorySourceType::Container | InventorySourceType::NonImplementedTodo);
         let container = container.then_some(self.container_id);
         let flag = (self.source_type == InventorySourceType::WorldInteraction).then_some(self.flag);
         TwiceOpt::<U8>::write(&container, buf, version)?;
@@ -115,7 +123,11 @@ impl InventorySource {
         if source_type == InventorySourceType::WorldInteraction && flag.is_none() {
             return Err(ProtocolError::DeserializeError("An interaction with the world needs a flag".into()));
         }
-        Ok(Self { source_type, container_id: container_id.unwrap_or(0), flag: flag.unwrap_or(InventorySourceFlag::None) })
+        Ok(Self {
+            source_type,
+            container_id: container_id.unwrap_or(0),
+            flag: flag.unwrap_or(InventorySourceFlag::None),
+        })
     }
 }
 
@@ -139,7 +151,11 @@ pub(super) struct Actions<const SINCE: i32>;
 impl<const SINCE: i32> Codec<Vec<InventoryActionData>> for Actions<SINCE> {
     fn write(actions: &Vec<InventoryActionData>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         write_list(buf, actions, |buf, action| {
-            if version >= SINCE { action.source.write_optional(buf, version)? } else { action.source.write_plain(buf) }
+            if version >= SINCE {
+                action.source.write_optional(buf, version)?
+            } else {
+                action.source.write_plain(buf)
+            }
             buf.write_unsigned_var_int(action.slot);
             StackSince::<SINCE>::write(&action.from_item, buf, version)?;
             StackSince::<SINCE>::write(&action.to_item, buf, version)
@@ -150,7 +166,11 @@ impl<const SINCE: i32> Codec<Vec<InventoryActionData>> for Actions<SINCE> {
         let len = read_len(buf, limits::INVENTORY_ACTIONS_OR_REQUESTS)?;
         read_entries(buf, len, |buf| {
             Ok(InventoryActionData {
-                source: if version >= SINCE { InventorySource::read_optional(buf, version)? } else { InventorySource::read_plain(buf, version)? },
+                source: if version >= SINCE {
+                    InventorySource::read_optional(buf, version)?
+                } else {
+                    InventorySource::read_plain(buf, version)?
+                },
                 slot: buf.read_unsigned_var_int()?,
                 from_item: StackSince::<SINCE>::read(buf, version)?,
                 to_item: StackSince::<SINCE>::read(buf, version)?,
@@ -172,7 +192,12 @@ fn has_legacy_slots(request_id: i32) -> bool {
 }
 
 /// The request id and its slots. Since `SINCE` a boolean says whether slots follow.
-pub(super) fn write_legacy_request<const SINCE: i32>(id: i32, slots: &[LegacySetItemSlotData], buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+pub(super) fn write_legacy_request<const SINCE: i32>(
+    id: i32,
+    slots: &[LegacySetItemSlotData],
+    buf: &mut BytesMut,
+    version: i32,
+) -> ProtocolResult<()> {
     buf.write_var_int(id);
     if version >= SINCE {
         buf.write_bool(has_legacy_slots(id));
@@ -187,7 +212,10 @@ pub(super) fn write_legacy_request<const SINCE: i32>(id: i32, slots: &[LegacySet
     })
 }
 
-pub(super) fn read_legacy_request<const SINCE: i32>(buf: &mut Bytes, version: i32) -> ProtocolResult<(i32, Vec<LegacySetItemSlotData>)> {
+pub(super) fn read_legacy_request<const SINCE: i32>(
+    buf: &mut Bytes,
+    version: i32,
+) -> ProtocolResult<(i32, Vec<LegacySetItemSlotData>)> {
     let id = buf.read_var_int()?;
     let has_slots = if version >= SINCE { buf.read_bool()? } else { true };
     if !has_slots || !has_legacy_slots(id) {
@@ -257,7 +285,11 @@ impl<const SINCE: i32> Codec<ItemUse> for ItemUseSince<SINCE> {
             VarUint::write(&item_use.trigger_type, buf, version)?;
         }
         BlockPos::write(&item_use.block_position, buf, version)?;
-        if new { U8::write(&item_use.block_face, buf, version)? } else { buf.write_var_int(item_use.block_face) }
+        if new {
+            U8::write(&item_use.block_face, buf, version)?
+        } else {
+            buf.write_var_int(item_use.block_face)
+        }
         buf.write_var_int(item_use.hotbar_slot);
         if version >= 2193 {
             U8::write(&item_use.hand, buf, version)?;
@@ -362,11 +394,19 @@ impl InventoryTransactionPacket {
 
 /// Signed since 1001
 fn write_action_type(action_type: u32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-    if version >= 1001 { VarInt::write(&action_type, buf, version) } else { VarUint::write(&action_type, buf, version) }
+    if version >= 1001 {
+        VarInt::write(&action_type, buf, version)
+    } else {
+        VarUint::write(&action_type, buf, version)
+    }
 }
 
 fn read_action_type(buf: &mut Bytes, version: i32) -> ProtocolResult<u32> {
-    if version >= 1001 { VarInt::read(buf, version) } else { VarUint::read(buf, version) }
+    if version >= 1001 {
+        VarInt::read(buf, version)
+    } else {
+        VarUint::read(buf, version)
+    }
 }
 
 /// 1001 to 2169 have a boolean in front of the type and of the actions that has to be true

@@ -17,11 +17,7 @@ impl PacketTranslator<PlayerActionPacket> for BedrockPlayerActionTranslator {
         match packet.action {
             // Both the server and the client are done with the respawn
             PlayerActionType::Respawn => {
-                session.send_packet(&EntityEventPacket::new(
-                    player.geyser_id(),
-                    EntityEventType::Respawn,
-                    0,
-                ));
+                session.send_packet(&EntityEventPacket::new(player.geyser_id(), EntityEventType::Respawn, 0));
                 // Otherwise players sometimes join and don't notice that they are dead
                 player.resend_attributes(session);
                 // The client forgets it since 1.19.40

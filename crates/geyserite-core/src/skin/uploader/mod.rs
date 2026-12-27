@@ -54,10 +54,7 @@ impl FloodgateSkinUploader {
 
     fn connect(addresses: Addresses) -> Arc<Self> {
         let (legacy, uploads) = LegacySkinUploader::new();
-        let uploader = Arc::new(Self {
-            addresses,
-            uploader: Mutex::new(SkinUploader::Legacy(legacy.clone())),
-        });
+        let uploader = Arc::new(Self { addresses, uploader: Mutex::new(SkinUploader::Legacy(legacy.clone())) });
         let switching = uploader.clone();
         tokio::spawn(async move {
             if let End::ConversionAvailable = legacy.run(&switching.addresses.legacy, uploads).await {
@@ -130,10 +127,7 @@ mod tests {
     fn the_api_is_where_geyser_expects_it() {
         assert_eq!(SKIN_CONVERT_LEGACY_WS_URI, "wss://api.geysermc.org/ws?skin_convert=v1");
         assert_eq!(SKIN_CONVERT_URI, "https://api.geysermc.org/skins/bedrock/v1/convert");
-        assert_eq!(
-            SKIN_CONVERT_WATCH_URI,
-            "wss://api.geysermc.org/skins/bedrock/v1/convert/watch"
-        );
+        assert_eq!(SKIN_CONVERT_WATCH_URI, "wss://api.geysermc.org/skins/bedrock/v1/convert/watch");
     }
 
     #[tokio::test]

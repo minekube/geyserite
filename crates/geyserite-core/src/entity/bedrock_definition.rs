@@ -18,7 +18,10 @@
 use std::{
     borrow::Cow,
     collections::HashMap,
-    sync::{atomic::{AtomicI32, Ordering}, Arc},
+    sync::{
+        atomic::{AtomicI32, Ordering},
+        Arc,
+    },
 };
 
 use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, SyncEntityPropertyPacket};
@@ -26,12 +29,12 @@ use bytes::Bytes;
 use parking_lot::RwLock;
 
 use geyserite_api::{
-    CustomEntityDefinition, CustomEntityDefinitionError, EntityDefinitionProvider,
-    EntityDefinitionRegistrar, EntityPropertyDescriptor, GeyserEntityDefinition, Identifier,
+    CustomEntityDefinition, CustomEntityDefinitionError, EntityDefinitionProvider, EntityDefinitionRegistrar,
+    EntityPropertyDescriptor, GeyserEntityDefinition, Identifier,
 };
 
-use crate::resources;
 use crate::registry::bedrock_items::write_packet;
+use crate::resources;
 use crate::util::written_packets::WrittenPackets;
 
 /// The entities of the game, as network NBT
@@ -49,19 +52,11 @@ pub struct BedrockEntityDefinition {
 
 impl BedrockEntityDefinition {
     pub fn new(identifier: Identifier, properties: Vec<EntityPropertyDescriptor>) -> Self {
-        Self {
-            identifier,
-            properties: RwLock::new(properties.into()),
-            registered: true,
-        }
+        Self { identifier, properties: RwLock::new(properties.into()), registered: true }
     }
 
     fn unregistered(identifier: Identifier) -> Self {
-        Self {
-            identifier,
-            properties: RwLock::new(Arc::new([])),
-            registered: false,
-        }
+        Self { identifier, properties: RwLock::new(Arc::new([])), registered: false }
     }
 
     fn add_property(&self, property: EntityPropertyDescriptor) {
@@ -105,20 +100,12 @@ pub struct BedrockEntityDefinitionRegistry {
 
 impl BedrockEntityDefinitionRegistry {
     pub fn new() -> Self {
-        Self {
-            next_custom_runtime_id: AtomicI32::new(100_000),
-            ..Self::default()
-        }
+        Self { next_custom_runtime_id: AtomicI32::new(100_000), ..Self::default() }
     }
 
-    pub fn register_vanilla(
-        &self,
-        definition: BedrockEntityDefinition,
-    ) -> Result<(), DefinitionRegistrationError> {
+    pub fn register_vanilla(&self, definition: BedrockEntityDefinition) -> Result<(), DefinitionRegistrationError> {
         if !definition.vanilla() {
-            return Err(DefinitionRegistrationError::ExpectedVanilla(
-                definition.identifier().clone(),
-            ));
+            return Err(DefinitionRegistrationError::ExpectedVanilla(definition.identifier().clone()));
         }
         if *self.frozen.read() {
             return Err(DefinitionRegistrationError::Frozen);
@@ -139,9 +126,7 @@ impl BedrockEntityDefinitionRegistry {
         definition: Arc<CustomEntityDefinition>,
     ) -> Result<Arc<CustomEntityDefinition>, DefinitionRegistrationError> {
         if definition.vanilla() {
-            return Err(DefinitionRegistrationError::ExpectedCustom(
-                definition.identifier().clone(),
-            ));
+            return Err(DefinitionRegistrationError::ExpectedCustom(definition.identifier().clone()));
         }
         if *self.frozen.read() {
             return Err(DefinitionRegistrationError::Frozen);
@@ -153,9 +138,7 @@ impl BedrockEntityDefinitionRegistry {
         }
         definition.mark_registered();
         definitions.insert(identifier, definition.clone());
-        self.custom_definitions
-            .write()
-            .insert(definition.identifier().clone(), definition.clone());
+        self.custom_definitions.write().insert(definition.identifier().clone(), definition.clone());
         Ok(definition)
     }
 
@@ -168,12 +151,7 @@ impl BedrockEntityDefinitionRegistry {
     }
 
     pub fn custom_definitions(&self) -> Vec<Arc<dyn GeyserEntityDefinition>> {
-        self.definitions
-            .read()
-            .values()
-            .filter(|definition| !definition.vanilla())
-            .cloned()
-            .collect()
+        self.definitions.read().values().filter(|definition| !definition.vanilla()).cloned().collect()
     }
 
     pub fn freeze(&self) {
@@ -195,9 +173,7 @@ impl BedrockEntityDefinitionRegistry {
             return Err(DefinitionRegistrationError::Frozen);
         }
         if property.identifier().is_vanilla() {
-            return Err(DefinitionRegistrationError::VanillaProperty(
-                property.identifier().clone(),
-            ));
+            return Err(DefinitionRegistrationError::VanillaProperty(property.identifier().clone()));
         }
         validate_property(&property)?;
         let existing = self
@@ -206,17 +182,10 @@ impl BedrockEntityDefinitionRegistry {
         let existing_properties = existing.properties();
         // Java compares one too late and lets a 33rd property in
         if existing_properties.len() >= 32 {
-            return Err(DefinitionRegistrationError::TooManyProperties(
-                entity_identifier.clone(),
-            ));
+            return Err(DefinitionRegistrationError::TooManyProperties(entity_identifier.clone()));
         }
-        if existing_properties
-            .iter()
-            .any(|existing| existing.identifier() == property.identifier())
-        {
-            return Err(DefinitionRegistrationError::DuplicateProperty(
-                property.identifier().clone(),
-            ));
+        if existing_properties.iter().any(|existing| existing.identifier() == property.identifier()) {
+            return Err(DefinitionRegistrationError::DuplicateProperty(property.identifier().clone()));
         }
         if let Some(definition) = self.custom_definitions.read().get(entity_identifier) {
             definition
@@ -259,7 +228,11 @@ impl BedrockEntityDefinitionRegistry {
 
     /// Keeps the packets, but only once nothing can be registered anymore that belongs into them
     fn written(&self, packets: &WrittenPackets, codec: i32, write: impl FnOnce() -> Vec<Bytes>) -> Arc<[Bytes]> {
-        if self.is_frozen() { packets.get(codec, write) } else { write().into() }
+        if self.is_frozen() {
+            packets.get(codec, write)
+        } else {
+            write().into()
+        }
     }
 
     /// Appends registered custom definitions to the vanilla Bedrock entity
@@ -270,11 +243,9 @@ impl BedrockEntityDefinitionRegistry {
             return Ok(vanilla_data.to_vec());
         }
         let mut input = vanilla_data;
-        let identifiers: nbtx::Value =
-            nbtx::from_net_bytes(&mut input).map_err(|error| error.to_string())?;
-        let mut root = identifiers
-            .into_compound()
-            .map_err(|_| "entity identifier registry root is not a compound".to_string())?;
+        let identifiers: nbtx::Value = nbtx::from_net_bytes(&mut input).map_err(|error| error.to_string())?;
+        let mut root =
+            identifiers.into_compound().map_err(|_| "entity identifier registry root is not a compound".to_string())?;
         let mut idlist = root
             .remove("idlist")
             .and_then(|value| value.into_list().ok())
@@ -283,9 +254,9 @@ impl BedrockEntityDefinitionRegistry {
         let definitions = self.custom_definitions.read();
         let mut runtime_ids = self.custom_runtime_ids.write();
         for definition in definitions.values() {
-            let runtime_id = *runtime_ids.entry(definition.identifier().clone()).or_insert_with(|| {
-                self.next_custom_runtime_id.fetch_add(1, Ordering::Relaxed)
-            });
+            let runtime_id = *runtime_ids
+                .entry(definition.identifier().clone())
+                .or_insert_with(|| self.next_custom_runtime_id.fetch_add(1, Ordering::Relaxed));
             let entry = nbtx::NbtMap::builder()
                 .put_byte("hasSpawnEgg", 0)
                 .put_string("id", definition.identifier().to_string())
@@ -302,10 +273,7 @@ impl BedrockEntityDefinitionRegistry {
 
     /// Serializes one SyncEntityProperty payload per definition with properties.
     pub fn entity_property_data(&self) -> Result<Vec<Vec<u8>>, String> {
-        self.definitions()
-            .into_iter()
-            .filter_map(|definition| properties_nbt(definition.as_ref()))
-            .collect()
+        self.definitions().into_iter().filter_map(|definition| properties_nbt(definition.as_ref())).collect()
     }
 
     /// The properties that were added to the entity of the player
@@ -355,8 +323,7 @@ fn properties_nbt(definition: &dyn GeyserEntityDefinition) -> Option<Result<Vec<
     if properties.is_empty() {
         return None;
     }
-    let entries =
-        properties.iter().map(|property| nbtx::Value::Compound(property_nbt(property).into_map())).collect();
+    let entries = properties.iter().map(|property| nbtx::Value::Compound(property_nbt(property).into_map())).collect();
     let data = nbtx::NbtMap::builder()
         .put_list("properties", entries)
         .put_string("type", definition.identifier().to_string())
@@ -366,10 +333,9 @@ fn properties_nbt(definition: &dyn GeyserEntityDefinition) -> Option<Result<Vec<
 
 fn property_nbt(property: &EntityPropertyDescriptor) -> nbtx::NbtMap {
     match property {
-        EntityPropertyDescriptor::Boolean { identifier, .. } => nbtx::NbtMap::builder()
-            .put_string("name", identifier.to_string())
-            .put_int("type", 2)
-            .build(),
+        EntityPropertyDescriptor::Boolean { identifier, .. } => {
+            nbtx::NbtMap::builder().put_string("name", identifier.to_string()).put_int("type", 2).build()
+        }
         EntityPropertyDescriptor::Int { identifier, min, max, .. } => nbtx::NbtMap::builder()
             .put_string("name", identifier.to_string())
             .put_int("min", *min)
@@ -384,10 +350,7 @@ fn property_nbt(property: &EntityPropertyDescriptor) -> nbtx::NbtMap {
             .build(),
         EntityPropertyDescriptor::Enum { identifier, values, .. } => nbtx::NbtMap::builder()
             .put_string("name", identifier.to_string())
-            .put_list(
-                "enum",
-                values.iter().cloned().map(nbtx::Value::String).collect(),
-            )
+            .put_list("enum", values.iter().cloned().map(nbtx::Value::String).collect())
             .put_int("type", 3)
             .build(),
     }
@@ -395,9 +358,7 @@ fn property_nbt(property: &EntityPropertyDescriptor) -> nbtx::NbtMap {
 
 impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
     fn definition(&self, identifier: &Identifier) -> Arc<dyn GeyserEntityDefinition> {
-        self.get(identifier).unwrap_or_else(|| {
-            Arc::new(BedrockEntityDefinition::unregistered(identifier.clone()))
-        })
+        self.get(identifier).unwrap_or_else(|| Arc::new(BedrockEntityDefinition::unregistered(identifier.clone())))
     }
 
     fn custom_definition(
@@ -405,9 +366,7 @@ impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
         identifier: &Identifier,
     ) -> Result<Arc<CustomEntityDefinition>, CustomEntityDefinitionError> {
         if identifier.is_vanilla() {
-            return Err(CustomEntityDefinitionError::VanillaNamespace(
-                identifier.clone(),
-            ));
+            return Err(CustomEntityDefinitionError::VanillaNamespace(identifier.clone()));
         }
         let existing = self.unregistered_custom.read().get(identifier).cloned();
         if let Some(existing) = existing {
@@ -418,8 +377,7 @@ impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
             .entry(identifier.clone())
             .or_insert_with(|| {
                 Arc::new(
-                    CustomEntityDefinition::new_unregistered(identifier.clone())
-                        .expect("already validated namespace"),
+                    CustomEntityDefinition::new_unregistered(identifier.clone()).expect("already validated namespace"),
                 )
             })
             .clone())
@@ -437,9 +395,7 @@ impl EntityDefinitionRegistrar for BedrockEntityDefinitionRegistry {
         &self,
         definition: Arc<CustomEntityDefinition>,
     ) -> Result<Arc<dyn GeyserEntityDefinition>, String> {
-        let canonical = self
-            .custom_definition(definition.identifier())
-            .map_err(|error| error.to_string())?;
+        let canonical = self.custom_definition(definition.identifier()).map_err(|error| error.to_string())?;
         if !Arc::ptr_eq(&canonical, &definition) {
             return Err(format!(
                 "custom definition {} was not created by CustomEntityDefinition::of",
@@ -454,9 +410,7 @@ impl EntityDefinitionRegistrar for BedrockEntityDefinitionRegistry {
 
 impl geyserite_api::EntityPropertyRegistrar for BedrockEntityDefinitionRegistry {
     fn properties(&self, entity_identifier: &Identifier) -> Vec<EntityPropertyDescriptor> {
-        self.get(entity_identifier)
-            .map(|definition| definition.properties().to_vec())
-            .unwrap_or_default()
+        self.get(entity_identifier).map(|definition| definition.properties().to_vec()).unwrap_or_default()
     }
 
     fn register_property(
@@ -487,18 +441,11 @@ pub enum DefinitionRegistrationError {
 impl std::fmt::Display for DefinitionRegistrationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ExpectedVanilla(identifier) => write!(
-                formatter,
-                "expected vanilla entity definition: {identifier}"
-            ),
-            Self::ExpectedCustom(identifier) => write!(
-                formatter,
-                "custom entity definition cannot use minecraft namespace: {identifier}"
-            ),
-            Self::Duplicate(identifier) => write!(
-                formatter,
-                "entity definition already registered: {identifier}"
-            ),
+            Self::ExpectedVanilla(identifier) => write!(formatter, "expected vanilla entity definition: {identifier}"),
+            Self::ExpectedCustom(identifier) => {
+                write!(formatter, "custom entity definition cannot use minecraft namespace: {identifier}")
+            }
+            Self::Duplicate(identifier) => write!(formatter, "entity definition already registered: {identifier}"),
             Self::UnknownDefinition(identifier) => {
                 write!(formatter, "unknown Bedrock entity definition: {identifier}")
             }
@@ -539,27 +486,16 @@ mod tests {
     fn custom_definitions_are_registered_once_and_then_frozen() {
         let registry = BedrockEntityDefinitionRegistry::new();
         let definition = Arc::new(
-            CustomEntityDefinition::new_unregistered(
-                Identifier::parse("test:strawberry_cow").unwrap(),
-            )
-            .unwrap(),
+            CustomEntityDefinition::new_unregistered(Identifier::parse("test:strawberry_cow").unwrap()).unwrap(),
         );
         let registered = registry.register_custom(definition.clone()).unwrap();
         assert!(registered.registered());
         assert_eq!(registry.custom_definitions().len(), 1);
-        assert!(matches!(
-            registry.register_custom(definition),
-            Err(DefinitionRegistrationError::Duplicate(_))
-        ));
+        assert!(matches!(registry.register_custom(definition), Err(DefinitionRegistrationError::Duplicate(_))));
         registry.freeze();
-        let other = Arc::new(
-            CustomEntityDefinition::new_unregistered(Identifier::parse("test:other").unwrap())
-                .unwrap(),
-        );
-        assert!(matches!(
-            registry.register_custom(other),
-            Err(DefinitionRegistrationError::Frozen)
-        ));
+        let other =
+            Arc::new(CustomEntityDefinition::new_unregistered(Identifier::parse("test:other").unwrap()).unwrap());
+        assert!(matches!(registry.register_custom(other), Err(DefinitionRegistrationError::Frozen)));
     }
 
     #[test]
@@ -590,12 +526,9 @@ mod tests {
             min: 0,
             max: 3,
         };
-        let registered = geyserite_api::EntityPropertyRegistrar::register_property(
-            &registry,
-            &identifier,
-            descriptor.clone(),
-        )
-        .unwrap();
+        let registered =
+            geyserite_api::EntityPropertyRegistrar::register_property(&registry, &identifier, descriptor.clone())
+                .unwrap();
         assert_eq!(registered, descriptor);
         assert_eq!(*definition.properties(), [descriptor]);
 
@@ -603,10 +536,7 @@ mod tests {
         assert!(geyserite_api::EntityPropertyRegistrar::register_property(
             &registry,
             &identifier,
-            EntityPropertyDescriptor::Boolean {
-                identifier: Identifier::parse("test:late").unwrap(),
-                default: false,
-            },
+            EntityPropertyDescriptor::Boolean { identifier: Identifier::parse("test:late").unwrap(), default: false },
         )
         .is_err());
     }
@@ -700,18 +630,10 @@ mod tests {
         )
         .unwrap();
 
-        let data = registry
-            .entity_identifier_data(&vanilla_identifiers())
-            .unwrap();
+        let data = registry.entity_identifier_data(&vanilla_identifiers()).unwrap();
         let mut input = data.as_slice();
         let root: nbtx::Value = nbtx::from_net_bytes(&mut input).unwrap();
-        let idlist = root
-            .as_compound()
-            .unwrap()
-            .get("idlist")
-            .unwrap()
-            .as_list()
-            .unwrap();
+        let idlist = root.as_compound().unwrap().get("idlist").unwrap().as_list().unwrap();
         assert!(idlist.iter().any(|entry| {
             entry
                 .as_compound()

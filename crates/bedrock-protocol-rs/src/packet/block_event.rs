@@ -35,13 +35,7 @@ impl BlockEventPacket {
 
     /// Create a new block event packet
     pub fn new(x: i32, y: i32, z: i32, event_type: i32, event_data: i32) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            event_type,
-            event_data,
-        }
+        Self { x, y, z, event_type, event_data }
     }
 }
 

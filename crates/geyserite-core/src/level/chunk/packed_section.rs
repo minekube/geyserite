@@ -55,9 +55,9 @@ fn code(coder: &mut impl Coder, ids: Option<&[u16; BLOCKS]>, count: usize) -> Bo
     for row in 0..ROWS {
         let start = row_start(row);
         // The rows next to it and those before them
-        let context = [1, 16, 17, 2].iter().fold(0, |context, before| {
-            context << 1 | usize::from(row >= *before && different_rows[row - before])
-        });
+        let context = [1, 16, 17, 2]
+            .iter()
+            .fold(0, |context, before| context << 1 | usize::from(row >= *before && different_rows[row - before]));
         let is_different_row = &mut is_different_row[context];
         let answer = coder.code(is_different_row, ids.is_some() && expected_row(&grid, start) != *row_at(&grid, start));
         different_rows[row] = answer;
@@ -173,7 +173,11 @@ fn expected(west: u16, north: u16, below: u16, north_west: u16) -> u16 {
     // No branches, so that the compiler can do several at once
     let expected = if north == north_west { west } else { below };
     let expected = if north == below || west == north_west { north } else { expected };
-    if west == north || west == below { west } else { expected }
+    if west == north || west == below {
+        west
+    } else {
+        expected
+    }
 }
 
 /// The same for a row whose blocks are known already

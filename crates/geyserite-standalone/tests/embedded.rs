@@ -2,7 +2,6 @@
 //! proxy between it and the Java server: it takes the PROXY protocol header off and terminates Floodgate.
 
 #![expect(clippy::disallowed_methods, clippy::unwrap_used, reason = "it is a test")]
-
 #![cfg(unix)]
 
 #[path = "../../geyserite-test-harness/tests/hostile/server.rs"]
@@ -57,12 +56,7 @@ const ARGUMENTS: [&str; 16] = [
 /// The program in a folder, with only a few variables.
 fn program(folder: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_geyserite"));
-    command
-        .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+    command.current_dir(folder).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     command.env_clear().env("PATH", "/usr/bin:/bin").env("HOME", folder);
     command
 }
@@ -168,11 +162,7 @@ async fn run_proxy(listener: TcpListener, backend: SocketAddr, arrivals: mpsc::U
 async fn read_handshake(stream: &mut TcpStream) -> (Arrival, Vec<u8>) {
     let mut received = Vec::new();
     loop {
-        assert_ne!(
-            timeout(PATIENCE, stream.read_buf(&mut received)).await.unwrap().unwrap(),
-            0,
-            "{received:?}"
-        );
+        assert_ne!(timeout(PATIENCE, stream.read_buf(&mut received)).await.unwrap().unwrap(), 0, "{received:?}");
         // Version 2 for TCP over IPv4, and a packet behind it
         let Some((header, packets)) = received.split_at_checked(28) else { continue };
         assert_eq!(&header[..16], b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c");
@@ -296,8 +286,7 @@ async fn tells_an_image_build_what_it_is() {
 
     let file = std::fs::read(env!("CARGO_BIN_EXE_geyserite")).unwrap();
     let after = |name: &[u8]| {
-        let start =
-            file.windows(name.len()).position(|bytes| bytes == name).expect("in the file") + name.len();
+        let start = file.windows(name.len()).position(|bytes| bytes == name).expect("in the file") + name.len();
         &file[start..start + 60]
     };
     let commit = after(b"git.commit.id=");

@@ -3,7 +3,6 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/UpdateClientOptionsPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/UpdateClientOptionsPacket.java
 
-
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use super::VersionedPacket;
@@ -68,15 +67,8 @@ impl VersionedPacket for UpdateClientOptionsPacket {
         } else {
             None
         };
-        let filter_profanity_change = if version >= 975 && buf.read_bool()? {
-            Some(buf.read_bool()?)
-        } else {
-            None
-        };
-        Ok(Self {
-            graphics_mode,
-            filter_profanity_change,
-        })
+        let filter_profanity_change = if version >= 975 && buf.read_bool()? { Some(buf.read_bool()?) } else { None };
+        Ok(Self { graphics_mode, filter_profanity_change })
     }
 }
 
@@ -100,10 +92,7 @@ mod tests {
 
     #[test]
     fn v975_appends_optional_filter_change() {
-        let packet = UpdateClientOptionsPacket {
-            graphics_mode: None,
-            filter_profanity_change: Some(false),
-        };
+        let packet = UpdateClientOptionsPacket { graphics_mode: None, filter_profanity_change: Some(false) };
         let mut bytes = BytesMut::new();
         packet.serialize(&mut bytes, 975).unwrap();
         assert_eq!(&bytes[..], &[0, 1, 0]);

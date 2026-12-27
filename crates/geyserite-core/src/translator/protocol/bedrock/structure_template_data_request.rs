@@ -4,9 +4,7 @@
 
 use bedrock_protocol_rs::packet::StructureTemplateDataRequestPacket;
 use bedrock_protocol_rs::types::{StructureTemplateRequestOperation, Vector3i};
-use geyserite_protocol_java::packets::serverbound::{
-    UpdateStructureBlockAction, UpdateStructureBlockMode,
-};
+use geyserite_protocol_java::packets::serverbound::{UpdateStructureBlockAction, UpdateStructureBlockMode};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -16,9 +14,7 @@ use crate::util::structure_block_utils::{
 
 pub struct BedrockStructureTemplateDataRequestTranslator;
 
-impl PacketTranslator<StructureTemplateDataRequestPacket>
-    for BedrockStructureTemplateDataRequestTranslator
-{
+impl PacketTranslator<StructureTemplateDataRequestPacket> for BedrockStructureTemplateDataRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: StructureTemplateDataRequestPacket) {
         if packet.operation != StructureTemplateRequestOperation::QuerySavedStructure {
             // We do not support exporting/importing structures
@@ -50,10 +46,7 @@ impl PacketTranslator<StructureTemplateDataRequestPacket>
         // Request a "structure load" from the Java server, so it sends us the structure's size.
         // The translator of the block entity data waits for it.
         let position = packet.position;
-        session
-            .structure_block_cache()
-            .write()
-            .set_current_structure_block(Some((position.x, position.y, position.z)));
+        session.structure_block_cache().write().set_current_structure_block(Some((position.x, position.y, position.z)));
         send_java_structure_packet(
             session,
             position,

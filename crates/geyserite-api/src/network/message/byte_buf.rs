@@ -71,16 +71,25 @@ impl ByteBufMessageBuffer {
         let size = self.read_unsigned(5)? as u32 as usize;
         let remaining = self.buffer.len();
         if size > remaining {
-            return Err(format!("The received string length ({size}) exceeds the remaining buffer ({remaining} bytes)").into());
+            return Err(format!(
+                "The received string length ({size}) exceeds the remaining buffer ({remaining} bytes)"
+            )
+            .into());
         }
         if let Some(max_bytes) = max_length.map(|length| length.saturating_mul(3)).filter(|max| size > *max) {
-            return Err(format!("The received encoded string buffer length is longer than maximum allowed ({size} > {max_bytes})").into());
+            return Err(format!(
+                "The received encoded string buffer length is longer than maximum allowed ({size} > {max_bytes})"
+            )
+            .into());
         }
         let text = String::from_utf8_lossy(&self.buffer.split_to(size)).into_owned();
         if let Some(max_length) = max_length {
             let length = text.encode_utf16().count();
             if length > max_length {
-                return Err(format!("The received string length is longer than maximum allowed ({length} > {max_length})").into());
+                return Err(format!(
+                    "The received string length is longer than maximum allowed ({length} > {max_length})"
+                )
+                .into());
             }
         }
         Ok(text)

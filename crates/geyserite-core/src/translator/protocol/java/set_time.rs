@@ -63,9 +63,7 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
             state.rate
         );
 
-        session
-            .world_cache()
-            .set_time_ticks(session, state.total_ticks, state.partial_tick as f64);
+        session.world_cache().set_time_ticks(session, state.total_ticks, state.partial_tick as f64);
         // We need to send a gamerule if this changed
         session.world_cache().set_clock_rate(session, state.rate);
     }

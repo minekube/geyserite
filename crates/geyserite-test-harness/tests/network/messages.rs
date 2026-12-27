@@ -19,13 +19,15 @@ pub async fn of_floodgate(stage: &Stage) -> Result<()> {
             stage.switch(&steve, on).await?;
         }
         let title = format!("Form of {}", on.name());
-        let form = format!(r#"{{"type":"form","title":"{title}","content":"","buttons":[{{"text":"a"}},{{"text":"b"}}]}}"#);
+        let form =
+            format!(r#"{{"type":"form","title":"{title}","content":"","buttons":[{{"text":"a"}},{{"text":"b"}}]}}"#);
         // The first bit of the ID says that Velocity's Floodgate sent it, so a server never sets it
         for (id, answer) in [([0, 5], Some("1")), ([0x7f, 0xff], None)] {
             let since = steve.now();
             send(stage, on, &steve, FORM, &[&[0][..], &id, form.as_bytes()].concat()).await?;
-            let shown: ModalFormRequestPacket =
-                steve.packet(since, "they see the form", |it: &ModalFormRequestPacket| it.form_data.contains(&title)).await?;
+            let shown: ModalFormRequestPacket = steve
+                .packet(since, "they see the form", |it: &ModalFormRequestPacket| it.form_data.contains(&title))
+                .await?;
             let form_data = answer.map(str::to_owned);
             steve.send(&ModalFormResponsePacket { form_id: shown.form_id, form_data, cancel_reason: None }).await?;
             let expected = [&id[..], answer.unwrap_or_default().as_bytes()].concat();

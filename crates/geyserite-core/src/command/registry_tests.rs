@@ -91,8 +91,14 @@ fn answers_the_console_when_it_is_wrong() {
 
     assert_eq!(answer("say hi"), ["Unknown command! Try /geyser help for a list of commands."]);
     assert_eq!(answer("geyser list now"), ["Invalid command syntax. Correct syntax is: geyser list"]);
-    assert_eq!(answer("geyser nethernet help"), ["Invalid command syntax. Correct syntax is: geyser nethernet action|advertised|diagnostics|stats|status"]);
-    assert_eq!(answer("geyser connectiontest"), ["Invalid command syntax. Correct syntax is: geyser connectiontest <address>"]);
+    assert_eq!(
+        answer("geyser nethernet help"),
+        ["Invalid command syntax. Correct syntax is: geyser nethernet action|advertised|diagnostics|stats|status"]
+    );
+    assert_eq!(
+        answer("geyser connectiontest"),
+        ["Invalid command syntax. Correct syntax is: geyser connectiontest <address>"]
+    );
     assert_eq!(answer("geyser ping"), ["§cThat command can only be executed by a Bedrock player!"]);
 
     let unknown = &answer("geyser nothing")[0];
@@ -182,7 +188,11 @@ async fn players_run_commands_on_their_own_session() {
     assert!(!session.is_waiting_for_statistics());
     let statistics = session.take_sent::<ModalFormRequestPacket>().remove(0);
     assert!(session.has_form_open());
-    let answer = |form_id, data: &str| ModalFormResponsePacket { form_id, form_data: Some(data.to_owned()), ..Default::default() };
+    let answer = |form_id, data: &str| ModalFormResponsePacket {
+        form_id,
+        form_data: Some(data.to_owned()),
+        ..Default::default()
+    };
     session.form_cache().handle_response(&session, &answer(statistics.form_id, "0"));
     let general = session.take_sent::<ModalFormRequestPacket>();
     assert_eq!(general.len(), 1, "the first button opens the general statistics");
@@ -191,14 +201,14 @@ async fn players_run_commands_on_their_own_session() {
     run("geyser gamerules");
     assert!(!session.game_rule_handler().is_open());
     session.take_sent::<TextPacket>();
-    std::fs::write(folder.path().join("permissions.yml"), "default-permissions:\n  - geyser.command.gamerules\n").unwrap();
+    std::fs::write(folder.path().join("permissions.yml"), "default-permissions:\n  - geyser.command.gamerules\n")
+        .unwrap();
     let registry = tests::registry(&[], &GeyserEventBus::new(), folder.path());
     registry.run_command(&(session.clone() as Arc<dyn GeyserCommandSource>), "geyser gamerules");
     assert!(session.game_rule_handler().is_open());
 
     run("geyser tooltips");
-    let messages: Vec<String> =
-        session.take_sent::<TextPacket>().into_iter().map(|packet| packet.message).collect();
+    let messages: Vec<String> = session.take_sent::<TextPacket>().into_iter().map(|packet| packet.message).collect();
     assert_eq!(messages.len(), 1, "only the tooltips tell something: {messages:?}");
 }
 
@@ -237,9 +247,16 @@ fn extensions_add_commands() {
     let targets = warped.clone();
     events.subscribe(move |event: &mut GeyserDefineCommandsEvent| {
         let targets = targets.clone();
-        event.register(extension_command(&Warps, "go", "Goes there", "warps.go", Some(TriState::True), move |context| {
-            targets.lock().push(context.argument.to_owned());
-        }));
+        event.register(extension_command(
+            &Warps,
+            "go",
+            "Goes there",
+            "warps.go",
+            Some(TriState::True),
+            move |context| {
+                targets.lock().push(context.argument.to_owned());
+            },
+        ));
         event.register(extension_command(&Warps, "crash", "Crashes", "", None, |_| panic!("on purpose")));
     });
     let registry = registry(&[Arc::new(Warps)], &events, folder.path());

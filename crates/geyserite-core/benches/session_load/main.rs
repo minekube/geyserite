@@ -85,9 +85,7 @@ impl Options {
     fn from_args() -> Self {
         let args: Vec<String> = std::env::args().collect();
         let value = |name: &str| args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1));
-        let number = |name: &str, default: u64| {
-            value(name).map_or(default, |value| value.parse().expect("a number"))
-        };
+        let number = |name: &str, default: u64| value(name).map_or(default, |value| value.parse().expect("a number"));
         Self {
             sessions: number("--sessions", 10) as usize,
             mobs: number("--mobs", 120) as i32,
@@ -183,7 +181,10 @@ async fn run(options: Options) {
     for index in 0..options.sessions {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
-    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu.saturating_sub(start.cpu)) / options.sessions as f64);
+    println!(
+        "join                            {:>10.0} ms of a core per player",
+        millis(heap::usage().cpu.saturating_sub(start.cpu)) / options.sessions as f64
+    );
     settle(options.sessions).await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
@@ -207,7 +208,10 @@ async fn run(options: Options) {
         assert_eq!(player.session.chunk_cache().read().len(), chunks, "a chunk was sent but isn't there");
     }
     log::assert_no_problems();
-    println!("loading the world               {:>10.0} ms of a core per player", millis(loading) / players.len() as f64);
+    println!(
+        "loading the world               {:>10.0} ms of a core per player",
+        millis(loading) / players.len() as f64
+    );
     settle(options.sessions).await;
     let in_world = heap::usage();
     println!("per session, with the world     {:>10.0} KiB heap", in_world.per_session(&idle, &options));
@@ -327,13 +331,17 @@ impl Player {
         geyser.session_manager().add_pending_session(session.clone());
         tokio::spawn(receive(session.clone()));
 
-        let (downstream, mut reader) = DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
+        let (downstream, mut reader) =
+            DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
         session.set_downstream(downstream.clone());
         session.set_logged_in(true);
         login::log_in(&session, downstream, &mut reader, index).await;
         session.update_ticking_state(20.0, false);
-        let player = Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session, place, _reader: Arc::new(reader) };
-        login::game(index, place, options.recipes, options.own_recipes).into_iter().for_each(|packet| player.receive(packet));
+        let player =
+            Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session, place, _reader: Arc::new(reader) };
+        login::game(index, place, options.recipes, options.own_recipes)
+            .into_iter()
+            .for_each(|packet| player.receive(packet));
         player.session.wait_for_event_loop().await;
         assert!(player.session.is_spawned(), "the player is not in the world");
         player
@@ -389,7 +397,11 @@ async fn costs(player: &Player, options: &Options) {
     measure("entity move", ticks.clone().flat_map(|tick| traffic::moves(tick, options.mobs)).collect()).await;
     measure("entity metadata", ticks.clone().flat_map(|tick| traffic::metadata(tick, options.mobs)).collect()).await;
     measure("block update", ticks.clone().flat_map(|tick| traffic::block_updates(MEASUREMENTS, tick)).collect()).await;
-    measure("section update, 64 blocks", ticks.clone().map(|tick| traffic::section_update(MEASUREMENTS, tick)).collect()).await;
+    measure(
+        "section update, 64 blocks",
+        ticks.clone().map(|tick| traffic::section_update(MEASUREMENTS, tick)).collect(),
+    )
+    .await;
     measure("sidebar score", ticks.flat_map(traffic::scores).collect()).await;
 }
 
@@ -425,9 +437,9 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let mut traffic = HashMap::<Place, Arc<Vec<Vec<RawPacket>>>>::new();
     for player in players {
         let ticks = 0..options.seconds as i32 * 20;
-        traffic.entry(player.place).or_insert_with(|| {
-            Arc::new(ticks.map(|tick| traffic::tick(player.place, tick, options.mobs)).collect())
-        });
+        traffic
+            .entry(player.place)
+            .or_insert_with(|| Arc::new(ticks.map(|tick| traffic::tick(player.place, tick, options.mobs)).collect()));
     }
     if options.profile {
         let duration = Duration::from_secs(options.seconds.saturating_sub(1).max(1));
@@ -489,7 +501,12 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     if options.allocations {
         heap::print_allocating_functions();
     }
-    println!("session ticks: {:?} to {:?}, open sessions: {}", ticks.iter().min(), ticks.iter().max(), players.iter().filter(|it| !it.session.is_closed()).count());
+    println!(
+        "session ticks: {:?} to {:?}, open sessions: {}",
+        ticks.iter().min(),
+        ticks.iter().max(),
+        players.iter().filter(|it| !it.session.is_closed()).count()
+    );
 }
 
 /// Waits until what was queued is sent, which frees it

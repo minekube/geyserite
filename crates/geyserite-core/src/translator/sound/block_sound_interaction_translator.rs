@@ -22,10 +22,9 @@ use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 
 use super::block::{
-    BucketSoundInteractionTranslator, ButtonSoundInteractionTranslator,
-    ComparatorSoundInteractionTranslator, FlintAndSteelInteractionTranslator,
-    GrassPathInteractionTranslator, HoeInteractionTranslator, LeverSoundInteractionTranslator,
-    OpenableSoundInteractionTranslator,
+    BucketSoundInteractionTranslator, ButtonSoundInteractionTranslator, ComparatorSoundInteractionTranslator,
+    FlintAndSteelInteractionTranslator, GrassPathInteractionTranslator, HoeInteractionTranslator,
+    LeverSoundInteractionTranslator, OpenableSoundInteractionTranslator,
 };
 use super::SoundInteractionTranslator;
 
@@ -35,15 +34,9 @@ use super::SoundInteractionTranslator;
 /// BlockSoundInteractionTranslator extends SoundInteractionTranslator<BlockState>` in Java - a
 /// blanket impl here reproduces that "any translator of the right value type automatically
 /// qualifies" relationship without needing every implementor to name this trait explicitly.
-pub trait BlockSoundInteractionTranslator:
-    SoundInteractionTranslator<BlockState> + Send + Sync
-{
-}
+pub trait BlockSoundInteractionTranslator: SoundInteractionTranslator<BlockState> + Send + Sync {}
 
-impl<T> BlockSoundInteractionTranslator for T where
-    T: SoundInteractionTranslator<BlockState> + Send + Sync
-{
-}
+impl<T> BlockSoundInteractionTranslator for T where T: SoundInteractionTranslator<BlockState> + Send + Sync {}
 
 /// Ported from the `@SoundTranslator` annotation (`SoundTranslator.java`) - see
 /// `translator/sound/mod.rs`'s module doc for why Rust doesn't need reflection/annotations here:
@@ -160,11 +153,7 @@ pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f3
 
     for registration in registrations() {
         if !registration.constraints.blocks.is_empty() {
-            let contains = registration
-                .constraints
-                .blocks
-                .iter()
-                .any(|b| block.contains(b));
+            let contains = registration.constraints.blocks.iter().any(|b| block.contains(b));
             if !contains {
                 continue;
             }
@@ -175,13 +164,8 @@ pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f3
             if item_in_hand.is_empty() {
                 continue;
             }
-            let identifier = hand_identifier
-                .get_or_insert_with(|| item_java_identifier(session, &item_in_hand));
-            let contains = registration
-                .constraints
-                .items
-                .iter()
-                .any(|i| identifier.contains(i));
+            let identifier = hand_identifier.get_or_insert_with(|| item_java_identifier(session, &item_in_hand));
+            let contains = registration.constraints.items.iter().any(|i| identifier.contains(i));
             if !contains {
                 continue;
             }

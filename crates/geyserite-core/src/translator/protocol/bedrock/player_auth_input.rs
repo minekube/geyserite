@@ -29,8 +29,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
         session.set_client_ticks(packet.tick);
         session.camera_view().on_player_auth_input();
         session.set_in_client_predicted_vehicle(
-            has(PlayerAuthInputData::InClientPredictedInVehicle)
-                && session.player_entity().is_in_vehicle(),
+            has(PlayerAuthInputData::InClientPredictedInVehicle) && session.player_entity().is_in_vehicle(),
         );
 
         let was_jumping = session.input_cache().was_jumping();
@@ -54,9 +53,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
         move_player(session, &packet);
         end_tick(session);
 
-        if session.mounted_vehicle_kind() == Some(VehicleKind::Boat)
-            && session.in_client_predicted_vehicle()
-        {
+        if session.mounted_vehicle_kind() == Some(VehicleKind::Boat) && session.in_client_predicted_vehicle() {
             let forward = has(PlayerAuthInputData::Up);
             // Bedrock has them the other way around
             session.set_steering_left(forward || has(PlayerAuthInputData::PaddleRight));
@@ -92,10 +89,7 @@ fn apply_actions(session: &GeyserSession, packet: &PlayerAuthInputPacket) -> Opt
             }
             D::PerformItemStackRequest => {
                 if let Some(request) = &packet.item_stack_request {
-                    session.translate_requests(
-                        &InventoryHolderRef::Player,
-                        std::slice::from_ref(request),
-                    );
+                    session.translate_requests(&InventoryHolderRef::Player, std::slice::from_ref(request));
                 }
             }
             D::StartSwimming => base.set_flag(EntityFlag::Swimming, true),
@@ -146,8 +140,8 @@ fn start_flying(session: &GeyserSession) {
         return;
     }
     // Java players can't fly in water, but Bedrock players can while they swim
-    let swims = session.player_entity().base().get_flag(EntityFlag::Swimming)
-        && CollisionManager::is_player_in_water(session);
+    let swims =
+        session.player_entity().base().get_flag(EntityFlag::Swimming) && CollisionManager::is_player_in_water(session);
     if session.is_spectator() || swims {
         session.send_adventure_settings();
     } else {
@@ -244,9 +238,7 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
         && match kind {
             Some(VehicleKind::Horse | VehicleKind::Camel) => !class.is::<LlamaEntity>(),
             // Only the one in front steers
-            Some(VehicleKind::Boat) => {
-                vehicle.base().passengers().len() == 1 || player.is_riding_in_front()
-            }
+            Some(VehicleKind::Boat) => vehicle.base().passengers().len() == 1 || player.is_riding_in_front(),
             _ => false,
         };
     if client_moves_vehicle {
@@ -259,22 +251,14 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
     let position = base.position();
     let width = base.bounding_box_width() as f64;
     let height = base.bounding_box_height() as f64;
-    let bounding_box = BoundingBox::new(
-        position.x as f64,
-        position.y as f64 + height / 2.0,
-        position.z as f64,
-        width,
-        height,
-        width,
-    );
+    let bounding_box =
+        BoundingBox::new(position.x as f64, position.y as f64 + height / 2.0, position.z as f64, width, height, width);
 
     // The collision the client sends is not right in vehicles
     let player = session.player_entity();
     let velocity = player.last_tick_end_velocity();
     let movement = (velocity.x as f64, velocity.y as f64, velocity.z as f64);
-    let corrected = CollisionManager::correct_movement_for_collisions(
-        session, movement, &bounding_box, true, false,
-    );
+    let corrected = CollisionManager::correct_movement_for_collisions(session, movement, &bounding_box, true, false);
     base.set_on_ground(corrected.1 != movement.1 && velocity.y < 0.0);
 
     // The model of a boat is turned on Bedrock
@@ -319,11 +303,9 @@ pub(crate) mod tests {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Effect, EntityType};
     use geyserite_protocol_java::packets::clientbound::{ClientboundAddEntityPacket, ObjectData};
     use geyserite_protocol_java::packets::serverbound::{
-        ServerboundClientTickEndPacket,
-        ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
-        ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
-        ServerboundPlayerAbilitiesPacket, ServerboundPlayerCommandPacket,
-        ServerboundPlayerInputPacket, ServerboundPunchPacket,
+        ServerboundClientTickEndPacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+        ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket, ServerboundPlayerAbilitiesPacket,
+        ServerboundPlayerCommandPacket, ServerboundPlayerInputPacket, ServerboundPunchPacket,
     };
 
     use super::PlayerAuthInputData as D;
@@ -559,10 +541,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn swimmers_and_crawlers_are_flat() {
         let session = standing_player().await;
-        for (start, stop) in [
-            (D::StartSwimming, D::StopSwimming),
-            (D::StartCrawling, D::StopCrawling),
-        ] {
+        for (start, stop) in [(D::StartSwimming, D::StopSwimming), (D::StartCrawling, D::StopCrawling)] {
             press(&session, &[start]);
             assert_eq!(session.pose(), Pose::Swimming);
             let height = session.collision_manager().player_bounding_box().size_y();
@@ -725,7 +704,13 @@ pub(crate) mod tests {
         let target = Vec3f::new(3.5, 64.0, 3.5);
         let old = standing(&session, &[]);
         session.set_unconfirmed_teleport(Some(TeleportCache::new(
-            &session, target, Vec3f::zero(), 0.0, 0.0, 1, TeleportType::KeepVelocity,
+            &session,
+            target,
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            1,
+            TeleportType::KeepVelocity,
         )));
         session.player_entity().set_position(&session, target);
 

@@ -16,8 +16,8 @@ pub use connection::*;
 pub use error::*;
 pub use state::*;
 
-use std::net::{SocketAddr, ToSocketAddrs};
 use serde::{Deserialize, Serialize};
+use std::net::{SocketAddr, ToSocketAddrs};
 
 /// Authentication type for connecting to Java servers
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

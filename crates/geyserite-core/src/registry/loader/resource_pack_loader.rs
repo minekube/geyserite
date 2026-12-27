@@ -56,7 +56,9 @@ impl ResourcePackLoader {
 
         let mut packs = GeyserDefineResourcePacksEventImpl::new(config_folder);
         let custom_biomes = Registries::custom_biomes().values();
-        if let Some(path) = custom_biome_resource_pack_manager::create_resource_pack(config_folder, custom_biomes.clone()) {
+        if let Some(path) =
+            custom_biome_resource_pack_manager::create_resource_pack(config_folder, custom_biomes.clone())
+        {
             // Other packs come first, so they can change how the biomes look
             let low = PriorityOption::new(PriorityOption::LOW).expect("a valid priority");
             let registered = Self::read_pack(&path)
@@ -141,7 +143,9 @@ impl ResourcePackLoader {
         );
 
         if !Registries::resource_packs().get().contains_key(&holder.uuid()) {
-            tracing::warn!("Skipping remote resource pack check as pack is not present in global resource pack registry.");
+            tracing::warn!(
+                "Skipping remote resource pack check as pack is not present in global resource pack registry."
+            );
             return;
         }
         tokio::spawn(test_for_changes(url.to_owned(), holder.clone()));
@@ -213,8 +217,7 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
     let mut bytes = Vec::new();
     let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
     file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
-    let manifest =
-        GeyserResourcePackManifest::parse(&String::from_utf8_lossy(&bytes))?;
+    let manifest = GeyserResourcePackManifest::parse(&String::from_utf8_lossy(&bytes))?;
     if manifest.header.uuid.is_nil() {
         return Err(format!("{name} in {location} has no header uuid"));
     }
@@ -228,8 +231,7 @@ fn manifest_name(pack: &ZipArchive<File>, names: &[Cow<str>]) -> Result<String, 
         names.into_iter().find(|name| pack.index_for_name(name).is_some())
     };
     // Some zip tools write \ as the folder separator, which Bedrock clients treat like /
-    let folders: BTreeSet<_> =
-        names.iter().filter_map(|name| Some(&name[..=name.find(['/', '\\'])?])).collect();
+    let folders: BTreeSet<_> = names.iter().filter_map(|name| Some(&name[..=name.find(['/', '\\'])?])).collect();
     let in_only_folder = || match folders.iter().next() {
         Some(folder) if folders.len() == 1 => find(folder),
         _ => None,
@@ -401,7 +403,15 @@ mod tests {
             assert_eq!((header.name.as_str(), header.description.as_str()), ("", ""));
             assert_eq!(header.version, Version::default());
         }
-        for version in ["[1, 20, 0, 0]", "[1, 20, 0, \"x\"]", "[1, 20, 0,]", "[1, 20, 0, , ]", "[\"1\", \"20\", \"0\"]", "[1.0, 20.0, 0]", "\"1.20.0.4\""] {
+        for version in [
+            "[1, 20, 0, 0]",
+            "[1, 20, 0, \"x\"]",
+            "[1, 20, 0,]",
+            "[1, 20, 0, , ]",
+            "[\"1\", \"20\", \"0\"]",
+            "[1.0, 20.0, 0]",
+            "\"1.20.0.4\"",
+        ] {
             let read = read(&format!(", \"version\": {version}, \"min_engine_version\": {version}"), "").unwrap();
             assert_eq!(read.header.version, Version::new(1, 20, 0), "{version}");
             assert_eq!(read.header.minimum_supported_minecraft_version, Version::new(1, 20, 0), "{version}");
@@ -409,13 +419,25 @@ mod tests {
         for version in ["\"2\"", "2.0", "\"2.0\"", "\" 2 \""] {
             assert_eq!(read("", &format!(", \"format_version\": {version}")).unwrap().format_version, 2, "{version}");
         }
-        for modules in [r#"{"type": "resources", "uuid": null},"#, r#"{"type": "resources"}, /* last */ , "#, r#"null, {"type": "resources"}"#, r#", , {"type": "resources"}"#] {
+        for modules in [
+            r#"{"type": "resources", "uuid": null},"#,
+            r#"{"type": "resources"}, /* last */ , "#,
+            r#"null, {"type": "resources"}"#,
+            r#", , {"type": "resources"}"#,
+        ] {
             let read = read("", &format!(", \"modules\": [{modules}]")).unwrap();
-            assert_eq!(read.modules.iter().map(|module| module.module_type.as_str()).collect::<Vec<_>>(), ["resources"]);
+            assert_eq!(
+                read.modules.iter().map(|module| module.module_type.as_str()).collect::<Vec<_>>(),
+                ["resources"]
+            );
         }
-        let subpacks = read("", r#", "subpacks": [{"folder_name": null, "name": 5, "memory_tier": "1"}, {"memory_tier": null}]"#);
+        let subpacks =
+            read("", r#", "subpacks": [{"folder_name": null, "name": 5, "memory_tier": "1"}, {"memory_tier": null}]"#);
         let subpacks = subpacks.unwrap().subpacks;
-        assert_eq!((subpacks[0].name.as_str(), subpacks[0].memory_tier, subpacks[1].memory_tier), ("5", Some(1.0), None));
+        assert_eq!(
+            (subpacks[0].name.as_str(), subpacks[0].memory_tier, subpacks[1].memory_tier),
+            ("5", Some(1.0), None)
+        );
         // The last one counts, and a text may have line breaks and look like the end of a list
         let name = read(", \"name\": \"a\", \"name\": \"b\n,]\"", "").unwrap().header.name;
         assert_eq!(name, "b\n,]");

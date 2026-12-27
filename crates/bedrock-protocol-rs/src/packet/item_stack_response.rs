@@ -5,7 +5,7 @@ use crate::wire::prelude::*;
 use bytes::{BufMut, Bytes, BytesMut};
 
 use crate::types::{ContainerSlotType, FullContainerName, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{Codec, TwiceOpt, Own, VarInt, U8};
+use crate::wire::{Codec, Own, TwiceOpt, VarInt, U8};
 
 wire_enum! {
     /// What became of a request. Everything but `Ok` is a reason why it failed.
@@ -81,7 +81,6 @@ wire_enum! {
     }
 }
 
-
 /// A slot after the request
 #[derive(Debug, Clone, Default)]
 pub struct ItemStackResponseSlot {
@@ -96,7 +95,14 @@ pub struct ItemStackResponseSlot {
 
 impl ItemStackResponseSlot {
     pub fn new(slot: u8, hotbar_slot: u8, count: u8, stack_network_id: i32) -> Self {
-        Self { slot, hotbar_slot, count, stack_network_id, filtered_custom_name: Some(String::new()), ..Self::default() }
+        Self {
+            slot,
+            hotbar_slot,
+            count,
+            stack_network_id,
+            filtered_custom_name: Some(String::new()),
+            ..Self::default()
+        }
     }
 }
 
@@ -131,11 +137,7 @@ impl Wire for ItemStackResponseSlot {
                 buf.read_var_int()?
             },
             custom_name: buf.read_string()?,
-            filtered_custom_name: if version >= 2168 {
-                Wire::read(buf, version)?
-            } else {
-                Some(buf.read_string()?)
-            },
+            filtered_custom_name: if version >= 2168 { Wire::read(buf, version)? } else { Some(buf.read_string()?) },
             durability_correction: buf.read_var_int()?,
         })
     }
@@ -184,7 +186,11 @@ impl Wire for ItemStackResponse {
             let containers = (!self.containers.is_empty()).then(|| self.containers.clone());
             return <TwiceOpt<Own> as Codec<_>>::write(&containers, buf, version);
         }
-        if self.result == ItemStackResponseStatus::Ok { self.containers.write(buf, version) } else { Ok(()) }
+        if self.result == ItemStackResponseStatus::Ok {
+            self.containers.write(buf, version)
+        } else {
+            Ok(())
+        }
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {

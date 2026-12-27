@@ -19,7 +19,7 @@ use crate::translator::PacketTranslator;
 use crate::util::block_entity_utils::update_block_entity;
 
 // Re-export protocol packet and types for java_handler
-pub use geyserite_protocol_java::packets::{ClientboundBlockEventPacket, BlockPos};
+pub use geyserite_protocol_java::packets::{BlockPos, ClientboundBlockEventPacket};
 
 /// Block IDs for block event interpretation (from MCProtocolLib)
 ///
@@ -114,35 +114,21 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
             translate_piston(session, (x, y, z), direction, action);
         } else if block_id == MOB_SPAWNER {
             // Mob spawner "spinning" animation
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: 1,
-                event_data: 0,
-            };
+            let block_event = BlockEventPacket { x, y, z, event_type: 1, event_data: 0 };
             session.send_packet(&block_event);
-        } else if block_id == CHEST || block_id == ENDER_CHEST || block_id == TRAPPED_CHEST
+        } else if block_id == CHEST
+            || block_id == ENDER_CHEST
+            || block_id == TRAPPED_CHEST
             || (SHULKER_BOX_LOWER..=SHULKER_BOX_HIGHER).contains(&block_id)
-            || (COPPER_CHEST_LOWER..=COPPER_CHEST_HIGHER).contains(&block_id) {
+            || (COPPER_CHEST_LOWER..=COPPER_CHEST_HIGHER).contains(&block_id)
+        {
             // Chest opening/closing animation
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: 1,
-                event_data: if raw_value > 0 { 1 } else { 0 },
-            };
+            let block_event =
+                BlockEventPacket { x, y, z, event_type: 1, event_data: if raw_value > 0 { 1 } else { 0 } };
             session.send_packet(&block_event);
         } else if block_id == END_GATEWAY {
             // End gateway beam animation
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: 1,
-                event_data: 0,
-            };
+            let block_event = BlockEventPacket { x, y, z, event_type: 1, event_data: 0 };
             session.send_packet(&block_event);
         } else if block_id == BELL {
             // Bell ringing - needs BlockEntityDataPacket with NBT
@@ -163,12 +149,7 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
     }
 }
 
-fn translate_piston(
-    session: &GeyserSession,
-    position: (i32, i32, i32),
-    direction: Facing,
-    action: PistonAction,
-) {
+fn translate_piston(session: &GeyserSession, position: (i32, i32, i32), direction: Facing, action: PistonAction) {
     let known = session.piston_cache().read().get_piston(&position).cloned();
     if !session.erosion().is_active() {
         let piston = known.unwrap_or_else(|| {
@@ -296,8 +277,8 @@ mod tests {
         // Test a chest opening event with 1 viewer
         let packet = ClientboundBlockEventPacket {
             position: BlockPos::new(100, 64, 200),
-            raw_type: 1,   // Chest event type
-            raw_value: 1,  // 1 viewer = open
+            raw_type: 1,  // Chest event type
+            raw_value: 1, // 1 viewer = open
             block_id: block_ids::CHEST,
         };
 
@@ -313,8 +294,8 @@ mod tests {
         // Test a piston extending event
         let packet = ClientboundBlockEventPacket {
             position: BlockPos::new(50, 32, 100),
-            raw_type: 0,   // 0 = extending
-            raw_value: 1,  // Direction (1 = up)
+            raw_type: 0,  // 0 = extending
+            raw_value: 1, // Direction (1 = up)
             block_id: block_ids::PISTON,
         };
 
@@ -327,9 +308,20 @@ mod tests {
     fn the_ids_are_those_of_java_26_4() {
         use block_ids::*;
         let ids = [
-            NOTE_BLOCK, STICKY_PISTON, PISTON, MOB_SPAWNER, CHEST, ENDER_CHEST, TRAPPED_CHEST,
-            END_GATEWAY, SHULKER_BOX_LOWER, SHULKER_BOX_HIGHER, BELL, COPPER_CHEST_LOWER,
-            COPPER_CHEST_HIGHER, DECORATED_POT,
+            NOTE_BLOCK,
+            STICKY_PISTON,
+            PISTON,
+            MOB_SPAWNER,
+            CHEST,
+            ENDER_CHEST,
+            TRAPPED_CHEST,
+            END_GATEWAY,
+            SHULKER_BOX_LOWER,
+            SHULKER_BOX_HIGHER,
+            BELL,
+            COPPER_CHEST_LOWER,
+            COPPER_CHEST_HIGHER,
+            DECORATED_POT,
         ];
         assert_eq!(ids, [118, 138, 149, 242, 245, 455, 527, 734, 745, 761, 948, 1222, 1229, 1298]);
     }
@@ -339,8 +331,8 @@ mod tests {
         // Test a bell ringing event
         let packet = ClientboundBlockEventPacket {
             position: BlockPos::new(10, 64, -20),
-            raw_type: 1,   // Bell value type
-            raw_value: 2,  // Direction (2 = north)
+            raw_type: 1,  // Bell value type
+            raw_value: 2, // Direction (2 = north)
             block_id: block_ids::BELL,
         };
 

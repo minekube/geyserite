@@ -12,26 +12,26 @@
 //! - plain: Game and configuration packets that are just a row of fields
 //! - debug: Packets for the debug renderers
 
-pub mod common;
-pub mod clientbound;
-pub mod serverbound;
-pub mod login;
-pub mod handshake;
-pub mod status;
-pub mod plain;
-pub mod debug;
-pub mod wire;
 #[cfg(test)]
 mod byte_tests;
+pub mod clientbound;
+pub mod common;
+pub mod debug;
+pub mod handshake;
+pub mod login;
+pub mod plain;
+pub mod serverbound;
+pub mod status;
+pub mod wire;
 
-pub use common::*;
 pub use clientbound::*;
-pub use serverbound::*;
-pub use login::*;
-pub use handshake::*;
-pub use status::*;
-pub use plain::*;
+pub use common::*;
 pub use debug::*;
+pub use handshake::*;
+pub use login::*;
+pub use plain::*;
+pub use serverbound::*;
+pub use status::*;
 
 /// Helpers for tests with bytes that were written by hand from the Java packets
 #[cfg(test)]

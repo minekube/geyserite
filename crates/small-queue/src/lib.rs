@@ -94,14 +94,16 @@ impl<T> Drop for Sender<T> {
 impl<T> Receiver<T> {
     /// `None` once everything was received and no sender is left. Nothing is lost if it is cancelled.
     pub async fn recv(&mut self) -> Option<T> {
-        let next = poll_fn(|context| match self.try_recv_or(|state| {
-            if !state.receiver.as_ref().is_some_and(|waker| waker.will_wake(context.waker())) {
-                state.receiver = Some(context.waker().clone());
+        let next = poll_fn(|context| {
+            match self.try_recv_or(|state| {
+                if !state.receiver.as_ref().is_some_and(|waker| waker.will_wake(context.waker())) {
+                    state.receiver = Some(context.waker().clone());
+                }
+            }) {
+                Ok(value) => Poll::Ready(Some(value)),
+                Err(TryRecvError::Disconnected) => Poll::Ready(None),
+                Err(TryRecvError::Empty) => Poll::Pending,
             }
-        }) {
-            Ok(value) => Poll::Ready(Some(value)),
-            Err(TryRecvError::Disconnected) => Poll::Ready(None),
-            Err(TryRecvError::Empty) => Poll::Pending,
         });
         // Like tokio's own queue, so that a full one doesn't keep the thread from everybody else
         tokio::task::coop::cooperative(next).await
@@ -180,7 +182,9 @@ mod tests {
             let mut next = [0; 4];
             loop {
                 // Cancelled again and again, as in a select
-                let Ok(received) = tokio::time::timeout(Duration::from_micros(50), receiver.recv()).await else { continue };
+                let Ok(received) = tokio::time::timeout(Duration::from_micros(50), receiver.recv()).await else {
+                    continue;
+                };
                 let Some((from, number)) = received else { break };
                 assert_eq!(next[from as usize], number);
                 next[from as usize] += 1;

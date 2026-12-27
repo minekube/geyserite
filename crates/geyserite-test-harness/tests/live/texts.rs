@@ -120,19 +120,30 @@ pub async fn lectern(live: &Live) -> Result<()> {
     ensure!(shows(&steve, 0), "Steve sees {:?}", steve.state().block_entities.get(&(X, GROUND, 2)));
     live.open_again(&alex, X, ContainerType::Lectern).await?;
     for page in [1, 2, 1, 0] {
-        let turn = LecternUpdatePacket { page, total_pages: 5, block_position: Vector3i::new(X, GROUND, 2), dropping_book: false };
+        let turn = LecternUpdatePacket {
+            page,
+            total_pages: 5,
+            block_position: Vector3i::new(X, GROUND, 2),
+            dropping_book: false,
+        };
         steve.send(&turn).await?;
         live.has_data(&format!("block {X} {GROUND} 2 {{Page:{}}}", 2 * page)).await?;
         for client in [&steve, &alex] {
-            client.until(&format!("they see the pages {page}"), |state| {
-                let tag = state.block_entities.get(&(X, GROUND, 2));
-                tag.is_some_and(|it| it.get_int("page") == Some(page.into()))
-            })
-            .await?;
+            client
+                .until(&format!("they see the pages {page}"), |state| {
+                    let tag = state.block_entities.get(&(X, GROUND, 2));
+                    tag.is_some_and(|it| it.get_int("page") == Some(page.into()))
+                })
+                .await?;
         }
     }
     // The page that is open already means that they close it
-    let close = LecternUpdatePacket { page: 0, total_pages: 5, block_position: Vector3i::new(X, GROUND, 2), dropping_book: false };
+    let close = LecternUpdatePacket {
+        page: 0,
+        total_pages: 5,
+        block_position: Vector3i::new(X, GROUND, 2),
+        dropping_book: false,
+    };
     for client in [&steve, &alex] {
         client.send(&close).await?;
     }
@@ -140,8 +151,13 @@ pub async fn lectern(live: &Live) -> Result<()> {
 
     // A hit takes the book out
     steve.break_block(X, GROUND, 2, 1);
-    live.server_says(&format!("execute if block {X} {GROUND} 2 minecraft:lectern[has_book=false]"), "Test passed").await?;
-    steve.until("they have the book", |state| (0..36).any(|slot| state.slot(INVENTORY, slot).0 == "minecraft:written_book")).await?;
+    live.server_says(&format!("execute if block {X} {GROUND} 2 minecraft:lectern[has_book=false]"), "Test passed")
+        .await?;
+    steve
+        .until("they have the book", |state| {
+            (0..36).any(|slot| state.slot(INVENTORY, slot).0 == "minecraft:written_book")
+        })
+        .await?;
     live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
     steve.leave().await;
     alex.leave().await;

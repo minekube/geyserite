@@ -22,18 +22,12 @@ pub struct InvalidDescriptionException {
 impl InvalidDescriptionException {
     /// Create a new exception with a message
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            source: None,
-        }
+        Self { message: message.into(), source: None }
     }
 
     /// Create a new exception with a message and cause
     pub fn with_cause(message: impl Into<String>, cause: InvalidDescriptionException) -> Self {
-        Self {
-            message: message.into(),
-            source: Some(Box::new(cause)),
-        }
+        Self { message: message.into(), source: Some(Box::new(cause)) }
     }
 }
 
@@ -62,18 +56,12 @@ pub struct InvalidExtensionException {
 impl InvalidExtensionException {
     /// Create a new exception with a message
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            source: None,
-        }
+        Self { message: message.into(), source: None }
     }
 
     /// Create a new exception with a message and cause
     pub fn with_cause(message: impl Into<String>, cause: InvalidExtensionException) -> Self {
-        Self {
-            message: message.into(),
-            source: Some(Box::new(cause)),
-        }
+        Self { message: message.into(), source: Some(Box::new(cause)) }
     }
 }
 

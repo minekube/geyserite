@@ -146,13 +146,15 @@ fn from_bedrock(kind: Kind, value: EntityDataValue) -> Option<Value> {
     }
 }
 
-const CORNERS: [[&str; 3]; 3] =
-    [["MinX", "MinY", "MinZ"], ["MaxX", "MaxY", "MaxZ"], ["PivotX", "PivotY", "PivotZ"]];
+const CORNERS: [[&str; 3]; 3] = [["MinX", "MinY", "MinZ"], ["MaxX", "MaxY", "MaxZ"], ["PivotX", "PivotY", "PivotZ"]];
 
 fn hitbox_to_nbt(hitbox: &Hitbox) -> nbtx::Value {
     let corners = [hitbox.min(), hitbox.max(), hitbox.pivot()];
     let entries = CORNERS.iter().zip(corners).flat_map(|(names, corner)| {
-        names.iter().zip([corner.x, corner.y, corner.z]).map(|(name, value)| (name.to_string(), nbtx::Value::Float(value)))
+        names
+            .iter()
+            .zip([corner.x, corner.y, corner.z])
+            .map(|(name, value)| (name.to_string(), nbtx::Value::Float(value)))
     });
     nbtx::Value::Compound(entries.collect())
 }

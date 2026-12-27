@@ -64,16 +64,12 @@ impl FloodgateCipher {
         self.encrypt_with_nonce(plaintext, nonce)
     }
 
-    fn encrypt_with_nonce(
-        &self,
-        plaintext: &[u8],
-        nonce: [u8; 12],
-    ) -> Result<String, FloodgateError> {
+    fn encrypt_with_nonce(&self, plaintext: &[u8], nonce: [u8; 12]) -> Result<String, FloodgateError> {
         let iv = Nonce::from(nonce);
         let ciphertext = match &self.key {
-            FloodgateKey::Aes128(key) => Aes128Gcm::new_from_slice(key)
-                .map_err(|_| FloodgateError::InvalidKey)?
-                .encrypt(&iv, plaintext),
+            FloodgateKey::Aes128(key) => {
+                Aes128Gcm::new_from_slice(key).map_err(|_| FloodgateError::InvalidKey)?.encrypt(&iv, plaintext)
+            }
             FloodgateKey::Aes192(key) => AesGcm::<Aes192, U12>::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
                 .encrypt(&iv, plaintext),
@@ -83,22 +79,14 @@ impl FloodgateCipher {
         }
         .map_err(|_| FloodgateError::Encryption)?;
 
-        Ok(format!(
-            "{HEADER}{}!{}",
-            STANDARD.encode(nonce),
-            STANDARD.encode(ciphertext)
-        ))
+        Ok(format!("{HEADER}{}!{}", STANDARD.encode(nonce), STANDARD.encode(ciphertext)))
     }
 
     pub fn decrypt(&self, payload: &str) -> Result<Vec<u8>, FloodgateError> {
-        let data = payload
-            .strip_prefix(HEADER)
-            .ok_or(FloodgateError::Encryption)?;
+        let data = payload.strip_prefix(HEADER).ok_or(FloodgateError::Encryption)?;
         let (nonce, ciphertext) = data.split_once('!').ok_or(FloodgateError::Encryption)?;
         let nonce = STANDARD.decode(nonce).map_err(|_| FloodgateError::Encryption)?;
-        let ciphertext = STANDARD
-            .decode(ciphertext)
-            .map_err(|_| FloodgateError::Encryption)?;
+        let ciphertext = STANDARD.decode(ciphertext).map_err(|_| FloodgateError::Encryption)?;
         let nonce = Nonce::try_from(nonce.as_slice()).map_err(|_| FloodgateError::Encryption)?;
 
         match &self.key {
@@ -136,10 +124,7 @@ impl FloodgateCipher {
         if supplied_fields.iter().any(|field| field.contains('\0')) {
             return Err(FloodgateError::NulInjection);
         }
-        if supplied_fields
-            .iter()
-            .any(|field| field.chars().any(char::is_control))
-        {
+        if supplied_fields.iter().any(|field| field.chars().any(char::is_control)) {
             return Err(FloodgateError::ControlCharacter);
         }
 
@@ -220,10 +205,7 @@ mod tests {
             .unwrap();
         let (original, encrypted) = hostname.split_once('\0').unwrap();
         assert_eq!(original, "gate.loopback");
-        assert_eq!(
-            String::from_utf8(cipher.decrypt(encrypted).unwrap()).unwrap(),
-            DATA,
-        );
+        assert_eq!(String::from_utf8(cipher.decrypt(encrypted).unwrap()).unwrap(), DATA,);
     }
 
     #[test]
@@ -254,18 +236,7 @@ mod tests {
 
         let sentinel = "not-for-logs\0bad";
         let error = cipher
-            .hostname_suffix(
-                sentinel,
-                "v",
-                "u",
-                "42",
-                1,
-                "en",
-                1,
-                1,
-                "127.0.0.1".parse().unwrap(),
-                None,
-            )
+            .hostname_suffix(sentinel, "v", "u", "42", 1, "en", 1, 1, "127.0.0.1".parse().unwrap(), None)
             .unwrap_err();
         assert!(matches!(error, FloodgateError::NulInjection));
         assert!(!error.to_string().contains("not-for-logs"));

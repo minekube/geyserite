@@ -25,11 +25,7 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
         let size = holder.size() as usize;
         for (slot, item) in packet.items.iter().enumerate() {
             if slot >= size {
-                log_container_content_overflow(
-                    crate::privacy::runtime_detail(&session.username()),
-                    slot,
-                    size,
-                );
+                log_container_content_overflow(crate::privacy::runtime_detail(&session.username()), slot, size);
                 // 1.18.1 behavior: the previous items will be correctly set, but the state ID and
                 // carried item will not, as this produces a stack trace on the client.
                 holder.update_inventory(session);

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::VersionedPacket;
 use bytes::BytesMut;
 use geyserite_api::network::message::PacketMessage;
-use geyserite_api::{BoxError, MessageDirection, PacketAccess, PacketChannel, PacketContext, PacketData};
 use geyserite_api::network::ProtocolState as ApiState;
+use geyserite_api::{BoxError, MessageDirection, PacketAccess, PacketChannel, PacketContext, PacketData};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 
@@ -125,7 +125,12 @@ impl<P: MinecraftPacket> PacketAccess for JavaPackets<P> {
 
     fn write(&self, packet: &dyn Any, context: &PacketContext) -> Result<PacketData, BoxError> {
         let id = Self::id(context).ok_or_else(|| {
-            format!("there is no {} {} in the {} protocol state", context.direction, type_name::<P>(), context.java_state)
+            format!(
+                "there is no {} {} in the {} protocol state",
+                context.direction,
+                type_name::<P>(),
+                context.java_state
+            )
         })?;
         let mut data = BytesMut::new();
         typed::<P>(packet)?.serialize(&mut data);

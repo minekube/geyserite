@@ -12,12 +12,8 @@ use crate::inventory::ContainerSlotType;
 
 pub fn translator() -> BlockTranslator {
     // Facing north, so that the default block won't be trying to open towards the player
-    let block = BlockInventoryHolder::new(
-        "minecraft:shulker_box[facing=north]",
-        ContainerType::Container,
-        &[],
-    )
-    .with_block_check(|_, _, identifier, _| identifier.contains("shulker_box"));
+    let block = BlockInventoryHolder::new("minecraft:shulker_box[facing=north]", ContainerType::Container, &[])
+        .with_block_check(|_, _, identifier, _| identifier.contains("shulker_box"));
     BlockTranslator {
         closes_with_packet: true,
         ..BlockTranslator::new(block, Updater::Container, storage_slots(ContainerSlotType::ShulkerBox, 27))

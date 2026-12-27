@@ -34,10 +34,7 @@ impl BlockStorage {
         let mut palette = Vec::with_capacity(16);
         palette.push(air_block_id);
 
-        Self {
-            palette,
-            bit_array: version.create_array(SIZE),
-        }
+        Self { palette, bit_array: version.create_array(SIZE) }
     }
 
     /// Create from existing bit array and palette
@@ -161,10 +158,7 @@ impl BlockStorage {
 
     /// Copy this storage
     pub fn copy(&self) -> Self {
-        Self {
-            palette: self.palette.clone(),
-            bit_array: self.bit_array.clone(),
-        }
+        Self { palette: self.palette.clone(), bit_array: self.bit_array.clone() }
     }
 }
 

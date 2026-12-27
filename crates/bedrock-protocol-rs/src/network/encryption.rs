@@ -99,16 +99,8 @@ mod tests {
             let second = Bytes::from_static(b"compressed-bedrock-batch-two");
             let mut sender = BedrockEncryption::new(key);
             let mut receiver = BedrockEncryption::new(key);
-            assert_eq!(
-                receiver.decrypt(encrypted(&mut sender, first.clone())).unwrap(),
-                first,
-                "v{version}"
-            );
-            assert_eq!(
-                receiver.decrypt(encrypted(&mut sender, second.clone())).unwrap(),
-                second,
-                "v{version}"
-            );
+            assert_eq!(receiver.decrypt(encrypted(&mut sender, first.clone())).unwrap(), first, "v{version}");
+            assert_eq!(receiver.decrypt(encrypted(&mut sender, second.clone())).unwrap(), second, "v{version}");
         }
     }
 
@@ -141,14 +133,8 @@ mod tests {
         let first = Bytes::from_static(b"cloudburst-one");
         let second = Bytes::from_static(b"cloudburst-two");
         let mut encryption = BedrockEncryption::new(key);
-        assert_eq!(
-            to_hex(&encrypted(&mut encryption, first)),
-            "adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a"
-        );
-        assert_eq!(
-            to_hex(&encrypted(&mut encryption, second)),
-            "4918bed791ec007446faf03ec6479db2facd75f189d7"
-        );
+        assert_eq!(to_hex(&encrypted(&mut encryption, first)), "adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a");
+        assert_eq!(to_hex(&encrypted(&mut encryption, second)), "4918bed791ec007446faf03ec6479db2facd75f189d7");
     }
 
     #[test]
@@ -158,19 +144,11 @@ mod tests {
         // IV layout, checksum ordering, or counter advancement.
         let mut inbound = BedrockEncryption::new([0u8; 32]);
         assert_eq!(
-            inbound
-                .decrypt(Bytes::from(hex_bytes(
-                    "adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a",
-                )))
-                .unwrap(),
+            inbound.decrypt(Bytes::from(hex_bytes("adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a",))).unwrap(),
             Bytes::from_static(b"cloudburst-one")
         );
         assert_eq!(
-            inbound
-                .decrypt(Bytes::from(hex_bytes(
-                    "4918bed791ec007446faf03ec6479db2facd75f189d7",
-                )))
-                .unwrap(),
+            inbound.decrypt(Bytes::from(hex_bytes("4918bed791ec007446faf03ec6479db2facd75f189d7",))).unwrap(),
             Bytes::from_static(b"cloudburst-two")
         );
     }
@@ -208,7 +186,9 @@ mod tests {
     fn hex_bytes(input: &str) -> Vec<u8> {
         input
             .as_bytes()
-            .as_chunks::<2>().0.iter()
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect()
     }

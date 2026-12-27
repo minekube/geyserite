@@ -25,10 +25,7 @@ impl MinecraftKey {
 
     /// Create a new MinecraftKey
     pub fn new(namespace: impl Into<String>, path: impl Into<String>) -> Self {
-        Self {
-            namespace: namespace.into(),
-            path: path.into(),
-        }
+        Self { namespace: namespace.into(), path: path.into() }
     }
 
     /// Create a key in the minecraft namespace
@@ -48,10 +45,7 @@ impl MinecraftKey {
     /// Example: "geyser:custom" -> "geyser:custom"
     pub fn parse(s: &str) -> Self {
         if let Some((namespace, path)) = s.split_once(':') {
-            Self {
-                namespace: namespace.to_string(),
-                path: path.to_string(),
-            }
+            Self { namespace: namespace.to_string(), path: path.to_string() }
         } else {
             Self::minecraft(s)
         }

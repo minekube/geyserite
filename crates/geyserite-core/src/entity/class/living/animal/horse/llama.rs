@@ -5,8 +5,8 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::super::{Cx, EntityClass, Field};
 use super::ChestedHorseEntity;
-use crate::entity::EquipmentSlot;
 use crate::entity::class::FoodTag;
+use crate::entity::EquipmentSlot;
 use crate::session::cache::tags::ItemTag;
 
 pub struct LlamaEntity {

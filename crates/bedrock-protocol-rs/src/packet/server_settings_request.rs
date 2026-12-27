@@ -5,9 +5,9 @@
 //!
 //! Packet ID: 102
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::ProtocolError;
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 102
 ///

@@ -63,9 +63,8 @@ mod tests {
     fn sounds_table_fits() {
         let sounds = sounds_of_the_mappings();
         let factors = sounds.values().enumerate().filter(|(_, sound)| (sound.volume, sound.pitch) != (1.0, 1.0));
-        let factors = factors.flat_map(|(index, sound)| {
-            [index, sound.volume.to_bits() as usize, sound.pitch.to_bits() as usize]
-        });
+        let factors =
+            factors.flat_map(|(index, sound)| [index, sound.volume.to_bits() as usize, sound.pitch.to_bits() as usize]);
         // In the order of `part`
         let table = making::parts([
             making::sorted_parts(sounds.keys()),

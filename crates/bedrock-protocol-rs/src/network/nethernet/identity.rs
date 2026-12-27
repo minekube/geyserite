@@ -30,8 +30,8 @@ use serde_json::{Map, Value};
 
 /// The SPKI encoding of a P-384 key up to its uncompressed point.
 const SPKI_PREFIX: [u8; 23] = [
-    0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
-    0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00,
+    0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81, 0x04, 0x00,
+    0x22, 0x03, 0x62, 0x00,
 ];
 
 /// The claims of a token.
@@ -92,19 +92,12 @@ impl OperatorIdentity {
             iat: u64,
             iss: &'a str,
         }
-        let claims = Token {
-            cpk: IdentityPublicKey::of(key.verifying_key()).to_base64(),
-            iat: unix_seconds(),
-            iss: domain,
-        };
+        let claims =
+            Token { cpk: IdentityPublicKey::of(key.verifying_key()).to_base64(), iat: unix_seconds(), iss: domain };
         let payload = serde_json::to_vec(&claims).expect("strings and numbers serialize");
         let (header, signature) = sign(&key, &payload);
         let token = format!("{header}.{}.{signature}", URL_SAFE_NO_PAD.encode(payload));
-        Self {
-            key,
-            domain: domain.to_owned(),
-            token,
-        }
+        Self { key, domain: domain.to_owned(), token }
     }
 
     /// What a player signs an offer with. The claims are the ones of the player's token.
@@ -140,24 +133,14 @@ impl OperatorIdentity {
     /// finished, because the signature covers exactly its fingerprints.
     pub(super) fn with_assertion(&self, sdp: &str) -> Result<String, String> {
         let (header, signature) = sign(&self.key, canonical_fingerprints(sdp)?.as_bytes());
-        let assertion = Assertion {
-            token: self.token.clone(),
-            fingerprints: format!("{header}..{signature}"),
-        };
+        let assertion = Assertion { token: self.token.clone(), fingerprints: format!("{header}..{signature}") };
         let identity = RawIdentity {
-            idp: Some(Idp {
-                domain: self.domain.clone(),
-                protocol: "default".to_owned(),
-            }),
+            idp: Some(Idp { domain: self.domain.clone(), protocol: "default".to_owned() }),
             assertion: serde_json::to_string(&assertion).map_err(|error| error.to_string())?,
         };
         let json = serde_json::to_string(&identity).map_err(|error| error.to_string())?;
         let line = format!("a=identity:{}\r\n", STANDARD.encode(json));
-        let at = if sdp.starts_with("m=") {
-            0
-        } else {
-            sdp.find("\nm=").map_or(sdp.len(), |newline| newline + 1)
-        };
+        let at = if sdp.starts_with("m=") { 0 } else { sdp.find("\nm=").map_or(sdp.len(), |newline| newline + 1) };
         let mut signed = sdp.to_owned();
         signed.insert_str(at, &line);
         Ok(signed)
@@ -167,8 +150,7 @@ impl OperatorIdentity {
 /// The header and the signature of a compact ES384 JWS.
 fn sign(key: &SigningKey, payload: &[u8]) -> (String, String) {
     let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"ES384"}"#);
-    let signature: Signature =
-        key.sign(format!("{header}.{}", URL_SAFE_NO_PAD.encode(payload)).as_bytes());
+    let signature: Signature = key.sign(format!("{header}.{}", URL_SAFE_NO_PAD.encode(payload)).as_bytes());
     (header, URL_SAFE_NO_PAD.encode(signature.to_bytes()))
 }
 
@@ -182,8 +164,7 @@ fn read_key(pem: &str) -> io::Result<SigningKey> {
     } else {
         p384::SecretKey::from_pkcs8_pem(pem).ok()
     };
-    key.map(SigningKey::from)
-        .ok_or_else(|| invalid("expected an unencrypted P-384 private key in PEM form"))
+    key.map(SigningKey::from).ok_or_else(|| invalid("expected an unencrypted P-384 private key in PEM form"))
 }
 
 /// SEC1 with the curve and the public point, which Java cannot recover on its own.
@@ -274,10 +255,7 @@ pub trait TokenTrust: Send + Sync {
     }
 
     /// The token's claims, or why it is not trusted.
-    fn claims<'a>(
-        &'a self,
-        token: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>>;
+    fn claims<'a>(&'a self, token: &'a str) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>>;
 }
 
 /// Reads the claims without checking who signed the token, for peers that cannot present one from
@@ -285,18 +263,14 @@ pub trait TokenTrust: Send + Sync {
 pub struct AnyToken;
 
 impl TokenTrust for AnyToken {
-    fn claims<'a>(
-        &'a self,
-        token: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>> {
+    fn claims<'a>(&'a self, token: &'a str) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>> {
         Box::pin(std::future::ready(unverified_claims(token)))
     }
 }
 
 fn unverified_claims(token: &str) -> Result<Claims, String> {
     let mut parts = token.split('.');
-    let (Some(_), Some(payload), Some(_), None) = (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
+    let (Some(_), Some(payload), Some(_), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return Err("it is not a compact JWT".to_owned());
     };
     let claims: Claims = URL_SAFE_NO_PAD
@@ -317,9 +291,7 @@ fn unverified_claims(token: &str) -> Result<Claims, String> {
 }
 
 fn unix_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
 /// The player an offer's validated assertion names.
@@ -357,10 +329,7 @@ pub(super) async fn validate_offer(sdp: &str, trust: &dyn TokenTrust) -> Result<
     if !signs(&public_key, &assertion.fingerprints, &canonical_fingerprints(sdp)?) {
         return Err("the identity assertion does not match the offer".to_owned());
     }
-    Ok(PlayerIdentity {
-        public_key,
-        name: claims.get("xname").and_then(Value::as_str).map(str::to_owned),
-    })
+    Ok(PlayerIdentity { public_key, name: claims.get("xname").and_then(Value::as_str).map(str::to_owned) })
 }
 
 /// Whether a detached ES384 JWS signs the payload.
@@ -373,10 +342,7 @@ fn signs(key: &IdentityPublicKey, detached: &str, payload: &str) -> bool {
         .ok()
         .and_then(|json| serde_json::from_slice::<Claims>(&json).ok())
         .and_then(|header| header.get("alg")?.as_str().map(str::to_owned));
-    let signature = URL_SAFE_NO_PAD
-        .decode(signature)
-        .ok()
-        .and_then(|bytes| Signature::from_slice(&bytes).ok());
+    let signature = URL_SAFE_NO_PAD.decode(signature).ok().and_then(|bytes| Signature::from_slice(&bytes).ok());
     let signed = format!("{header}.{}", URL_SAFE_NO_PAD.encode(payload));
     algorithm.as_deref() == Some("ES384")
         && signature.is_some_and(|signature| key.verifying_key().verify(signed.as_bytes(), &signature).is_ok())

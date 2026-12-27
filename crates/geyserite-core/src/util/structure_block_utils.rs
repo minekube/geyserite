@@ -2,15 +2,13 @@
 //!
 //! Ported from: org/geysermc/geyser/util/StructureBlockUtils.java
 
-use bedrock_protocol_rs::packet::{
-    StructureTemplateDataResponsePacket, StructureTemplateResponseType,
-};
+use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
 use bedrock_protocol_rs::types::{
     StructureMirror as Mirror, StructureRotation as Rotation, StructureSettings, Vector3i,
 };
 use geyserite_protocol_java::packets::serverbound::{
-    JavaStructureMirror, JavaStructureRotation, ServerboundSetStructureBlockPacket,
-    UpdateStructureBlockAction, UpdateStructureBlockMode,
+    JavaStructureMirror, JavaStructureRotation, ServerboundSetStructureBlockPacket, UpdateStructureBlockAction,
+    UpdateStructureBlockMode,
 };
 use nbtx::{FieldType, Value};
 
@@ -54,12 +52,7 @@ pub fn send_structure_data(session: &GeyserSession, size: Vector3i, name: &str) 
 }
 
 /// How far Bedrock moves the structure when it is mirrored or rotated
-pub fn calculate_offset(
-    rotation: Rotation,
-    mirror: Mirror,
-    size_x: i32,
-    size_z: i32,
-) -> (i32, i32, i32) {
+pub fn calculate_offset(rotation: Rotation, mirror: Mirror, size_x: i32, size_z: i32) -> (i32, i32, i32) {
     let (x, z) = (1 - size_x, 1 - size_z);
     match (rotation, mirror) {
         (Rotation::None, Mirror::Z) => (0, 0, z),

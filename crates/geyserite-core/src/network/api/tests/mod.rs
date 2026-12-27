@@ -11,7 +11,9 @@ use std::sync::Arc;
 use geyserite_api::network::message::{
     ByteBufCodec, ByteBufMessageBuffer, HandlerResult, HandlerState, Message, MessageBuffer, MessageCodec, STRING,
 };
-use geyserite_api::{BoxError, DefineNetworkChannelsState, HandlerBuilder, NetworkChannel, SessionDefineNetworkChannelsEvent};
+use geyserite_api::{
+    BoxError, DefineNetworkChannelsState, HandlerBuilder, NetworkChannel, SessionDefineNetworkChannelsEvent,
+};
 
 use super::session_network::define_event;
 use crate::session::GeyserSession;

@@ -186,7 +186,11 @@ struct SkinInt;
 impl<T: WireInt> Codec<T> for SkinInt {
     fn write(value: &T, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         let value = value.to_wire() as u32;
-        if version >= 2168 { buf.write_unsigned_var_int(value) } else { buf.put_u32_le(value) }
+        if version >= 2168 {
+            buf.write_unsigned_var_int(value)
+        } else {
+            buf.put_u32_le(value)
+        }
         Ok(())
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<T> {
@@ -232,7 +236,8 @@ impl Codec<String> for HexColor {
             return value.write(buf, version);
         }
         let hex = value.strip_prefix('#').unwrap_or(value);
-        let argb = if hex.is_empty() { 0 } else { u32::from_str_radix(hex, 16).map_err(|_| invalid("color", value))? };
+        let argb =
+            if hex.is_empty() { 0 } else { u32::from_str_radix(hex, 16).map_err(|_| invalid("color", value))? };
         argb.write(buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<String> {
@@ -256,10 +261,18 @@ impl Codec<bool> for TrueOrFalse {
 struct PieceType;
 impl Codec<PersonaPieceType> for PieceType {
     fn write(value: &PersonaPieceType, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { (*value as u32).write(buf, version) } else { write_piece_name(*value, buf) }
+        if version >= 2168 {
+            (*value as u32).write(buf, version)
+        } else {
+            write_piece_name(*value, buf)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<PersonaPieceType> {
-        if version >= 2168 { PersonaPieceType::from_wire(u32::read(buf, version)? as i64) } else { read_piece_name(buf) }
+        if version >= 2168 {
+            PersonaPieceType::from_wire(u32::read(buf, version)? as i64)
+        } else {
+            read_piece_name(buf)
+        }
     }
 }
 
@@ -276,7 +289,11 @@ fn read_piece_name(buf: &mut Bytes) -> ProtocolResult<PersonaPieceType> {
 struct PackId;
 impl Codec<Uuid> for PackId {
     fn write(value: &Uuid, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { value.write(buf, version) } else { value.to_string().write(buf, version) }
+        if version >= 2168 {
+            value.write(buf, version)
+        } else {
+            value.to_string().write(buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Uuid> {
         if version >= 2168 {
@@ -322,7 +339,11 @@ mod tests {
             skin_id: "s".into(),
             arm_size: "slim".into(),
             skin_color: "#11223344".into(),
-            animations: vec![AnimationData { frames: 1.0, expression_type: AnimationExpressionType::Blinking, ..Default::default() }],
+            animations: vec![AnimationData {
+                frames: 1.0,
+                expression_type: AnimationExpressionType::Blinking,
+                ..Default::default()
+            }],
             persona_pieces: vec![PersonaPieceData {
                 id: "p".into(),
                 piece_type: PersonaPieceType::Unsupported,
@@ -367,7 +388,8 @@ mod tests {
     #[test]
     fn older_versions_write_strings() {
         let old = bytes(&skin(), 1001);
-        let pieces = b"\x04slim\x09#11223344\x01\0\0\0\x01p\x0bunsupported\x2400000000-0000-0001-0000-000000000002\x01\0";
+        let pieces =
+            b"\x04slim\x09#11223344\x01\0\0\0\x01p\x0bunsupported\x2400000000-0000-0001-0000-000000000002\x01\0";
         assert!(old.windows(pieces.len()).any(|part| part == pieces));
         assert!(old.ends_with(b"\x01\0\0\0\x04hair\x04\0\0\0\x09#ff010203\x02#0\x02#1\x02#2\0\0\0\0\0"));
     }

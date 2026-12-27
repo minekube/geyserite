@@ -29,10 +29,7 @@ impl PacketTranslator<NetworkStackLatencyPacket> for BedrockNetworkStackLatencyT
 
         match latency_ping {
             Some(callback) => {
-                tracing::trace!(
-                    "Executing latency callback (timestamp: {})",
-                    packet.timestamp
-                );
+                tracing::trace!("Executing latency callback (timestamp: {})", packet.timestamp);
                 callback(session);
             }
             None => {

@@ -51,8 +51,10 @@ mod tests {
             JavaSetTitleTextTranslator.translate(&session, ClientboundSetTitleTextPacket { text: text.to_string() });
             assert_eq!(sent(&session), [(TitleType::Title, " ".to_string(), [0; 3])]);
         }
-        JavaSetSubtitleTextTranslator
-            .translate(&session, ClientboundSetSubtitleTextPacket { text: r#"{"text":"Hi","color":"red"}"#.to_string() });
+        JavaSetSubtitleTextTranslator.translate(
+            &session,
+            ClientboundSetSubtitleTextPacket { text: r#"{"text":"Hi","color":"red"}"#.to_string() },
+        );
         assert_eq!(sent(&session), [(TitleType::Subtitle, "§r§cHi".to_string(), [0; 3])]);
     }
 

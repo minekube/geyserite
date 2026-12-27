@@ -48,7 +48,6 @@ wire_enum! {
     }
 }
 
-
 /// An action of a player that isn't a movement
 #[derive(BedrockPacket, Debug, Clone, Default)]
 #[packet(id = 36, internal = true)]

@@ -100,7 +100,8 @@ fn sort(extensions: &Extensions) -> Result<Vec<usize>, Vec<usize>> {
         // What has to be loaded before this one and isn't yet
         let waits_for = |index| {
             (0..extensions.len()).find(|&other| {
-                !order.contains(&other) && (wants(index, other, LoadOrder::Before) || wants(other, index, LoadOrder::After))
+                !order.contains(&other)
+                    && (wants(index, other, LoadOrder::Before) || wants(other, index, LoadOrder::After))
             })
         };
         let mut waiting = (0..extensions.len()).filter(|index| !order.contains(index));
@@ -191,9 +192,15 @@ mod tests {
 
     #[test]
     fn the_api_must_not_be_newer_than_ours() {
-        for (version, fits) in
-            [("2.13.0", true), ("2.12.9", true), ("2.0.0", true), ("1.0.0", true), ("2.13.1", false), ("2.14.0", false), ("3.0.0", false)]
-        {
+        for (version, fits) in [
+            ("2.13.0", true),
+            ("2.12.9", true),
+            ("2.0.0", true),
+            ("1.0.0", true),
+            ("2.13.1", false),
+            ("2.14.0", false),
+            ("3.0.0", false),
+        ] {
             assert_eq!(!order_with_api(version, &[("a", &[])]).is_empty(), fits, "{version}");
         }
     }

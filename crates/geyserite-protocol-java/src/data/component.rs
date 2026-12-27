@@ -207,7 +207,10 @@ impl PartialEq for DataComponents {
 
 impl std::fmt::Debug for DataComponents {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_map().entries(self.entries().iter().map(|(component_type, value)| (component_type, value))).finish()
+        formatter
+            .debug_map()
+            .entries(self.entries().iter().map(|(component_type, value)| (component_type, value)))
+            .finish()
     }
 }
 
@@ -684,17 +687,11 @@ pub struct Filterable<T> {
 
 impl<T> Filterable<T> {
     pub fn new(raw: T) -> Self {
-        Self {
-            raw,
-            filtered: None,
-        }
+        Self { raw, filtered: None }
     }
 
     pub fn with_filtered(raw: T, filtered: T) -> Self {
-        Self {
-            raw,
-            filtered: Some(filtered),
-        }
+        Self { raw, filtered: Some(filtered) }
     }
 }
 
@@ -1193,10 +1190,7 @@ impl DataComponents {
 
     /// Set equippable component
     pub fn set_equippable(&mut self, equippable: Equippable) {
-        self.put(
-            DataComponentType::Equippable,
-            DataComponentValue::Equippable(Box::new(equippable)),
-        );
+        self.put(DataComponentType::Equippable, DataComponentValue::Equippable(Box::new(equippable)));
     }
 
     /// Get armor trim component
@@ -1230,10 +1224,7 @@ impl DataComponents {
 
     /// Set the `Holder<Instrument>` component
     pub fn set_instrument(&mut self, instrument: InstrumentHolder) {
-        self.put(
-            DataComponentType::Instrument,
-            DataComponentValue::Instrument(Box::new(instrument)),
-        );
+        self.put(DataComponentType::Instrument, DataComponentValue::Instrument(Box::new(instrument)));
     }
 
     /// Get the `Holder<ArmorTrim.TrimMaterial>` component (`PROVIDES_TRIM_MATERIAL`)
@@ -1246,10 +1237,7 @@ impl DataComponents {
 
     /// Set the `Holder<ArmorTrim.TrimMaterial>` component
     pub fn set_provides_trim_material(&mut self, material: TrimMaterialHolder) {
-        self.put(
-            DataComponentType::ProvidesTrimMaterial,
-            DataComponentValue::ProvidesTrimMaterial(Box::new(material)),
-        );
+        self.put(DataComponentType::ProvidesTrimMaterial, DataComponentValue::ProvidesTrimMaterial(Box::new(material)));
     }
 
     /// Get the `Holder<JukeboxSong>` component.
@@ -1262,26 +1250,17 @@ impl DataComponents {
 
     /// Set the `Holder<JukeboxSong>` component.
     pub fn set_jukebox_playable(&mut self, song: JukeboxSongHolder) {
-        self.put(
-            DataComponentType::JukeboxPlayable,
-            DataComponentValue::JukeboxPlayable(Box::new(song)),
-        );
+        self.put(DataComponentType::JukeboxPlayable, DataComponentValue::JukeboxPlayable(Box::new(song)));
     }
 
     /// Set potion contents component
     pub fn set_potion_contents(&mut self, potion_contents: PotionContents) {
-        self.put(
-            DataComponentType::PotionContents,
-            DataComponentValue::PotionContents(Box::new(potion_contents)),
-        );
+        self.put(DataComponentType::PotionContents, DataComponentValue::PotionContents(Box::new(potion_contents)));
     }
 
     /// Set custom name
     pub fn set_custom_name(&mut self, name: String) {
-        self.put(
-            DataComponentType::CustomName,
-            DataComponentValue::TextComponent(name),
-        );
+        self.put(DataComponentType::CustomName, DataComponentValue::TextComponent(name));
     }
 
     /// Set damage
@@ -1291,34 +1270,22 @@ impl DataComponents {
 
     /// Set enchantments
     pub fn set_enchantments(&mut self, enchantments: ItemEnchantments) {
-        self.put(
-            DataComponentType::Enchantments,
-            DataComponentValue::Enchantments(enchantments),
-        );
+        self.put(DataComponentType::Enchantments, DataComponentValue::Enchantments(enchantments));
     }
 
     /// Set writable book content
     pub fn set_writable_book(&mut self, content: WritableBookContent) {
-        self.put(
-            DataComponentType::WritableBookContent,
-            DataComponentValue::WritableBookContent(content),
-        );
+        self.put(DataComponentType::WritableBookContent, DataComponentValue::WritableBookContent(content));
     }
 
     /// Set written book content
     pub fn set_written_book(&mut self, content: WrittenBookContent) {
-        self.put(
-            DataComponentType::WrittenBookContent,
-            DataComponentValue::WrittenBookContent(Box::new(content)),
-        );
+        self.put(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(Box::new(content)));
     }
 
     /// Set player profile
     pub fn set_profile(&mut self, profile: ResolvableProfile) {
-        self.put(
-            DataComponentType::Profile,
-            DataComponentValue::Profile(Box::new(profile)),
-        );
+        self.put(DataComponentType::Profile, DataComponentValue::Profile(Box::new(profile)));
     }
 
     /// Get number of components
@@ -1401,9 +1368,7 @@ pub(super) fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
 
         position += 7;
         if position >= 32 {
-            return Err(ComponentReadError::InvalidData(
-                "VarInt too large".to_string(),
-            ));
+            return Err(ComponentReadError::InvalidData("VarInt too large".to_string()));
         }
     }
 
@@ -1500,8 +1465,19 @@ pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
 /// What a tag is called, for errors. The tag itself could be many megabytes long.
 pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
     const NAMES: [&str; 13] = [
-        "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
-        "a compound", "an int array", "a long array",
+        "nothing",
+        "a byte",
+        "a short",
+        "an int",
+        "a long",
+        "a float",
+        "a double",
+        "a byte array",
+        "a string",
+        "a list",
+        "a compound",
+        "an int array",
+        "a long array",
     ];
     NAMES[usize::from(value.discriminant())]
 }
@@ -1576,9 +1552,7 @@ fn from_modified_utf8(bytes: &[u8]) -> Option<String> {
         units.push(match byte {
             0x00..=0x7F => byte,
             0xC0..=0xDF => (byte & 0x1F) << 6 | continuation(bytes.next())?,
-            0xE0..=0xEF => {
-                (byte & 0x0F) << 12 | continuation(bytes.next())? << 6 | continuation(bytes.next())?
-            }
+            0xE0..=0xEF => (byte & 0x0F) << 12 | continuation(bytes.next())? << 6 | continuation(bytes.next())?,
             _ => return None,
         });
     }
@@ -1793,7 +1767,8 @@ mod tests {
         let compounds = [10].into_iter().chain([10, 0, 0].repeat(1_000_000)).collect::<Vec<_>>();
         assert!(read_nbt(&mut compounds.into()).is_err());
 
-        let array = |length: usize| read_nbt(&mut [&[7], &(length as i32).to_be_bytes()[..], &vec![0; length]].concat().into());
+        let array =
+            |length: usize| read_nbt(&mut [&[7], &(length as i32).to_be_bytes()[..], &vec![0; length]].concat().into());
         assert!(array(2_097_152 - 4).is_ok());
         assert!(array(2_097_152 - 3).is_err());
 
@@ -1927,8 +1902,14 @@ mod tests {
     fn components_have_the_ids_of_java() {
         use DataComponentType::*;
         for (id, component) in [
-            (40, AttackAnimation), (43, BlockTransformer), (49, MapId), (60, DebugStickState),
-            (76, BaseColor), (85, Compostable), (107, ZombieNautilusVariant), (122, CushionColor),
+            (40, AttackAnimation),
+            (43, BlockTransformer),
+            (49, MapId),
+            (60, DebugStickState),
+            (76, BaseColor),
+            (85, Compostable),
+            (107, ZombieNautilusVariant),
+            (122, CushionColor),
         ] {
             assert_eq!(DataComponentType::from_id(id), Some(component));
         }
@@ -1942,10 +1923,7 @@ mod tests {
         let mut components = DataComponents::new();
 
         let book = WritableBookContent {
-            pages: vec![
-                Filterable::new("Page 1 content".to_string()),
-                Filterable::new("Page 2 content".to_string()),
-            ],
+            pages: vec![Filterable::new("Page 1 content".to_string()), Filterable::new("Page 2 content".to_string())],
         };
 
         components.set_writable_book(book);
@@ -1986,10 +1964,7 @@ mod tests {
             }],
         };
         let mut components = DataComponents::new();
-        components.put(
-            DataComponentType::AttributeModifiers,
-            DataComponentValue::AttributeModifiers(modifiers),
-        );
+        components.put(DataComponentType::AttributeModifiers, DataComponentValue::AttributeModifiers(modifiers));
         let entry = &components.get_attribute_modifiers().unwrap().modifiers[0];
         assert_eq!(entry.attribute, 2);
         assert_eq!(entry.id, "minecraft:base_attack_damage");

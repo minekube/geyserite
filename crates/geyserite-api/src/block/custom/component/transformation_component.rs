@@ -45,28 +45,8 @@ impl TransformationComponent {
     /// - `ty`: Translation on the y axis
     /// - `tz`: Translation on the z axis
     #[expect(clippy::too_many_arguments, reason = "the constructor of Java")]
-    pub fn new(
-        rx: i32,
-        ry: i32,
-        rz: i32,
-        sx: f32,
-        sy: f32,
-        sz: f32,
-        tx: f32,
-        ty: f32,
-        tz: f32,
-    ) -> Self {
-        Self {
-            rx,
-            ry,
-            rz,
-            sx,
-            sy,
-            sz,
-            tx,
-            ty,
-            tz,
-        }
+    pub fn new(rx: i32, ry: i32, rz: i32, sx: f32, sy: f32, sz: f32, tx: f32, ty: f32, tz: f32) -> Self {
+        Self { rx, ry, rz, sx, sy, sz, tx, ty, tz }
     }
 
     /// Create a transformation with only rotation values
@@ -92,14 +72,7 @@ impl TransformationComponent {
     /// - `sx`: Scale on the x axis
     /// - `sy`: Scale on the y axis
     /// - `sz`: Scale on the z axis
-    pub fn with_rotation_and_scale(
-        rx: i32,
-        ry: i32,
-        rz: i32,
-        sx: f32,
-        sy: f32,
-        sz: f32,
-    ) -> Self {
+    pub fn with_rotation_and_scale(rx: i32, ry: i32, rz: i32, sx: f32, sy: f32, sz: f32) -> Self {
         Self::new(rx, ry, rz, sx, sy, sz, 0.0, 0.0, 0.0)
     }
 }

@@ -171,9 +171,7 @@ impl Dialog {
             Kind::Notice(button) => vec![button.clone()],
             Kind::Confirmation { yes, no } => vec![yes.clone(), no.clone()],
             Kind::MultiAction(buttons) => buttons.clone(),
-            Kind::ServerLinks => {
-                session.server_links().into_iter().map(server_link_button).collect()
-            }
+            Kind::ServerLinks => session.server_links().into_iter().map(server_link_button).collect(),
             Kind::List(dialogs) => {
                 let show = |dialog: &Arc<Dialog>| DialogButton {
                     label: dialog.external_title.as_ref().unwrap_or(&dialog.title).clone(),

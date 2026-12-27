@@ -12,11 +12,11 @@ use valence_nbt as vnbt;
 use super::network_nbt::to_network_nbt;
 use super::{read_resource, PALETTES};
 use crate::level::block::BlockState;
+use crate::registry::bedrock_blocks::CustomBlockDefinition;
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
-    CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
+    CustomBlockRegistryPopulator, Stage as CustomBlockStage, START_OFFSET,
 };
-use crate::registry::bedrock_blocks::CustomBlockDefinition;
 use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BlockMappings, CustomBlockStates};
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
 
@@ -56,15 +56,13 @@ impl BlockRegistryPopulator {
             }
         };
         let ids = |states: Vec<String>| {
-            let ids = states
-                .iter()
-                .filter_map(|state| {
-                    let known = BlockState::by_identifier(state);
-                    if known.is_none() {
-                        tracing::warn!("Unknown block state {state} in {path}");
-                    }
-                    known.map(|state| state.java_id())
-                });
+            let ids = states.iter().filter_map(|state| {
+                let known = BlockState::by_identifier(state);
+                if known.is_none() {
+                    tracing::warn!("Unknown block state {state} in {path}");
+                }
+                known.map(|state| state.java_id())
+            });
             let mut ids: Box<[i32]> = ids.collect();
             ids.sort_unstable();
             ids
@@ -82,9 +80,8 @@ impl BlockRegistryPopulator {
         let mut definitions: Arc<[CustomBlockDefinition]> = Arc::default();
         for (palette, protocol_version) in PALETTES {
             definitions = custom_definitions(&blocks, protocol_version, definitions);
-            let mappings =
-                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.clone())
-                    .map_err(|error| format!("Blocks of Bedrock {palette}: {error}"))?;
+            let mappings = BlockMappings::new(palette, states, overrides.iter().copied(), definitions.clone())
+                .map_err(|error| format!("Blocks of Bedrock {palette}: {error}"))?;
             BlockRegistries::blocks().register(protocol_version, Arc::new(mappings));
         }
         Ok(())
@@ -161,7 +158,11 @@ fn custom_definitions(
         (block.identifier().into(), to_network_nbt(&data).into())
     });
     let definitions: Vec<CustomBlockDefinition> = definitions.collect();
-    if *definitions == *previous { previous } else { definitions.into() }
+    if *definitions == *previous {
+        previous
+    } else {
+        definitions.into()
+    }
 }
 
 /// The states of these blocks for all palettes
@@ -342,7 +343,10 @@ mod tests {
 
     #[test]
     fn clients_learn_about_the_data_driven_blocks_of_bedrock() {
-        assert_eq!([2168, 2193, 2225, 2259].map(|version| blocks(version).block_properties().count()), [0, 98, 98, 125]);
+        assert_eq!(
+            [2168, 2193, 2225, 2259].map(|version| blocks(version).block_properties().count()),
+            [0, 98, 98, 125]
+        );
         // The order of the file, as Java sends them
         let blocks = blocks(2259);
         let names: Vec<_> = blocks.block_properties().map(|(name, _)| name).collect();

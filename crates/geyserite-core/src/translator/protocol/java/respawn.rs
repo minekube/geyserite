@@ -54,8 +54,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
 
         let current_dimension = session.dimension_type();
         let new_dimension = session.dimension_type_by_id(spawn_info.dimension);
-        let (Some(current_dimension), Some(new_dimension)) = (current_dimension, new_dimension)
-        else {
+        let (Some(current_dimension), Some(new_dimension)) = (current_dimension, new_dimension) else {
             tracing::error!("Respawn in the unknown dimension type {}", spawn_info.dimension);
             return;
         };

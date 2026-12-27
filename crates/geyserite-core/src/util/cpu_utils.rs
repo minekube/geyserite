@@ -54,16 +54,11 @@ fn get_linux_processor_name() -> Result<String, Box<dyn std::error::Error>> {
 #[cfg(target_os = "windows")]
 fn get_windows_processor_name() -> Result<String, Box<dyn std::error::Error>> {
     let output = Command::new("reg")
-        .args([
-            "query",
-            r#"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0"#,
-            "/v",
-            "ProcessorNameString",
-        ])
+        .args(["query", r#"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0"#, "/v", "ProcessorNameString"])
         .output()?;
 
     let result = String::from_utf8_lossy(&output.stdout);
-    
+
     // Find REG_SZ token and extract value after it
     if let Some(pos) = result.find("REG_SZ") {
         let value = result[pos + 6..].trim();
@@ -78,9 +73,7 @@ fn get_windows_processor_name() -> Result<String, Box<dyn std::error::Error>> {
 /// Get macOS processor name
 #[cfg(target_os = "macos")]
 fn get_macos_processor_name() -> Result<String, Box<dyn std::error::Error>> {
-    let output = Command::new("sysctl")
-        .args(["-n", "machdep.cpu.brand_string"])
-        .output()?;
+    let output = Command::new("sysctl").args(["-n", "machdep.cpu.brand_string"]).output()?;
 
     let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if result.is_empty() {

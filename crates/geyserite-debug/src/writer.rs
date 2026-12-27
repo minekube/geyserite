@@ -3,8 +3,7 @@
 use crate::error::{CaptureError, CaptureResult};
 use crate::security::scan_for_secrets;
 use crate::timeline::{
-    PacketData, PacketEntry, PayloadClassification, RedactionKind, TRACE_V2_SCHEMA,
-    TRACE_V2_VERSION,
+    PacketData, PacketEntry, PayloadClassification, RedactionKind, TRACE_V2_SCHEMA, TRACE_V2_VERSION,
 };
 use std::path::{Path, PathBuf};
 use tokio::fs::OpenOptions;
@@ -57,23 +56,17 @@ impl PacketWriter {
     /// Write a packet entry (non-blocking)
     pub fn write_packet(&self, packet: PacketEntry) -> CaptureResult<()> {
         let line = serialize_safe_trace(packet)?;
-        self.sender
-            .send(WriterCommand::WriteLine(line))
-            .map_err(|_| CaptureError::ChannelSend)
+        self.sender.send(WriterCommand::WriteLine(line)).map_err(|_| CaptureError::ChannelSend)
     }
 
     /// Flush buffered packets to disk
     pub fn flush(&self) -> CaptureResult<()> {
-        self.sender
-            .send(WriterCommand::Flush)
-            .map_err(|_| CaptureError::ChannelSend)
+        self.sender.send(WriterCommand::Flush).map_err(|_| CaptureError::ChannelSend)
     }
 
     /// Close the writer and flush all remaining packets
     pub fn close(self) -> CaptureResult<()> {
-        self.sender
-            .send(WriterCommand::Close)
-            .map_err(|_| CaptureError::ChannelSend)
+        self.sender.send(WriterCommand::Close).map_err(|_| CaptureError::ChannelSend)
     }
 
     /// Get the file path
@@ -97,17 +90,13 @@ fn serialize_safe_trace(packet: PacketEntry) -> CaptureResult<String> {
         return Err(CaptureError::UnsafePacketData);
     }
     match &packet.data {
-        PacketData::Redacted {
-            kind: RedactionKind::PayloadRemoved,
-            byte_length,
-        } if *byte_length == packet.size_bytes => {}
+        PacketData::Redacted { kind: RedactionKind::PayloadRemoved, byte_length }
+            if *byte_length == packet.size_bytes => {}
         _ => return Err(CaptureError::UnsafePacketData),
     }
 
     let line = serde_json::to_string(&packet)?;
-    scan_for_secrets(&line).map_err(|kind| CaptureError::SecretDetected {
-        kind: kind.as_str(),
-    })?;
+    scan_for_secrets(&line).map_err(|kind| CaptureError::SecretDetected { kind: kind.as_str() })?;
     Ok(line)
 }
 
@@ -115,16 +104,12 @@ fn safe_label(value: &str, max_len: usize) -> bool {
     !value.is_empty()
         && value.len() <= max_len
         && value.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || matches!(character, '_' | '-' | '.' | ':' | '#' | '(' | ')')
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | ':' | '#' | '(' | ')')
         })
 }
 
 /// Background task that writes packets to file
-async fn writer_task(
-    file_path: PathBuf,
-    mut receiver: UnboundedReceiver<WriterCommand>,
-) -> CaptureResult<()> {
+async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterCommand>) -> CaptureResult<()> {
     tracing::info!("[WRITER TASK] Step 1: Ensuring parent directory exists");
 
     // Ensure parent directory exists
@@ -234,32 +219,21 @@ mod tests {
 
     #[test]
     fn writer_boundary_rejects_raw_and_full_packet_data() {
-        for data in [
-            PacketData::Raw(vec![1, 2, 3, 4]),
-            PacketData::Full(serde_json::json!({"access_token": "secret"})),
-        ] {
-            assert!(matches!(
-                serialize_safe_trace(safe_entry(data)),
-                Err(CaptureError::UnsafePacketData)
-            ));
+        for data in [PacketData::Raw(vec![1, 2, 3, 4]), PacketData::Full(serde_json::json!({"access_token": "secret"}))]
+        {
+            assert!(matches!(serialize_safe_trace(safe_entry(data)), Err(CaptureError::UnsafePacketData)));
         }
     }
 
     #[test]
     fn writer_boundary_rejects_secret_shaped_metadata_without_echoing_it() {
         let mut entry = safe_entry(PacketData::redacted(4));
-        let secret =
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqr";
+        let secret = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqr";
         entry.packet_name = secret.to_owned();
         let error = serialize_safe_trace(entry).expect_err("secret must be rejected");
         let message = error.to_string();
         assert!(!message.contains(secret));
-        assert!(matches!(
-            error,
-            CaptureError::SecretDetected {
-                kind: "opaque-token"
-            }
-        ));
+        assert!(matches!(error, CaptureError::SecretDetected { kind: "opaque-token" }));
     }
 
     #[test]

@@ -30,10 +30,7 @@ pub struct Hand {
 impl Hand {
     /// Create new hand offset
     pub fn new(first_person: Option<Offset>, third_person: Option<Offset>) -> Self {
-        Self {
-            first_person,
-            third_person,
-        }
+        Self { first_person, third_person }
     }
 }
 
@@ -47,16 +44,8 @@ pub struct Offset {
 
 impl Offset {
     /// Create new offset
-    pub fn new(
-        position: Option<OffsetXYZ>,
-        rotation: Option<OffsetXYZ>,
-        scale: Option<OffsetXYZ>,
-    ) -> Self {
-        Self {
-            position,
-            rotation,
-            scale,
-        }
+    pub fn new(position: Option<OffsetXYZ>, rotation: Option<OffsetXYZ>, scale: Option<OffsetXYZ>) -> Self {
+        Self { position, rotation, scale }
     }
 }
 

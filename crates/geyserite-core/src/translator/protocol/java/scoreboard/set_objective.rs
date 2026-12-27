@@ -17,11 +17,7 @@ pub struct JavaSetObjectiveTranslator;
 
 impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetObjectivePacket) {
-        log_objective_packet(
-            packet.action,
-            packet.name.len(),
-            packet.display_name.as_deref().map_or(0, str::len),
-        );
+        log_objective_packet(packet.action, packet.name.len(), packet.display_name.as_deref().map_or(0, str::len));
 
         let update = session.world_cache().scoreboard_session().count_packet();
         let mut scoreboard = session.scoreboard();
@@ -51,18 +47,14 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
 /// Objective and display components are server-provided free-form text, not diagnostics.
 pub(crate) fn log_duplicate_objective(objective_len: usize) {
     if *crate::scoreboard::SHOW_SCOREBOARD_LOGS {
-        tracing::warn!("An objective with the same name already exists! Ignoring new objective! (objective_len={objective_len})");
+        tracing::warn!(
+            "An objective with the same name already exists! Ignoring new objective! (objective_len={objective_len})"
+        );
     }
 }
 
-pub(crate) fn log_objective_packet(
-    action: impl Debug,
-    objective_len: usize,
-    display_len: usize,
-) {
-    tracing::debug!(
-        "Objective action={action:?} objective_len={objective_len} display_len={display_len}"
-    );
+pub(crate) fn log_objective_packet(action: impl Debug, objective_len: usize, display_len: usize) {
+    tracing::debug!("Objective action={action:?} objective_len={objective_len} display_len={display_len}");
 }
 
 impl JavaSetObjectiveTranslator {

@@ -40,7 +40,14 @@ async fn main() {
     println!("delay each way, queue: useful share of the line, messages, seconds");
     let mut runs = tokio::task::JoinSet::new();
     for (delay, queue, starts_fast) in [
-        (0, 24, true), (0, 24, false), (10, 24, true), (25, 24, true), (50, 24, true), (100, 24, true), (25, 100, true), (50, 100, true),
+        (0, 24, true),
+        (0, 24, false),
+        (10, 24, true),
+        (25, 24, true),
+        (50, 24, true),
+        (100, 24, true),
+        (25, 100, true),
+        (50, 100, true),
     ] {
         for round in 0..4 {
             runs.spawn(async move { (delay, queue, starts_fast, round, play(delay, queue, starts_fast).await) });
@@ -49,7 +56,10 @@ async fn main() {
     let mut results = runs.join_all().await;
     results.sort();
     for (delay, queue, starts_fast, _, result) in results {
-        println!("{delay} ms, {queue}, {}: {result}", if starts_fast { "fast at first" } else { "slow from the start" });
+        println!(
+            "{delay} ms, {queue}, {}: {result}",
+            if starts_fast { "fast at first" } else { "slow from the start" }
+        );
     }
 }
 
@@ -104,7 +114,13 @@ async fn play(delay: u64, queue: usize, starts_fast: bool) -> String {
 }
 
 /// Carries datagrams to the client at this speed after a delay. The other way there is only the delay.
-async fn line(server: SocketAddr, speed: Arc<AtomicUsize>, counts: Arc<Counts>, delay: Duration, queue: usize) -> SocketAddr {
+async fn line(
+    server: SocketAddr,
+    speed: Arc<AtomicUsize>,
+    counts: Arc<Counts>,
+    delay: Duration,
+    queue: usize,
+) -> SocketAddr {
     let near = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
     let far = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
     far.connect(server).await.unwrap();
@@ -135,7 +151,8 @@ async fn line(server: SocketAddr, speed: Arc<AtomicUsize>, counts: Arc<Counts>, 
     tokio::spawn(async move {
         let mut free = Instant::now();
         while let Some(data) = next.recv().await {
-            free = free.max(Instant::now()) + Duration::try_from_secs_f64(data.len() as f64 / speed.load(Ordering::Relaxed) as f64).unwrap();
+            free = free.max(Instant::now())
+                + Duration::try_from_secs_f64(data.len() as f64 / speed.load(Ordering::Relaxed) as f64).unwrap();
             sleep_until(free).await;
             counts.through.fetch_add(data.len(), Ordering::Relaxed);
             let (near, client) = (near.clone(), client.clone());

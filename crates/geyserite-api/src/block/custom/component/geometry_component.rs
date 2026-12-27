@@ -22,12 +22,7 @@ pub struct GeometryComponent {
 impl GeometryComponent {
     /// Create a new GeometryComponent
     pub fn new(identifier: String, bone_visibility: Option<HashMap<String, String>>) -> Self {
-        Self {
-            identifier,
-            bone_visibility,
-            culling: None,
-            culling_layer: None,
-        }
+        Self { identifier, bone_visibility, culling: None, culling_layer: None }
     }
 
     /// Gets the identifier of the geometry

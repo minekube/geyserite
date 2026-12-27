@@ -40,7 +40,9 @@ impl EntityClass for AbstractHorseEntity {
         self.parent.spawn(cx);
         // The server doesn't send it for donkeys and mules, which can't jump without it. As part of
         // the spawn packet, it makes them jump much too high.
-        cx.send_attributes(&BedrockAttribute::from_type(GeyserAttributeType::HorseJumpStrength, 0.5).into_iter().collect::<Vec<_>>());
+        cx.send_attributes(
+            &BedrockAttribute::from_type(GeyserAttributeType::HorseJumpStrength, 0.5).into_iter().collect::<Vec<_>>(),
+        );
     }
 
     fn update_saddled(&self, cx: Cx, saddled: bool) {
@@ -135,8 +137,7 @@ impl EntityClass for AbstractHorseEntity {
     }
 
     fn can_use_slot(&self, cx: Cx, slot: EquipmentSlot) -> bool {
-        slot != EquipmentSlot::Saddle
-            || cx.is_alive() && !cx.class().is_baby(cx) && cx.flag(EntityFlag::Tamed)
+        slot != EquipmentSlot::Saddle || cx.is_alive() && !cx.class().is_baby(cx) && cx.flag(EntityFlag::Tamed)
     }
 }
 

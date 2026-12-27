@@ -122,8 +122,7 @@ impl Table {
             return number;
         }
         let length = bytes.len() as u32;
-        let entry =
-            Entry { content, source: SourceHash::NONE, owners: 1, length, position: NOWHERE, loaded: NOWHERE };
+        let entry = Entry { content, source: SourceHash::NONE, owners: 1, length, position: NOWHERE, loaded: NOWHERE };
         let number = match self.free.pop() {
             Some(Reverse(number)) if (number as usize) < self.entries.len() => {
                 self.entries[number as usize] = entry;

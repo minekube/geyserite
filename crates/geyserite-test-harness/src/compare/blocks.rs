@@ -60,7 +60,13 @@ impl Blocks {
                     let Some(Tree::List(entries)) = tree.get(list) else { continue };
                     for entry in entries {
                         let flags = field(entry, "update_flags").to_string();
-                        self.change(&mut blocks, position(entry, "position_"), is_water, field(entry, "runtime_id"), &flags);
+                        self.change(
+                            &mut blocks,
+                            position(entry, "position_"),
+                            is_water,
+                            field(entry, "runtime_id"),
+                            &flags,
+                        );
                     }
                 }
                 false
@@ -126,7 +132,9 @@ fn sorted_positions(list: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::{BlockEventPacket, SubChunkBlockChangeEntry, UpdateBlockPacket, UpdateSubChunkBlocksPacket};
+    use bedrock_protocol_rs::packet::{
+        BlockEventPacket, SubChunkBlockChangeEntry, UpdateBlockPacket, UpdateSubChunkBlocksPacket,
+    };
 
     use super::*;
 

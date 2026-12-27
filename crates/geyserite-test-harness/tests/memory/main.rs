@@ -49,12 +49,12 @@
 
 #![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
 
-#[path = "../../../geyserite-core/benches/session_load/login.rs"]
-#[expect(dead_code, reason = "this only needs a part of it")]
-mod login;
 mod answers;
 mod distance;
 mod holders;
+#[path = "../../../geyserite-core/benches/session_load/login.rs"]
+#[expect(dead_code, reason = "this only needs a part of it")]
+mod login;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
@@ -80,11 +80,13 @@ use bytes::Bytes;
 use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundForgetLevelChunkPacket,
+    ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
     ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
 };
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket,
+    ServerboundMovePlayerPosRotPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Skin, Transport, NEWEST};
@@ -98,8 +100,8 @@ use uuid::Uuid;
 
 use answers::Answers;
 use numbers::{at, Numbers};
-use server::Server;
 use peer::Place;
+use server::Server;
 use traffic::Terrain;
 
 const VIEW_DISTANCE: i32 = 8;
@@ -164,12 +166,35 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--late", "--peaks", "--distance", "--stall", "--holders", "--waits", "--answers", "--moves-every"];
+        let names = [
+            "--image",
+            "--memory",
+            "--cpus",
+            "--players",
+            "--worlds",
+            "--transport",
+            "--mobs",
+            "--seconds",
+            "--rest",
+            "--proxy",
+            "--java-port",
+            "--walk",
+            "--chunks",
+            "--late",
+            "--peaks",
+            "--distance",
+            "--stall",
+            "--holders",
+            "--waits",
+            "--answers",
+            "--moves-every",
+        ];
         ensure!(
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
-        let value = |name: &str| args.as_chunks::<2>().0.iter().find(|pair| pair[0] == name).map(|pair| pair[1].clone());
+        let value =
+            |name: &str| args.as_chunks::<2>().0.iter().find(|pair| pair[0] == name).map(|pair| pair[1].clone());
         let number = |name: &str, default: u32| {
             value(name).map_or(Ok(default), |value| value.parse().with_context(|| format!("{name} takes a number")))
         };
@@ -204,7 +229,10 @@ impl Settings {
                 Some(_) => bail!("--late takes yes or no"),
             },
             proxy: value("--proxy"),
-            peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
+            peaks: value("--peaks")
+                .map(|_| number("--peaks", 0))
+                .transpose()?
+                .map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
             stall: Duration::from_secs(number("--stall", 1)?.into()),
             holders: number("--holders", 0)? as usize,
@@ -216,7 +244,10 @@ impl Settings {
         ensure!(settings.mobs > 0, "--mobs takes at least 1");
         ensure!(settings.moves_every > 0, "--moves-every takes at least 1");
         let is_near = settings.distance.is_zero();
-        ensure!(is_near || settings.peaks.is_some() && settings.transport == Transport::RakNet, "--distance needs --peaks and RakNet");
+        ensure!(
+            is_near || settings.peaks.is_some() && settings.transport == Transport::RakNet,
+            "--distance needs --peaks and RakNet"
+        );
         ensure!(settings.players.is_sorted(), "--players takes the smallest number first");
         Ok(settings)
     }
@@ -243,7 +274,10 @@ async fn main() -> Result<()> {
             Some(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, settings.java_port)),
             None => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         };
-        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone(), answers.clone(), moved.clone())).await?
+        Server::with_game(address, move |player| {
+            play(player, players, worlds, traffic.clone(), trips.clone(), answers.clone(), moved.clone())
+        })
+        .await?
     };
 
     if let Some(proxy) = &settings.proxy {
@@ -345,7 +379,10 @@ async fn measure(
         }
         if settings.walks {
             for client in clients.iter().skip(walking) {
-                let at = { let at = client.state().position; (at.x, at.z) };
+                let at = {
+                    let at = client.state().position;
+                    (at.x, at.z)
+                };
                 client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
                 if !settings.in_step {
                     sleep(CHUNK_WALK / (count - walking) as u32).await;
@@ -360,7 +397,8 @@ async fn measure(
         sleep(settings.playing).await;
         let after = numbers()?;
         let cpu = before.zip(after.as_ref()).map_or("-".to_owned(), |(before, after)| {
-            let share = after.cpu.saturating_sub(before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
+            let share =
+                after.cpu.saturating_sub(before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
             format!("{:.2}%", share * 100.0)
         });
         let trips = at(&std::mem::take(&mut *trips.lock().unwrap()), [0.5, 0.99, 1.0]);
@@ -473,7 +511,10 @@ impl Traffic {
     /// The chunks that come into view at this x
     fn column(&self, place: Place, x: i32, codec: &mut PacketCodec) -> Result<Bytes> {
         // The others of the world come right behind
-        self.columns.lock().unwrap().retain(|(other, at), _| *other != place || (at - x).abs() % (2 * VIEW_DISTANCE) < 4);
+        self.columns
+            .lock()
+            .unwrap()
+            .retain(|(other, at), _| *other != place || (at - x).abs() % (2 * VIEW_DISTANCE) < 4);
         encoded(&self.columns, (place, x), codec, || {
             let terrain = |z| if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
             (-VIEW_DISTANCE..=VIEW_DISTANCE).map(|z| traffic::chunk(x, z, terrain(z))).collect()
@@ -533,7 +574,9 @@ fn crowd() -> ClientboundPlayerInfoUpdatePacket {
         }
     };
     ClientboundPlayerInfoUpdatePacket {
-        actions: Action::new(Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE),
+        actions: Action::new(
+            Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE,
+        ),
         entries: (0..CROWD).map(entry).collect(),
     }
 }
@@ -602,14 +645,17 @@ async fn play(
         player.stream.write_all(&player.codec.encode(&packet)?).await?;
     }
     player.send(ProtocolState::Game, &crowd()).await?;
-    player.send(ProtocolState::Game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 }).await?;
+    player
+        .send(ProtocolState::Game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 })
+        .await?;
     player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: place.0, chunk_z: 0 }).await?;
     send_world(&mut player, &traffic, place).await?;
 
     let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
     let keep_alive = game.get_serverbound_id::<ServerboundKeepAlivePacket>().context("a packet of the game")?;
     let moved = game.get_serverbound_id::<ServerboundMovePlayerPosPacket>().context("a packet of the game")?;
-    let moved_and_turned = game.get_serverbound_id::<ServerboundMovePlayerPosRotPacket>().context("a packet of the game")?;
+    let moved_and_turned =
+        game.get_serverbound_id::<ServerboundMovePlayerPosRotPacket>().context("a packet of the game")?;
     // The chunk of the player, the server sends the ones around it
     let mut center = place.0;
     let started = Instant::now();

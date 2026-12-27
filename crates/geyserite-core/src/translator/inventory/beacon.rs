@@ -34,8 +34,7 @@ const RESISTANCE: i32 = 10;
 pub fn translator() -> BlockTranslator {
     // A beacon reads its level from the blocks below, which a fake one doesn't have
     let block =
-        BlockInventoryHolder::new("minecraft:beacon", ContainerType::Beacon, &["minecraft:beacon"])
-            .real_block_only();
+        BlockInventoryHolder::new("minecraft:beacon", ContainerType::Beacon, &["minecraft:beacon"]).real_block_only();
     BlockTranslator {
         update_property,
         special_request,
@@ -74,8 +73,7 @@ fn special_request(
     holder: &Arc<InventoryHolder>,
     request: &ItemStackRequest,
 ) -> Option<Outcome> {
-    let Some(ItemStackRequestAction::BeaconPayment { primary_effect, secondary_effect }) =
-        request.actions.first()
+    let Some(ItemStackRequestAction::BeaconPayment { primary_effect, secondary_effect }) = request.actions.first()
     else {
         return None;
     };
@@ -153,8 +151,7 @@ mod tests {
 
         // Bedrock counts from 1
         let pay = |primary_effect| {
-            let action =
-                ItemStackRequestAction::BeaconPayment { primary_effect, secondary_effect: 0 };
+            let action = ItemStackRequestAction::BeaconPayment { primary_effect, secondary_effect: 0 };
             let request = ItemStackRequest { actions: vec![action], ..Default::default() };
             special_request(&session, &holder, &request).expect("a payment")
         };

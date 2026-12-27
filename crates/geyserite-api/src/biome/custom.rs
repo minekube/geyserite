@@ -90,9 +90,8 @@ impl CustomBiomeDefinition {
     /// Adds a tag of Bedrock. Spawn rules, for example, can ask for it with `has_biome_tag`.
     pub fn with_tag(mut self, tag: impl Into<String>) -> Result<Self, CustomBiomeError> {
         let tag = tag.into();
-        let is_valid = |part: &str| {
-            !part.is_empty() && part.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '.'))
-        };
+        let is_valid =
+            |part: &str| !part.is_empty() && part.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '.'));
         let (namespace, path) = tag.split_once(':').unwrap_or(("", &tag));
         if !is_valid(path) || (tag.contains(':') && !is_valid(namespace)) {
             return Err(CustomBiomeError::InvalidTag(tag));
@@ -138,9 +137,9 @@ impl CustomBiomeDefinition {
 }
 
 fn is_bedrock_identifier(identifier: &Identifier) -> bool {
-    [identifier.namespace(), identifier.path()].into_iter().all(|part| {
-        !part.is_empty() && part.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '.' | '_' | '-'))
-    })
+    [identifier.namespace(), identifier.path()]
+        .into_iter()
+        .all(|part| !part.is_empty() && part.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '.' | '_' | '-')))
 }
 
 /// How a custom biome looks. A value that is not set is the default of the client.

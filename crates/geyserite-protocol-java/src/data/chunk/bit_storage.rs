@@ -22,10 +22,7 @@ impl BitStorage {
 
     /// Create bit storage with existing data (panics if bits_per_entry invalid)
     pub fn with_data(bits_per_entry: u8, size: usize, mut data: Vec<i64>) -> Self {
-        assert!(
-            (1..=32).contains(&bits_per_entry),
-            "bitsPerEntry must be between 1 and 32, got {bits_per_entry}"
-        );
+        assert!((1..=32).contains(&bits_per_entry), "bitsPerEntry must be between 1 and 32, got {bits_per_entry}");
         // Some servers send another length (like Hypixel fix)
         data.resize(size.div_ceil(64 / usize::from(bits_per_entry)), 0);
         let size = u16::try_from(size).expect("a section has 4096 blocks");
@@ -34,9 +31,9 @@ impl BitStorage {
 
     /// Creates a storage with these values, which have to fit
     pub fn from_values(bits_per_entry: u8, values: &[u16]) -> Self {
-        let cells = values.chunks(64 / usize::from(bits_per_entry)).map(|values| {
-            values.iter().rev().fold(0, |cell, value| cell << bits_per_entry | i64::from(*value))
-        });
+        let cells = values
+            .chunks(64 / usize::from(bits_per_entry))
+            .map(|values| values.iter().rev().fold(0, |cell, value| cell << bits_per_entry | i64::from(*value)));
         Self::with_data(bits_per_entry, values.len(), cells.collect())
     }
 
@@ -103,7 +100,8 @@ mod tests {
     fn values_of_every_size_are_kept() {
         for bits in 1..=32 {
             let mut storage = BitStorage::new(bits, 4096);
-            let value = |index: usize| ((index as u64).wrapping_mul(0x9E37_79B9) & ((1 << bits) - 1).min(0x7FFF_FFFF)) as i32;
+            let value =
+                |index: usize| ((index as u64).wrapping_mul(0x9E37_79B9) & ((1 << bits) - 1).min(0x7FFF_FFFF)) as i32;
             for index in 0..4096 {
                 storage.set(index, value(index));
             }

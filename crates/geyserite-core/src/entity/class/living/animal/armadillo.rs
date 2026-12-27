@@ -8,13 +8,8 @@ use crate::entity::class::FoodTag;
 use crate::session::cache::tags::ItemTag;
 
 pub const STATE: &str = "armadillo_state";
-pub const STATES: [&str; 5] = [
-    "unrolled",
-    "rolled_up",
-    "rolled_up_peeking",
-    "rolled_up_relaxing",
-    "rolled_up_unrolling",
-];
+pub const STATES: [&str; 5] =
+    ["unrolled", "rolled_up", "rolled_up_peeking", "rolled_up_relaxing", "rolled_up_unrolling"];
 /// The states of Java, in their order
 const JAVA_STATES: [&str; 4] = ["unrolled", "rolled_up", RELAXING, "rolled_up_unrolling"];
 const RELAXING: &str = "rolled_up_relaxing";

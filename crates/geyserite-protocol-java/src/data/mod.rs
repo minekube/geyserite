@@ -22,14 +22,7 @@ mod sound;
 pub use attribute::AttributeType;
 pub use builtin_sound::{builtin_sound_count, builtin_sound_name};
 pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
-pub use command::{
-    CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType,
-};
-pub use component_codec::{
-    read_data_component_patch, read_exact_component_matcher, read_item_stack_template,
-    read_trim_pattern_holder, read_untrusted_component_patch, write_data_component_patch,
-    write_item_stack_template,
-};
+pub use command::{CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType};
 pub use component::{
     // NBT reading (for callers that need the decoded value, not just to advance the buffer)
     read_nbt,
@@ -40,10 +33,11 @@ pub use component::{
     AttributeModifierOperation,
     // Component reading functions
     ComponentReadError,
-    CustomModelData, DataComponentType,
+    Consumable,
+    CustomModelData,
+    DataComponentType,
     DataComponentValue,
     DataComponents,
-    Consumable,
     Enchantment,
     EquipmentSlot,
     EquipmentSlotGroup,
@@ -54,22 +48,22 @@ pub use component::{
     // New in protocol 775 (26.1) - see doc comments for wiring status
     Instrument,
     InstrumentHolder,
-    ItemEnchantments,
-    ItemStackTemplate,
-    KineticWeapon,
-    KineticWeaponCondition,
     ItemAttributeModifierEntry,
     ItemAttributeModifiers,
+    ItemEnchantments,
+    ItemStackTemplate,
     JukeboxSong,
     JukeboxSongHolder,
+    KineticWeapon,
+    KineticWeaponCondition,
+    PotDecorations,
     PotionContents,
     ProfileProperty,
     ResolvableProfile,
-    TooltipDisplay,
-    PotDecorations,
     SwingAnimation,
     SwingAnimationType,
     ToolData,
+    TooltipDisplay,
     TrimMaterial,
     TrimMaterialHolder,
     UseCooldown,
@@ -77,11 +71,13 @@ pub use component::{
     WritableBookContent,
     WrittenBookContent,
 };
+pub use component_codec::{
+    read_data_component_patch, read_exact_component_matcher, read_item_stack_template, read_trim_pattern_holder,
+    read_untrusted_component_patch, write_data_component_patch, write_item_stack_template,
+};
 pub use effect::Effect;
 pub use entity_type::EntityType;
-pub use level::{
-    BlockEntityInfo, BlockEntityType, ClockNetworkState, HeightmapTypes, LightUpdateData,
-};
+pub use level::{BlockEntityInfo, BlockEntityType, ClockNetworkState, HeightmapTypes, LightUpdateData};
 pub use nbt_component::{component_from_json, NbtComponentSerializer};
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, PositionSource, WeightedList};
 pub use resource_key::ResourceKey;

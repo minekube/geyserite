@@ -3,7 +3,6 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkRequestPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkRequestPacket.java
 
-
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
@@ -23,11 +22,7 @@ pub struct ResourcePackChunkRequestPacket {
 
 impl Default for ResourcePackChunkRequestPacket {
     fn default() -> Self {
-        Self {
-            pack_id: Uuid::nil(),
-            pack_version: None,
-            chunk_index: 0,
-        }
+        Self { pack_id: Uuid::nil(), pack_version: None, chunk_index: 0 }
     }
 }
 
@@ -47,11 +42,7 @@ impl VersionedPacket for ResourcePackChunkRequestPacket {
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            pack_id,
-            pack_version,
-            chunk_index: buf.get_i32_le(),
-        })
+        Ok(Self { pack_id, pack_version, chunk_index: buf.get_i32_le() })
     }
 }
 
@@ -74,9 +65,8 @@ pub(crate) fn read_pack_info(buf: &mut Bytes) -> Result<(Uuid, Option<String>), 
 
     let mut parts = info.splitn(3, '_');
     let id = parts.next().unwrap_or_default();
-    let pack_id = Uuid::parse_str(id).map_err(|error| {
-        ProtocolError::DeserializeError(format!("Invalid resource pack UUID: {error}"))
-    })?;
+    let pack_id = Uuid::parse_str(id)
+        .map_err(|error| ProtocolError::DeserializeError(format!("Invalid resource pack UUID: {error}")))?;
     Ok((pack_id, parts.next().map(ToOwned::to_owned)))
 }
 
@@ -93,8 +83,7 @@ mod tests {
         };
         let mut buffer = BytesMut::new();
         original.serialize(&mut buffer, 291).unwrap();
-        let decoded =
-            ResourcePackChunkRequestPacket::deserialize(&mut buffer.freeze(), 291).unwrap();
+        let decoded = ResourcePackChunkRequestPacket::deserialize(&mut buffer.freeze(), 291).unwrap();
 
         assert_eq!(decoded.pack_id, original.pack_id);
         assert_eq!(decoded.pack_version, original.pack_version);

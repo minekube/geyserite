@@ -136,7 +136,9 @@ impl Live {
         client
             .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
                 let at = state.feet();
-                (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
+                (at.x - to_x).abs() < 0.1
+                    && (at.y - y as f32).abs() < 0.1
+                    && (at.z - to_z).abs() < 0.1
                     && state.block(x, y - 1, z).is_some()
             })
             .await
@@ -208,10 +210,11 @@ impl Live {
     /// Places a block in front of somebody who stands at `x`, and opens it.
     pub async fn open(&self, client: &Client, x: i32, block: &str, window: ContainerType) -> Result<()> {
         self.command(&format!("setblock {x} {GROUND} 2 minecraft:{block}")).await?;
-        client.until(&format!("there is {block}"), |state| {
-            state.block(x, GROUND, 2).is_some_and(|it| it != "minecraft:air")
-        })
-        .await?;
+        client
+            .until(&format!("there is {block}"), |state| {
+                state.block(x, GROUND, 2).is_some_and(|it| it != "minecraft:air")
+            })
+            .await?;
         self.open_again(client, x, window).await
     }
 

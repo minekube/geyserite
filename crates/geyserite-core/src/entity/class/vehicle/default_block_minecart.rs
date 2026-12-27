@@ -63,7 +63,9 @@ impl DefaultBlockMinecartEntity {
     fn default_block(&self, cx: Cx) -> i32 {
         match cx.java_type() {
             // Bedrock would show a purple one
-            EntityType::CommandBlockMinecart => state_with("command_block", &[("conditional", "false"), ("facing", "north")]),
+            EntityType::CommandBlockMinecart => {
+                state_with("command_block", &[("conditional", "false"), ("facing", "north")])
+            }
             EntityType::FurnaceMinecart => {
                 let lit = if self.is_furnace_lit.get() { "true" } else { "false" };
                 state_with("furnace", &[("facing", "north"), ("lit", lit)])
@@ -121,7 +123,11 @@ impl EntityClass for CommandBlockMinecartEntity {
     }
 
     fn test_interaction(&self, cx: Cx, _hand: Hand) -> InteractiveTag {
-        if can_use_command_blocks(cx) { InteractiveTag::OpenContainer } else { InteractiveTag::None }
+        if can_use_command_blocks(cx) {
+            InteractiveTag::OpenContainer
+        } else {
+            InteractiveTag::None
+        }
     }
 
     fn interact(&self, cx: Cx, _hand: Hand) -> InteractionResult {

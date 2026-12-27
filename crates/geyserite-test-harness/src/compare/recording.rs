@@ -81,7 +81,12 @@ impl Recording {
             shown: Vec::new(),
             entities: Tree::default(),
             chunks: BTreeMap::new(),
-            answers: Tree::List(self.answers.drain(..).map(|(command, answer)| Tree::Map(command, vec![("answer".to_owned(), Tree::leaf(answer))])).collect()),
+            answers: Tree::List(
+                self.answers
+                    .drain(..)
+                    .map(|(command, answer)| Tree::Map(command, vec![("answer".to_owned(), Tree::leaf(answer))]))
+                    .collect(),
+            ),
         };
         for (name, packet) in state.history.iter().skip(player.until).filter(|(_, packet)| is_part(&**packet)) {
             if let Some(packet) = packet.as_any().downcast_ref::<LevelChunkPacket>() {
@@ -203,7 +208,11 @@ impl Player {
             // The server throws them to a random place in the block
             let name = format!("item {}", state.item_name(&packet.item_in_hand));
             let (x, y, z) = packet.position;
-            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple((x.floor(), y.floor(), z.floor()))));
+            entity(
+                packet.unique_entity_id,
+                packet.runtime_entity_id,
+                at(&name, tuple((x.floor(), y.floor(), z.floor()))),
+            );
         } else if let Some(packet) = any.downcast_ref::<AddPaintingPacket>() {
             entity(packet.unique_entity_id, packet.runtime_entity_id, at("painting", packet.position));
         } else if let Some(packet) = any.downcast_ref::<ItemComponentPacket>() {
@@ -239,7 +248,9 @@ impl Player {
                 let name = if is_entity {
                     let known = |id: &str| self.entities.get(id).cloned();
                     known(value).or_else(|| (!matches!(&**value, "0" | "-1")).then(|| "<unknown>".to_owned()))
-                } else if field.ends_with("block_runtime_id") || matches!(field, "definition_runtime_id" | "changed_block") {
+                } else if field.ends_with("block_runtime_id")
+                    || matches!(field, "definition_runtime_id" | "changed_block")
+                {
                     value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
                 } else {
                     // Those who can open a vault
@@ -288,11 +299,16 @@ impl Player {
     fn name_metadata(&self, fields: &mut [(String, Tree)]) {
         for (field, value) in fields {
             if field == "flags" {
-                let bits = |field: &str| value.get(field).and_then(Tree::as_leaf).and_then(|it| it.parse::<u128>().ok()).unwrap_or_default();
+                let bits = |field: &str| {
+                    value.get(field).and_then(Tree::as_leaf).and_then(|it| it.parse::<u128>().ok()).unwrap_or_default()
+                };
                 let (known, on) = (bits("known"), bits("on"));
                 let known = (0..EntityFlag::COUNT.min(128)).filter(|bit| known >> bit & 1 == 1);
                 let flags = known.filter_map(|bit| Some((EntityFlag::from_bit_index(bit)?, on >> bit & 1 == 1)));
-                *value = Tree::Map(String::new(), flags.map(|(flag, is_on)| (format!("{flag:?}"), Tree::leaf(is_on))).collect());
+                *value = Tree::Map(
+                    String::new(),
+                    flags.map(|(flag, is_on)| (format!("{flag:?}"), Tree::leaf(is_on))).collect(),
+                );
             } else if let Tree::Map(_, entries) = value {
                 for (id, value) in entries {
                     if let Some(name) = id.parse().ok().and_then(|id: u32| METADATA.get(&id)) {
@@ -417,7 +433,8 @@ fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
 fn sorted_recipes(mut recipes: Vec<Tree>) -> Vec<Tree> {
     for recipe in &mut recipes {
         let is = |field: &str, value: &str| recipe.get(field).and_then(Tree::as_leaf).is_some_and(|it| it == value);
-        let (is_multi, is_stonecutter) = (is("recipe_type", "Multi"), is("tag", "\"stonecutter\"") || is("tag", "stonecutter"));
+        let (is_multi, is_stonecutter) =
+            (is("recipe_type", "Multi"), is("tag", "\"stonecutter\"") || is("tag", "stonecutter"));
         // The others have a random one
         if !is_multi {
             recipe.get_mut("uuid").map(std::mem::take);
@@ -493,7 +510,8 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
         let types: BTreeSet<&str> = java.packets.iter().chain(&rust.packets).map(|(name, _)| *name).collect();
         for packet in types {
             let of = |step: &Step| {
-                let packets = step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect();
+                let packets =
+                    step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect();
                 Tree::List(if UNORDERED.contains(&packet) { sorted_by_name(packets) } else { packets })
             };
             add(packet, diff("", &of(java), &of(rust)));
@@ -555,7 +573,11 @@ fn compare_chunks(java: &Chunks, rust: &Chunks) -> Vec<Difference> {
     differences
 }
 
-fn compare_cells(java: Option<&Cells>, rust: Option<&Cells>, mut different: impl FnMut(usize, Option<u32>, Option<u32>)) {
+fn compare_cells(
+    java: Option<&Cells>,
+    rust: Option<&Cells>,
+    mut different: impl FnMut(usize, Option<u32>, Option<u32>),
+) {
     if java == rust {
         return;
     }

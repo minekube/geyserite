@@ -28,12 +28,7 @@ impl Cape {
     /// - `cape_data`: The raw cape image data in ARGB format
     /// - `failed`: If the cape failed to load
     pub fn new(texture_url: String, cape_id: String, cape_data: Vec<u8>, failed: bool) -> Self {
-        Self {
-            texture_url,
-            cape_id,
-            cape_data,
-            failed,
-        }
+        Self { texture_url, cape_id, cape_data, failed }
     }
 
     /// Create a new cape that loaded successfully

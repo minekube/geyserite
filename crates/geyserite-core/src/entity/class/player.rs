@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, ItemData,
-    MoveMode, MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
+    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, ItemData, MoveMode,
+    MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, GeyserEntity, ServerAttachParrotsEvent};
@@ -19,8 +19,8 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::living::LivingEntity;
 use super::{Cx, EntityClass, Field, Rotation};
 use crate::entity::{
-    base, BedrockAttribute, Entity, EntityApiView, EntityFlag, EquipmentSlot, GeyserAttributeType, JavaEntityType, NetworkEntity, Pose,
-    SpawnContext, Vec3f, ENTITY_DEFINITIONS,
+    base, BedrockAttribute, Entity, EntityApiView, EntityFlag, EquipmentSlot, GeyserAttributeType, JavaEntityType,
+    NetworkEntity, Pose, SpawnContext, Vec3f, ENTITY_DEFINITIONS,
 };
 use crate::geyser::Geyser;
 use crate::inventory::GeyserItemStack;

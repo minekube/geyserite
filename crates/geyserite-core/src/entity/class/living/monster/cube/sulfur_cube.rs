@@ -39,11 +39,7 @@ pub struct SulfurCubeEntity {
 
 impl Default for SulfurCubeEntity {
     fn default() -> Self {
-        Self {
-            parent: AbstractCubeEntity::default(),
-            fuse_ticks: Field::new(-1),
-            shown_fuse_ticks: Field::new(-1),
-        }
+        Self { parent: AbstractCubeEntity::default(), fuse_ticks: Field::new(-1), shown_fuse_ticks: Field::new(-1) }
     }
 }
 

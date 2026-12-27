@@ -195,15 +195,10 @@ impl NonVanillaBlocks {
     /// The states have to come after the ones of vanilla
     ///
     /// Ported from: `CustomBlockRegistryPopulator.populateNonVanilla`
-    pub fn new<'a>(
-        states: impl IntoIterator<Item = &'a dyn JavaBlockState>,
-    ) -> Result<Self, String> {
+    pub fn new<'a>(states: impl IntoIterator<Item = &'a dyn JavaBlockState>) -> Result<Self, String> {
         let vanilla_states = JavaBlock::vanilla_states() as i32;
-        let mut blocks = Self {
-            by_state: BTreeMap::new(),
-            state_by_identifier: HashMap::new(),
-            waterlogged: HashSet::new(),
-        };
+        let mut blocks =
+            Self { by_state: BTreeMap::new(), state_by_identifier: HashMap::new(), waterlogged: HashSet::new() };
         for state in states {
             let (identifier, java_id) = (state.identifier(), state.java_id());
             if java_id < vanilla_states {
@@ -228,9 +223,7 @@ impl NonVanillaBlocks {
                 requires_correct_tool: !state.can_break_with_hand(),
             };
             if blocks.by_state.insert(java_id, block).is_some() {
-                return Err(format!(
-                    "Duplicate runtime ID {java_id} for non vanilla Java block state {identifier}"
-                ));
+                return Err(format!("Duplicate runtime ID {java_id} for non vanilla Java block state {identifier}"));
             }
             blocks.state_by_identifier.insert(identifier.to_string(), java_id);
             if state.waterlogged() {
@@ -521,8 +514,7 @@ impl BlockState {
             Some(state) => state.split_once('[')?,
             None => (state, ""),
         };
-        let block =
-            JavaBlock::by_identifier(identifier).filter(|block| block.identifier == identifier)?;
+        let block = JavaBlock::by_identifier(identifier).filter(|block| block.identifier == identifier)?;
         let mut properties = properties.split_terminator(',');
         let mut index = 0;
         for property in block.properties() {
@@ -596,7 +588,11 @@ impl std::fmt::Display for BlockState {
             write!(f, "{separator}{name}={}", self.value(name).unwrap_or_default())?;
             separator = ',';
         }
-        if separator == '[' { Ok(()) } else { write!(f, "]") }
+        if separator == '[' {
+            Ok(())
+        } else {
+            write!(f, "]")
+        }
     }
 }
 
@@ -736,13 +732,14 @@ mod tests {
         let arguments = numbers_of(|(block, _)| block.argument.as_ref());
         let items = numbers_of(|(block, _)| block.item.as_ref());
         let push_reactions = numbers_of(|(_, breaking)| breaking.push_reaction.as_ref());
-        let entities = blocks.iter().map(|(block, _)| {
-            block.entity.as_ref().map_or(0, |name| block_entity_type(name) as usize + 1)
-        });
+        let entities = blocks
+            .iter()
+            .map(|(block, _)| block.entity.as_ref().map_or(0, |name| block_entity_type(name) as usize + 1));
         let class = |class| BlockClass::ALL.iter().position(|it| *it == class).unwrap();
-        let states = blocks.iter().enumerate().flat_map(|(id, (block, _))| {
-            repeat_n(id, block.states.iter().map(|(_, values)| values.len()).product())
-        });
+        let states = blocks
+            .iter()
+            .enumerate()
+            .flat_map(|(id, (block, _))| repeat_n(id, block.states.iter().map(|(_, values)| values.len()).product()));
         // In the order of `part`
         let table = making::parts([
             making::parts(texts.parts),
@@ -773,7 +770,8 @@ mod tests {
             assert_eq!((block.id(), block.registry_id()), (expected.id.as_str(), id));
             assert_eq!(block.identifier(), format!("minecraft:{}", expected.id));
 
-            let properties = block.properties().map(|it| (it.name().to_string(), it.values().map(str::to_string).collect()));
+            let properties =
+                block.properties().map(|it| (it.name().to_string(), it.values().map(str::to_string).collect()));
             assert_eq!(properties.collect::<Vec<_>>(), expected.states, "{}", expected.id);
             let states: Vec<_> = block.states().map(|state| state.java_id()).collect();
             let count: usize = expected.states.iter().map(|(_, values)| values.len()).product();
@@ -815,9 +813,8 @@ mod tests {
             JavaBlock::all().iter().flat_map(JavaBlock::states).map(|it| it.to_string()).collect();
         assert_eq!(states[0], "minecraft:air");
         assert_eq!(states[8], "minecraft:grass_block[snowy=true]");
-        let sorted_by_id = states.iter().enumerate().all(|(id, name)| {
-            BlockState::from_java_id(id as i32).to_string() == *name
-        });
+        let sorted_by_id =
+            states.iter().enumerate().all(|(id, name)| BlockState::from_java_id(id as i32).to_string() == *name);
         assert!(sorted_by_id);
         assert!(BlockState::from_java_id(i32::MAX).block().is_none());
         assert!(BlockState::from_java_id(-1).block().is_none());

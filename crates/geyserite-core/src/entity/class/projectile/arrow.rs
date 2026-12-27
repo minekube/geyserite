@@ -41,11 +41,19 @@ impl EntityClass for AbstractArrowEntity {
     fn set_head_yaw(&self, _cx: Cx, _head_yaw: f32) {}
 
     fn gravity(&self, cx: Cx) -> f32 {
-        if cx.flag(EntityFlag::HasGravity) { 0.05 } else { 0.0 }
+        if cx.flag(EntityFlag::HasGravity) {
+            0.05
+        } else {
+            0.0
+        }
     }
 
     fn drag(&self, cx: Cx) -> f32 {
-        if cx.class().is_in_water(cx) { 0.6 } else { 0.99 }
+        if cx.class().is_in_water(cx) {
+            0.6
+        } else {
+            0.99
+        }
     }
 }
 

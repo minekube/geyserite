@@ -163,7 +163,17 @@ mod tests {
             let (mut rtc, unsent) = build(config, now);
             let address = SocketAddr::from(([127, 0, 0, 1], port));
             rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-            Self { rtc, unsent, address, received: 0, is_open: false, most_unsent: 0, to_send: Vec::new(), sent: 0, lost: 0 }
+            Self {
+                rtc,
+                unsent,
+                address,
+                received: 0,
+                is_open: false,
+                most_unsent: 0,
+                to_send: Vec::new(),
+                sent: 0,
+                lost: 0,
+            }
         }
 
         fn meet(&mut self, other: &mut Self, opens: bool) {

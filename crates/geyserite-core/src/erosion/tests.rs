@@ -196,8 +196,7 @@ async fn without_the_plugin_everything_is_done_at_once() {
 async fn only_floodgate_allows_a_handshake() {
     Geyser::init(Default::default(), None);
     let session = session().await;
-    let packet =
-        ClientboundCustomPayloadPacket { channel: PLUGIN_MESSAGE.into(), data: HANDSHAKE.encode().into() };
+    let packet = ClientboundCustomPayloadPacket { channel: PLUGIN_MESSAGE.into(), data: HANDSHAKE.encode().into() };
     JavaCustomPayloadTranslator.translate(&session, packet);
     assert!(!session.erosion().is_active());
     assert!(session.sent_java_packets.lock().is_empty());
@@ -208,10 +207,7 @@ async fn the_handshake_is_answered_with_who_we_are() {
     let session = session().await;
     reply(&session, HANDSHAKE);
     let java_protocol_version = crate::network::protocol::java_protocol_version();
-    assert_eq!(
-        requests(&session),
-        [BackendboundPacket::Initialize { uuid: PLAYER, java_protocol_version }]
-    );
+    assert_eq!(requests(&session), [BackendboundPacket::Initialize { uuid: PLAYER, java_protocol_version }]);
     settle(&session).await;
     // The server knows the blocks better
     assert!(is_air(&session, (8, 63, 8)));
@@ -378,9 +374,8 @@ async fn failed_lookups_give_air_or_cancel_the_task() {
     reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 1 });
     assert_eq!(single.await.unwrap(), Some(0));
 
-    let batch = spawn(&session, |session| {
-        session.get_blocks_at(&mut BlockPositionIterator::from_min_max(0, 0, 0, 1, 1, 1))
-    });
+    let batch =
+        spawn(&session, |session| session.get_blocks_at(&mut BlockPositionIterator::from_min_max(0, 0, 0, 1, 1, 1)));
     next_requests(&session).await;
     reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 0 });
     assert_eq!(batch.await.unwrap(), None);
@@ -480,12 +475,8 @@ async fn the_last_words_of_the_server_are_heard() {
 async fn the_time_goes_on_if_a_tick_is_cancelled() {
     let session = session_with_erosion().await;
     // A piston which is done, so the tick has to look up which blocks it moved
-    let mut piston = crate::session::cache::PistonState::new(
-        (6, 64, 8),
-        crate::level::physics::Direction::East,
-        false,
-        true,
-    );
+    let mut piston =
+        crate::session::cache::PistonState::new((6, 64, 8), crate::level::physics::Direction::East, false, true);
     piston.attached_blocks.insert((20, 64, 8), stone());
     piston.placed_final_blocks = false;
     session.piston_cache().write().set_piston((6, 64, 8), piston);
@@ -509,9 +500,8 @@ async fn waiting_threads_do_not_keep_the_answer_away() {
         session.get_block_at(1, 2, 3)
     });
     let request = next_requests(&session).await;
-    let others: Vec<_> = (0..4)
-        .map(|_| spawn(&session, |session| session.piston_cache().read().has_active_pistons()))
-        .collect();
+    let others: Vec<_> =
+        (0..4).map(|_| spawn(&session, |session| session.piston_cache().read().has_active_pistons())).collect();
     tokio::time::sleep(Duration::from_millis(20)).await;
     // The answer comes from a task, like the packets of the server
     let server = tokio::spawn({

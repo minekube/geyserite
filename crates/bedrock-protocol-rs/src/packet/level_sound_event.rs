@@ -120,11 +120,7 @@ impl VersionedPacket for LevelSoundEventPacket {
         };
 
         let fire_at_position = if version >= 975 && buf.read_bool()? {
-            Some(Vector3f {
-                x: buf.read_float_le()?,
-                y: buf.read_float_le()?,
-                z: buf.read_float_le()?,
-            })
+            Some(Vector3f { x: buf.read_float_le()?, y: buf.read_float_le()?, z: buf.read_float_le()? })
         } else {
             None
         };
@@ -161,12 +157,15 @@ fn numeric_id(sound: u32, version: i32) -> Result<u32, ProtocolError> {
 }
 
 fn from_numeric_id(id: u32, version: i32) -> u32 {
-    if id == undefined_id(version) { sound_events::UNDEFINED } else { id }
+    if id == undefined_id(version) {
+        sound_events::UNDEFINED
+    } else {
+        id
+    }
 }
 
 fn wire_name(id: u32) -> Result<&'static str, ProtocolError> {
-    sound_events::wire_name(id)
-        .ok_or_else(|| ProtocolError::SerializeError(format!("unknown sound event ID {id}")))
+    sound_events::wire_name(id).ok_or_else(|| ProtocolError::SerializeError(format!("unknown sound event ID {id}")))
 }
 
 fn from_wire_name(name: &str) -> Result<u32, ProtocolError> {
@@ -177,11 +176,7 @@ fn from_wire_name(name: &str) -> Result<u32, ProtocolError> {
 impl LevelSoundEventPacket {
     /// Create a new level sound event packet
     pub fn new(sound: u32, position: Vector3f) -> Self {
-        Self {
-            sound,
-            position,
-            ..Default::default()
-        }
+        Self { sound, position, ..Default::default() }
     }
 
     /// Create a sound event at a position
@@ -225,10 +220,7 @@ mod version_tests {
 
     #[test]
     fn v1001_writes_the_sound_serialize_name() {
-        let packet = LevelSoundEventPacket::new(
-            sound_events::ABSORB_BLOCK,
-            Vector3f::new(1.0, 2.0, 3.0),
-        );
+        let packet = LevelSoundEventPacket::new(sound_events::ABSORB_BLOCK, Vector3f::new(1.0, 2.0, 3.0));
         let mut bytes = BytesMut::new();
         packet.serialize(&mut bytes, 1001).unwrap();
         assert_eq!(bytes[0], "absorb_block".len() as u8);

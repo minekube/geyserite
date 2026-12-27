@@ -21,7 +21,9 @@ impl CamelVehicleComponent {
     pub const STANDING_TICKS: i64 = 52;
     pub const DASH_TICKS: u64 = 55;
 
-    pub fn start_dash_cooldown(&mut self, ticks: u64) { self.dash_tick = ticks + Self::DASH_TICKS; }
+    pub fn start_dash_cooldown(&mut self, ticks: u64) {
+        self.dash_tick = ticks + Self::DASH_TICKS;
+    }
 
     pub fn is_stationary(&self, game_ticks: i64) -> bool {
         self.last_pose_tick < 0 || game_ticks < self.last_pose_tick + Self::STANDING_TICKS

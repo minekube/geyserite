@@ -41,11 +41,7 @@ pub(super) struct SkinConversionWatcher {
 }
 
 impl SkinConversionWatcher {
-    pub fn start(
-        url: String,
-        errors: Arc<ConnectionErrorLog>,
-        mut closed: watch::Receiver<bool>,
-    ) -> Self {
+    pub fn start(url: String, errors: Arc<ConnectionErrorLog>, mut closed: watch::Receiver<bool>) -> Self {
         #[expect(clippy::disallowed_methods, reason = "one skin for each login")]
         let (to_watch, mut watched) = mpsc::unbounded_channel();
         tokio::spawn(async move {
@@ -355,9 +351,7 @@ impl Watcher {
     /// them.
     fn remove_left_players(&mut self) {
         self.pending.retain(|_, pending| {
-            pending.waiting.retain(|session| {
-                session.upgrade().is_some_and(|session| !session.is_closed())
-            });
+            pending.waiting.retain(|session| session.upgrade().is_some_and(|session| !session.is_closed()));
             !pending.waiting.is_empty()
         });
     }
@@ -385,10 +379,8 @@ mod tests {
     async fn watches_everything_again_after_the_connection_was_lost() {
         let api = MockApi::start().await;
         let closed = watch::Sender::new(false);
-        let watcher =
-            SkinConversionWatcher::start(api.url("ws"), Arc::default(), closed.subscribe());
-        let (first, second, gone) =
-            (player(None, &[]).await, player(None, &[]).await, player(None, &[]).await);
+        let watcher = SkinConversionWatcher::start(api.url("ws"), Arc::default(), closed.subscribe());
+        let (first, second, gone) = (player(None, &[]).await, player(None, &[]).await, player(None, &[]).await);
         watcher.watch(1, "a".to_string(), &first);
         watcher.watch(2, "b".to_string(), &gone);
         let mut socket = api.websocket().await;
@@ -401,8 +393,7 @@ mod tests {
         socket.close(1001).await;
         let mut socket = api.websocket().await;
         assert_eq!(tickets(socket.receive().await), ["a", "c"]);
-        let converted =
-            |skin_id| json!({ "skinId": skin_id, "status": "converted", "skin": skin("java") });
+        let converted = |skin_id| json!({ "skinId": skin_id, "status": "converted", "skin": skin("java") });
         socket.send(json!({ "type": "state", "skins": [converted(1), converted(3)] })).await;
         assert_eq!(next_skins(&first).await, ["java"]);
         assert_eq!(next_skins(&second).await, ["java"]);

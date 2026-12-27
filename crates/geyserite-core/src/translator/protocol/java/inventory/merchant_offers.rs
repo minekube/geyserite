@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::{ContainerType as BedrockContainerType, SetEntityDataPacket, UpdateTradePacket};
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
-pub use geyserite_protocol_java::packets::ClientboundMerchantOffersPacket;
 use geyserite_protocol_java::packets::clientbound::TradeItemCost;
+pub use geyserite_protocol_java::packets::ClientboundMerchantOffersPacket;
 use geyserite_protocol_java::packets::{ItemStackJava, VillagerTradeOffer};
 use nbtx::{FieldType, Value};
 
@@ -28,8 +28,7 @@ impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTra
         };
         let is_merchant = {
             let inventory = holder.inventory();
-            inventory.container_type() == Some(ContainerType::Merchant)
-                && inventory.java_id() == packet.container_id
+            inventory.container_type() == Some(ContainerType::Merchant) && inventory.java_id() == packet.container_id
         };
         if !is_merchant {
             return;
@@ -52,11 +51,7 @@ fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {
 /// Shows the trades, which opens the window.
 ///
 /// Ported from: `JavaMerchantOffersTranslator.openMerchant`
-pub fn open_merchant(
-    session: &GeyserSession,
-    holder: &InventoryHolder,
-    packet: ClientboundMerchantOffersPacket,
-) {
+pub fn open_merchant(session: &GeyserSession, holder: &InventoryHolder, packet: ClientboundMerchantOffersPacket) {
     let (villager, title) = {
         let inventory = holder.inventory();
         (inventory.holder_id(), inventory.title().to_string())
@@ -64,8 +59,7 @@ pub fn open_merchant(
 
     // Update the metadata of the fake villager to match with the window information. The level of
     // wandering traders isn't shown
-    let (tier, max_tier) =
-        if packet.show_progress { (packet.villager_level - 1, 4) } else { (0, 0) };
+    let (tier, max_tier) = if packet.show_progress { (packet.villager_level - 1, 4) } else { (0, 0) };
     let mut metadata = EntityDataMap::new();
     for (id, value) in [
         (entity_data_id::TRADE_TIER, tier),
@@ -130,15 +124,9 @@ pub fn open_merchant(
     inventory.merchant.trades = packet.offers;
 }
 
-fn trade_tag(
-    session: &GeyserSession,
-    index: usize,
-    trade: &VillagerTradeOffer,
-    villager_level: i32,
-) -> Value {
-    let cost = |cost: &TradeItemCost| {
-        GeyserItemStack::with_data_components(cost.item_id, cost.count, cost.components.clone())
-    };
+fn trade_tag(session: &GeyserSession, index: usize, trade: &VillagerTradeOffer, villager_level: i32) -> Value {
+    let cost =
+        |cost: &TradeItemCost| GeyserItemStack::with_data_components(cost.item_id, cost.count, cost.components.clone());
     let cost_a = cost(&trade.cost_a);
     let cost_b = trade.cost_b.as_ref().map_or(GeyserItemStack::EMPTY, cost);
     let price_a = adjusted_price(
@@ -237,16 +225,8 @@ mod tests {
         );
         let trade = VillagerTradeOffer {
             cost_a: TradeItemCost { item_id: id("minecraft:emerald"), count: 60, components },
-            result: ItemStackJava {
-                item_id: id("minecraft:bread"),
-                count: 6,
-                data_components: DataComponents::new(),
-            },
-            cost_b: Some(TradeItemCost {
-                item_id: id("minecraft:stick"),
-                count: 2,
-                components: DataComponents::new(),
-            }),
+            result: ItemStackJava { item_id: id("minecraft:bread"), count: 6, data_components: DataComponents::new() },
+            cost_b: Some(TradeItemCost { item_id: id("minecraft:stick"), count: 2, components: DataComponents::new() }),
             out_of_stock: false,
             uses: 1,
             max_uses: 12,

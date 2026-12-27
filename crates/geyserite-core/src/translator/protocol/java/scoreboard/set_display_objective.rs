@@ -31,11 +31,7 @@ impl PacketTranslator<ClientboundSetDisplayObjectivePacket> for JavaSetDisplayOb
     }
 }
 
-pub(crate) fn log_display_objective(
-    position: impl Debug,
-    objective_len: usize,
-    cleared: bool,
-) {
+pub(crate) fn log_display_objective(position: impl Debug, objective_len: usize, cleared: bool) {
     tracing::debug!("Display objective position={position:?} objective_len={objective_len} cleared={cleared}");
 }
 

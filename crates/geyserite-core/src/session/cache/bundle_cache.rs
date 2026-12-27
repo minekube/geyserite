@@ -27,20 +27,12 @@ pub struct BundleData {
 impl BundleData {
     /// Create empty bundle data
     pub fn new() -> Self {
-        Self {
-            contents: Vec::new(),
-            bundle_id: -1,
-            fresh_from_server: true,
-        }
+        Self { contents: Vec::new(), bundle_id: -1, fresh_from_server: true }
     }
 
     /// Create bundle data from item contents
     pub fn with_contents(contents: Vec<GeyserItemStack>) -> Self {
-        Self {
-            contents,
-            bundle_id: -1,
-            fresh_from_server: true,
-        }
+        Self { contents, bundle_id: -1, fresh_from_server: true }
     }
 
     /// Get the bundle ID
@@ -102,20 +94,13 @@ pub struct BundleCache {
 impl BundleCache {
     /// Create a new bundle cache
     pub fn new() -> Self {
-        Self {
-            next_bundle_id: 0,
-            release_tick: -1,
-        }
+        Self { next_bundle_id: 0, release_tick: -1 }
     }
 
     /// Gives a bundle the client doesn't know yet, and all of its contents, their IDs.
     ///
     /// Ported from: `BundleCache.markNewBundle`
-    pub fn mark_new_bundle(
-        &mut self,
-        bundle_data: Option<&mut BundleData>,
-        next_net_id: &mut dyn FnMut() -> i32,
-    ) {
+    pub fn mark_new_bundle(&mut self, bundle_data: Option<&mut BundleData>, next_net_id: &mut dyn FnMut() -> i32) {
         let Some(data) = bundle_data else {
             return;
         };
@@ -181,10 +166,7 @@ mod tests {
 
     #[test]
     fn test_bundle_data_with_contents() {
-        let items = vec![
-            GeyserItemStack::new(1, 32),
-            GeyserItemStack::new(2, 64),
-        ];
+        let items = vec![GeyserItemStack::new(1, 32), GeyserItemStack::new(2, 64)];
         let data = BundleData::with_contents(items);
         assert_eq!(data.contents().len(), 2);
     }
@@ -228,7 +210,7 @@ mod tests {
 
         cache.await_release(100);
         assert!(!cache.tick(100)); // Not yet
-        assert!(cache.tick(101));  // Now release
+        assert!(cache.tick(101)); // Now release
         assert!(!cache.tick(102)); // Already released
     }
 }

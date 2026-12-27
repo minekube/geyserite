@@ -28,7 +28,11 @@ impl Family {
     pub const ALL: [Self; 2] = [Self::V4, Self::V6];
 
     pub fn of(address: IpAddr) -> Self {
-        if address.is_ipv4() { Self::V4 } else { Self::V6 }
+        if address.is_ipv4() {
+            Self::V4
+        } else {
+            Self::V6
+        }
     }
 
     pub fn number(self) -> u8 {

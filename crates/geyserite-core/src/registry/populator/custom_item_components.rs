@@ -5,15 +5,11 @@
 use bedrock_protocol_rs::packet::{ItemDefinition, ItemVersion};
 use geyserite_api::item::custom::v2::component::geyser;
 use geyserite_api::{
-    CreativeCategory, CustomRenderOffsets, Hand, Identifier, ItemConditionPredicate, Offset,
-    OffsetXYZ, OldCustomItem,
+    CreativeCategory, CustomRenderOffsets, Hand, Identifier, ItemConditionPredicate, Offset, OffsetXYZ, OldCustomItem,
 };
-use geyserite_protocol_java::data::component::{
-    AttackRange, EquipmentSlot, Equippable, KineticWeaponCondition,
-};
+use geyserite_protocol_java::data::component::{AttackRange, EquipmentSlot, Equippable, KineticWeaponCondition};
 use geyserite_protocol_java::data::{
-    AttributeModifierOperation, AttributeType, DataComponentType, DataComponentValue,
-    EquipmentSlotGroup,
+    AttributeModifierOperation, AttributeType, DataComponentType, DataComponentValue, EquipmentSlotGroup,
 };
 use valence_nbt::{Compound, List, Value};
 
@@ -96,8 +92,7 @@ impl CustomItemContext {
             components.insert("minecraft:damage", nbt! { "value": *damage as i8 });
         }
 
-        let can_destroy =
-            component!(self, Tool).is_none_or(|tool| tool.can_destroy_blocks_in_creative);
+        let can_destroy = component!(self, Tool).is_none_or(|tool| tool.can_destroy_blocks_in_creative);
         properties.insert("can_destroy_in_creative", can_destroy);
         components.insert("minecraft:can_destroy_in_creative", nbt! { "value": can_destroy });
 
@@ -191,10 +186,8 @@ impl CustomItemContext {
         components.insert("minecraft:max_stack_size", nbt! { "value": stack_size as i8 });
 
         let max_damage = self.number(DataComponentType::MaxDamage).unwrap_or(0);
-        let is_unbreakable = definition
-            .predicates()
-            .iter()
-            .any(|predicate| predicate.is_equal(&ItemConditionPredicate::Unbreakable));
+        let is_unbreakable =
+            definition.predicates().iter().any(|predicate| predicate.is_equal(&ItemConditionPredicate::Unbreakable));
         if max_damage > 0 && !is_unbreakable {
             let durability = nbt! {
                 "damage_chance": nbt! { "max": 1, "min": 1 },
@@ -219,8 +212,7 @@ impl CustomItemContext {
             components.insert("render_offsets", render_offsets);
         }
         let options = self.definition.bedrock_options();
-        let protection =
-            options.explicit_protection_value().unwrap_or_else(|| self.protection(equippable.slot));
+        let protection = options.explicit_protection_value().unwrap_or_else(|| self.protection(equippable.slot));
         let wearable = nbt! { "slot": slot, "protection": protection };
         components.insert("minecraft:wearable", wearable);
     }
@@ -376,8 +368,8 @@ impl CustomItemContext {
             let duration = consume.map_or(DEFAULT_ITEM_USE_DURATION, |(seconds, _)| seconds);
             // In ticks, unlike the one of the component
             properties.insert("use_duration", (duration * 20.0) as i32);
-            let speed = component!(self, UseEffects)
-                .map_or(DEFAULT_SPEED_MULTIPLIER, |effects| effects.speed_multiplier);
+            let speed =
+                component!(self, UseEffects).map_or(DEFAULT_SPEED_MULTIPLIER, |effects| effects.speed_multiplier);
             let mut modifiers = nbt! { "movement_modifier": speed, "use_duration": duration };
             if let Some(sound) = kinetic.and_then(|weapon| weapon.sound.as_ref()) {
                 modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.into_owned());
@@ -393,9 +385,7 @@ impl CustomItemContext {
         let block_placer = match own.get(&geyser::block_placer()) {
             Some(placer) => Some((placer.block.to_string(), placer.use_block_icon)),
             None => match mapping.map_or("", |mapping| mapping.vanilla_bedrock_identifier) {
-                "minecraft:fire_charge" | "minecraft:flint_and_steel" => {
-                    Some(("minecraft:fire".to_string(), false))
-                }
+                "minecraft:fire_charge" | "minecraft:flint_and_steel" => Some(("minecraft:fire".to_string(), false)),
                 block if mapping.is_some_and(|mapping| mapping.default_block_state_id != 0) => {
                     Some((block.to_string(), false))
                 }
@@ -468,22 +458,17 @@ fn render_offsets(offsets: &CustomRenderOffsets) -> Compound {
         let parts = parts.into_iter().filter_map(|(key, part)| Some((key.to_string(), part?)));
         Some(Compound::from_iter(parts)).filter(|parts| !parts.is_empty())
     }
-    let xyz = |xyz: &Option<OffsetXYZ>| {
-        xyz.map(|OffsetXYZ { x, y, z }| List::Float(vec![x, y, z]).into())
-    };
+    let xyz = |xyz: &Option<OffsetXYZ>| xyz.map(|OffsetXYZ { x, y, z }| List::Float(vec![x, y, z]).into());
     let offset = |offset: &Option<Offset>| {
         let Offset { position, rotation, scale } = offset.as_ref()?;
-        let values =
-            [("position", xyz(position)), ("rotation", xyz(rotation)), ("scale", xyz(scale))];
+        let values = [("position", xyz(position)), ("rotation", xyz(rotation)), ("scale", xyz(scale))];
         parts(values).map(Value::from)
     };
     let hand = |hand: &Option<Hand>| {
         let Hand { first_person, third_person } = hand.as_ref()?;
-        parts([("first_person", offset(first_person)), ("third_person", offset(third_person))])
-            .map(Value::from)
+        parts([("first_person", offset(first_person)), ("third_person", offset(third_person))]).map(Value::from)
     };
-    parts([("main_hand", hand(&offsets.main_hand)), ("off_hand", hand(&offsets.offhand))])
-        .unwrap_or_default()
+    parts([("main_hand", hand(&offsets.main_hand)), ("off_hand", hand(&offsets.offhand))]).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -503,15 +488,12 @@ mod tests {
         let mapping = mappings.get_by_identifier(java_item).unwrap();
         let item = mappings.custom_items(mapping.java_id).unwrap().iter().next().unwrap();
         let definition = item.definition.clone();
-        CustomItemContext::new(definition, mapping, item.runtime_id, protocol)
-            .unwrap()
-            .component_nbt()
+        CustomItemContext::new(definition, mapping, item.runtime_id, protocol).unwrap().component_nbt()
     }
 
     /// The components of an item of the second format, which is only a bit different from Java's
     fn components_of(java_item: &str, components: serde_json::Value) -> Compound {
-        let item =
-            json!({ "bedrock_identifier": "test", "model": "test", "components": components });
+        let item = json!({ "bedrock_identifier": "test", "model": "test", "components": components });
         nbt_of(java_item, 2, item, DEFAULT_BEDROCK_PROTOCOL)
     }
 
@@ -629,8 +611,7 @@ mod tests {
     #[test]
     fn spears_are_used_as_in_java() {
         let nbt = components_of("minecraft:iron_spear", json!({}));
-        let kinetic =
-            |name| get(&nbt, &["minecraft:kinetic_weapon", "minecraft:kinetic_weapon", name]);
+        let kinetic = |name| get(&nbt, &["minecraft:kinetic_weapon", "minecraft:kinetic_weapon", name]);
         assert_eq!(kinetic("damage_multiplier"), Some(0.95f32.into()));
         for condition in ["damage_conditions", "knockback_conditions", "dismount_conditions"] {
             assert!(kinetic(condition).is_some(), "{condition}");
@@ -741,9 +722,7 @@ mod tests {
         assert!(get(&snowball, &["minecraft:projectile"]).is_some());
 
         // Java's oak door places a block, fire charges place fire
-        let block = |item| {
-            get(&components_of(item, json!({})), &["minecraft:block_placer", "block"])
-        };
+        let block = |item| get(&components_of(item, json!({})), &["minecraft:block_placer", "block"]);
         assert_eq!(block("minecraft:oak_door"), Some("minecraft:wooden_door".into()));
         assert_eq!(block("minecraft:fire_charge"), Some("minecraft:fire".into()));
         assert_eq!(block("minecraft:stick"), None);
@@ -761,9 +740,7 @@ mod tests {
         let definition = Box::new(builder).build().unwrap();
         let mappings = mappings_with(&[], DEFAULT_BEDROCK_PROTOCOL);
         let mapping = mappings.get_by_identifier("minecraft:oak_door").unwrap();
-        let nbt = CustomItemContext::new(definition, mapping, 1, DEFAULT_BEDROCK_PROTOCOL)
-            .unwrap()
-            .component_nbt();
+        let nbt = CustomItemContext::new(definition, mapping, 1, DEFAULT_BEDROCK_PROTOCOL).unwrap().component_nbt();
         let placer = |name| get(&nbt, &["minecraft:block_placer", name]);
         assert_eq!(placer("block"), Some("my_pack:door".into()));
         assert_eq!(placer("canUseBlockAsIcon"), Some(true.into()));

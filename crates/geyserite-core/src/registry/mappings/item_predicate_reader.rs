@@ -13,9 +13,8 @@ use super::util::node_reader::{
     boolean, double, identifier, index, non_empty_string, one_of, string, MappingResult, Node,
 };
 use crate::item::{
-    GeyserChargeTypePredicate, GeyserDimensionPredicate, GeyserFlagPredicate,
-    GeyserHasComponentPredicate, GeyserRangeDispatchPredicate, GeyserStringPredicate,
-    GeyserTrimMaterialPredicate,
+    GeyserChargeTypePredicate, GeyserDimensionPredicate, GeyserFlagPredicate, GeyserHasComponentPredicate,
+    GeyserRangeDispatchPredicate, GeyserStringPredicate, GeyserTrimMaterialPredicate,
 };
 
 #[derive(Clone, Copy)]
@@ -55,8 +54,7 @@ const RANGE_DISPATCH_PROPERTIES: &[(&str, RangeDispatchProperty)] = &[
     ("custom_model_data", RangeDispatchProperty::CustomModelData),
 ];
 
-const CHARGE_TYPES: &[(&str, ChargeType)] =
-    &[("arrow", ChargeType::Arrow), ("rocket", ChargeType::Rocket)];
+const CHARGE_TYPES: &[(&str, ChargeType)] = &[("arrow", ChargeType::Arrow), ("rocket", ChargeType::Rocket)];
 
 /// Ported from: `SingleDefinitionReader.readPredicate`
 pub fn read_predicate(value: &Value, definition: &Node) -> MappingResult<ItemPredicateRef> {
@@ -72,15 +70,12 @@ pub fn read_predicate(value: &Value, definition: &Node) -> MappingResult<ItemPre
 }
 
 fn read_condition(node: &Node) -> MappingResult<ItemPredicateRef> {
-    let property =
-        node.required("property", one_of("ItemConditionProperty", CONDITION_PROPERTIES))?;
+    let property = node.required("property", one_of("ItemConditionProperty", CONDITION_PROPERTIES))?;
     let negated = !node.optional("expected", boolean)?.unwrap_or(true);
     Ok(match property {
         ConditionProperty::Condition(condition) if negated => condition.negate(),
         ConditionProperty::Condition(condition) => Arc::new(condition),
-        ConditionProperty::CustomModelData => {
-            Arc::new(GeyserFlagPredicate { index: read_index(node)?, negated })
-        }
+        ConditionProperty::CustomModelData => Arc::new(GeyserFlagPredicate { index: read_index(node)?, negated }),
         ConditionProperty::HasComponent => {
             let component = node.required("component", identifier)?;
             Arc::new(GeyserHasComponentPredicate { component, negated })
@@ -113,15 +108,13 @@ fn read_match(node: &Node) -> MappingResult<ItemPredicateRef> {
 }
 
 fn read_range_dispatch(node: &Node) -> MappingResult<ItemPredicateRef> {
-    let property =
-        node.required("property", one_of("ItemRangeDispatchProperty", RANGE_DISPATCH_PROPERTIES))?;
+    let property = node.required("property", one_of("ItemRangeDispatchProperty", RANGE_DISPATCH_PROPERTIES))?;
     let index = match property {
         RangeDispatchProperty::CustomModelData => read_index(node)?,
         _ => 0,
     };
     // Java's resource packs scale the value of the item, here it is the threshold
-    let threshold =
-        node.required("threshold", double)? / node.optional("scale", double)?.unwrap_or(1.0);
+    let threshold = node.required("threshold", double)? / node.optional("scale", double)?.unwrap_or(1.0);
     let normalized = match property {
         RangeDispatchProperty::Damage | RangeDispatchProperty::Count => {
             node.optional("normalize", boolean)?.unwrap_or(false)
@@ -130,9 +123,7 @@ fn read_range_dispatch(node: &Node) -> MappingResult<ItemPredicateRef> {
     };
     // The threshold has the type of the value it is compared with
     let threshold = match property {
-        RangeDispatchProperty::Damage | RangeDispatchProperty::Count if !normalized => {
-            f64::from(threshold as i32)
-        }
+        RangeDispatchProperty::Damage | RangeDispatchProperty::Count if !normalized => f64::from(threshold as i32),
         RangeDispatchProperty::CustomModelData => f64::from(threshold as f32),
         _ => threshold,
     };

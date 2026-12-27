@@ -40,10 +40,10 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         );
         let position = Vec3f::new(x as f32, y as f32, z as f32);
         let has_relative = relatives.is_x_relative() || relatives.is_y_relative() || relatives.is_z_relative();
-        let interpolate = (entity.is_living_entity() || has_relative)
-            && current.distance_squared(position) < 4096.0_f32 * 4096.0;
-        let new_pitch = (packet.x_rot + if relatives.is_x_rot_relative() { entity.base().pitch() } else { 0.0 })
-            .clamp(-90.0, 90.0);
+        let interpolate =
+            (entity.is_living_entity() || has_relative) && current.distance_squared(position) < 4096.0_f32 * 4096.0;
+        let new_pitch =
+            (packet.x_rot + if relatives.is_x_rot_relative() { entity.base().pitch() } else { 0.0 }).clamp(-90.0, 90.0);
         let new_yaw = packet.y_rot + if relatives.is_y_rot_relative() { entity.base().yaw() } else { 0.0 };
         let last_pitch = entity.base().pitch();
         let last_yaw = entity.base().yaw();
@@ -69,9 +69,15 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);
         let old_motion = entity.base().motion();
-        if relatives.is_delta_x_relative() { motion.x += old_motion.x; }
-        if relatives.is_delta_y_relative() { motion.y += old_motion.y; }
-        if relatives.is_delta_z_relative() { motion.z += old_motion.z; }
+        if relatives.is_delta_x_relative() {
+            motion.x += old_motion.x;
+        }
+        if relatives.is_delta_y_relative() {
+            motion.y += old_motion.y;
+        }
+        if relatives.is_delta_z_relative() {
+            motion.z += old_motion.z;
+        }
         if relatives.is_rotate_delta() {
             motion = x_y_rot(motion, java_radians(last_pitch - new_pitch), java_radians(last_yaw - new_yaw));
         }
@@ -98,8 +104,16 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
     }
 }
 
-impl JavaTeleportEntityTranslator { pub fn new() -> Self { Self } }
-impl Default for JavaTeleportEntityTranslator { fn default() -> Self { Self::new() } }
+impl JavaTeleportEntityTranslator {
+    pub fn new() -> Self {
+        Self
+    }
+}
+impl Default for JavaTeleportEntityTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -117,11 +131,7 @@ mod tests {
     /// The client can not have this exactly, but the server has to get it back
     const FAR: f64 = 1_000_000.3;
 
-    fn teleport(
-        session: &GeyserSession,
-        (x, y, z): (f64, f64, f64),
-        relatives: u32,
-    ) -> Vec<(i32, Bytes)> {
+    fn teleport(session: &GeyserSession, (x, y, z): (f64, f64, f64), relatives: u32) -> Vec<(i32, Bytes)> {
         let packet = ClientboundTeleportEntityPacket {
             id: ENTITY,
             x,
@@ -173,8 +183,7 @@ mod tests {
         session.player_entity().set_removed_player_vehicle_id(Some(ENTITY));
         let sent = teleport(&session, (FAR, 70.0, 2.5), 0);
         let expected = encoded(|buf| {
-            ServerboundMovePlayerPosRotPacket::new(FAR, 70.0, 2.5, 90.0, 0.0, false, false)
-                .encode(buf);
+            ServerboundMovePlayerPosRotPacket::new(FAR, 70.0, 2.5, 90.0, 0.0, false, false).encode(buf);
         });
         assert_eq!(sent, [(ServerboundMovePlayerPosRotPacket::PACKET_ID, expected)]);
         assert_eq!(session.player_entity().position(), Vec3f::new(FAR as f32, 70.0, 2.5));

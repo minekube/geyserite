@@ -28,7 +28,8 @@ mod tests {
 
     #[test]
     fn honey_does_not_weaken_the_jump_boost_effect() {
-        let horse = HorseVehicleComponent { horse_jump_strength: 0.7, effect_jump_boost: 2, allow_stand_sliding: false };
+        let horse =
+            HorseVehicleComponent { horse_jump_strength: 0.7, effect_jump_boost: 2, allow_stand_sliding: false };
         assert!((horse.jump_velocity(0.5) - 0.55).abs() < 1e-6);
     }
 }

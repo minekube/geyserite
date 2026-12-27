@@ -29,11 +29,7 @@ impl ConnectionRequestEvent {
     /// * `ip` - The IP address of the client attempting to connect
     /// * `proxy_ip` - The IP address of the proxy handling the connection (if any)
     pub fn new(ip: SocketAddr, proxy_ip: Option<SocketAddr>) -> Self {
-        Self {
-            ip,
-            proxy_ip,
-            cancelled: false,
-        }
+        Self { ip, proxy_ip, cancelled: false }
     }
 
     /// Gets the IP address of the client attempting to connect

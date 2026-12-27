@@ -14,16 +14,15 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     ContainerRegistryCleanupPacket, EntityEventType, FullContainerName, InventoryContentPacket, InventorySlotPacket,
-    ItemData, ItemStackRequest, ItemStackRequestAction, ItemStackResponse,
-    ItemStackResponseContainer, ItemStackResponsePacket, ItemStackResponseSlot,
+    ItemData, ItemStackRequest, ItemStackRequestAction, ItemStackResponse, ItemStackResponseContainer,
+    ItemStackResponsePacket, ItemStackResponseSlot,
 };
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::{
-    Hand, ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
-    ServerboundSetCreativeModeSlotPacket,
+    Hand, ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket, ServerboundSetCreativeModeSlotPacket,
 };
 use geyserite_protocol_java::packets::{ItemStackJava, ServerboundPlaceRecipePacket};
 use geyserite_protocol_java::registry::MinecraftPacket;
@@ -36,20 +35,18 @@ use crate::entity::EntityFlag;
 use crate::inventory::click::{BundleEffect, Click, ClickInventory, PlannedClick, MAX_CLICKS_PER_TICK};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{
-    can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
-    InventoryHolderRef,
+    can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder, InventoryHolderRef,
 };
 use crate::item::hashing::hash_stack;
 use crate::session::cache::tags::ItemTag;
-use crate::text::brief;
-use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
+use crate::text::brief;
 use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
-    plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
-    AutoCraftingPlan, CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
-    WindowView,
+    plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request, AutoCraftingPlan,
+    CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan, WindowView,
 };
+use crate::translator::item::item_details::track_lodestone;
 use crate::translator::item::ItemTranslator;
 use crate::util::inventory_utils;
 use crate::util::item_utils::ItemUtils;
@@ -68,13 +65,7 @@ fn bundle_container(id: i32) -> FullContainerName {
 }
 
 /// Sends the client a slot of a bundle
-fn send_bundle_slot(
-    session: &GeyserSession,
-    bundle_id: i32,
-    slot: usize,
-    item: ItemData,
-    bundle: &ItemData,
-) {
+fn send_bundle_slot(session: &GeyserSession, bundle_id: i32, slot: usize, item: ItemData, bundle: &ItemData) {
     let mut packet = InventorySlotPacket::new(BUNDLE_CONTAINER_ID as u32, slot as u32, item);
     packet.container_name_data = Some(bundle_container(bundle_id));
     packet.storage_item = Some(bundle.clone());
@@ -90,10 +81,7 @@ pub struct InventoryState {
 
 impl Default for InventoryState {
     fn default() -> Self {
-        Self {
-            clicks_left: AtomicI32::new(MAX_CLICKS_PER_TICK),
-            crafting_grid_hidden: AtomicBool::new(false),
-        }
+        Self { clicks_left: AtomicI32::new(MAX_CLICKS_PER_TICK), crafting_grid_hidden: AtomicBool::new(false) }
     }
 }
 
@@ -172,11 +160,7 @@ impl GeyserSession {
         let mut stack = if item.data_components.is_empty() {
             GeyserItemStack::from_item_stack(item.item_id, item.count)
         } else {
-            GeyserItemStack::with_data_components(
-                item.item_id,
-                item.count,
-                item.data_components.clone(),
-            )
+            GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components.clone())
         };
         self.initialize_bundle(&mut stack);
         stack
@@ -188,22 +172,22 @@ impl GeyserSession {
             return;
         }
         let patch = stack.component_patch();
-        let contents = patch
-            .as_ref()
-            .and_then(|patch| patch.get(DataComponentType::BundleContents))
-            .map(|contents| match contents {
-                DataComponentValue::ItemStackList(contents) => contents
-                    .iter()
-                    .map(|item| {
-                        self.item_from_java(&ItemStackJava {
-                            item_id: item.item_id,
-                            count: item.count,
-                            data_components: item.data_components.clone(),
+        let contents =
+            patch.as_ref().and_then(|patch| patch.get(DataComponentType::BundleContents)).map(
+                |contents| match contents {
+                    DataComponentValue::ItemStackList(contents) => contents
+                        .iter()
+                        .map(|item| {
+                            self.item_from_java(&ItemStackJava {
+                                item_id: item.item_id,
+                                count: item.count,
+                                data_components: item.data_components.clone(),
+                            })
                         })
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            });
+                        .collect(),
+                    _ => Vec::new(),
+                },
+            );
         stack.set_bundle_data(Some(BundleData::with_contents(contents.unwrap_or_default())));
     }
 
@@ -218,8 +202,7 @@ impl GeyserSession {
 
         // This is how BDS does it: all slots are sent, since the client keeps the old item of a
         // slot that isn't mentioned. The order is reversed to line up with Java
-        let mut contents: Vec<ItemData> =
-            bundle.contents().iter().rev().map(|item| self.item_data(item)).collect();
+        let mut contents: Vec<ItemData> = bundle.contents().iter().rev().map(|item| self.item_data(item)).collect();
         contents.resize_with(BUNDLE_SLOTS.max(contents.len()), ItemData::air);
         let mut packet = InventoryContentPacket::with_contents(BUNDLE_CONTAINER_ID as u32, contents);
         packet.container_name_data = bundle_container(bundle.bundle_id());
@@ -293,10 +276,10 @@ impl GeyserSession {
                 continue;
             }
             // Assume that everything that follows is shifted as well
-            let matching = [Some(old_index), Some(old_index + 1), old_index.checked_sub(1)]
-                .into_iter()
-                .flatten()
-                .find(|index| old_contents.get(*index).is_some_and(|old| can_stack(old, item, &self.component_cache().read())));
+            let matching =
+                [Some(old_index), Some(old_index + 1), old_index.checked_sub(1)].into_iter().flatten().find(|index| {
+                    old_contents.get(*index).is_some_and(|old| can_stack(old, item, &self.component_cache().read()))
+                });
             match matching {
                 Some(index) => {
                     old_index = index;
@@ -501,11 +484,7 @@ impl GeyserSession {
     }
 
     /// Carries out actions that have no special meaning
-    pub fn carry_out_request(
-        &self,
-        holder: &InventoryHolderRef,
-        actions: &[ItemStackRequestAction],
-    ) -> Outcome {
+    pub fn carry_out_request(&self, holder: &InventoryHolderRef, actions: &[ItemStackRequestAction]) -> Outcome {
         self.carry_out(holder, |window| plan_request(window, actions))
     }
 
@@ -524,8 +503,11 @@ impl GeyserSession {
             // server corrects every slot that it filled differently.
             self.store_simulated(holder, &fill);
             // What a Java client sends for a click in its recipe book, or for a shift click
-            let packet =
-                ServerboundPlaceRecipePacket { container_id: holder.java_id(), recipe, use_max_items: times_crafted > 1 };
+            let packet = ServerboundPlaceRecipePacket {
+                container_id: holder.java_id(),
+                recipe,
+                use_max_items: times_crafted > 1,
+            };
             self.send_java_packet(&packet);
             // In a crafting table, Java counts the state id up once for every recipe it places
             // (CraftingMenu#slotChangedCraftingGrid as of 26.4.1). If the server drops the packet, as the packet
@@ -589,8 +571,7 @@ impl GeyserSession {
     fn click(&self, holder: &InventoryHolderRef, request: &mut RequestPlan) -> BTreeSet<i32> {
         let affected = request.affected_slots();
         let window_id = holder.java_id();
-        let (refresh, emulate) =
-            (request.refresh, self.emulate_post_1_16_logic.load(Ordering::Acquire));
+        let (refresh, emulate) = (request.refresh, self.emulate_post_1_16_logic.load(Ordering::Acquire));
         let clicks = holder.with_inventory_mut(self, |inventory| {
             let crafting_table = inventory.container_type() == Some(ContainerType::Crafting);
             request.plan.execute(inventory.state_ids_mut(), crafting_table, emulate, refresh)
@@ -659,12 +640,7 @@ impl GeyserSession {
         }
     }
 
-    fn carry_out_creative_plan(
-        &self,
-        holder: &InventoryHolderRef,
-        view: &WindowView,
-        plan: CreativePlan,
-    ) -> Outcome {
+    fn carry_out_creative_plan(&self, holder: &InventoryHolderRef, view: &WindowView, plan: CreativePlan) -> Outcome {
         let written = view.written().into_values().chain(view.written_cursor());
         // The server also hears of slots that nothing was written to, if an item is moved to its own place
         let told = plan.affected.iter().map(|slot| view.item(*slot)).chain(plan.dropped.iter().cloned());
@@ -696,11 +672,7 @@ impl GeyserSession {
     }
 
     /// Requests that concern the player's own inventory in creative mode
-    fn carry_out_creative(
-        &self,
-        holder: &InventoryHolderRef,
-        actions: &[ItemStackRequestAction],
-    ) -> Outcome {
+    fn carry_out_creative(&self, holder: &InventoryHolderRef, actions: &[ItemStackRequestAction]) -> Outcome {
         let source = self.window_view(holder);
         let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
         if matches!(actions.first(), Some(ItemStackRequestAction::CraftCreative { .. })) {
@@ -734,10 +706,7 @@ impl GeyserSession {
                     if matches!(holder, InventoryHolderRef::Player) && affected.contains(&HELMET_SLOT) {
                         update_worn_head(self);
                     }
-                    ItemStackResponse::success(
-                        request.request_id,
-                        self.response_containers(holder, &affected),
-                    )
+                    ItemStackResponse::success(request.request_id, self.response_containers(holder, &affected))
                 }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
@@ -764,9 +733,9 @@ impl GeyserSession {
     fn translate_request(&self, holder: &InventoryHolderRef, request: &ItemStackRequest) -> Outcome {
         let actions = &request.actions;
         let first = actions.first().ok_or(Rejected::Invalid)?;
-        let special = holder.container().and_then(|container| {
-            container.translator().translate_special_request(self, container, request)
-        });
+        let special = holder
+            .container()
+            .and_then(|container| container.translator().translate_special_request(self, container, request));
         if let Some(outcome) = special {
             return outcome;
         }
@@ -775,9 +744,7 @@ impl GeyserSession {
             ItemStackRequestAction::CraftRecipe { .. } => {
                 self.carry_out(holder, |window| plan_crafting(window, actions))
             }
-            ItemStackRequestAction::CraftRecipeAuto { .. } => {
-                self.carry_out_auto_crafting(holder, actions)
-            }
+            ItemStackRequestAction::CraftRecipeAuto { .. } => self.carry_out_auto_crafting(holder, actions),
             ItemStackRequestAction::CraftCreative { .. } if !creative => Err(Rejected::Invalid),
             _ if creative => self.carry_out_creative(holder, actions),
             _ => self.carry_out_request(holder, actions),
@@ -821,8 +788,7 @@ impl GeyserSession {
         // If 0 is sent, then Bedrock thinks the item is not damaged
         let damage = self.int_component(item, DataComponentType::Damage);
         if let Some((identifier, damage)) = self.identifier(item).zip(damage) {
-            entry.durability_correction =
-                ItemUtils::get_correct_bedrock_durability(&identifier, damage);
+            entry.durability_correction = ItemUtils::get_correct_bedrock_durability(&identifier, damage);
         }
         entry
     }
@@ -846,9 +812,7 @@ struct ViewSource {
 
 impl RequestInfo for GeyserSession {
     fn identifier(&self, item: &GeyserItemStack) -> Option<String> {
-        self.item_mappings()
-            .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier.to_string())
+        self.item_mappings().get_mapping(item.java_id()).map(|mapping| mapping.java_identifier.to_string())
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
@@ -864,8 +828,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
-        let mut item =
-            GeyserItemStack::from_slot_display(&self.java_registries(), display);
+        let mut item = GeyserItemStack::from_slot_display(&self.java_registries(), display);
         self.initialize_bundle(&mut item);
         item
     }
@@ -968,10 +931,8 @@ mod tests {
     #[tokio::test]
     async fn hotbar_keys_are_only_pressed_for_slots() {
         let session = session_with(&[(9, 5)]).await;
-        let to_hotbar = |source| ItemStackRequestAction::Swap {
-            source,
-            destination: slot(ContainerSlotType::Hotbar, 2),
-        };
+        let to_hotbar =
+            |source| ItemStackRequestAction::Swap { source, destination: slot(ContainerSlotType::Hotbar, 2) };
         assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Inventory, 9))), Ok(1));
         assert_eq!(session.player_inventory().read().get_item(38).amount(), 5);
 
@@ -997,10 +958,9 @@ mod tests {
         };
         let own = || slot(Inventory, 9);
         // 31 would be the slot of the result
-        for (container, kind, first, refused) in [
-            (ContainerType::Crafting, CraftingInput, 32, 30),
-            (ContainerType::BrewingStand, BrewingResult, 1, 0),
-        ] {
+        for (container, kind, first, refused) in
+            [(ContainerType::Crafting, CraftingInput, 32, 30), (ContainerType::BrewingStand, BrewingResult, 1, 0)]
+        {
             for (number, expected) in [(first, Ok(())), (refused, Err(Rejected::Invalid))] {
                 let there = || slot(kind, number);
                 let place = ItemStackRequestAction::Place { count: 2, source: own(), destination: there() };
@@ -1039,8 +999,11 @@ mod tests {
             let items = vec![GeyserItemStack::EMPTY; translator.window_size() as usize];
             let view = WindowView::new(&session, &*translator, items, bundle);
             let inside = || ItemStackRequestSlotData::with_container_name(bundle_container(5), 0, 7);
-            let actions = [inside(), slot(CraftingInput, number)]
-                .map(|destination| ItemStackRequestAction::Take { count: 1, source: inside(), destination });
+            let actions = [inside(), slot(CraftingInput, number)].map(|destination| ItemStackRequestAction::Take {
+                count: 1,
+                source: inside(),
+                destination,
+            });
             assert_eq!(plan_request(&view, &actions).map(|_| ()), expected, "{number}");
         }
     }
@@ -1090,9 +1053,11 @@ mod tests {
                 },
                 ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![result], times_crafted: times },
             ];
-            actions.extend(consumed.iter().map(|&(number, count)| {
-                ItemStackRequestAction::Consume { count, source: slot(Main, number) }
-            }));
+            actions.extend(
+                consumed
+                    .iter()
+                    .map(|&(number, count)| ItemStackRequestAction::Consume { count, source: slot(Main, number) }),
+            );
             actions.push(ItemStackRequestAction::Take {
                 count: times,
                 source: slot(CreatedOutput, 50),
@@ -1146,7 +1111,8 @@ mod tests {
     /// What becomes of the actions in the player's own window, and how many packets the server gets
     fn clicks_of(session: &GeyserSession, actions: &[ItemStackRequestAction]) -> (Outcome, usize) {
         session.sent_java_packets.lock().clear();
-        let outcome = session.translate_request(&InventoryHolderRef::Player, &ItemStackRequest::new(1, actions.to_vec()));
+        let outcome =
+            session.translate_request(&InventoryHolderRef::Player, &ItemStackRequest::new(1, actions.to_vec()));
         (outcome, session.sent_java_packets.lock().len())
     }
 
@@ -1179,10 +1145,8 @@ mod tests {
                     count: 1,
                     data_components: Default::default(),
                 };
-                item.components_mut().put(
-                    DataComponentType::ChargedProjectiles,
-                    DataComponentValue::ItemStackList(vec![arrow]),
-                );
+                item.components_mut()
+                    .put(DataComponentType::ChargedProjectiles, DataComponentValue::ItemStackList(vec![arrow]));
             }
             item
         };
@@ -1207,15 +1171,11 @@ mod tests {
     #[test]
     fn a_bundle_id_is_added_to_the_other_tags() {
         let name = nbtx::Value::String("a".to_string());
-        let nbt = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(HashMap::from([(
-            "Name".to_string(),
-            name,
-        )])));
+        let nbt =
+            crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(HashMap::from([("Name".to_string(), name)])));
         for (before, tags) in [(nbt.as_slice(), 2), (&[], 1)] {
             let after = with_bundle_id(before, 7);
-            let Ok(nbtx::Value::Compound(tag)) =
-                nbtx::from_le_bytes::<nbtx::Value, _>(&mut after.as_slice())
-            else {
+            let Ok(nbtx::Value::Compound(tag)) = nbtx::from_le_bytes::<nbtx::Value, _>(&mut after.as_slice()) else {
                 panic!("not a compound");
             };
             assert_eq!(tag.len(), tags);
@@ -1236,8 +1196,7 @@ mod tests {
 
     fn set_content(session: &GeyserSession, container_id: i32, items: Vec<ItemStackJava>) {
         let carried_item = ItemStackJava::empty();
-        let packet =
-            ClientboundContainerSetContentPacket { container_id, state_id: 1, items, carried_item };
+        let packet = ClientboundContainerSetContentPacket { container_id, state_id: 1, items, carried_item };
         JavaContainerSetContentTranslator.translate(session, packet);
     }
 
@@ -1263,9 +1222,7 @@ mod tests {
             JavaOpenScreenTranslator.translate(&session, packet);
             session.current_inventory().unwrap().bedrock_id()
         };
-        let tracking_id = |x| {
-            session.lodestone_cache().write().store(x, 64, 0, "minecraft:overworld")
-        };
+        let tracking_id = |x| session.lodestone_cache().write().store(x, 64, 0, "minecraft:overworld");
 
         let window = open_chest(1);
         session.set_player_inventory_item(36, session.item_from_java(&compass(&session, 9)));
@@ -1332,7 +1289,8 @@ mod tests {
             let packets = std::mem::take(&mut *session.sent_java_packets.lock());
             packets.iter().filter(|(id, _)| *id == ServerboundSetCreativeModeSlotPacket::PACKET_ID).count()
         };
-        let place = |from, to| ItemStackRequestAction::Place { count: 1, source: hotbar(from), destination: hotbar(to) };
+        let place =
+            |from, to| ItemStackRequestAction::Place { count: 1, source: hotbar(from), destination: hotbar(to) };
         let swap = |from, to| ItemStackRequestAction::Swap { source: hotbar(from), destination: hotbar(to) };
         let drop_first = || ItemStackRequestAction::Drop { count: 1, source: hotbar(0), randomly: false };
 

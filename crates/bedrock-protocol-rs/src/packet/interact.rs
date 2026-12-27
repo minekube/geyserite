@@ -140,49 +140,29 @@ impl VersionedPacket for InteractPacket {
             }
         };
 
-        Ok(Self {
-            action,
-            runtime_entity_id,
-            mouse_position,
-        })
+        Ok(Self { action, runtime_entity_id, mouse_position })
     }
 }
 
 impl InteractPacket {
     /// Create a new interact packet
     pub fn new(action: InteractAction, runtime_entity_id: u64) -> Self {
-        Self {
-            action,
-            runtime_entity_id,
-            mouse_position: None,
-        }
+        Self { action, runtime_entity_id, mouse_position: None }
     }
 
     /// Create a mouseover packet with position
     pub fn mouseover(runtime_entity_id: u64, position: Vector3f) -> Self {
-        Self {
-            action: InteractAction::Mouseover,
-            runtime_entity_id,
-            mouse_position: Some(position),
-        }
+        Self { action: InteractAction::Mouseover, runtime_entity_id, mouse_position: Some(position) }
     }
 
     /// Create a leave vehicle packet
     pub fn leave_vehicle(runtime_entity_id: u64) -> Self {
-        Self {
-            action: InteractAction::LeaveVehicle,
-            runtime_entity_id,
-            mouse_position: None,
-        }
+        Self { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }
     }
 
     /// Create an open inventory packet
     pub fn open_inventory(runtime_entity_id: u64) -> Self {
-        Self {
-            action: InteractAction::OpenInventory,
-            runtime_entity_id,
-            mouse_position: None,
-        }
+        Self { action: InteractAction::OpenInventory, runtime_entity_id, mouse_position: None }
     }
 }
 
@@ -267,24 +247,12 @@ mod tests {
     #[test]
     fn test_interact_action_conversion() {
         assert_eq!(InteractAction::from_u8(0).unwrap(), InteractAction::None);
-        assert_eq!(
-            InteractAction::from_u8(1).unwrap(),
-            InteractAction::Interact
-        );
+        assert_eq!(InteractAction::from_u8(1).unwrap(), InteractAction::Interact);
         assert_eq!(InteractAction::from_u8(2).unwrap(), InteractAction::Damage);
-        assert_eq!(
-            InteractAction::from_u8(3).unwrap(),
-            InteractAction::LeaveVehicle
-        );
-        assert_eq!(
-            InteractAction::from_u8(4).unwrap(),
-            InteractAction::Mouseover
-        );
+        assert_eq!(InteractAction::from_u8(3).unwrap(), InteractAction::LeaveVehicle);
+        assert_eq!(InteractAction::from_u8(4).unwrap(), InteractAction::Mouseover);
         assert_eq!(InteractAction::from_u8(5).unwrap(), InteractAction::NpcOpen);
-        assert_eq!(
-            InteractAction::from_u8(6).unwrap(),
-            InteractAction::OpenInventory
-        );
+        assert_eq!(InteractAction::from_u8(6).unwrap(), InteractAction::OpenInventory);
         assert!(InteractAction::from_u8(7).is_err());
     }
 }

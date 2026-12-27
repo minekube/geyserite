@@ -28,13 +28,7 @@ pub struct LodestonePos {
 impl LodestonePos {
     /// Create a new lodestone position
     pub fn new(id: i32, x: i32, y: i32, z: i32, dimension: impl Into<String>) -> Self {
-        Self {
-            id,
-            x,
-            y,
-            z,
-            dimension: dimension.into(),
-        }
+        Self { id, x, y, z, dimension: dimension.into() }
     }
 
     /// Check if this position matches the given coordinates and dimension
@@ -91,14 +85,7 @@ impl LodestoneCache {
     ///
     /// # Returns
     /// The tracking ID assigned to this lodestone
-    pub fn cache_inventory_item(
-        &mut self,
-        item_net_id: i32,
-        x: i32,
-        y: i32,
-        z: i32,
-        dimension: &str,
-    ) -> i32 {
+    pub fn cache_inventory_item(&mut self, item_net_id: i32, x: i32, y: i32, z: i32, dimension: &str) -> i32 {
         // Check if we already have this position in active lodestones
         for pos in self.active_lodestones.values() {
             if pos.equals(x, y, z, dimension) {

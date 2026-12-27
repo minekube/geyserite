@@ -17,8 +17,7 @@ pub(super) static BLOCK: LazyLock<JavaRegistry<&'static JavaBlock>> = LazyLock::
     // All tests share the registry, so it has to know their blocks no matter which one is first
     #[cfg(test)]
     crate::level::block::java_block::register_mod_blocks();
-    let mut blocks: JavaRegistry<_> =
-        JavaBlock::all().iter().map(|block| (block.identifier(), block)).collect();
+    let mut blocks: JavaRegistry<_> = JavaBlock::all().iter().map(|block| (block.identifier(), block)).collect();
     for (id, block) in JavaBlock::non_vanilla() {
         blocks.insert(id, block.identifier(), block);
     }
@@ -27,8 +26,7 @@ pub(super) static BLOCK: LazyLock<JavaRegistry<&'static JavaBlock>> = LazyLock::
 
 /// With the items of mods, so it may only be used once they are known
 pub(super) static ITEM: LazyLock<JavaRegistry<RegistryUnit>> = LazyLock::new(|| {
-    let mut items: JavaRegistry<_> =
-        JAVA_ITEM_ID_ORDER.iter().map(|item| (*item, RegistryUnit)).collect();
+    let mut items: JavaRegistry<_> = JAVA_ITEM_ID_ORDER.iter().map(|item| (*item, RegistryUnit)).collect();
     for item in NonVanillaItem::all() {
         items.insert(item.java_id, item.identifier.clone(), RegistryUnit);
     }

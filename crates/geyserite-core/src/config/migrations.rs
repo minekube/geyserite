@@ -197,7 +197,8 @@ fn to_haproxy_list(config: &mut Document) {
     // configs with one keep that
     let prefer = ["advanced", "bedrock", "prefer-signaling-proxy-address"];
     if config.get(&prefer).is_none()
-        && (switch == Some(true) && has_proxies || listed(config, &["advanced", "bedrock", "signaling-trusted-proxies"]))
+        && (switch == Some(true) && has_proxies
+            || listed(config, &["advanced", "bedrock", "signaling-trusted-proxies"]))
     {
         config.set(&prefer, true);
     }
@@ -205,9 +206,10 @@ fn to_haproxy_list(config: &mut Document) {
     let Some(on) = switch else { return };
     // A comment naming the removed switch is stale, so the current one is written instead. The old
     // default named it wrong, so only that exact text goes, not a comment of the user's own.
-    if config.comment(&PROXIES).is_some_and(|comment| {
-        comment.contains("use-haproxy-protocol") || comment.trim() == OLD_HAPROXY_LIST_COMMENT
-    }) {
+    if config
+        .comment(&PROXIES)
+        .is_some_and(|comment| comment.contains("use-haproxy-protocol") || comment.trim() == OLD_HAPROXY_LIST_COMMENT)
+    {
         config.remove_comment(&PROXIES);
     }
     if !on {

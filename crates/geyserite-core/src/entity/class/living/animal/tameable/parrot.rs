@@ -45,5 +45,6 @@ impl ParrotEntity {
 
 /// Seeds tame it, and cookies kill it
 fn can_be_fed(cx: Cx, item: &GeyserItemStack) -> bool {
-    !cx.flag(EntityFlag::Tamed) && cx.is_in_tag(item, &ItemTag::PARROT_FOOD) || cx.is_in_tag(item, &ItemTag::PARROT_POISONOUS_FOOD)
+    !cx.flag(EntityFlag::Tamed) && cx.is_in_tag(item, &ItemTag::PARROT_FOOD)
+        || cx.is_in_tag(item, &ItemTag::PARROT_POISONOUS_FOOD)
 }

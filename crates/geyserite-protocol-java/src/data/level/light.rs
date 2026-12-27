@@ -34,14 +34,7 @@ impl LightUpdateData {
         sky_light: Vec<Vec<u8>>,
         block_light: Vec<Vec<u8>>,
     ) -> Self {
-        Self {
-            sky_light_mask,
-            block_light_mask,
-            empty_sky_light_mask,
-            empty_block_light_mask,
-            sky_light,
-            block_light,
-        }
+        Self { sky_light_mask, block_light_mask, empty_sky_light_mask, empty_block_light_mask, sky_light, block_light }
     }
 
     /// Ported from: `MinecraftTypes.readLightUpdateData`

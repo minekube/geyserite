@@ -92,10 +92,7 @@ impl CollisionManager {
     /// Moves the box to where the player is now
     pub fn move_player_bounding_box(&self, player: &SessionPlayerEntity, position: Vec3f) {
         self.resize_player_bounding_box(player);
-        move_to(
-            &mut self.player_bounding_box.lock(),
-            (position.x as f64, position.y as f64, position.z as f64),
-        );
+        move_to(&mut self.player_bounding_box.lock(), (position.x as f64, position.y as f64, position.z as f64));
     }
 
     /// Gives the box the size of the player. The feet stay where they are.
@@ -246,9 +243,9 @@ impl CollisionManager {
         let Some(vehicle) = session.simulated_vehicle() else {
             return self.correct_player_movement(session, movement, true, false);
         };
-        let Some((step_height, walks_on_lava)) = session.with_mounted_vehicle(|vehicle| {
-            (vehicle.component().step_height as f64, vehicle.can_walk_on_lava())
-        }) else {
+        let Some((step_height, walks_on_lava)) = session
+            .with_mounted_vehicle(|vehicle| (vehicle.component().step_height as f64, vehicle.can_walk_on_lava()))
+        else {
             return movement;
         };
         Self::correct_movement(
@@ -275,17 +272,11 @@ impl CollisionManager {
         walk_on_lava: bool,
     ) -> Vec3d {
         let correct = |movement, bounding_box: &BoundingBox| {
-            Self::correct_movement_for_collisions(
-                session, movement, bounding_box, check_world, walk_on_lava,
-            )
+            Self::correct_movement_for_collisions(session, movement, bounding_box, check_world, walk_on_lava)
         };
         let horizontal_length = |(x, _, z): Vec3d| x * x + z * z;
 
-        let adjusted = if movement == (0.0, 0.0, 0.0) {
-            movement
-        } else {
-            correct(movement, bounding_box)
-        };
+        let adjusted = if movement == (0.0, 0.0, 0.0) { movement } else { correct(movement, bounding_box) };
         let on_ground = on_ground || (adjusted.1 != movement.1 && movement.1 < 0.0);
         if !on_ground || (adjusted.0 == movement.0 && adjusted.2 == movement.2) {
             return adjusted;
@@ -340,9 +331,8 @@ impl CollisionManager {
             if offset.abs() <= COLLISION_TOLERANCE {
                 return;
             }
-            *offset = Self::compute_collision_offset(
-                session, &moving, axis, *offset, &mut iter, check_world, walk_on_lava,
-            );
+            *offset =
+                Self::compute_collision_offset(session, &moving, axis, *offset, &mut iter, check_world, walk_on_lava);
             match axis {
                 Axis::X => moving.translate(*offset, 0.0, 0.0),
                 Axis::Y => moving.translate(0.0, *offset, 0.0),
@@ -381,9 +371,7 @@ impl CollisionManager {
                     BlockUtils::get_collision(java_state)
                 };
                 if let Some(collision) = collision.filter(|it| !it.is_scaffolding()) {
-                    offset = collision.compute_collision_offset(
-                        x as f64, y as f64, z as f64, moving, axis, offset,
-                    );
+                    offset = collision.compute_collision_offset(x as f64, y as f64, z as f64, moving, axis, offset);
                 }
             }
             let pistons = session.piston_cache().read();
@@ -411,11 +399,7 @@ impl CollisionManager {
         let (x, feet_y, z) = session.collision_manager().player_bounding_box().bottom_center();
         // Subtract the height of one water layer
         let y = feet_y + session.eye_height() as f64 - 1.0 / NUM_FLUID_LEVELS;
-        let java_state = session.get_block_at(
-            x.floor() as i32,
-            y.floor() as i32,
-            z.floor() as i32,
-        );
+        let java_state = session.get_block_at(x.floor() as i32, y.floor() as i32, z.floor() as i32);
         let water_height = crate::level::block::get_water_height(java_state);
         water_height != -1.0 && y < y.floor() + water_height
     }
@@ -474,10 +458,7 @@ impl CollisionManager {
     /// Builds an iterator over every block position that could collide with `bb`.
     ///
     /// Ported from: `CollisionManager.collidableBlocksIterator(BoundingBox)`
-    pub fn collidable_blocks_iterator(
-        session: &GeyserSession,
-        bb: &BoundingBox,
-    ) -> BlockPositionIterator {
+    pub fn collidable_blocks_iterator(session: &GeyserSession, bb: &BoundingBox) -> BlockPositionIterator {
         let pos_x = bb.middle_x();
         let pos_y = bb.middle_y() - (bb.size_y() / 2.0);
         let pos_z = bb.middle_z();
@@ -487,20 +468,15 @@ impl CollisionManager {
         let piston_expand = if has_pistons { 1.0 } else { 0.0 };
 
         // Loop through all blocks that could collide
-        let min_collision_x =
-            (pos_x - ((bb.size_x() / 2.0) + COLLISION_TOLERANCE + piston_expand)).floor() as i32;
-        let max_collision_x =
-            (pos_x + (bb.size_x() / 2.0) + COLLISION_TOLERANCE + piston_expand).floor() as i32;
+        let min_collision_x = (pos_x - ((bb.size_x() / 2.0) + COLLISION_TOLERANCE + piston_expand)).floor() as i32;
+        let max_collision_x = (pos_x + (bb.size_x() / 2.0) + COLLISION_TOLERANCE + piston_expand).floor() as i32;
 
         // Y extends 0.5 blocks down because of fence hitboxes
-        let min_collision_y =
-            (pos_y - 0.5 - COLLISION_TOLERANCE - piston_expand / 2.0).floor() as i32;
+        let min_collision_y = (pos_y - 0.5 - COLLISION_TOLERANCE - piston_expand / 2.0).floor() as i32;
         let max_collision_y = (pos_y + bb.size_y() + piston_expand).floor() as i32;
 
-        let min_collision_z =
-            (pos_z - ((bb.size_z() / 2.0) + COLLISION_TOLERANCE + piston_expand)).floor() as i32;
-        let max_collision_z =
-            (pos_z + (bb.size_z() / 2.0) + COLLISION_TOLERANCE + piston_expand).floor() as i32;
+        let min_collision_z = (pos_z - ((bb.size_z() / 2.0) + COLLISION_TOLERANCE + piston_expand)).floor() as i32;
+        let max_collision_z = (pos_z + (bb.size_z() / 2.0) + COLLISION_TOLERANCE + piston_expand).floor() as i32;
 
         BlockPositionIterator::from_min_max(
             min_collision_x,
@@ -527,7 +503,6 @@ impl CollisionManager {
         }
         BlockUtils::get_collision(block_id)
     }
-
 }
 
 fn move_to(bounding_box: &mut BoundingBox, (x, y, z): Vec3d) {
@@ -570,9 +545,7 @@ mod tests {
 
     /// Where someone on the ground gets who can step up as high as a player
     fn walk(session: &GeyserSession, bounding_box: BoundingBox, movement: Vec3d) -> Vec3d {
-        CollisionManager::correct_movement(
-            session, movement, &bounding_box, true, PLAYER_STEP_UP, true, false,
-        )
+        CollisionManager::correct_movement(session, movement, &bounding_box, true, PLAYER_STEP_UP, true, false)
     }
 
     fn assert_near(actual: Vec3d, expected: Vec3d) {
@@ -595,9 +568,7 @@ mod tests {
     async fn a_movement_nobody_can_make_goes_nowhere() {
         let session = standing_player().await;
         let start = player_at(8.5, 80.0, 8.5);
-        let fly = |movement| {
-            CollisionManager::correct_movement_for_collisions(&session, movement, &start, true, false)
-        };
+        let fly = |movement| CollisionManager::correct_movement_for_collisions(&session, movement, &start, true, false);
         assert_eq!(fly((64.0, 0.0, 0.0)), (64.0, 0.0, 0.0));
         for movement in [64.5, -64.5, 3.0e8, f64::NAN, f64::INFINITY] {
             for axis in [(movement, 0.0, 0.1), (0.1, movement, 0.0), (0.0, 0.1, movement)] {
@@ -635,8 +606,7 @@ mod tests {
         let _session = standing_player().await;
         let lava = JavaBlock::by_identifier("minecraft:lava").unwrap();
         let source = lava.states().next().unwrap().java_id();
-        let collision =
-            |y| CollisionManager::get_collision_lava_walking(source, 64, &player_at(8.5, y, 8.5));
+        let collision = |y| CollisionManager::get_collision_lava_walking(source, 64, &player_at(8.5, y, 8.5));
         assert_eq!(collision(64.5).unwrap().bounding_boxes()[0].max_y(), 0.5);
         assert!(collision(64.2).is_none());
     }

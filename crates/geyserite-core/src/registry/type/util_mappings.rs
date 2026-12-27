@@ -37,45 +37,24 @@ impl UtilMappings {
 
     /// Gets the loaded util mappings, or loads them if they weren't yet
     pub fn get() -> &'static UtilMappings {
-        LOADED.get_or_init(|| {
-            Self::load().expect("Failed to load mappings/util.json")
-        })
+        LOADED.get_or_init(|| Self::load().expect("Failed to load mappings/util.json"))
     }
 
     /// Load util mappings from the resources
     fn load() -> Result<Self, Box<dyn std::error::Error>> {
         let parsed: UtilMappingsJson = serde_json::from_str(&crate::resources::text(Self::INPUT))?;
 
-        let game_master_blocks = parsed
-            .game_master_blocks
-            .iter()
-            .filter_map(|s| Identifier::parse(s).ok())
-            .collect();
+        let game_master_blocks = parsed.game_master_blocks.iter().filter_map(|s| Identifier::parse(s).ok()).collect();
 
-        let dangerous_block_entities = parsed
-            .dangerous_block_entities
-            .iter()
-            .filter_map(|s| Identifier::parse(s).ok())
-            .collect();
+        let dangerous_block_entities =
+            parsed.dangerous_block_entities.iter().filter_map(|s| Identifier::parse(s).ok()).collect();
 
-        let dangerous_entities = parsed
-            .dangerous_entities
-            .iter()
-            .filter_map(|s| Identifier::parse(s).ok())
-            .collect();
+        let dangerous_entities = parsed.dangerous_entities.iter().filter_map(|s| Identifier::parse(s).ok()).collect();
 
-        let suspicious_effect_holders = parsed
-            .suspicious_effect_holders
-            .iter()
-            .filter_map(|s| Identifier::parse(s).ok())
-            .collect();
+        let suspicious_effect_holders =
+            parsed.suspicious_effect_holders.iter().filter_map(|s| Identifier::parse(s).ok()).collect();
 
-        Ok(UtilMappings {
-            game_master_blocks,
-            dangerous_block_entities,
-            dangerous_entities,
-            suspicious_effect_holders,
-        })
+        Ok(UtilMappings { game_master_blocks, dangerous_block_entities, dangerous_entities, suspicious_effect_holders })
     }
 
     /// Get game master blocks

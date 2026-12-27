@@ -115,7 +115,9 @@ async fn lava_flows_faster_in_the_nether() {
 #[tokio::test]
 async fn falling_water_only_drags_down_next_to_solid_blocks() {
     let mut speeds = Vec::new();
-    for wall in ["minecraft:air", "minecraft:oak_slab[type=bottom,waterlogged=false]", "minecraft:ice", "minecraft:stone"] {
+    for wall in
+        ["minecraft:air", "minecraft:oak_slab[type=bottom,waterlogged=false]", "minecraft:ice", "minecraft:stone"]
+    {
         let (session, horse) = riding(EntityType::Horse, (8.5, 70.0, 8.5)).await;
         for y in 66..=75 {
             fill(&session, (6..=10, y, 6..=10), wall);
@@ -253,7 +255,9 @@ async fn we_move_llamas_with_a_saddle() {
     use crate::translator::protocol::bedrock::player_auth_input::tests::{standing, tick};
     use bedrock_protocol_rs::packet::PlayerAuthInputData;
 
-    for (kind, client_may_move) in [(EntityType::Horse, true), (EntityType::Llama, false), (EntityType::TraderLlama, false)] {
+    for (kind, client_may_move) in
+        [(EntityType::Horse, true), (EntityType::Llama, false), (EntityType::TraderLlama, false)]
+    {
         let (session, vehicle) = riding(kind, (8.5, 64.0, 8.5)).await;
         set_speed(&session, vehicle.as_ref(), 0.2);
         session.set_vehicle_input((0.0, 1.0));
@@ -401,7 +405,9 @@ async fn dashes_of_a_nautilus_have_a_cooldown() {
 /// The server moves a vehicle that rides something. When that is gone, the player goes on from there.
 #[tokio::test]
 async fn vehicles_that_ride_something_are_not_steered() {
-    use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
+    use crate::translator::protocol::java::set_passengers::{
+        ClientboundSetPassengersPacket, JavaSetPassengersTranslator,
+    };
 
     const MINECART: i32 = 8;
     for is_removed in [false, true] {
@@ -409,7 +415,8 @@ async fn vehicles_that_ride_something_are_not_steered() {
         set_speed(&session, pig.as_ref(), 0.25);
         let minecart = spawn(&session, MINECART, EntityType::Minecart, (8.5, 64.0, 2.5));
         let set_passengers = |passenger_ids: Vec<i32>| {
-            JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id: MINECART, passenger_ids });
+            JavaSetPassengersTranslator
+                .translate(&session, ClientboundSetPassengersPacket { entity_id: MINECART, passenger_ids });
         };
         set_passengers(vec![pig.entity_id()]);
         session.sent_java_packets.lock().clear();
@@ -492,7 +499,9 @@ async fn a_boost_and_a_moved_vehicle_are_known_when_the_player_gets_on_again() {
     set_speed(&session, pig.as_ref(), 0.4);
     session.mount_client_vehicle(VehicleKind::Pig, pig.as_ref());
     let (speed, center, boost) = session
-        .with_mounted_vehicle(|it| (it.component().move_speed, it.component().bounding_box.bottom_center(), it.is_boosting()))
+        .with_mounted_vehicle(|it| {
+            (it.component().move_speed, it.component().bounding_box.bottom_center(), it.is_boosting())
+        })
         .unwrap();
     assert_eq!((speed, center, boost), (0.4, (4.5, 64.0, 4.5), true));
 }
@@ -508,7 +517,9 @@ async fn a_boost_runs_out_while_somebody_else_rides() {
     use uuid::Uuid;
 
     const OTHER: i32 = 9;
-    for (kind, stick) in [(EntityType::Pig, "minecraft:carrot_on_a_stick"), (EntityType::Strider, "minecraft:warped_fungus_on_a_stick")] {
+    for (kind, stick) in
+        [(EntityType::Pig, "minecraft:carrot_on_a_stick"), (EntityType::Strider, "minecraft:warped_fungus_on_a_stick")]
+    {
         for (rider, has_stick, saddled, runs_out) in [
             (EntityType::Player, true, true, true),
             (EntityType::Player, false, true, false),
@@ -534,7 +545,8 @@ async fn a_boost_runs_out_while_somebody_else_rides() {
                     data_components: geyserite_protocol_java::data::DataComponents::new(),
                 };
                 let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::OffHand, item }];
-                JavaSetEquipmentTranslator.translate(&session, ClientboundSetEquipmentPacket { entity_id: OTHER, equipment });
+                JavaSetEquipmentTranslator
+                    .translate(&session, ClientboundSetEquipmentPacket { entity_id: OTHER, equipment });
             }
             animal.base().set_flag(EntityFlag::Saddled, saddled);
             animal.base().set_passengers(vec![rider_id]);
@@ -553,7 +565,9 @@ async fn a_boost_runs_out_while_somebody_else_rides() {
 /// new one as well, as `Entity.stopRiding` doesn't look which one it is.
 #[tokio::test]
 async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
-    use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
+    use crate::translator::protocol::java::set_passengers::{
+        ClientboundSetPassengersPacket, JavaSetPassengersTranslator,
+    };
     use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
     const OLD: i32 = 7;
@@ -582,7 +596,8 @@ async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
             packets.reverse();
         }
         for (entity_id, passenger_ids) in packets {
-            JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id, passenger_ids });
+            JavaSetPassengersTranslator
+                .translate(&session, ClientboundSetPassengersPacket { entity_id, passenger_ids });
         }
         let vehicle = (!new_one_first).then(|| pig.geyser_id());
         assert_eq!(session.player_entity().vehicle(), vehicle, "{kind:?} {new_one_first}");

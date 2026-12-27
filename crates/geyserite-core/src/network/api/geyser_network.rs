@@ -285,7 +285,12 @@ impl GeyserNetwork {
         };
         let channel = {
             let registrations = self.registrations.read();
-            registrations.channels.iter().map(|registered| &registered.channel).find(|channel| is_meant(channel)).cloned()
+            registrations
+                .channels
+                .iter()
+                .map(|registered| &registered.channel)
+                .find(|channel| is_meant(channel))
+                .cloned()
         };
         let Some(channel) = channel else {
             tracing::debug!("Received a custom payload for an unregistered channel: {identifier}");
@@ -321,7 +326,9 @@ impl GeyserNetwork {
                 let channel_name = channel.identifier();
                 NetworkApiError::dispatch(
                     channel.source(),
-                    format!("No suitable message definition found for channel: {channel_name} and message type: {name}"),
+                    format!(
+                        "No suitable message definition found for channel: {channel_name} and message type: {name}"
+                    ),
                 )
             })?;
         guard(|| (format.encode)(message)).map_err(|cause| encode_error(channel, channel.source(), name, cause))
@@ -339,7 +346,11 @@ impl GeyserNetwork {
             Ok(message) => message,
             // Whoever gets it next decides what to do with it
             Err(error) => {
-                tracing::debug!("Can't read a {} packet for channel '{}': {error}", context.direction, channel.identifier());
+                tracing::debug!(
+                    "Can't read a {} packet for channel '{}': {error}",
+                    context.direction,
+                    channel.identifier()
+                );
                 return Ok(Outcome::Unchanged);
             }
         };

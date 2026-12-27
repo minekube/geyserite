@@ -4,9 +4,7 @@ use std::time::Duration;
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{BlockPickRequestPacket, ContainerType, LevelChunkPacket, RequestChunkRadiusPacket};
 use bedrock_protocol_rs::types::Vector3i;
-use geyserite_test_harness::client::{
-    chest as slot_of_chest, own, Client, Keeps, Moment, Options, INVENTORY,
-};
+use geyserite_test_harness::client::{chest as slot_of_chest, own, Client, Keeps, Moment, Options, INVENTORY};
 use tokio::time::{sleep, Instant};
 
 use crate::live::{Live, GROUND};
@@ -234,7 +232,9 @@ pub async fn dimensions(live: &Live) -> Result<()> {
         live.command(&format!("{run} fill 1496 100 0 1504 103 8 minecraft:air")).await?;
         for round in 1..=2 {
             live.command(&format!("{run} tp Steve 1500.5 100 0.5")).await?;
-            steve.until(&format!("they are in {dimension}, for the time {round}"), |state| is_at(state, id, 100.0)).await?;
+            steve
+                .until(&format!("they are in {dimension}, for the time {round}"), |state| is_at(state, id, 100.0))
+                .await?;
             is_block(&steve, (1500, 99, 0), "minecraft:quartz_block").await?;
             steve.walk_to(1502.5, 3.5).await?;
             live.server_says("data get entity Steve Pos", "[1502.5").await?;
@@ -277,9 +277,7 @@ pub async fn long_teleports(live: &Live) -> Result<()> {
 }
 
 async fn is_block(client: &Client, (x, y, z): (i32, i32, i32), block: &str) -> Result<()> {
-    client
-        .until(&format!("there is {block} at {x} {y} {z}"), |state| state.block(x, y, z) == Some(block))
-        .await
+    client.until(&format!("there is {block} at {x} {y} {z}"), |state| state.block(x, y, z) == Some(block)).await
 }
 
 /// Somebody changes how far they want to see while they play. The server lets them see 4 chunks.
@@ -294,7 +292,8 @@ pub async fn view_distance(live: &Live) -> Result<()> {
     };
     steve.until("all chunks are there", |state| near(X, 4).all(|it| state.chunks.contains_key(&it))).await?;
     let gets = |since: Moment| {
-        let chunks: HashSet<_> = steve.packets::<LevelChunkPacket>(since).iter().map(|it| (it.chunk_x, it.chunk_z)).collect();
+        let chunks: HashSet<_> =
+            steve.packets::<LevelChunkPacket>(since).iter().map(|it| (it.chunk_x, it.chunk_z)).collect();
         chunks
     };
     steve.send(&RequestChunkRadiusPacket { radius: 2, max_radius: 16 }).await?;

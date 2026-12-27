@@ -10,20 +10,18 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct JigsawBlockBlockEntityTranslator;
 
 impl BlockEntityTranslator for JigsawBlockBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        state: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, state: BlockState) {
         let Some(java) = java else { return };
         let joint = java.string_or_none("joint").unwrap_or_else(|| {
             // Tag is not present in at least 1.14.4 Paper. The name of an orientation starts with
             // the direction of the front.
             let orientation = state.value("orientation").unwrap_or_default();
             let vertical = orientation.starts_with("up") || orientation.starts_with("down");
-            if vertical { "rollable" } else { "aligned" }
+            if vertical {
+                "rollable"
+            } else {
+                "aligned"
+            }
         });
         bedrock.insert("joint".into(), Value::String(joint.into()));
         for key in ["name", "final_state", "target"] {

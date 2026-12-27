@@ -93,9 +93,8 @@ impl GeyserLocale {
             let translations = LOCALE_MAPPINGS.read().get(locale).cloned();
             translations?.get(key)
         };
-        let text = text(&Self::format_locale(locale))
-            .or_else(|| text(&Self::get_default_locale()))
-            .or_else(|| text(ENGLISH));
+        let text =
+            text(&Self::format_locale(locale)).or_else(|| text(&Self::get_default_locale())).or_else(|| text(ENGLISH));
         match text {
             Some(text) => insert_arguments(&text.replace('&', "§"), args),
             None => key.to_string(),
@@ -277,7 +276,8 @@ mod tests {
         known.extend(others.map(str::to_owned));
         // The bracket is there because the test reads this file, too
         move |key| {
-            known.contains(key) || ["geyser.command.exthelp.{", "geyser.extension."].iter().any(|start| key.starts_with(start))
+            known.contains(key)
+                || ["geyser.command.exthelp.{", "geyser.extension."].iter().any(|start| key.starts_with(start))
         }
     }
 

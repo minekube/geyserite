@@ -8,8 +8,7 @@ use libc::ucontext_t;
 
 /// It is not safe to look for callers while one of these libraries runs, as they can hold a lock
 /// that is needed for it. macOS needs none.
-pub const NO_CALLERS: &[&str] =
-    if cfg!(target_os = "linux") { &["libc", "libgcc", "pthread", "vdso"] } else { &[] };
+pub const NO_CALLERS: &[&str] = if cfg!(target_os = "linux") { &["libc", "libgcc", "pthread", "vdso"] } else { &[] };
 
 /// The instruction that was interrupted
 ///

@@ -8,12 +8,16 @@
 
 pub mod component;
 
-use std::{collections::HashSet, sync::Arc};
 use std::sync::LazyLock;
+use std::{collections::HashSet, sync::Arc};
 
 use parking_lot::RwLock;
 
-use crate::{item::custom::CustomRenderOffsets, predicate::{ItemPredicateRef, PredicateStrategy}, util::{CreativeCategory, Identifier}};
+use crate::{
+    item::custom::CustomRenderOffsets,
+    predicate::{ItemPredicateRef, PredicateStrategy},
+    util::{CreativeCategory, Identifier},
+};
 use component::{ComponentValue, ItemDataComponent, ItemDataComponentMap};
 
 /// The icons of an item. All of them can be missing.
@@ -134,30 +138,68 @@ impl std::fmt::Debug for dyn NonVanillaCustomItemDefinition {
 }
 
 pub trait NonVanillaCustomItemDefinitionBuilder: CustomItemDefinitionBuilder {
-    fn translation_string(&mut self, translation_string: Option<String>) -> &mut dyn NonVanillaCustomItemDefinitionBuilder;
-    fn build_non_vanilla(self: Box<Self>) -> Result<Arc<dyn NonVanillaCustomItemDefinition>, CustomItemDefinitionError>;
+    fn translation_string(
+        &mut self,
+        translation_string: Option<String>,
+    ) -> &mut dyn NonVanillaCustomItemDefinitionBuilder;
+    fn build_non_vanilla(self: Box<Self>)
+        -> Result<Arc<dyn NonVanillaCustomItemDefinition>, CustomItemDefinitionError>;
 }
 
 /// The standalone core installs this during startup. It keeps API construction
 /// canonical instead of allowing extensions to construct disconnected copies.
 pub trait CustomItemDefinitionProvider: Send + Sync {
-    fn definition_builder(&self, bedrock_identifier: Identifier, model: Identifier) -> Box<dyn CustomItemDefinitionBuilder>;
-    fn non_vanilla_definition_builder(&self, java_identifier: Identifier, bedrock_identifier: Identifier, java_id: i32) -> Box<dyn NonVanillaCustomItemDefinitionBuilder>;
+    fn definition_builder(
+        &self,
+        bedrock_identifier: Identifier,
+        model: Identifier,
+    ) -> Box<dyn CustomItemDefinitionBuilder>;
+    fn non_vanilla_definition_builder(
+        &self,
+        java_identifier: Identifier,
+        bedrock_identifier: Identifier,
+        java_id: i32,
+    ) -> Box<dyn NonVanillaCustomItemDefinitionBuilder>;
     fn bedrock_options_builder(&self) -> Box<dyn CustomItemBedrockOptionsBuilder>;
 }
 
-static CUSTOM_ITEM_DEFINITION_PROVIDER: LazyLock<RwLock<Option<Arc<dyn CustomItemDefinitionProvider>>>> = LazyLock::new(|| RwLock::new(None));
+static CUSTOM_ITEM_DEFINITION_PROVIDER: LazyLock<RwLock<Option<Arc<dyn CustomItemDefinitionProvider>>>> =
+    LazyLock::new(|| RwLock::new(None));
 
-pub fn install_custom_item_definition_provider(provider: Arc<dyn CustomItemDefinitionProvider>) { *CUSTOM_ITEM_DEFINITION_PROVIDER.write() = Some(provider); }
-pub fn custom_item_definition_builder(bedrock_identifier: Identifier, model: Identifier) -> Result<Box<dyn CustomItemDefinitionBuilder>, CustomItemDefinitionError> {
-    CUSTOM_ITEM_DEFINITION_PROVIDER.read().as_ref().map(|provider| provider.definition_builder(bedrock_identifier, model)).ok_or(CustomItemDefinitionError::ProviderUnavailable)
+pub fn install_custom_item_definition_provider(provider: Arc<dyn CustomItemDefinitionProvider>) {
+    *CUSTOM_ITEM_DEFINITION_PROVIDER.write() = Some(provider);
 }
-pub fn non_vanilla_custom_item_definition_builder(java_identifier: Identifier, bedrock_identifier: Identifier, java_id: i32) -> Result<Box<dyn NonVanillaCustomItemDefinitionBuilder>, CustomItemDefinitionError> {
-    if java_id < 0 { return Err(CustomItemDefinitionError::NegativeJavaId(java_id)); }
-    CUSTOM_ITEM_DEFINITION_PROVIDER.read().as_ref().map(|provider| provider.non_vanilla_definition_builder(java_identifier, bedrock_identifier, java_id)).ok_or(CustomItemDefinitionError::ProviderUnavailable)
+pub fn custom_item_definition_builder(
+    bedrock_identifier: Identifier,
+    model: Identifier,
+) -> Result<Box<dyn CustomItemDefinitionBuilder>, CustomItemDefinitionError> {
+    CUSTOM_ITEM_DEFINITION_PROVIDER
+        .read()
+        .as_ref()
+        .map(|provider| provider.definition_builder(bedrock_identifier, model))
+        .ok_or(CustomItemDefinitionError::ProviderUnavailable)
 }
-pub fn custom_item_bedrock_options_builder() -> Result<Box<dyn CustomItemBedrockOptionsBuilder>, CustomItemDefinitionError> {
-    CUSTOM_ITEM_DEFINITION_PROVIDER.read().as_ref().map(|provider| provider.bedrock_options_builder()).ok_or(CustomItemDefinitionError::ProviderUnavailable)
+pub fn non_vanilla_custom_item_definition_builder(
+    java_identifier: Identifier,
+    bedrock_identifier: Identifier,
+    java_id: i32,
+) -> Result<Box<dyn NonVanillaCustomItemDefinitionBuilder>, CustomItemDefinitionError> {
+    if java_id < 0 {
+        return Err(CustomItemDefinitionError::NegativeJavaId(java_id));
+    }
+    CUSTOM_ITEM_DEFINITION_PROVIDER
+        .read()
+        .as_ref()
+        .map(|provider| provider.non_vanilla_definition_builder(java_identifier, bedrock_identifier, java_id))
+        .ok_or(CustomItemDefinitionError::ProviderUnavailable)
+}
+pub fn custom_item_bedrock_options_builder(
+) -> Result<Box<dyn CustomItemBedrockOptionsBuilder>, CustomItemDefinitionError> {
+    CUSTOM_ITEM_DEFINITION_PROVIDER
+        .read()
+        .as_ref()
+        .map(|provider| provider.bedrock_options_builder())
+        .ok_or(CustomItemDefinitionError::ProviderUnavailable)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,7 +216,9 @@ impl std::fmt::Display for CustomItemDefinitionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::ProviderUnavailable => write!(f, "custom item definitions are unavailable before Geyser startup"),
-            Self::MissingPredicatesForVanillaModel(id) => write!(f, "vanilla model custom item definitions require a predicate: {id}"),
+            Self::MissingPredicatesForVanillaModel(id) => {
+                write!(f, "vanilla model custom item definitions require a predicate: {id}")
+            }
             Self::ComponentRemoved(id) => write!(f, "component is already removed: {id}"),
             Self::CannotRemoveNonVanillaComponent(id) => write!(f, "cannot remove non-vanilla component: {id}"),
             Self::NegativeJavaId(id) => write!(f, "Java item network id must be non-negative: {id}"),

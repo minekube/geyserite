@@ -15,8 +15,8 @@ use super::super::{Cx, EntityClass, Field, Rotation};
 use super::display::{Billboard, DisplayBaseEntity, Transformation};
 use super::name_tag::NameTag;
 use crate::entity::Vec3f;
-use crate::translator::text_budget::TextBudget;
 use crate::translator::text::{color_to_rgb, convert_message, convert_no_color_message, parse_component, wrap_lines};
+use crate::translator::text_budget::TextBudget;
 use crate::util::extract_all_colors;
 use crate::util::math::java_radians;
 use crate::util::nbt_map::Compound;
@@ -306,7 +306,11 @@ impl TextDisplayEntity {
                 kind: Some(DebugShapeKind::Text(DebugText {
                     text: shown_text,
                     use_rotation: follows_rotation(transformation.billboard),
-                    background_color: Some(if text.has_default_background { DEFAULT_BACKGROUND } else { text.background }),
+                    background_color: Some(if text.has_default_background {
+                        DEFAULT_BACKGROUND
+                    } else {
+                        text.background
+                    }),
                     depth_test: !text.is_see_through,
                     ..Default::default()
                 })),
@@ -427,8 +431,7 @@ fn place(transformation: &Transformation, rotation: Rotation, lines: usize) -> P
         .mul(Matrix::scaling(transformation.scale.to_vek()))
         .mul(Matrix::rotation(transformation.right_rotation));
     let pitch = if transformation.billboard == Billboard::Fixed { rotation.pitch } else { 0.0 };
-    let orientation =
-        Matrix::turned(-rotation.yaw, Vec3::unit_y()).mul(Matrix::turned(pitch, Vec3::unit_x()));
+    let orientation = Matrix::turned(-rotation.yaw, Vec3::unit_y()).mul(Matrix::turned(pitch, Vec3::unit_x()));
     // The front of the text is at the back of the entity
     let matrix = orientation.mul(local).mul(Matrix::turned(180.0, Vec3::unit_y()));
 
@@ -437,36 +440,24 @@ fn place(transformation: &Transformation, rotation: Rotation, lines: usize) -> P
     let (scale_x, scale_y) = (length(right), length(up));
     // One of them is enough to hide the text. The half turn leaves a rounding error, so it isn't exactly 0.
     let is_hidden = scale_x < MIN_SCALE || scale_y < MIN_SCALE;
-    let scale =
-        if is_hidden { 0.0 } else { ((scale_x + scale_y) / 2.0 * f64::from(BEDROCK_SCALE_FACTOR)) as f32 };
+    let scale = if is_hidden { 0.0 } else { ((scale_x + scale_y) / 2.0 * f64::from(BEDROCK_SCALE_FACTOR)) as f32 };
 
-    let axis = |axis: Vec3<f32>, scale: f64| {
-        axis.map(f64::from) * if scale < MIN_SCALE { 0.0 } else { 1.0 / scale }
-    };
+    let axis = |axis: Vec3<f32>, scale: f64| axis.map(f64::from) * if scale < MIN_SCALE { 0.0 } else { 1.0 / scale };
     let (right, up) = (axis(right, scale_x), axis(up, scale_y));
     // Only the axes of the text itself count, so it doesn't turn away with a z scale of 0 or less
     let front_y = up.x * right.z - right.x * up.z;
     let front = Vec3::new(right.y * up.z - right.z * up.y, front_y, right.x * up.y - right.y * up.x);
-    let rotation = Vec3::new(
-        up.z.atan2(front.z),
-        (-right.z).atan2(right.x.hypot(right.y)),
-        right.y.atan2(right.x),
-    );
+    let rotation = Vec3::new(up.z.atan2(front.z), (-right.z).atan2(right.x.hypot(right.y)), right.y.atan2(right.x));
 
     // Where the first line is on Java. Bedrock moves it up for the others, no matter how it is turned.
-    let mut position =
-        matrix.transform(Vec3::new(0.0, JAVA_LINE_HEIGHT * lines as f32 - BEDROCK_ANCHOR_OFFSET, 0.0));
+    let mut position = matrix.transform(Vec3::new(0.0, JAVA_LINE_HEIGHT * lines as f32 - BEDROCK_ANCHOR_OFFSET, 0.0));
     position.y -= BEDROCK_EXTRA_LINE_OFFSET * (lines - 1) as f32;
     let mut translation = transformation.translation.to_vek();
     // Java moves it in the direction it looks to, which Bedrock can only do if that isn't the camera
     if follows_rotation(transformation.billboard) {
         translation = orientation.transform(translation);
     }
-    Placement {
-        position: position + translation,
-        rotation: rotation.map(|angle| angle.to_degrees() as f32),
-        scale,
-    }
+    Placement { position: position + translation, rotation: rotation.map(|angle| angle.to_degrees() as f32), scale }
 }
 
 fn to_vector(vector: Vec3<f32>) -> Vector3f {
@@ -584,7 +575,8 @@ mod tests {
 
     #[tokio::test]
     async fn horizontal_text_keeps_the_yaw_of_the_entity() {
-        let shape = spawn(90.0, 45.0, |cx, display| display.parent.set_billboard(cx, Billboard::Horizontal as i8)).await;
+        let shape =
+            spawn(90.0, 45.0, |cx, display| display.parent.set_billboard(cx, Billboard::Horizontal as i8)).await;
         assert!(kind(&shape).use_rotation);
         let fixed = spawn(90.0, 0.0, |_, _| {}).await;
         assert_eq!(shape.rotation, fixed.rotation);
@@ -638,7 +630,10 @@ mod tests {
         })
         .await;
         let text = kind(&shape);
-        assert_eq!((text.text.as_str(), text.background_color, text.depth_test), ("Hello\nworld", Some(0x1234_5678), false));
+        assert_eq!(
+            (text.text.as_str(), text.background_color, text.depth_test),
+            ("Hello\nworld", Some(0x1234_5678), false)
+        );
         assert_eq!((shape.color, shape.maximum_render_distance), (Some(0x80FF_FFFF), Some(32.0)));
 
         let default = spawn(0.0, 0.0, |cx, display| {

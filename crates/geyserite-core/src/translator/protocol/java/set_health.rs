@@ -43,7 +43,10 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
             Some(player.remember_health()),
             player.remember_value(GeyserAttributeType::Hunger, packet.food as f32),
             player.remember_value(GeyserAttributeType::Saturation, packet.saturation),
-        ].into_iter().flatten().collect();
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
 
         tracing::debug!(
             "Sending health update: health={}, food={}, saturation={}",

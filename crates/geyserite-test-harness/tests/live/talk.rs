@@ -1,6 +1,7 @@
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
-    AvailableCommandsPacket, ModalFormCancelReason, ModalFormRequestPacket, ModalFormResponsePacket, TextPacket, TextType,
+    AvailableCommandsPacket, ModalFormCancelReason, ModalFormRequestPacket, ModalFormResponsePacket, TextPacket,
+    TextType,
 };
 use geyserite_test_harness::client::{Client, Moment};
 use serde_json::{json, Value};
@@ -68,7 +69,8 @@ pub async fn dialogs(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", 4200, 0).await?;
     live.paper.run("scoreboard objectives add answer trigger").await?;
     live.command("scoreboard players set Steve answer 0").await?;
-    let command = |value: &str| json!({ "type": "minecraft:run_command", "command": format!("/trigger answer set {value}") });
+    let command =
+        |value: &str| json!({ "type": "minecraft:run_command", "command": format!("/trigger answer set {value}") });
 
     let sure = json!({
         "type": "minecraft:confirmation",
@@ -121,10 +123,11 @@ async fn shown(live: &Live, client: &Client, dialog: &Value) -> Result<ModalForm
     let since = client.now();
     live.command(&format!("dialog show {} {dialog}", client.name())).await?;
     let title = dialog["title"].as_str().context("the dialog has no title")?;
-    client.packet(since, &format!("the dialog \"{title}\" is shown"), |it: &ModalFormRequestPacket| {
-        it.form_data.contains(title)
-    })
-    .await
+    client
+        .packet(since, &format!("the dialog \"{title}\" is shown"), |it: &ModalFormRequestPacket| {
+            it.form_data.contains(title)
+        })
+        .await
 }
 
 async fn answer(client: &Client, form_id: u32, data: Option<&str>) -> Result<()> {

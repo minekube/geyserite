@@ -2,13 +2,9 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java
 
-use bedrock_protocol_rs::packet::{
-    ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState,
-};
+use bedrock_protocol_rs::packet::{ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState};
 use bedrock_protocol_rs::types::Vector3f;
-use geyserite_protocol_java::packets::clientbound::{
-    ClientboundPlayerPositionPacket, PositionElement,
-};
+use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, PositionElement};
 use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
 
 use crate::entity::Vec3f;
@@ -44,8 +40,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.position.z + from(PositionElement::Z, old.z) as f64,
         );
         let relative = |is_relative, value: f32| if is_relative { value } else { 0.0 };
-        let pitch = (packet.x_rot + relative(relatives.is_x_rot_relative(), player.base().pitch()))
-            .clamp(-90.0, 90.0);
+        let pitch = (packet.x_rot + relative(relatives.is_x_rot_relative(), player.base().pitch())).clamp(-90.0, 90.0);
         let yaw = packet.y_rot + relative(relatives.is_y_rot_relative(), player.base().yaw());
 
         let pending_bed = player.pending_bed_interaction();
@@ -77,8 +72,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         }
 
         let keeps_velocity = delta.distance_squared(Vec3f::zero()) > 1.0e-8;
-        let teleport_type =
-            if keeps_velocity { TeleportType::KeepVelocity } else { TeleportType::Normal };
+        let teleport_type = if keeps_velocity { TeleportType::KeepVelocity } else { TeleportType::Normal };
 
         // Has to be there first, the player is moved to the adjusted position of it
         session.set_unconfirmed_teleport(Some(TeleportCache::new(
@@ -95,10 +89,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         player.move_absolute(session, destination, yaw, pitch, head_yaw, false, true);
 
         // Bedrock ignores teleports to almost the same place, so it would never confirm it
-        if old.distance_squared(destination) < 0.001
-            && (pitch - old_pitch).abs() < 5.0
-            && (yaw - old_yaw).abs() < 5.0
-        {
+        if old.distance_squared(destination) < 0.001 && (pitch - old_pitch).abs() < 5.0 && (yaw - old_yaw).abs() < 5.0 {
             session.set_unconfirmed_teleport(None);
         }
 
@@ -115,13 +106,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 ///
 /// The server compares the position with where the player was at the start of the tick. If it gets
 /// the answer in the same tick, it teleports a player in a bed again, and again.
-fn accept_teleport(
-    session: &GeyserSession,
-    id: i32,
-    (x, y, z): (f64, f64, f64),
-    yaw: f32,
-    pitch: f32,
-) {
+fn accept_teleport(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
     let packet = ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch };
     let reconfig_count = session.reconfig_count();
     session.send_network_latency_stack_packet(id.into(), true, move |session| {
@@ -227,10 +212,7 @@ mod tests {
         std::mem::take(&mut *session.sent_java_packets.lock())
     }
 
-    async fn translate(
-        session: &GeyserSession,
-        packet: ClientboundPlayerPositionPacket,
-    ) -> Vec<(i32, Bytes)> {
+    async fn translate(session: &GeyserSession, packet: ClientboundPlayerPositionPacket) -> Vec<(i32, Bytes)> {
         JavaPlayerPositionTranslator.translate(session, packet);
         assert!(!session.sent_java_packets.lock().iter().any(|(id, _)| *id == ACCEPT));
         answer(session).await

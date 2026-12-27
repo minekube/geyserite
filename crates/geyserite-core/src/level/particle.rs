@@ -8,9 +8,7 @@
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/particle
 
-use bedrock_protocol_rs::packet::{
-    LevelEventGenericPacket, LevelEventPacket, SpawnParticleEffectPacket,
-};
+use bedrock_protocol_rs::packet::{LevelEventGenericPacket, LevelEventPacket, SpawnParticleEffectPacket};
 use bedrock_protocol_rs::types::{LevelEvent, ParticleType as BedrockParticle, Vector3f};
 use geyserite_protocol_java::data::{Particle, ParticleData, ParticleType, PositionSource};
 use geyserite_protocol_java::packets::clientbound::ParticleRandomization as RandomizationType;
@@ -30,7 +28,10 @@ const COLOR: &str = "variable.color";
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParticleMapping {
     /// A particle effect, which may be one of our resource pack
-    Effect { identifier: String, color: Option<ParticleColor> },
+    Effect {
+        identifier: String,
+        color: Option<ParticleColor>,
+    },
     Event(ParticleEventType),
     /// Depends on the data of the particle, see [`particle_sender`]
     BuiltIn,
@@ -121,11 +122,8 @@ impl ParticleRandomization {
                 }
             };
         }
-        let position = Vector3f::new(
-            (packet.x + moved[0]) as f32,
-            (packet.y + moved[1]) as f32,
-            (packet.z + moved[2]) as f32,
-        );
+        let position =
+            Vector3f::new((packet.x + moved[0]) as f32, (packet.y + moved[1]) as f32, (packet.z + moved[2]) as f32);
         Self { position, speed }
     }
 }
@@ -142,18 +140,11 @@ pub type ParticleSender<'a> = Box<dyn Fn(&ParticleRandomization) + 'a>;
 /// `None` for particles that Bedrock can't show
 ///
 /// Ported from: `ParticleMapping.mapParticle`
-pub fn particle_sender<'a>(
-    session: &'a GeyserSession,
-    particle: &Particle,
-) -> Option<ParticleSender<'a>> {
+pub fn particle_sender<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<ParticleSender<'a>> {
     match particle_mapping(particle.particle_type)? {
-        ParticleMapping::Effect { identifier, color } => {
-            Some(effect(session, identifier, move |particle| {
-                color.as_ref().map(|color| {
-                    format!("[{}]", color_variable(&color.variable, color.pick(particle)))
-                })
-            }))
-        }
+        ParticleMapping::Effect { identifier, color } => Some(effect(session, identifier, move |particle| {
+            color.as_ref().map(|color| format!("[{}]", color_variable(&color.variable, color.pick(particle))))
+        })),
         ParticleMapping::Event(event) => level_event(session, *event, 0),
         ParticleMapping::BuiltIn => built_in(session, particle),
     }
@@ -189,19 +180,13 @@ fn built_in<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<Parti
             );
             Some(effect(session, identifier, move |_| Some(molang.clone())))
         }
-        (ParticleType::FallingDust, ParticleData::Block(block)) => {
-            falling_dust(session, bedrock_block(*block))
-        }
+        (ParticleType::FallingDust, ParticleData::Block(block)) => falling_dust(session, bedrock_block(*block)),
         (
             ParticleType::Dust | ParticleType::DustColorTransition,
             ParticleData::Dust { color, .. } | ParticleData::DustColorTransition { color, .. },
         ) => falling_dust(session, *color),
         (ParticleType::Item, ParticleData::Item(item)) => {
-            let item = GeyserItemStack::with_data_components(
-                item.item_id,
-                item.count,
-                item.data_components.clone(),
-            );
+            let item = GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components.clone());
             let item = ItemTranslator::translate_to_bedrock(session, &item);
             let event = ParticleEventType::Particle(BedrockParticle::IconCrack);
             level_event(session, event, item.runtime_id << 16 | i32::from(item.damage))
@@ -223,16 +208,11 @@ fn built_in<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<Parti
                     ("speed".to_string(), Value::Float(20.0)),
                     ("timeToLive".to_string(), Value::Float(time_to_live)),
                 ]);
-                session.send_packet(
-                    &LevelEventGenericPacket::new(LevelEvent::ParticleVibrationSignal.id())
-                        .with_tag(tag),
-                );
+                session
+                    .send_packet(&LevelEventGenericPacket::new(LevelEvent::ParticleVibrationSignal.id()).with_tag(tag));
             }))
         }
-        (
-            ParticleType::Trail,
-            ParticleData::Trail { target_x, target_y, target_z, color, duration },
-        ) => {
+        (ParticleType::Trail, ParticleData::Trail { target_x, target_y, target_z, color, duration }) => {
             let target = Vector3f::new(*target_x as f32, *target_y as f32, *target_z as f32);
             let (color, lifetime) = (*color, (*duration).max(1) as f32 / 20.0);
             Some(effect(session, "minecraft:creaking_heart_trail", move |particle| {
@@ -247,22 +227,14 @@ fn falling_dust(session: &GeyserSession, data: i32) -> Option<ParticleSender<'_>
     level_event(session, ParticleEventType::Particle(BedrockParticle::FallingDust), data)
 }
 
-fn level_event(
-    session: &GeyserSession,
-    event: ParticleEventType,
-    data: i32,
-) -> Option<ParticleSender<'_>> {
+fn level_event(session: &GeyserSession, event: ParticleEventType, data: i32) -> Option<ParticleSender<'_>> {
     let id = event.id_for_protocol(session.protocol_version())?;
     Some(Box::new(move |particle| {
         session.send_packet(&LevelEventPacket::new(id, particle.position, data));
     }))
 }
 
-fn colored_effect<'a>(
-    session: &'a GeyserSession,
-    identifier: &'static str,
-    color: i32,
-) -> ParticleSender<'a> {
+fn colored_effect<'a>(session: &'a GeyserSession, identifier: &'static str, color: i32) -> ParticleSender<'a> {
     effect(session, identifier, move |_| Some(format!("[{}]", color_variable(COLOR, color))))
 }
 
@@ -283,11 +255,9 @@ fn effect<'a>(
 
 fn vibration_target(session: &GeyserSession, source: &PositionSource) -> Option<Vector3f> {
     match source {
-        PositionSource::Block(block) => Some(Vector3f::new(
-            block.x as f32 + 0.5,
-            block.y as f32 + 0.5,
-            block.z as f32 + 0.5,
-        )),
+        PositionSource::Block(block) => {
+            Some(Vector3f::new(block.x as f32 + 0.5, block.y as f32 + 0.5, block.z as f32 + 0.5))
+        }
         // Bedrock could follow an entity, but not with a height
         PositionSource::Entity { entity_id, y_offset } => {
             let position = session.get_entity_by_java_id(*entity_id)?.bedrock_position(session);
@@ -325,8 +295,7 @@ fn trail_molang(position: Vector3f, target: Vector3f, color: i32, lifetime: f32)
 }
 
 fn members(name: &str, members: &[(&str, f32)]) -> String {
-    let members: Vec<String> =
-        members.iter().map(|(name, value)| variable(name, &float(*value))).collect();
+    let members: Vec<String> = members.iter().map(|(name, value)| variable(name, &float(*value))).collect();
     variable(name, &format!(r#"{{"type":"member_array","value":[{}]}}"#, members.join(",")))
 }
 
@@ -444,8 +413,7 @@ mod tests {
     async fn a_trail_reaches_its_target() {
         // 5 blocks in one tick, which is the shortest time
         let (x, y, z) = (4.0, 6.0, 3.0);
-        let trail =
-            ParticleData::Trail { target_x: x, target_y: y, target_z: z, color: 0xFF, duration: 0 };
+        let trail = ParticleData::Trail { target_x: x, target_y: y, target_z: z, color: 0xFF, duration: 0 };
         let (identifier, molang) = effect(ParticleType::Trail, trail).await;
         assert_eq!(identifier, "minecraft:creaking_heart_trail");
         let direction = members(vec![(".x", 0.6), (".y", 0.8), (".z", 0.0)]);
@@ -471,9 +439,7 @@ mod tests {
         assert_eq!(color(json!({"type": "new"})), None);
 
         let any = color(json!({"type": "random"})).unwrap();
-        let note = |speed| {
-            any.pick(&ParticleRandomization { position: Vector3f::default(), speed: [speed, 0.0, 0.0] })
-        };
+        let note = |speed| any.pick(&ParticleRandomization { position: Vector3f::default(), speed: [speed, 0.0, 0.0] });
         // The red part is 0.65 * sin + 0.35, green and blue are a third of the circle further
         assert_eq!(note(0.25), 0xFF_06_06);
         assert_eq!(note(0.0) >> 16, 89);

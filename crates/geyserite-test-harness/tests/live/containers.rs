@@ -110,7 +110,10 @@ pub async fn six_rows_without_a_block(live: &Live) -> Result<()> {
         for (here, pair) in [(place.0, place.0 + 1), (place.0 + 1, place.0)] {
             ensure!(state.block(here, place.1, place.2) == Some("minecraft:chest"), "there is no chest at {here}");
             let nbt = state.block_entities.get(&(here, place.1, place.2)).context("no data of the chest")?;
-            ensure!((nbt.get_int("pairx"), nbt.get_int("pairz")) == (Some(pair), Some(place.2)), "it is single: {nbt:?}");
+            ensure!(
+                (nbt.get_int("pairx"), nbt.get_int("pairz")) == (Some(pair), Some(place.2)),
+                "it is single: {nbt:?}"
+            );
         }
     }
     steve.until("they see the last slot", |state| state.has(chest(53)) == ("minecraft:egg", 5)).await?;
@@ -161,7 +164,9 @@ pub async fn storage_blocks(live: &Live) -> Result<()> {
             if block == "shulker_box" {
                 // The proxy lets them, as in Java, and the server leaves it at the cursor
                 steve.order(|it| it.move_items(1, own(0), last)).await?;
-                steve.until("they still have the box", |state| state.has(CURSOR).1 == 1 && state.has(last).1 == 0).await?;
+                steve
+                    .until("they still have the box", |state| state.has(CURSOR).1 == 1 && state.has(last).1 == 0)
+                    .await?;
                 steve.order(|it| it.move_items(1, CURSOR, own(0))).await?;
                 live.has(&steve, 0, "id:\"minecraft:shulker_box\"").await?;
             }
@@ -309,7 +314,15 @@ pub async fn furnaces(live: &Live) -> Result<()> {
     // Gold gives one point of experience for every piece, a steak only a part of one
     for (block, window, input, item, product, almost_done, experience) in [
         ("furnace", ContainerType::Furnace, Type::FurnaceIngredient, "raw_gold", "gold_ingot", 190, Some(2)),
-        ("blast_furnace", ContainerType::BlastFurnace, Type::BlastFurnaceIngredient, "raw_gold", "gold_ingot", 90, Some(2)),
+        (
+            "blast_furnace",
+            ContainerType::BlastFurnace,
+            Type::BlastFurnaceIngredient,
+            "raw_gold",
+            "gold_ingot",
+            90,
+            Some(2),
+        ),
         ("smoker", ContainerType::Smoker, Type::SmokerIngredient, "beef", "cooked_beef", 90, None),
     ] {
         let input = (input, 0);
@@ -341,7 +354,9 @@ pub async fn furnaces(live: &Live) -> Result<()> {
             // Nothing fits into the place of the result. The proxy lets them try, as in Java,
             // and the server leaves it at the cursor.
             steve.order(|it| it.move_items(1, own(0), OUTPUT)).await?;
-            steve.until("they still have the last piece", |state| state.has(CURSOR).1 == 1 && state.has(OUTPUT).1 == 0).await?;
+            steve
+                .until("they still have the last piece", |state| state.has(CURSOR).1 == 1 && state.has(OUTPUT).1 == 0)
+                .await?;
             steve.order(|it| it.move_items(1, CURSOR, own(0))).await?;
             steve.move_stack(FUEL, own(1)).await?;
             steve.close_container().await?;

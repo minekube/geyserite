@@ -35,7 +35,10 @@ mod tests {
                     name: "n".into(),
                     instruction: CameraSplineInstruction {
                         spline_type: CameraSplineType::Linear,
-                        rotation_options: vec![SplineRotationOption { ease: Some(CameraEase::Spring), ..Default::default() }],
+                        rotation_options: vec![SplineRotationOption {
+                            ease: Some(CameraEase::Spring),
+                            ..Default::default()
+                        }],
                         spline_identifier: if source { "i".into() } else { String::new() },
                         load_from_json: source,
                         ..Default::default()

@@ -65,7 +65,11 @@ impl Codec<DataStoreDynamicValue> for ChangedValue {
             DataStoreDynamicValue::Int64(value) => DataStoreValue::Double(*value as f64),
             DataStoreDynamicValue::Double(value) => DataStoreValue::Double(*value),
             DataStoreDynamicValue::String(value) => DataStoreValue::String(value.clone()),
-            other => return Err(ProtocolError::SerializeError(format!("version {version} can't change a data store to {other:?}"))),
+            other => {
+                return Err(ProtocolError::SerializeError(format!(
+                    "version {version} can't change a data store to {other:?}"
+                )))
+            }
         };
         value.write(buf, version)
     }

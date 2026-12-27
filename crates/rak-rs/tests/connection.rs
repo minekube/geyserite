@@ -14,8 +14,8 @@ use bytes::Bytes;
 use rak_rs::client::ConnectError;
 use rak_rs::protocol::{MAXIMUM_MTU, MINIMUM_MTU};
 use rak_rs::{
-    Client, Connection, CookieMode, DisconnectReason, Listener, ListenerConfig, Reliability, SendError,
-    ServerHandler, Throttle,
+    Client, Connection, CookieMode, DisconnectReason, Listener, ListenerConfig, Reliability, SendError, ServerHandler,
+    Throttle,
 };
 use tokio::net::UdpSocket;
 use tokio::task::JoinSet;
@@ -275,10 +275,7 @@ async fn a_lossy_network_loses_nothing() {
 }
 
 /// Forwards datagrams both ways as `path` says, which is told whether the server sent it.
-async fn relay(
-    server: SocketAddr,
-    mut path: impl FnMut(&[u8], bool) -> Vec<Vec<u8>> + Send + 'static,
-) -> SocketAddr {
+async fn relay(server: SocketAddr, mut path: impl FnMut(&[u8], bool) -> Vec<Vec<u8>> + Send + 'static) -> SocketAddr {
     let (front, back) = (UdpSocket::bind("127.0.0.1:0").await.unwrap(), UdpSocket::bind("127.0.0.1:0").await.unwrap());
     let address = front.local_addr().unwrap();
     tokio::spawn(async move {
@@ -316,10 +313,18 @@ async fn ends_ten_seconds_after_the_client_went_silent() {
     let mut listener = listen(ListenerConfig::default()).await;
     let alive = Arc::new(AtomicBool::new(true));
     let passing = alive.clone();
-    let address = relay(listener.address(), move |datagram, _| {
-        if passing.load(Ordering::Relaxed) { vec![datagram.to_vec()] } else { vec![] }
-    })
-    .await;
+    let address =
+        relay(
+            listener.address(),
+            move |datagram, _| {
+                if passing.load(Ordering::Relaxed) {
+                    vec![datagram.to_vec()]
+                } else {
+                    vec![]
+                }
+            },
+        )
+        .await;
     let _client = Client::default().connect(address).await.unwrap();
     let server = timeout(SOON, listener.accept()).await.unwrap().unwrap();
     alive.store(false, Ordering::Relaxed);
@@ -340,10 +345,7 @@ async fn a_client_of_another_version_is_told() {
     let listener = listen(ListenerConfig::default()).await;
     let client = Client { protocol_version: 10, ..Default::default() };
     let error = client.connect(listener.address()).await.err().unwrap();
-    assert!(
-        matches!(error, ConnectError::Refused(DisconnectReason::IncompatibleProtocolVersion)),
-        "{error}"
-    );
+    assert!(matches!(error, ConnectError::Refused(DisconnectReason::IncompatibleProtocolVersion)), "{error}");
 }
 
 #[tokio::test]

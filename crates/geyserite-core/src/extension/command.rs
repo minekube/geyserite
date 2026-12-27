@@ -21,7 +21,11 @@ pub fn extension_command(
     execute: impl Fn(&CommandContext) + Send + Sync + 'static,
 ) -> GeyserCommand {
     let root = extension.root_command();
-    assert!(!root.trim().is_empty(), "The root command of extension {} may not be blank", extension.description().name());
+    assert!(
+        !root.trim().is_empty(),
+        "The root command of extension {} may not be blank",
+        extension.description().name()
+    );
     let mut command = GeyserCommand::new(name, description, permission, permission_default, execute)
         .arguments(Arguments::One(Argument { name: "args", required: false, kind: ArgumentKind::Text }));
     command.root = root.to_owned();

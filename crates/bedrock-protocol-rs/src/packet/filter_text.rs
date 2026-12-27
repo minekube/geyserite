@@ -56,18 +56,12 @@ impl VersionedPacket for FilterTextPacket {
 impl FilterTextPacket {
     /// Create a client request to filter text
     pub fn request(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            from_server: false,
-        }
+        Self { text: text.into(), from_server: false }
     }
 
     /// Create a server response with filtered text
     pub fn response(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            from_server: true,
-        }
+        Self { text: text.into(), from_server: true }
     }
 }
 

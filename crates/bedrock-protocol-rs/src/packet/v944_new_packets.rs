@@ -108,11 +108,7 @@ impl VersionedPacket for PartyChangedPacket {
         let party = if buf.get_u8() != 0 {
             Some(PartyInfo {
                 party_id: buf.read_string_max(if version >= 975 { 49 } else { limits::STRING })?,
-                is_party_leader: if version >= 975 {
-                    buf.read_bool()?
-                } else {
-                    false
-                },
+                is_party_leader: if version >= 975 { buf.read_bool()? } else { false },
             })
         } else {
             None
@@ -138,13 +134,8 @@ pub enum DataDrivenScreenCloseReason {
 
 impl DataDrivenScreenCloseReason {
     /// Wire strings, in enum-ordinal order. Matches `ServerboundDataDrivenScreenClosedSerializer_v944.CLOSE_REASONS`.
-    const WIRE_NAMES: [&'static str; 5] = [
-        "programmaticclose",
-        "programmaticcloseall",
-        "clientcanceled",
-        "userbusy",
-        "invalidform",
-    ];
+    const WIRE_NAMES: [&'static str; 5] =
+        ["programmaticclose", "programmaticcloseall", "clientcanceled", "userbusy", "invalidform"];
 
     fn to_wire_name(self) -> &'static str {
         Self::WIRE_NAMES[self as usize]
@@ -157,9 +148,7 @@ impl DataDrivenScreenCloseReason {
             Some(2) => Ok(Self::ClientCanceled),
             Some(3) => Ok(Self::UserBusy),
             Some(4) => Ok(Self::InvalidForm),
-            _ => Err(ProtocolError::DeserializeError(format!(
-                "Unknown DataDrivenScreenCloseReason: {name}"
-            ))),
+            _ => Err(ProtocolError::DeserializeError(format!("Unknown DataDrivenScreenCloseReason: {name}"))),
         }
     }
 }
@@ -196,10 +185,7 @@ impl VersionedPacket for ServerboundDataDrivenScreenClosedPacket {
         }
         let form_id = buf.get_u32_le();
         let close_reason = DataDrivenScreenCloseReason::from_wire_name(&buf.read_string()?)?;
-        Ok(Self {
-            form_id,
-            close_reason,
-        })
+        Ok(Self { form_id, close_reason })
     }
 }
 
@@ -224,9 +210,7 @@ impl LocatorBarAction {
             1 => Ok(Self::Add),
             2 => Ok(Self::Remove),
             3 => Ok(Self::Update),
-            other => Err(ProtocolError::DeserializeError(format!(
-                "Unknown LocatorBarAction ordinal: {other}"
-            ))),
+            other => Err(ProtocolError::DeserializeError(format!("Unknown LocatorBarAction ordinal: {other}"))),
         }
     }
 }
@@ -322,13 +306,13 @@ fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint, version: i3
             None => buf.put_u8(0),
         }
     } else {
-    match waypoint.texture_id {
-        Some(id) => {
-            buf.put_u8(1);
-            buf.put_i32_le(id);
+        match waypoint.texture_id {
+            Some(id) => {
+                buf.put_u8(1);
+                buf.put_i32_le(id);
+            }
+            None => buf.put_u8(0),
         }
-        None => buf.put_u8(0),
-    }
     }
 
     match waypoint.color {
@@ -379,20 +363,13 @@ fn read_waypoint(buf: &mut Bytes, version: i32) -> Result<LocatorBarWaypoint, Pr
         let y = buf.get_f32_le();
         let z = buf.get_f32_le();
         let dimension = buf.read_var_int()?;
-        Some(LocatorBarWorldPosition {
-            position: (x, y, z),
-            dimension,
-        })
+        Some(LocatorBarWorldPosition { position: (x, y, z), dimension })
     } else {
         None
     };
 
     let (texture_id, texture_path, icon_size) = if version >= 975 {
-        let texture_path = if buf.read_bool()? {
-            Some(buf.read_string()?)
-        } else {
-            None
-        };
+        let texture_path = if buf.read_bool()? { Some(buf.read_string()?) } else { None };
         let icon_size = if buf.read_bool()? {
             if buf.remaining() < 8 {
                 return Err(ProtocolError::BufferUnderflow);
@@ -404,13 +381,13 @@ fn read_waypoint(buf: &mut Bytes, version: i32) -> Result<LocatorBarWaypoint, Pr
         (None, texture_path, icon_size)
     } else {
         let texture_id = if buf.read_bool()? {
-        if buf.remaining() < 4 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        Some(buf.get_i32_le())
-    } else {
-        None
-    };
+            if buf.remaining() < 4 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            Some(buf.get_i32_le())
+        } else {
+            None
+        };
         (texture_id, None, None)
     };
 
@@ -432,11 +409,7 @@ fn read_waypoint(buf: &mut Bytes, version: i32) -> Result<LocatorBarWaypoint, Pr
         None
     };
 
-    let entity_unique_id = if buf.has_remaining() && buf.get_u8() != 0 {
-        Some(buf.read_var_long()?)
-    } else {
-        None
-    };
+    let entity_unique_id = if buf.has_remaining() && buf.get_u8() != 0 { Some(buf.read_var_long()?) } else { None };
 
     Ok(LocatorBarWaypoint {
         update_flag,
@@ -482,11 +455,7 @@ impl VersionedPacket for LocatorBarPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let action_flag = LocatorBarAction::from_ordinal(buf.get_u8())?;
-            waypoints.push(LocatorBarPayload {
-                group_handle,
-                waypoint,
-                action_flag,
-            });
+            waypoints.push(LocatorBarPayload { group_handle, waypoint, action_flag });
         }
         Ok(Self { waypoints })
     }
@@ -509,12 +478,8 @@ mod tests {
 
     #[test]
     fn test_roundtrip_party_changed_present() {
-        let original = PartyChangedPacket {
-            party: Some(PartyInfo {
-                party_id: "party-123".to_string(),
-                is_party_leader: false,
-            }),
-        };
+        let original =
+            PartyChangedPacket { party: Some(PartyInfo { party_id: "party-123".to_string(), is_party_leader: false }) };
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 944).unwrap();
 
@@ -536,24 +501,14 @@ mod tests {
 
     #[test]
     fn test_v975_party_leader_is_appended() {
-        let packet = PartyChangedPacket {
-            party: Some(PartyInfo {
-                party_id: "party".to_owned(),
-                is_party_leader: true,
-            }),
-        };
+        let packet =
+            PartyChangedPacket { party: Some(PartyInfo { party_id: "party".to_owned(), is_party_leader: true }) };
         let mut pre_v975 = BytesMut::new();
         packet.serialize(&mut pre_v975, 944).unwrap();
         let mut v975 = BytesMut::new();
         packet.serialize(&mut v975, 975).unwrap();
         assert_eq!(v975.len(), pre_v975.len() + 1);
-        assert!(
-            PartyChangedPacket::deserialize(&mut v975.freeze(), 975)
-                .unwrap()
-                .party
-                .unwrap()
-                .is_party_leader
-        );
+        assert!(PartyChangedPacket::deserialize(&mut v975.freeze(), 975).unwrap().party.unwrap().is_party_leader);
     }
 
     #[test]
@@ -565,16 +520,12 @@ mod tests {
             DataDrivenScreenCloseReason::UserBusy,
             DataDrivenScreenCloseReason::InvalidForm,
         ] {
-            let original = ServerboundDataDrivenScreenClosedPacket {
-                form_id: 42,
-                close_reason: reason,
-            };
+            let original = ServerboundDataDrivenScreenClosedPacket { form_id: 42, close_reason: reason };
             let mut buf = BytesMut::new();
             original.serialize(&mut buf, 944).unwrap();
 
             let mut read_buf = buf.freeze();
-            let decoded =
-                ServerboundDataDrivenScreenClosedPacket::deserialize(&mut read_buf, 944).unwrap();
+            let decoded = ServerboundDataDrivenScreenClosedPacket::deserialize(&mut read_buf, 944).unwrap();
             assert_eq!(decoded.form_id, 42);
             assert_eq!(decoded.close_reason, reason);
         }
@@ -599,10 +550,7 @@ mod tests {
                 waypoint: LocatorBarWaypoint {
                     update_flag: -7,
                     visible: Some(true),
-                    world_position: Some(LocatorBarWorldPosition {
-                        position: (1.5, -2.25, 100.0),
-                        dimension: 1,
-                    }),
+                    world_position: Some(LocatorBarWorldPosition { position: (1.5, -2.25, 100.0), dimension: 1 }),
                     texture_id: Some(5),
                     texture_path: None,
                     icon_size: None,
@@ -625,10 +573,7 @@ mod tests {
         assert_eq!(w.waypoint.visible, Some(true));
         assert_eq!(
             w.waypoint.world_position,
-            Some(LocatorBarWorldPosition {
-                position: (1.5, -2.25, 100.0),
-                dimension: 1,
-            })
+            Some(LocatorBarWorldPosition { position: (1.5, -2.25, 100.0), dimension: 1 })
         );
         assert_eq!(w.waypoint.texture_id, Some(5));
         assert_eq!(w.waypoint.color, Some(0xFF00FF00));
@@ -687,10 +632,7 @@ mod tests {
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 975).unwrap();
         let decoded = LocatorBarPacket::deserialize(&mut buf.freeze(), 975).unwrap();
-        assert_eq!(
-            decoded.waypoints[0].waypoint.texture_path.as_deref(),
-            Some("textures/ui/waypoint")
-        );
+        assert_eq!(decoded.waypoints[0].waypoint.texture_path.as_deref(), Some("textures/ui/waypoint"));
         assert_eq!(decoded.waypoints[0].waypoint.icon_size, Some((16.0, 24.0)));
     }
 }

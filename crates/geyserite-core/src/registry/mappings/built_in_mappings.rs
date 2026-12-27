@@ -44,8 +44,7 @@ impl BuiltInMappings {
     pub fn register_items(event: &mut GeyserDefineCustomItemsEvent) {
         REGISTERING.store(true, Ordering::SeqCst);
 
-        let bedrock_identifier =
-            Identifier::parse("geysermc:furnace_minecart").expect("valid identifier");
+        let bedrock_identifier = Identifier::parse("geysermc:furnace_minecart").expect("valid identifier");
         let model = Identifier::minecraft("furnace_minecart").expect("valid identifier");
 
         let mut options_builder = GeyserCustomItemBedrockOptionsBuilder::default();
@@ -57,9 +56,8 @@ impl BuiltInMappings {
         definition_builder.display_name("item.minecartFurnace.name".to_string());
         definition_builder.bedrock_options(Box::new(options_builder)).expect("valid options");
 
-        let definition = Box::new(definition_builder)
-            .build()
-            .expect("built-in furnace_minecart definition is always valid");
+        let definition =
+            Box::new(definition_builder).build().expect("built-in furnace_minecart definition is always valid");
         event
             .register(Identifier::minecraft("furnace_minecart").expect("valid identifier"), definition)
             .expect("built-in furnace_minecart registration cannot fail");
@@ -87,7 +85,10 @@ impl BuiltInMappings {
                 .name("obsidian".to_string())
                 .components(
                     GeyserCustomBlockComponents::builder()
-                        .tags(HashSet::from(["is_pickaxe_item_destructible".to_string(), "diamond_tier_destructible".to_string()]))
+                        .tags(HashSet::from([
+                            "is_pickaxe_item_destructible".to_string(),
+                            "diamond_tier_destructible".to_string(),
+                        ]))
                         .destructible_by_mining(50.0)
                         .expect("valid destructible_by_mining")
                         .build(),
@@ -103,7 +104,10 @@ impl BuiltInMappings {
                 .name("crying_obsidian".to_string())
                 .components(
                     GeyserCustomBlockComponents::builder()
-                        .tags(HashSet::from(["is_pickaxe_item_destructible".to_string(), "diamond_tier_destructible".to_string()]))
+                        .tags(HashSet::from([
+                            "is_pickaxe_item_destructible".to_string(),
+                            "diamond_tier_destructible".to_string(),
+                        ]))
                         .destructible_by_mining(50.0)
                         .expect("valid destructible_by_mining")
                         .build(),
@@ -120,7 +124,12 @@ impl BuiltInMappings {
             event,
             GeyserCustomBlockData::builder()
                 .name("brown_mushroom_block".to_string())
-                .components(GeyserCustomBlockComponents::builder().destructible_by_mining(0.2).expect("valid destructible_by_mining").build())
+                .components(
+                    GeyserCustomBlockComponents::builder()
+                        .destructible_by_mining(0.2)
+                        .expect("valid destructible_by_mining")
+                        .build(),
+                )
                 .boolean_property("down".to_string())
                 .boolean_property("east".to_string())
                 .boolean_property("north".to_string())
@@ -136,7 +145,12 @@ impl BuiltInMappings {
             event,
             GeyserCustomBlockData::builder()
                 .name("red_mushroom_block".to_string())
-                .components(GeyserCustomBlockComponents::builder().destructible_by_mining(0.2).expect("valid destructible_by_mining").build())
+                .components(
+                    GeyserCustomBlockComponents::builder()
+                        .destructible_by_mining(0.2)
+                        .expect("valid destructible_by_mining")
+                        .build(),
+                )
                 .boolean_property("down".to_string())
                 .boolean_property("east".to_string())
                 .boolean_property("north".to_string())
@@ -152,7 +166,12 @@ impl BuiltInMappings {
             event,
             GeyserCustomBlockData::builder()
                 .name("mushroom_stem".to_string())
-                .components(GeyserCustomBlockComponents::builder().destructible_by_mining(0.2).expect("valid destructible_by_mining").build())
+                .components(
+                    GeyserCustomBlockComponents::builder()
+                        .destructible_by_mining(0.2)
+                        .expect("valid destructible_by_mining")
+                        .build(),
+                )
                 .boolean_property("down".to_string())
                 .boolean_property("east".to_string())
                 .boolean_property("north".to_string())
@@ -170,8 +189,16 @@ impl BuiltInMappings {
             event,
             GeyserCustomBlockData::builder()
                 .name("test_block".to_string())
-                .components(GeyserCustomBlockComponents::builder().destructible_by_mining(f32::MAX).expect("valid destructible_by_mining").build())
-                .string_property("mode".to_string(), vec!["start".to_string(), "log".to_string(), "fail".to_string(), "accept".to_string()])
+                .components(
+                    GeyserCustomBlockComponents::builder()
+                        .destructible_by_mining(f32::MAX)
+                        .expect("valid destructible_by_mining")
+                        .build(),
+                )
+                .string_property(
+                    "mode".to_string(),
+                    vec!["start".to_string(), "log".to_string(), "fail".to_string(), "accept".to_string()],
+                )
                 .build()
                 .expect("built-in test_block is always valid"),
             true,
@@ -181,7 +208,12 @@ impl BuiltInMappings {
             event,
             GeyserCustomBlockData::builder()
                 .name("test_instance_block".to_string())
-                .components(GeyserCustomBlockComponents::builder().destructible_by_mining(f32::MAX).expect("valid destructible_by_mining").build())
+                .components(
+                    GeyserCustomBlockComponents::builder()
+                        .destructible_by_mining(f32::MAX)
+                        .expect("valid destructible_by_mining")
+                        .build(),
+                )
                 .build()
                 .expect("built-in test_instance_block is always valid"),
             true,
@@ -202,11 +234,13 @@ impl BuiltInMappings {
         item: bool,
         permutations_mapper: Option<PermutationsMapper>,
     ) {
-        let mut properties: Vec<_> = block.properties().iter().map(|(name, property)| (name.clone(), property.clone())).collect();
+        let mut properties: Vec<_> =
+            block.properties().iter().map(|(name, property)| (name.clone(), property.clone())).collect();
         properties.sort_by(|(left, _), (right, _)| left.cmp(right));
 
         let property_count = properties.len();
-        let property_values: Vec<Vec<PropertyValue>> = properties.iter().map(|(_, property)| property.values().to_vec()).collect();
+        let property_values: Vec<Vec<PropertyValue>> =
+            properties.iter().map(|(_, property)| property.values().to_vec()).collect();
         let states_count = property_values.iter().map(Vec::len).product::<usize>().max(1);
 
         let block = if let Some(permutations_mapper) = &permutations_mapper {
@@ -223,17 +257,25 @@ impl BuiltInMappings {
                     PropertyType::Boolean => builder.boolean_property(name.clone()),
                     PropertyType::Integer => builder.int_property(
                         name.clone(),
-                        property.values().iter().filter_map(|value| match value {
-                            PropertyValue::Integer(value) => Some(*value),
-                            _ => None,
-                        }).collect(),
+                        property
+                            .values()
+                            .iter()
+                            .filter_map(|value| match value {
+                                PropertyValue::Integer(value) => Some(*value),
+                                _ => None,
+                            })
+                            .collect(),
                     ),
                     PropertyType::String => builder.string_property(
                         name.clone(),
-                        property.values().iter().filter_map(|value| match value {
-                            PropertyValue::String(value) => Some(value.clone()),
-                            _ => None,
-                        }).collect(),
+                        property
+                            .values()
+                            .iter()
+                            .filter_map(|value| match value {
+                                PropertyValue::String(value) => Some(value.clone()),
+                                _ => None,
+                            })
+                            .collect(),
                     ),
                 };
             }
@@ -403,22 +445,14 @@ mod tests {
         BuiltInMappings::register_items(&mut event);
 
         let model = Identifier::minecraft("furnace_minecart").unwrap();
-        let all = geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar::definitions(
-            registry.as_ref(),
-        );
+        let all = geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar::definitions(registry.as_ref());
         let definitions = &all[&model];
         assert_eq!(definitions.len(), 1);
-        assert_eq!(
-            definitions[0].bedrock_identifier(),
-            &Identifier::parse("geysermc:furnace_minecart").unwrap()
-        );
+        assert_eq!(definitions[0].bedrock_identifier(), &Identifier::parse("geysermc:furnace_minecart").unwrap());
         assert_eq!(definitions[0].display_name(), "item.minecartFurnace.name");
         assert_eq!(definitions[0].icon(), "minecart_furnace");
         assert_eq!(definitions[0].bedrock_options().creative_category(), CreativeCategory::Items);
-        assert_eq!(
-            definitions[0].bedrock_options().creative_group(),
-            Some("itemGroup.name.minecart")
-        );
+        assert_eq!(definitions[0].bedrock_options().creative_group(), Some("itemGroup.name.minecart"));
         assert!(!BuiltInMappings::is_registering());
     }
 
@@ -430,7 +464,10 @@ mod tests {
     }
 
     impl geyserite_api::event::lifecycle::CustomBlockDefinitionRegistrar for MockBlockRegistrar {
-        fn register(&self, custom_block_data: Arc<dyn geyserite_api::block::custom::CustomBlockData>) -> Result<(), String> {
+        fn register(
+            &self,
+            custom_block_data: Arc<dyn geyserite_api::block::custom::CustomBlockData>,
+        ) -> Result<(), String> {
             self.registered.lock().unwrap().push(custom_block_data);
             Ok(())
         }
@@ -467,10 +504,7 @@ mod tests {
         let registrar = Arc::new(MockBlockRegistrar::default());
         let mut event = GeyserDefineCustomBlocksEvent::new(registrar.clone());
 
-        let block = GeyserCustomBlockData::builder()
-            .name("obsidian".to_string())
-            .build()
-            .unwrap();
+        let block = GeyserCustomBlockData::builder().name("obsidian".to_string()).build().unwrap();
         BuiltInMappings::register_block(&mut event, block, false, None);
 
         assert_eq!(registrar.registered.lock().unwrap().len(), 1);
@@ -485,10 +519,7 @@ mod tests {
         let registrar = Arc::new(MockBlockRegistrar::default());
         let mut event = GeyserDefineCustomBlocksEvent::new(registrar.clone());
 
-        let block = GeyserCustomBlockData::builder()
-            .name("test_instance_block".to_string())
-            .build()
-            .unwrap();
+        let block = GeyserCustomBlockData::builder().name("test_instance_block".to_string()).build().unwrap();
         BuiltInMappings::register_block(&mut event, block, true, None);
 
         let item_overrides = registrar.item_overrides.lock().unwrap();

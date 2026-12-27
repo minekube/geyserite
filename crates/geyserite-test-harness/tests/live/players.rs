@@ -6,11 +6,8 @@ use crate::live::{Live, GROUND};
 
 /// What the server says about one player must only reach that player, however many there are.
 pub async fn keep_what_is_theirs(live: &Live) -> Result<()> {
-    let (steve, alex, kai) = tokio::try_join!(
-        live.join_at("Steve", 100, 0),
-        live.join_at("Alex", 104, 0),
-        live.join_at("Kai", 108, 0),
-    )?;
+    let (steve, alex, kai) =
+        tokio::try_join!(live.join_at("Steve", 100, 0), live.join_at("Alex", 104, 0), live.join_at("Kai", 108, 0),)?;
 
     live.command("op Alex").await?;
     live.command("gamemode creative Alex").await?;
@@ -80,7 +77,8 @@ pub async fn see_each_other(live: &Live) -> Result<()> {
     live.command("item replace entity Steve armor.chest with minecraft:iron_chestplate").await?;
     live.command("item replace entity Alex weapon.mainhand with minecraft:torch 3").await?;
 
-    sees(&alex, &steve, "a pickaxe", |state, steve| state.item_name(&steve.hand) == "minecraft:diamond_pickaxe").await?;
+    sees(&alex, &steve, "a pickaxe", |state, steve| state.item_name(&steve.hand) == "minecraft:diamond_pickaxe")
+        .await?;
     sees(&alex, &steve, "a chestplate", |state, steve| {
         steve.armor.get(1).is_some_and(|item| state.item_name(item) == "minecraft:iron_chestplate")
     })

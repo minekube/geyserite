@@ -81,22 +81,12 @@ pub struct CameraShakePacket {
 impl CameraShakePacket {
     /// Create a positional camera shake
     pub fn positional(intensity: f32, duration: f32) -> Self {
-        Self {
-            intensity,
-            duration,
-            shake_type: CameraShakeType::Positional,
-            shake_action: CameraShakeAction::Add,
-        }
+        Self { intensity, duration, shake_type: CameraShakeType::Positional, shake_action: CameraShakeAction::Add }
     }
 
     /// Create a rotational camera shake
     pub fn rotational(intensity: f32, duration: f32) -> Self {
-        Self {
-            intensity,
-            duration,
-            shake_type: CameraShakeType::Rotational,
-            shake_action: CameraShakeAction::Add,
-        }
+        Self { intensity, duration, shake_type: CameraShakeType::Rotational, shake_action: CameraShakeAction::Add }
     }
 
     /// Create a stop shake action

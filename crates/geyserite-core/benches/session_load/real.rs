@@ -59,14 +59,9 @@ struct Section {
 pub fn load(folder: &Path) -> Result<usize> {
     let mut states = HashMap::new();
     let mut chunks = Vec::new();
-    let mut files: Vec<_> = std::fs::read_dir(folder)?
-        .map(|file| Ok(file?.path()))
-        .collect::<Result<_>>()?;
+    let mut files: Vec<_> = std::fs::read_dir(folder)?.map(|file| Ok(file?.path())).collect::<Result<_>>()?;
     files.sort();
-    for file in files
-        .iter()
-        .filter(|file| file.extension().is_some_and(|it| it == "mca"))
-    {
+    for file in files.iter().filter(|file| file.extension().is_some_and(|it| it == "mca")) {
         let region = std::fs::read(file)?;
         for place in region.get(..4096).unwrap_or_default().as_chunks::<4>().0 {
             // Three bytes say where it is, in blocks of 4096 bytes
@@ -75,29 +70,17 @@ pub fn load(folder: &Path) -> Result<usize> {
                 continue;
             }
             let length = u32::from_be_bytes(region[start..start + 4].try_into()?) as usize;
-            ensure!(
-                region[start + 4] == 2,
-                "{} is not compressed with zlib",
-                file.display()
-            );
+            ensure!(region[start + 4] == 2, "{} is not compressed with zlib", file.display());
             let mut nbt = Vec::new();
-            flate2::read::ZlibDecoder::new(&region[start + 5..start + 4 + length])
-                .read_to_end(&mut nbt)?;
+            flate2::read::ZlibDecoder::new(&region[start + 5..start + 4 + length]).read_to_end(&mut nbt)?;
             let (chunk, _) = valence_nbt::from_binary::<String>(&mut nbt.as_slice())?;
             // The others are not finished yet, no player has ever seen them
             if chunk.get("status") == Some(&Value::String("minecraft:full".into())) {
-                chunks.push(
-                    Chunk::read(&chunk, &mut states)
-                        .with_context(|| format!("in {}", file.display()))?,
-                );
+                chunks.push(Chunk::read(&chunk, &mut states).with_context(|| format!("in {}", file.display()))?);
             }
         }
     }
-    ensure!(
-        !chunks.is_empty(),
-        "no finished chunks in {}",
-        folder.display()
-    );
+    ensure!(!chunks.is_empty(), "no finished chunks in {}", folder.display());
     let count = CHUNKS.get_or_init(|| chunks).len();
     for index in 0..count {
         let mut data = Bytes::from(packet(0, 0, index, index % TURNS, 0).chunk_data);
@@ -117,20 +100,13 @@ pub fn chunk(x: i32, z: i32) -> Option<ClientboundLevelChunkWithLightPacket> {
     let count = CHUNKS.get()?.len();
     // The worlds of the memory test are 100 chunks apart, but nobody walks that far
     let (world, x_in_world) = ((x + 8).div_euclid(100), (x + 8).rem_euclid(100));
-    let place =
-        (world * 57 * 17 + x_in_world * 17 + z + 8).rem_euclid((count * TURNS) as i32) as usize;
+    let place = (world * 57 * 17 + x_in_world * 17 + z + 8).rem_euclid((count * TURNS) as i32) as usize;
     let mark = (x as u32).wrapping_mul(0x9E37_79B9) ^ (z as u32).wrapping_mul(0x85EB_CA6B);
     Some(packet(x, z, place % count, place / count, mark))
 }
 
 /// Only with the chunks of a world
-fn packet(
-    x: i32,
-    z: i32,
-    index: usize,
-    turn: usize,
-    mark: u32,
-) -> ClientboundLevelChunkWithLightPacket {
+fn packet(x: i32, z: i32, index: usize, turn: usize, mark: u32) -> ClientboundLevelChunkWithLightPacket {
     let chunk = &CHUNKS.get().expect("the chunks of a world")[index];
     let mut data = BytesMut::new();
     for (index, section) in chunk.sections.iter().enumerate() {
@@ -192,10 +168,7 @@ impl Light {
             return Ok(());
         };
         ensure!(light.len() == LIGHT_BYTES, "{} bytes of light", light.len());
-        if let Some(section) = usize::try_from(i32::from(y) - LOWEST + 1)
-            .ok()
-            .and_then(|index| self.0.get_mut(index))
-        {
+        if let Some(section) = usize::try_from(i32::from(y) - LOWEST + 1).ok().and_then(|index| self.0.get_mut(index)) {
             *section = Some(light.iter().map(|byte| *byte as u8).collect());
         }
         Ok(())
@@ -203,9 +176,8 @@ impl Light {
 
     /// Which sections have light, which ones have none, and the light
     fn turned(&self, turn: usize) -> (Vec<u8>, Vec<u8>, Vec<Vec<u8>>) {
-        let has_light = (0..self.0.len())
-            .filter(|index| self.0[*index].is_some())
-            .fold(0u32, |mask, index| mask | 1 << index);
+        let has_light =
+            (0..self.0.len()).filter(|index| self.0[*index].is_some()).fold(0u32, |mask, index| mask | 1 << index);
         let has_none = !has_light & ((1 << self.0.len()) - 1);
         let light = self.0.iter().flatten().map(|light| {
             let mut turned = vec![0; LIGHT_BYTES];
@@ -215,54 +187,34 @@ impl Light {
             }
             turned
         });
-        (
-            has_light.to_le_bytes().to_vec(),
-            has_none.to_le_bytes().to_vec(),
-            light.collect(),
-        )
+        (has_light.to_le_bytes().to_vec(), has_none.to_le_bytes().to_vec(), light.collect())
     }
 }
 
 impl Chunk {
     fn read(chunk: &Compound, states: &mut HashMap<String, i32>) -> Result<Self> {
-        let Some(Value::List(List::Compound(sections))) = chunk.get("sections") else {
-            anyhow::bail!("no sections")
-        };
+        let Some(Value::List(List::Compound(sections))) = chunk.get("sections") else { anyhow::bail!("no sections") };
         let mut all: Vec<Option<Section>> = (0..SECTIONS).map(|_| None).collect();
         let (mut sky_light, mut block_light) = (Light::new(), Light::new());
         for section in sections {
-            let Some(Value::Byte(y)) = section.get("Y") else {
-                anyhow::bail!("a section without a height")
-            };
+            let Some(Value::Byte(y)) = section.get("Y") else { anyhow::bail!("a section without a height") };
             sky_light.add(*y, section.get("SkyLight"))?;
             block_light.add(*y, section.get("BlockLight"))?;
             // There is one more above and below with only light
-            let Some(place) = usize::try_from(i32::from(*y) - LOWEST)
-                .ok()
-                .and_then(|index| all.get_mut(index))
-            else {
+            let Some(place) = usize::try_from(i32::from(*y) - LOWEST).ok().and_then(|index| all.get_mut(index)) else {
                 continue;
             };
             if section.contains_key("block_states") {
                 *place = Some(Section::read(section, states)?);
             }
         }
-        let Some(Value::Compound(maps)) = chunk.get("Heightmaps") else {
-            anyhow::bail!("no heights")
-        };
+        let Some(Value::Compound(maps)) = chunk.get("Heightmaps") else { anyhow::bail!("no heights") };
         let heights = HEIGHTS.iter().map(|(name, kind)| match maps.get(*name) {
             // Nine bits are enough for 384 blocks
-            Some(Value::LongArray(longs)) => {
-                Ok((*kind, BitStorage::with_data(9, COLUMNS, longs.clone())))
-            }
+            Some(Value::LongArray(longs)) => Ok((*kind, BitStorage::with_data(9, COLUMNS, longs.clone()))),
             other => anyhow::bail!("the heights {name} are {other:?}"),
         });
-        Ok(Self {
-            heights: heights.collect::<Result<_>>()?,
-            sections: all,
-            sky_light,
-            block_light,
-        })
+        Ok(Self { heights: heights.collect::<Result<_>>()?, sections: all, sky_light, block_light })
     }
 }
 
@@ -278,21 +230,17 @@ impl Section {
         };
         let block_states = part("block_states")?;
         let palette: Vec<(&String, Option<&Compound>)> = match block_states.get("palette") {
-            Some(Value::List(List::String(names))) => {
-                names.iter().map(|name| (name, None)).collect()
-            }
+            Some(Value::List(List::String(names))) => names.iter().map(|name| (name, None)).collect(),
             Some(Value::List(List::Compound(blocks))) => blocks
                 .iter()
-                .map(
-                    |block| match (block.get("id"), block.get("properties"), block.get("")) {
-                        (Some(Value::String(name)), Some(Value::Compound(properties)), None) => {
-                            Ok((name, Some(properties)))
-                        }
-                        // A list has only one kind of values, so the names are wrapped if there are others with properties
-                        (None, None, Some(Value::String(name))) => Ok((name, None)),
-                        _ => anyhow::bail!("{block:?} is no block"),
-                    },
-                )
+                .map(|block| match (block.get("id"), block.get("properties"), block.get("")) {
+                    (Some(Value::String(name)), Some(Value::Compound(properties)), None) => {
+                        Ok((name, Some(properties)))
+                    }
+                    // A list has only one kind of values, so the names are wrapped if there are others with properties
+                    (None, None, Some(Value::String(name))) => Ok((name, None)),
+                    _ => anyhow::bail!("{block:?} is no block"),
+                })
                 .collect::<Result<Vec<_>>>()?,
             other => anyhow::bail!("the palette is {other:?}"),
         };
@@ -300,23 +248,17 @@ impl Section {
         let blocks = match palette.len() {
             1 => vec![0; BLOCKS],
             size => {
-                let storage =
-                    BitStorage::with_data(bits(size).max(4) as u8, BLOCKS, longs(block_states));
+                let storage = BitStorage::with_data(bits(size).max(4) as u8, BLOCKS, longs(block_states));
                 (0..BLOCKS).map(|index| storage.get(index) as u16).collect()
             }
         };
 
         let biomes = part("biomes")?;
-        let Some(Value::List(List::String(names))) = biomes.get("palette") else {
-            anyhow::bail!("no biomes")
-        };
+        let Some(Value::List(List::String(names))) = biomes.get("palette") else { anyhow::bail!("no biomes") };
         let mut data = BytesMut::new();
         // Which ones doesn't matter, only how many there are and where
         let count = names.len();
-        ensure!(
-            count <= 256,
-            "{count} biomes in a section need their real ids"
-        );
+        ensure!(count <= 256, "{count} biomes in a section need their real ids");
         data.put_u8(bits(count) as u8);
         if count > 1 {
             write_varint(&mut data, count as i32);
@@ -327,11 +269,7 @@ impl Section {
             let storage = BitStorage::with_data(bits(count) as u8, BLOCKS, longs(biomes));
             storage.data().iter().for_each(|word| data.put_i64(*word));
         }
-        Ok(Self {
-            palette,
-            blocks: blocks.into(),
-            biomes: data.to_vec(),
-        })
+        Ok(Self { palette, blocks: blocks.into(), biomes: data.to_vec() })
     }
 
     fn write(&self, data: &mut BytesMut, turn: usize, mark: Option<u32>) {
@@ -346,12 +284,7 @@ impl Section {
         }
 
         let is_air: Vec<bool> = palette.iter().map(|state| *state == 0).collect();
-        data.put_i16(
-            blocks
-                .iter()
-                .filter(|block| !is_air[**block as usize])
-                .count() as i16,
-        );
+        data.put_i16(blocks.iter().filter(|block| !is_air[**block as usize]).count() as i16);
         data.put_i16(0);
         let global = palette.len() > 256;
         let size = match palette.len() {
@@ -369,14 +302,7 @@ impl Section {
             }
             let mut storage = BitStorage::new(size as u8, BLOCKS);
             for (index, block) in blocks.iter().enumerate() {
-                storage.set(
-                    index,
-                    if global {
-                        palette[*block as usize]
-                    } else {
-                        i32::from(*block)
-                    },
-                );
+                storage.set(index, if global { palette[*block as usize] } else { i32::from(*block) });
             }
             storage.data().iter().for_each(|word| data.put_i64(*word));
         }
@@ -390,15 +316,10 @@ fn bits(count: usize) -> usize {
 }
 
 /// The ids of the blocks, some of them with their properties
-fn states_of(
-    palette: &[(&String, Option<&Compound>)],
-    known: &mut HashMap<String, i32>,
-) -> Result<Vec<i32>> {
+fn states_of(palette: &[(&String, Option<&Compound>)], known: &mut HashMap<String, i32>) -> Result<Vec<i32>> {
     let mut states = palette
         .iter()
-        .map(|(name, properties)| {
-            properties.map_or(Ok(None), |it| state(name, it, known).map(Some))
-        })
+        .map(|(name, properties)| properties.map_or(Ok(None), |it| state(name, it, known).map(Some)))
         .collect::<Result<Vec<_>>>()?;
     for (index, (name, _)) in palette.iter().enumerate() {
         if states[index].is_none() {
@@ -409,9 +330,8 @@ fn states_of(
             let dry = |state: &BlockState| state.value("waterlogged") != Some("true");
             let block = block(name)?;
             let state = block.states().filter(dry).find(free);
-            let state = state
-                .or_else(|| block.states().find(free))
-                .with_context(|| format!("{name} is there too often"))?;
+            let state =
+                state.or_else(|| block.states().find(free)).with_context(|| format!("{name} is there too often"))?;
             states[index] = Some(state.java_id());
         }
     }
@@ -427,11 +347,7 @@ fn state(name: &str, properties: &Compound, known: &mut HashMap<String, i32>) ->
     let has = |state: &BlockState, name: &str, value: &Value| matches!(value, Value::String(value) if state.value(name) == Some(value.as_str()));
     let state = block(name)?
         .states()
-        .find(|state| {
-            properties
-                .iter()
-                .all(|(name, value)| has(state, name, value))
-        })
+        .find(|state| properties.iter().all(|(name, value)| has(state, name, value)))
         .with_context(|| format!("{name} has no state {properties:?}"))?
         .java_id();
     known.insert(key, state);

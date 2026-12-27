@@ -67,10 +67,7 @@ pub struct MinecraftVersion {
 
 impl MinecraftVersion {
     pub fn new(protocol_version: i32, version_string: impl Into<String>) -> Self {
-        Self {
-            protocol_version,
-            version_string: version_string.into(),
-        }
+        Self { protocol_version, version_string: version_string.into() }
     }
 }
 

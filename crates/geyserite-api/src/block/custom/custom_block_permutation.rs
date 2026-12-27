@@ -15,19 +15,13 @@ pub struct CustomBlockPermutation {
 
 impl CustomBlockPermutation {
     pub fn new(components: Box<dyn CustomBlockComponents>, condition: String) -> Self {
-        Self {
-            components,
-            condition,
-        }
+        Self { components, condition }
     }
 }
 
 impl Clone for CustomBlockPermutation {
     fn clone(&self) -> Self {
-        Self {
-            components: self.components.clone_box(),
-            condition: self.condition.clone(),
-        }
+        Self { components: self.components.clone_box(), condition: self.condition.clone() }
     }
 }
 

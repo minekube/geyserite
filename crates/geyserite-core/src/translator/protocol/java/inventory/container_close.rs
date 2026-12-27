@@ -18,9 +18,7 @@ impl PacketTranslator<ClientboundContainerClosePacket> for JavaContainerCloseTra
         // open. Don't confirm in this instance
         let current = session.current_inventory();
         if let Some(holder) = &current {
-            let is_book = holder
-                .container()
-                .is_some_and(|container| container.inventory().is_virtual_lectern());
+            let is_book = holder.container().is_some_and(|container| container.inventory().is_virtual_lectern());
             if packet.container_id == 0 && is_book {
                 inventory_utils::close_inventory(session, Some(holder), true);
                 return;

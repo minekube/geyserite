@@ -37,7 +37,8 @@ fn show_form(session: &GeyserSession, code_of_conduct: String) {
         .toggle("multiplayer.codeOfConduct.check", false);
     session.send_form(form.on_values(move |session, values| {
         let Some(mut values) = values else {
-            let reason = MinecraftLocale::get_locale_string("multiplayer.disconnect.code_of_conduct", &session.locale());
+            let reason =
+                MinecraftLocale::get_locale_string("multiplayer.disconnect.code_of_conduct", &session.locale());
             session.telemetry().ends_because(EndReason::LoginDeclined);
             session.disconnect(&reason);
             return;

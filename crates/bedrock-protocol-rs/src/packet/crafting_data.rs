@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::item_descriptor::ItemDescriptorWithCount;
 use crate::types::{ItemData, ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{read_entries, read_len, limits, write_list, Codec, ItemInstance, List, VarInt, U8};
+use crate::wire::{limits, read_entries, read_len, write_list, Codec, ItemInstance, List, VarInt, U8};
 
 wire_enum! {
     pub enum UnlockingContext {
@@ -42,7 +42,11 @@ impl Wire for RecipeUnlockingRequirement {
         } else {
             U8::write(&self.context, buf, version)?;
         }
-        if has_ingredients { self.ingredients.write(buf, version) } else { Ok(()) }
+        if has_ingredients {
+            self.ingredients.write(buf, version)
+        } else {
+            Ok(())
+        }
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
@@ -119,7 +123,13 @@ impl RecipeData {
         Self { recipe_type: CraftingDataType::Shapeless, inputs, outputs, uuid, ..Self::default() }
     }
 
-    pub fn shaped(width: i32, height: i32, inputs: Vec<ItemDescriptorWithCount>, outputs: Vec<ItemData>, uuid: Uuid) -> Self {
+    pub fn shaped(
+        width: i32,
+        height: i32,
+        inputs: Vec<ItemDescriptorWithCount>,
+        outputs: Vec<ItemData>,
+        uuid: Uuid,
+    ) -> Self {
         Self { recipe_type: CraftingDataType::Shaped, width, height, inputs, outputs, uuid, ..Self::default() }
     }
 
@@ -132,11 +142,15 @@ impl RecipeData {
     }
 
     fn input(&self, index: usize) -> ProtocolResult<&ItemDescriptorWithCount> {
-        self.inputs.get(index).ok_or_else(|| ProtocolError::SerializeError(format!("Recipe {} has no input {index}", self.recipe_id)))
+        self.inputs
+            .get(index)
+            .ok_or_else(|| ProtocolError::SerializeError(format!("Recipe {} has no input {index}", self.recipe_id)))
     }
 
     fn output(&self) -> ProtocolResult<&ItemData> {
-        self.outputs.first().ok_or_else(|| ProtocolError::SerializeError(format!("Recipe {} has no output", self.recipe_id)))
+        self.outputs
+            .first()
+            .ok_or_else(|| ProtocolError::SerializeError(format!("Recipe {} has no output", self.recipe_id)))
     }
 
     /// Everything but the type
@@ -203,9 +217,14 @@ impl RecipeData {
                     recipe.width = buf.read_var_int()?;
                     recipe.height = buf.read_var_int()?;
                     let count = recipe.width.checked_mul(recipe.height).and_then(|count| usize::try_from(count).ok());
-                    let count = count.ok_or_else(|| ProtocolError::DeserializeError(format!("Recipe of {}x{}", recipe.width, recipe.height)))?;
+                    let count = count.ok_or_else(|| {
+                        ProtocolError::DeserializeError(format!("Recipe of {}x{}", recipe.width, recipe.height))
+                    })?;
                     if version >= 2168 && buf.read_unsigned_var_int()? as usize != count {
-                        return Err(ProtocolError::DeserializeError(format!("Recipe {} needs {count} inputs", recipe.recipe_id)));
+                        return Err(ProtocolError::DeserializeError(format!(
+                            "Recipe {} needs {count} inputs",
+                            recipe.recipe_id
+                        )));
                     }
                     recipe.inputs = read_entries(buf, count, |buf| Wire::read(buf, version))?;
                 } else {
@@ -344,8 +363,12 @@ mod tests {
 
     fn packet() -> CraftingDataPacket {
         let stick = || ItemDescriptorWithCount::default_item_with_identifier(300, 0, "minecraft:stick", 1);
-        let shapeless = RecipeData { net_id: 1, ..RecipeData::shapeless(vec![stick()], vec![ItemData::new(5, 1, 0)], Uuid::nil()) };
-        let shaped = RecipeData { net_id: 2, ..RecipeData::shaped(2, 1, vec![stick(), stick()], vec![ItemData::new(6, 1, 0)], Uuid::nil()) };
+        let shapeless =
+            RecipeData { net_id: 1, ..RecipeData::shapeless(vec![stick()], vec![ItemData::new(5, 1, 0)], Uuid::nil()) };
+        let shaped = RecipeData {
+            net_id: 2,
+            ..RecipeData::shaped(2, 1, vec![stick(), stick()], vec![ItemData::new(6, 1, 0)], Uuid::nil())
+        };
         let smithing = RecipeData {
             recipe_type: CraftingDataType::SmithingTrim,
             inputs: vec![stick(), stick(), stick()],

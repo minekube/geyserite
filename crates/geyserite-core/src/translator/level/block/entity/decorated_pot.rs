@@ -37,13 +37,7 @@ static DECORATED_POT_ASSETS: LazyLock<HashMap<String, String>> = LazyLock::new(|
 pub struct DecoratedPotBlockEntityTranslator;
 
 impl BlockEntityTranslator for DecoratedPotBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        session: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, session: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         // Java has them in a map of item stacks, Bedrock in a list of items
         let sherds = java.compound("sherds");
@@ -81,11 +75,7 @@ fn item_of_stack(
 /// The Bedrock items of a pot that is an item: back, left, right and front
 ///
 /// Ported from: `convertDecorationItemStackToBedrockItem`, `DecoratedPotItem`
-pub fn pot_decorations(
-    registries: &JavaRegistryProvider,
-    components: &ComponentCache,
-    pot: &PotDecorations,
-) -> Value {
+pub fn pot_decorations(registries: &JavaRegistryProvider, components: &ComponentCache, pot: &PotDecorations) -> Value {
     let item = |side: &Option<ItemStackTemplate>| {
         let stack = GeyserItemStack::from_template(side.as_ref()?);
         pattern_of_item(registries, components, &stack)

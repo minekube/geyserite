@@ -7,9 +7,9 @@
 //!
 //! Displays a store offer to the player (marketplace content).
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Store offer redirect type
 ///
@@ -63,20 +63,12 @@ impl ShowStoreOfferPacket {
 
     /// Create a new ShowStoreOfferPacket (v291 style)
     pub fn new(offer_id: impl Into<String>, shown_to_all: bool) -> Self {
-        Self {
-            offer_id: offer_id.into(),
-            shown_to_all,
-            redirect_type: StoreOfferRedirectType::Marketplace,
-        }
+        Self { offer_id: offer_id.into(), shown_to_all, redirect_type: StoreOfferRedirectType::Marketplace }
     }
 
     /// Create a new ShowStoreOfferPacket with redirect type (v630+ style)
     pub fn with_redirect(offer_id: impl Into<String>, redirect_type: StoreOfferRedirectType) -> Self {
-        Self {
-            offer_id: offer_id.into(),
-            shown_to_all: false,
-            redirect_type,
-        }
+        Self { offer_id: offer_id.into(), shown_to_all: false, redirect_type }
     }
 }
 
@@ -110,11 +102,7 @@ impl VersionedPacket for ShowStoreOfferPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let redirect_type = StoreOfferRedirectType::from_u8(buf.get_u8());
-            Ok(Self {
-                offer_id,
-                shown_to_all: false,
-                redirect_type,
-            })
+            Ok(Self { offer_id, shown_to_all: false, redirect_type })
         } else if version >= 630 {
             // v630-v858: offerId as string, redirectType
             let offer_id = buf.read_string()?;
@@ -122,11 +110,7 @@ impl VersionedPacket for ShowStoreOfferPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let redirect_type = StoreOfferRedirectType::from_u8(buf.get_u8());
-            Ok(Self {
-                offer_id,
-                shown_to_all: false,
-                redirect_type,
-            })
+            Ok(Self { offer_id, shown_to_all: false, redirect_type })
         } else {
             // v291-v629: offerId as string, shownToAll
             let offer_id = buf.read_string()?;
@@ -134,11 +118,7 @@ impl VersionedPacket for ShowStoreOfferPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let shown_to_all = buf.get_u8() != 0;
-            Ok(Self {
-                offer_id,
-                shown_to_all,
-                redirect_type: StoreOfferRedirectType::Marketplace,
-            })
+            Ok(Self { offer_id, shown_to_all, redirect_type: StoreOfferRedirectType::Marketplace })
         }
     }
 }
@@ -215,10 +195,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v630() {
-        let original = ShowStoreOfferPacket::with_redirect(
-            "offer-123",
-            StoreOfferRedirectType::DressingRoom,
-        );
+        let original = ShowStoreOfferPacket::with_redirect("offer-123", StoreOfferRedirectType::DressingRoom);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 630).unwrap();
@@ -233,10 +210,7 @@ mod tests {
     #[test]
     fn test_roundtrip_v859_uuid() {
         let uuid = "12345678-1234-5678-1234-567812345678";
-        let original = ShowStoreOfferPacket::with_redirect(
-            uuid,
-            StoreOfferRedirectType::ThirdPartyServerPage,
-        );
+        let original = ShowStoreOfferPacket::with_redirect(uuid, StoreOfferRedirectType::ThirdPartyServerPage);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 859).unwrap();

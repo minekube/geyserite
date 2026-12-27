@@ -128,7 +128,8 @@ impl Player {
 
     /// The registry of dialogs with the keys and the titles of its dialogs, and the tags of it
     fn load_registry(&self, dialogs: Vec<(&str, Json)>, tags: &[(&str, &[i32])]) {
-        let entry = |(id, dialog): (&str, Json)| RegistryEntry { id: format!("minecraft:{id}"), data: Some(nbt(&dialog)) };
+        let entry =
+            |(id, dialog): (&str, Json)| RegistryEntry { id: format!("minecraft:{id}"), data: Some(nbt(&dialog)) };
         let entries = dialogs.into_iter().map(entry).collect();
         let packet = ClientboundRegistryDataPacket { registry_id: "minecraft:dialog".to_string(), entries };
         JavaRegistryDataTranslator.translate(&self.session, packet);
@@ -166,7 +167,10 @@ async fn a_dialog_without_inputs_is_a_text_with_buttons() {
         ],
         "action": button("read"),
     }));
-    assert_eq!((&form["type"], &form["title"], &form["content"]), (&json!("form"), &json!("News"), &json!("First\n\nSecond")));
+    assert_eq!(
+        (&form["type"], &form["title"], &form["content"]),
+        (&json!("form"), &json!("News"), &json!("First\n\nSecond"))
+    );
     assert_eq!(button_texts(&form), ["read"]);
     assert_eq!(player.click(0), Json::Null);
     assert_eq!(player.actions(), [("minecraft:read".to_string(), nbt(&json!({})))]);
@@ -263,8 +267,14 @@ async fn texts_are_translated_when_the_player_sees_them() {
     player.session.set_language_for_test("xx_dialogs");
     let form = player.answer(Some(json!([null, "", 0, 0])));
     let texts: Vec<_> = form["content"].as_array().unwrap().iter().map(|field| &field["text"]).collect();
-    assert_eq!((&form["title"], &texts[..3]), (&json!("Titel"), &[&json!("Inhalt"), &json!("Feld"), &json!("Feld")][..]));
-    assert_eq!((&form["content"][2]["options"], &form["content"][3]["options"]), (&json!(["Wahl", "b"]), &json!(["Knopf"])));
+    assert_eq!(
+        (&form["title"], &texts[..3]),
+        (&json!("Titel"), &[&json!("Inhalt"), &json!("Feld"), &json!("Feld")][..])
+    );
+    assert_eq!(
+        (&form["content"][2]["options"], &form["content"][3]["options"]),
+        (&json!(["Wahl", "b"]), &json!(["Knopf"]))
+    );
 
     // Only components are translated, a text that looks like a key isn't one
     let form = player.show(json!({ "type": "notice", "title": "dialog.title", "action": { "label": "" } }));
@@ -357,9 +367,7 @@ async fn inputs_are_fields_and_their_values_go_to_the_server() {
 #[tokio::test]
 async fn only_texts_and_options_can_hide_their_label() {
     let mut player = Player::new().await;
-    let input = |kind: &str| {
-        json!({ "type": kind, "key": kind, "label": kind, "label_visible": false, "end": 1.0, "options": [{ "id": "a" }] })
-    };
+    let input = |kind: &str| json!({ "type": kind, "key": kind, "label": kind, "label_visible": false, "end": 1.0, "options": [{ "id": "a" }] });
     let inputs = ["text", "single_option", "boolean", "number_range"].map(input);
     // The only button of a notice needs no field to choose it
     let form = player.show(json!({ "type": "notice", "title": "a", "inputs": inputs, "action": button("ok") }));
@@ -408,7 +416,10 @@ async fn the_player_confirms_unknown_and_restricted_commands() {
     for (command, reason) in [("/stop now", "permissions_required"), ("/unknown", "parse_errors")] {
         player.show(run(command, "close"));
         let question = player.click(0);
-        assert_eq!((&question["type"], &question["title"]), (&json!("modal"), &json!(java("multiplayer.confirm_command.title"))));
+        assert_eq!(
+            (&question["type"], &question["title"]),
+            (&json!("modal"), &json!(java("multiplayer.confirm_command.title")))
+        );
         let reason = java(&format!("multiplayer.confirm_command.{reason}"));
         let before_the_command = reason.split("%s").next().unwrap();
         assert!(question["content"].as_str().unwrap().starts_with(before_the_command));

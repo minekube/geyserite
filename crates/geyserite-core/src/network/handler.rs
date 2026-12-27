@@ -35,6 +35,7 @@ use bedrock_protocol_rs::packet::{
     PlayerAuthInputPacket,
     PositionTrackingDBClientRequestPacket,
     RequestChunkRadiusPacket,
+    RequestPermissionsPacket,
     ResourcePackChunkRequestPacket,
     ResourcePackClientResponsePacket,
     RespawnPacket,
@@ -46,7 +47,6 @@ use bedrock_protocol_rs::packet::{
     SetPlayerInventoryOptionsPacket,
     SetTitlePacket,
     ShowCreditsPacket,
-    RequestPermissionsPacket,
     StructureBlockUpdatePacket,
     StructureTemplateDataRequestPacket,
     // Game packets
@@ -67,19 +67,16 @@ use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockBlockPickRequestTranslator,
     BedrockBookEditTranslator, BedrockCommandBlockUpdateTranslator, BedrockCommandRequestTranslator,
     BedrockContainerCloseTranslator, BedrockEmoteTranslator, BedrockEntityEventTranslator,
-    BedrockEntityPickRequestTranslator,
-    BedrockFilterTextTranslator, BedrockInteractTranslator, BedrockItemStackRequestTranslator,
-    BedrockLecternUpdateTranslator, BedrockLevelSoundEventTranslator,
-    BedrockInventoryTransactionTranslator, BedrockMobEquipmentTranslator, HeldSlot,
-    BedrockModalFormResponseTranslator, BedrockNetworkStackLatencyTranslator,
-    BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator, BedrockPlayerAuthInputTranslator,
-    BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
-    BedrockRequestPermissionsTranslator, BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
-    BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
-    BedrockSetPlayerGameTypeTranslator, BedrockSetPlayerInventoryOptionsTranslator,
-    BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
-    BedrockStructureTemplateDataRequestTranslator, BedrockTextTranslator,
-    BedrockToggleCrafterSlotRequestTranslator, InteractAction as GeyseriteInteractAction,
+    BedrockEntityPickRequestTranslator, BedrockFilterTextTranslator, BedrockInteractTranslator,
+    BedrockInventoryTransactionTranslator, BedrockItemStackRequestTranslator, BedrockLecternUpdateTranslator,
+    BedrockLevelSoundEventTranslator, BedrockMobEquipmentTranslator, BedrockModalFormResponseTranslator,
+    BedrockNetworkStackLatencyTranslator, BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator,
+    BedrockPlayerAuthInputTranslator, BedrockPositionTrackingDbClientRequestTranslator,
+    BedrockRequestChunkRadiusTranslator, BedrockRequestPermissionsTranslator, BedrockRespawnTranslator,
+    BedrockServerSettingsRequestTranslator, BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
+    BedrockSetPlayerGameTypeTranslator, BedrockSetPlayerInventoryOptionsTranslator, BedrockShowCreditsTranslator,
+    BedrockStructureBlockUpdateTranslator, BedrockStructureTemplateDataRequestTranslator, BedrockTextTranslator,
+    BedrockToggleCrafterSlotRequestTranslator, HeldSlot, InteractAction as GeyseriteInteractAction,
     ServerboundBlockPickRequestPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
     ServerboundFilterTextPacket, ServerboundInteractPacket, ServerboundLecternUpdatePacket,
     ServerboundToggleCrafterSlotRequestPacket,
@@ -233,13 +230,10 @@ impl PacketHandler {
     /// handshake.
     fn handle_player_initialized(&self, packet: SetLocalPlayerAsInitializedPacket) {
         use crate::translator::protocol::bedrock::{
-            BedrockSetLocalPlayerAsInitializedTranslator,
-            ServerboundSetLocalPlayerAsInitializedPacket,
+            BedrockSetLocalPlayerAsInitializedTranslator, ServerboundSetLocalPlayerAsInitializedPacket,
         };
 
-        let serverbound = ServerboundSetLocalPlayerAsInitializedPacket {
-            runtime_entity_id: packet.runtime_entity_id,
-        };
+        let serverbound = ServerboundSetLocalPlayerAsInitializedPacket { runtime_entity_id: packet.runtime_entity_id };
         self.translate(BedrockSetLocalPlayerAsInitializedTranslator, serverbound);
     }
 
@@ -446,28 +440,13 @@ fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
         bedrock_protocol_rs::packet::InteractAction::None => GeyseriteInteractAction::None,
         bedrock_protocol_rs::packet::InteractAction::Interact => GeyseriteInteractAction::Interact,
         bedrock_protocol_rs::packet::InteractAction::Damage => GeyseriteInteractAction::Damage,
-        bedrock_protocol_rs::packet::InteractAction::LeaveVehicle => {
-            GeyseriteInteractAction::LeaveVehicle
-        }
-        bedrock_protocol_rs::packet::InteractAction::Mouseover => {
-            GeyseriteInteractAction::Mouseover
-        }
+        bedrock_protocol_rs::packet::InteractAction::LeaveVehicle => GeyseriteInteractAction::LeaveVehicle,
+        bedrock_protocol_rs::packet::InteractAction::Mouseover => GeyseriteInteractAction::Mouseover,
         bedrock_protocol_rs::packet::InteractAction::NpcOpen => GeyseriteInteractAction::NpcOpen,
-        bedrock_protocol_rs::packet::InteractAction::OpenInventory => {
-            GeyseriteInteractAction::OpenInventory
-        }
+        bedrock_protocol_rs::packet::InteractAction::OpenInventory => GeyseriteInteractAction::OpenInventory,
     };
-    let (mouse_x, mouse_y, mouse_z) = pkt
-        .mouse_position
-        .map(|p| (p.x, p.y, p.z))
-        .unwrap_or((0.0, 0.0, 0.0));
-    ServerboundInteractPacket {
-        action,
-        target_runtime_entity_id: pkt.runtime_entity_id,
-        mouse_x,
-        mouse_y,
-        mouse_z,
-    }
+    let (mouse_x, mouse_y, mouse_z) = pkt.mouse_position.map(|p| (p.x, p.y, p.z)).unwrap_or((0.0, 0.0, 0.0));
+    ServerboundInteractPacket { action, target_runtime_entity_id: pkt.runtime_entity_id, mouse_x, mouse_y, mouse_z }
 }
 
 /// Converts a wire-format `FilterTextPacket` into `BedrockFilterTextTranslator`'s
@@ -476,10 +455,7 @@ fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
 /// Extracted from `translate_packet_raw`'s `FILTER_TEXT` arm for unit testing (see
 /// `convert_interact_packet` doc comment for why).
 fn convert_filter_text_packet(pkt: FilterTextPacket) -> ServerboundFilterTextPacket {
-    ServerboundFilterTextPacket {
-        text: pkt.text,
-        from_server: pkt.from_server,
-    }
+    ServerboundFilterTextPacket { text: pkt.text, from_server: pkt.from_server }
 }
 
 /// Converts a wire-format `ToggleCrafterSlotRequestPacket` into
@@ -516,7 +492,13 @@ fn convert_lectern_update_packet(pkt: LecternUpdatePacket) -> ServerboundLectern
 }
 
 fn convert_block_pick_request_packet(pkt: BlockPickRequestPacket) -> ServerboundBlockPickRequestPacket {
-    ServerboundBlockPickRequestPacket { x: pkt.block_position.x, y: pkt.block_position.y, z: pkt.block_position.z, include_data: pkt.add_user_data, hotbar_slot: pkt.hotbar_slot }
+    ServerboundBlockPickRequestPacket {
+        x: pkt.block_position.x,
+        y: pkt.block_position.y,
+        z: pkt.block_position.z,
+        include_data: pkt.add_user_data,
+        hotbar_slot: pkt.hotbar_slot,
+    }
 }
 
 fn convert_entity_pick_request_packet(pkt: EntityPickRequestPacket) -> ServerboundEntityPickRequestPacket {
@@ -525,11 +507,32 @@ fn convert_entity_pick_request_packet(pkt: EntityPickRequestPacket) -> Serverbou
 
 fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> ServerboundCommandBlockUpdatePacket {
     let mode = match pkt.mode {
-        bedrock_protocol_rs::packet::CommandBlockMode::Impulse => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Impulse,
-        bedrock_protocol_rs::packet::CommandBlockMode::Repeat => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Repeat,
-        bedrock_protocol_rs::packet::CommandBlockMode::Chain => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Chain,
+        bedrock_protocol_rs::packet::CommandBlockMode::Impulse => {
+            crate::translator::protocol::bedrock::BedrockCommandBlockMode::Impulse
+        }
+        bedrock_protocol_rs::packet::CommandBlockMode::Repeat => {
+            crate::translator::protocol::bedrock::BedrockCommandBlockMode::Repeat
+        }
+        bedrock_protocol_rs::packet::CommandBlockMode::Chain => {
+            crate::translator::protocol::bedrock::BedrockCommandBlockMode::Chain
+        }
     };
-    ServerboundCommandBlockUpdatePacket { is_block: pkt.is_block, block_x: pkt.block_position.x, block_y: pkt.block_position.y, block_z: pkt.block_position.z, minecart_entity_id: pkt.minecart_runtime_entity_id, command: pkt.command, last_output: pkt.last_output, name: pkt.name, should_track_output: pkt.output_tracked, tick_delay: pkt.tick_delay as i32, execute_on_first_tick: pkt.executing_on_first_tick, mode, conditional: pkt.conditional, redstone_mode: pkt.redstone_mode }
+    ServerboundCommandBlockUpdatePacket {
+        is_block: pkt.is_block,
+        block_x: pkt.block_position.x,
+        block_y: pkt.block_position.y,
+        block_z: pkt.block_position.z,
+        minecart_entity_id: pkt.minecart_runtime_entity_id,
+        command: pkt.command,
+        last_output: pkt.last_output,
+        name: pkt.name,
+        should_track_output: pkt.output_tracked,
+        tick_delay: pkt.tick_delay as i32,
+        execute_on_first_tick: pkt.executing_on_first_tick,
+        mode,
+        conditional: pkt.conditional,
+        redstone_mode: pkt.redstone_mode,
+    }
 }
 
 #[cfg(test)]
@@ -560,26 +563,17 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn item_stack_request_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::ITEM_STACK_REQUEST,
-            ItemStackRequestPacket::PACKET_ID
-        );
+        assert_eq!(packet_ids::ITEM_STACK_REQUEST, ItemStackRequestPacket::PACKET_ID);
     }
 
     #[test]
     fn modal_form_response_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::MODAL_FORM_RESPONSE,
-            ModalFormResponsePacket::packet_id()
-        );
+        assert_eq!(packet_ids::MODAL_FORM_RESPONSE, ModalFormResponsePacket::packet_id());
     }
 
     #[test]
     fn set_player_game_type_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::SET_PLAYER_GAME_TYPE,
-            SetPlayerGameTypePacket::packet_id()
-        );
+        assert_eq!(packet_ids::SET_PLAYER_GAME_TYPE, SetPlayerGameTypePacket::packet_id());
     }
 
     #[test]
@@ -589,18 +583,12 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn container_close_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::CONTAINER_CLOSE,
-            ContainerClosePacket::packet_id()
-        );
+        assert_eq!(packet_ids::CONTAINER_CLOSE, ContainerClosePacket::packet_id());
     }
 
     #[test]
     fn block_entity_data_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::BLOCK_ENTITY_DATA,
-            BlockEntityDataPacket::PACKET_ID
-        );
+        assert_eq!(packet_ids::BLOCK_ENTITY_DATA, BlockEntityDataPacket::PACKET_ID);
     }
 
     #[test]
@@ -615,18 +603,12 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn server_settings_request_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::SERVER_SETTINGS_REQUEST,
-            ServerSettingsRequestPacket::packet_id()
-        );
+        assert_eq!(packet_ids::SERVER_SETTINGS_REQUEST, ServerSettingsRequestPacket::packet_id());
     }
 
     #[test]
     fn set_default_game_type_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::SET_DEFAULT_GAME_TYPE,
-            SetDefaultGameTypePacket::packet_id()
-        );
+        assert_eq!(packet_ids::SET_DEFAULT_GAME_TYPE, SetDefaultGameTypePacket::packet_id());
     }
 
     #[test]
@@ -636,18 +618,12 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn set_player_inventory_options_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::SET_PLAYER_INVENTORY_OPTIONS,
-            SetPlayerInventoryOptionsPacket::packet_id()
-        );
+        assert_eq!(packet_ids::SET_PLAYER_INVENTORY_OPTIONS, SetPlayerInventoryOptionsPacket::packet_id());
     }
 
     #[test]
     fn toggle_crafter_slot_request_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST,
-            ToggleCrafterSlotRequestPacket::packet_id()
-        );
+        assert_eq!(packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST, ToggleCrafterSlotRequestPacket::packet_id());
     }
 
     #[test]
@@ -662,26 +638,17 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn level_sound_event_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::LEVEL_SOUND_EVENT,
-            LevelSoundEventPacket::packet_id()
-        );
+        assert_eq!(packet_ids::LEVEL_SOUND_EVENT, LevelSoundEventPacket::packet_id());
     }
 
     #[test]
     fn network_stack_latency_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::NETWORK_STACK_LATENCY,
-            NetworkStackLatencyPacket::PACKET_ID
-        );
+        assert_eq!(packet_ids::NETWORK_STACK_LATENCY, NetworkStackLatencyPacket::PACKET_ID);
     }
 
     #[test]
     fn set_local_player_as_initialized_id_matches_real_packet_id() {
-        assert_eq!(
-            packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED,
-            SetLocalPlayerAsInitializedPacket::packet_id()
-        );
+        assert_eq!(packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED, SetLocalPlayerAsInitializedPacket::packet_id());
     }
 
     #[test]
@@ -697,7 +664,11 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn inbound_editor_packet_converters_preserve_live_translator_fields() {
-        let block = convert_block_pick_request_packet(BlockPickRequestPacket { block_position: bedrock_protocol_rs::types::Vector3i::new(1, 2, 3), add_user_data: true, hotbar_slot: 5 });
+        let block = convert_block_pick_request_packet(BlockPickRequestPacket {
+            block_position: bedrock_protocol_rs::types::Vector3i::new(1, 2, 3),
+            add_user_data: true,
+            hotbar_slot: 5,
+        });
         assert_eq!((block.x, block.y, block.z, block.include_data, block.hotbar_slot), (1, 2, 3, true, 5));
     }
 
@@ -711,14 +682,7 @@ mod dispatch_wiring_tests {
         let serverbound = convert_interact_packet(pkt);
         assert_eq!(serverbound.action, GeyseriteInteractAction::LeaveVehicle);
         assert_eq!(serverbound.target_runtime_entity_id, 12345);
-        assert_eq!(
-            (
-                serverbound.mouse_x,
-                serverbound.mouse_y,
-                serverbound.mouse_z
-            ),
-            (0.0, 0.0, 0.0)
-        );
+        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (0.0, 0.0, 0.0));
     }
 
     #[test]
@@ -730,14 +694,7 @@ mod dispatch_wiring_tests {
         };
         let serverbound = convert_interact_packet(pkt);
         assert_eq!(serverbound.action, GeyseriteInteractAction::Mouseover);
-        assert_eq!(
-            (
-                serverbound.mouse_x,
-                serverbound.mouse_y,
-                serverbound.mouse_z
-            ),
-            (1.0, 2.0, 3.0)
-        );
+        assert_eq!((serverbound.mouse_x, serverbound.mouse_y, serverbound.mouse_z), (1.0, 2.0, 3.0));
     }
 
     #[test]
@@ -749,33 +706,20 @@ mod dispatch_wiring_tests {
             (BedrockAction::None, GeyseriteInteractAction::None),
             (BedrockAction::Interact, GeyseriteInteractAction::Interact),
             (BedrockAction::Damage, GeyseriteInteractAction::Damage),
-            (
-                BedrockAction::LeaveVehicle,
-                GeyseriteInteractAction::LeaveVehicle,
-            ),
+            (BedrockAction::LeaveVehicle, GeyseriteInteractAction::LeaveVehicle),
             (BedrockAction::Mouseover, GeyseriteInteractAction::Mouseover),
             (BedrockAction::NpcOpen, GeyseriteInteractAction::NpcOpen),
-            (
-                BedrockAction::OpenInventory,
-                GeyseriteInteractAction::OpenInventory,
-            ),
+            (BedrockAction::OpenInventory, GeyseriteInteractAction::OpenInventory),
         ];
         for (bedrock_action, expected) in cases {
-            let pkt = InteractPacket {
-                action: bedrock_action,
-                runtime_entity_id: 0,
-                mouse_position: None,
-            };
+            let pkt = InteractPacket { action: bedrock_action, runtime_entity_id: 0, mouse_position: None };
             assert_eq!(convert_interact_packet(pkt).action, expected);
         }
     }
 
     #[test]
     fn convert_filter_text_packet_preserves_text_and_from_server_flag() {
-        let pkt = FilterTextPacket {
-            text: "hello".to_string(),
-            from_server: false,
-        };
+        let pkt = FilterTextPacket { text: "hello".to_string(), from_server: false };
         let serverbound = convert_filter_text_packet(pkt);
         assert_eq!(serverbound.text, "hello");
         assert!(!serverbound.from_server);
@@ -785,11 +729,8 @@ mod dispatch_wiring_tests {
     fn convert_toggle_crafter_slot_request_packet_maps_all_fields() {
         use bedrock_protocol_rs::packet::BlockPos;
 
-        let pkt = ToggleCrafterSlotRequestPacket {
-            block_position: BlockPos { x: 5, y: 6, z: 7 },
-            slot: 3,
-            disabled: true,
-        };
+        let pkt =
+            ToggleCrafterSlotRequestPacket { block_position: BlockPos { x: 5, y: 6, z: 7 }, slot: 3, disabled: true };
         let serverbound = convert_toggle_crafter_slot_request_packet(pkt);
         assert_eq!((serverbound.x, serverbound.y, serverbound.z), (5, 6, 7));
         assert_eq!(serverbound.slot, 3);
@@ -809,14 +750,7 @@ mod dispatch_wiring_tests {
         let serverbound = convert_lectern_update_packet(pkt);
         assert_eq!(serverbound.page, 4);
         assert_eq!(serverbound.total_pages, 20);
-        assert_eq!(
-            (
-                serverbound.block_x,
-                serverbound.block_y,
-                serverbound.block_z
-            ),
-            (1, 2, 3)
-        );
+        assert_eq!((serverbound.block_x, serverbound.block_y, serverbound.block_z), (1, 2, 3));
         assert!(!serverbound.drop_book);
     }
 }

@@ -74,7 +74,8 @@ mod tests {
     async fn colors_are_the_ones_of_bedrock() {
         let session = GeyserSession::for_test().await;
         let translate = |action, color| {
-            JavaBossEventTranslator.translate(&session, ClientboundBossEventPacket { color: Some(color), ..event(action) });
+            JavaBossEventTranslator
+                .translate(&session, ClientboundBossEventPacket { color: Some(color), ..event(action) });
             session.take_sent::<BossEventPacket>()[0].color
         };
         assert_eq!(translate(BossEventAction::Add, 6), 7);

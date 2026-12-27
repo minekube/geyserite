@@ -24,12 +24,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use geyserite_protocol_java::data::component::{
-    FireworkExplosion, Fireworks, GlobalPos, Holder, LodestoneTracker,
-};
-use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
-};
+use geyserite_protocol_java::data::component::{FireworkExplosion, Fireworks, GlobalPos, Holder, LodestoneTracker};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate};
 use nbtx::{FieldType, Value};
 
 use super::item_name::{container_line_name, lore_line, with_fallback_style};
@@ -40,8 +36,8 @@ use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::tooltip_options::TooltipOptions;
 use crate::level::FireworkColor;
 use crate::registry::custom_types::CustomSkull;
-use crate::registry::BlockRegistries;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
+use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::skin::manager::{profile_textures, resolve_profile_now};
 use crate::text::MinecraftLocale;
@@ -55,9 +51,9 @@ type Compound = HashMap<String, Value>;
 /// Ported from: `Item.toBedrockDefinition` of the items that do something in it
 pub fn bedrock_identifier(java_identifier: &str, components: &DataComponents) -> Option<String> {
     match java_identifier {
-        "minecraft:compass" => components
-            .contains(DataComponentType::LodestoneTracker)
-            .then(|| "minecraft:lodestone_compass".to_string()),
+        "minecraft:compass" => {
+            components.contains(DataComponentType::LodestoneTracker).then(|| "minecraft:lodestone_compass".to_string())
+        }
         "minecraft:light" => {
             let level = match components.get(DataComponentType::BlockState) {
                 Some(DataComponentValue::BlockState(properties)) => properties.get("level")?,
@@ -87,9 +83,7 @@ pub fn data_value(
     };
     match java_identifier {
         "minecraft:tipped_arrow" => Some(i16::from(potion()?.tipped_arrow_id())),
-        "minecraft:ominous_bottle" => {
-            Some(components.get_int(DataComponentType::OminousBottleAmplifier)? as i16)
-        }
+        "minecraft:ominous_bottle" => Some(components.get_int(DataComponentType::OminousBottleAmplifier)? as i16),
         "minecraft:goat_horn" => {
             let instrument = components.get_instrument()?;
             let id = GeyserInstrument::from_component(registries, instrument)?.bedrock_id();
@@ -178,9 +172,7 @@ pub fn apply(
             }
         }
         "minecraft:decorated_pot" => {
-            if let Some(DataComponentValue::PotDecorations(pot)) =
-                components.get(DataComponentType::PotDecorations)
-            {
+            if let Some(DataComponentValue::PotDecorations(pot)) = components.get(DataComponentType::PotDecorations) {
                 let components = session.component_cache().read();
                 tag.insert("sherds".into(), pot_decorations(&session.java_registries(), &components, pot));
             }
@@ -193,9 +185,7 @@ pub fn apply(
             }
         }
         "minecraft:firework_rocket" => {
-            if let Some(DataComponentValue::Fireworks(fireworks)) =
-                components.get(DataComponentType::Fireworks)
-            {
+            if let Some(DataComponentValue::Fireworks(fireworks)) = components.get(DataComponentType::Fireworks) {
                 let (nbt, text) = rocket(fireworks);
                 tag.insert("Fireworks".into(), nbt);
                 if tooltip.show_in_tooltip(DataComponentType::Fireworks) {
@@ -240,9 +230,10 @@ pub fn apply(
                 _ => &[],
             };
             if !slots.is_empty() {
-                let items = slots.iter().enumerate().filter_map(|(slot, item)| {
-                    shulker_box_item(session, slot, item.as_ref()?, &locale)
-                });
+                let items = slots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(slot, item)| shulker_box_item(session, slot, item.as_ref()?, &locale));
                 tag.insert("Items".into(), Value::list(FieldType::Compound, items.collect()));
             }
         }
@@ -278,11 +269,7 @@ fn lodestone_tracker(components: &DataComponents) -> Option<&LodestoneTracker> {
 }
 
 fn stack(template: &ItemStackTemplate) -> GeyserItemStack {
-    GeyserItemStack::with_data_components(
-        template.item_id,
-        template.count,
-        template.data_components.clone(),
-    )
+    GeyserItemStack::with_data_components(template.item_id, template.count, template.data_components.clone())
 }
 
 /// The translated item with its own tag, for the use in the tag of something else
@@ -316,12 +303,7 @@ fn content_nbt(bedrock_identifier: &str, count: i32, data: i16, slot: usize) -> 
     nbt
 }
 
-fn shulker_box_item(
-    session: &GeyserSession,
-    slot: usize,
-    template: &ItemStackTemplate,
-    locale: &str,
-) -> Option<Value> {
+fn shulker_box_item(session: &GeyserSession, slot: usize, template: &ItemStackTemplate, locale: &str) -> Option<Value> {
     let Some(mapping) = session.item_mappings().get_mapping(template.item_id) else {
         return Some(Value::Compound(content_nbt("minecraft:air", template.count, 0, slot)));
     };
@@ -329,14 +311,12 @@ fn shulker_box_item(
         return None;
     }
     let item = stack(template);
-    let components =
-        item.gather_components(mapping.java_identifier, &session.component_cache().read());
+    let components = item.gather_components(mapping.java_identifier, &session.component_cache().read());
 
     // Without a change of the server it can't be a custom item, and the client knows the name
     let is_changed = !template.data_components.is_empty();
-    let custom = is_changed
-        .then(|| CustomItemTranslator::get_custom_item(session, &item, &components, &mapping))
-        .flatten();
+    let custom =
+        is_changed.then(|| CustomItemTranslator::get_custom_item(session, &item, &components, &mapping)).flatten();
 
     // Final item tag to add to the list
     let mut nbt = if let Some(custom) = custom {
@@ -344,8 +324,7 @@ fn shulker_box_item(
     } else {
         // Manual checks for potions/tipped arrows
         let identifier = mapping.java_identifier;
-        let has_potion = is_potion(identifier)
-            || matches!(identifier, "minecraft:arrow" | "minecraft:tipped_arrow");
+        let has_potion = is_potion(identifier) || matches!(identifier, "minecraft:arrow" | "minecraft:tipped_arrow");
         let potion = components
             .get_potion_contents()
             .filter(|_| has_potion)
@@ -355,9 +334,8 @@ fn shulker_box_item(
     };
 
     // Only the display name is what we have interest in, so just translate that if relevant
-    let name = is_changed
-        .then(|| container_line_name(&template.data_components, &components, &mapping, locale))
-        .flatten();
+    let name =
+        is_changed.then(|| container_line_name(&template.data_components, &components, &mapping, locale)).flatten();
     if let Some(name) = name {
         let display = Compound::from([("Name".into(), Value::String(name))]);
         let tag = Compound::from([("display".into(), Value::Compound(display))]);
@@ -368,9 +346,7 @@ fn shulker_box_item(
 
 /// Ported from: `BannerItem.convertBannerPattern`
 fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponents, tag: &mut Compound) {
-    let Some(DataComponentValue::BannerPatterns(layers)) =
-        components.get(DataComponentType::BannerPatterns)
-    else {
+    let Some(DataComponentValue::BannerPatterns(layers)) = components.get(DataComponentType::BannerPatterns) else {
         return;
     };
     let layers: Vec<_> = layers
@@ -384,9 +360,10 @@ fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponent
         })
         .collect();
     let ominous = layers.len() == OMINOUS_BANNER_PATTERN.len()
-        && layers.iter().zip(OMINOUS_BANNER_PATTERN).all(|(layer, (pattern, color))| {
-            *layer == (Some(*pattern), i32::from(color.ordinal()))
-        });
+        && layers
+            .iter()
+            .zip(OMINOUS_BANNER_PATTERN)
+            .all(|(layer, (pattern, color))| *layer == (Some(*pattern), i32::from(color.ordinal())));
     if ominous {
         tag.insert("Type".into(), Value::Int(1));
         return;
@@ -417,9 +394,8 @@ pub(crate) fn rocket(fireworks: &Fireworks) -> (Value, Vec<String>) {
 
 /// Ported from: `FireworkRocketItem.translateExplosionToBedrock`
 fn explosion_to_bedrock(explosion: &FireworkExplosion) -> Value {
-    let colors = |colors: &[i32]| {
-        Value::ByteArray(colors.iter().map(|color| FireworkColor::from_java_rgb(*color)).collect())
-    };
+    let colors =
+        |colors: &[i32]| Value::ByteArray(colors.iter().map(|color| FireworkColor::from_java_rgb(*color)).collect());
     Value::Compound(Compound::from([
         ("FireworkType".into(), Value::Byte(explosion.shape_id as i8)),
         ("FireworkColor".into(), colors(&explosion.colors)),
@@ -434,8 +410,7 @@ fn explosion_to_bedrock(explosion: &FireworkExplosion) -> Value {
 fn color_of_star(explosion: &FireworkExplosion) -> Option<i32> {
     let colors = &explosion.colors;
     let count = i32::try_from(colors.len()).ok().filter(|count| *count > 0)?;
-    let average =
-        |shift: i32| colors.iter().map(|color| (color >> shift) & 255).sum::<i32>() / count;
+    let average = |shift: i32| colors.iter().map(|color| (color >> shift) & 255).sum::<i32>() / count;
     Some(average(16) << 16 | average(8) << 8 | average(0))
 }
 
@@ -458,10 +433,7 @@ fn firework_lore(flight: i32, explosions: &[FireworkExplosion]) -> Vec<String> {
             lore.push(colors(&["§r  "], &explosion.colors));
         }
         if !explosion.fade_colors.is_empty() {
-            lore.push(colors(
-                &["§r  ", "item.fireworksCharge.fadeTo", " "],
-                &explosion.fade_colors,
-            ));
+            lore.push(colors(&["§r  ", "item.fireworksCharge.fadeTo", " "], &explosion.fade_colors));
         }
         if explosion.has_trail {
             lore.push(with_translation(&["§r  ", "item.fireworksCharge.trail"]));
@@ -515,9 +487,7 @@ fn tropical_fish_lore(components: &DataComponents, locale: &str) -> Vec<String> 
         } else {
             format!(r#","extra":[{{"text":", "}},{{"translate":"color.minecraft.{pattern}"}}]"#)
         };
-        lore.push(line(format!(
-            r#"{{"translate":"color.minecraft.{base}","color":"gray","italic":true{second}}}"#
-        )));
+        lore.push(line(format!(r#"{{"translate":"color.minecraft.{base}","color":"gray","italic":true{second}}}"#)));
     }
     lore
 }
@@ -526,21 +496,44 @@ fn tropical_fish_lore(components: &DataComponents, locale: &str) -> Vec<String> 
 ///
 /// Ported from: `TropicalFishEntity.PREDEFINED_VARIANTS`
 const PREDEFINED_FISH: [i32; 22] = [
-    117506305, 117899265, 185008129, 117441793, 118161664, 65536, 50726144, 67764993, 234882305,
-    67110144, 117441025, 16778497, 101253888, 50660352, 918529, 235340288, 918273, 67108865, 917504,
-    459008, 67699456, 67371009,
+    117506305, 117899265, 185008129, 117441793, 118161664, 65536, 50726144, 67764993, 234882305, 67110144, 117441025,
+    16778497, 101253888, 50660352, 918529, 235340288, 918273, 67108865, 917504, 459008, 67699456, 67371009,
 ];
 
 /// Ported from: `TropicalFishEntity.VARIANT_NAMES`
 const FISH_PATTERNS: [&str; 12] = [
-    "kob", "sunstreak", "snooper", "dasher", "brinely", "spotty", "flopper", "stripey", "glitter",
-    "blockfish", "betty", "clayfish",
+    "kob",
+    "sunstreak",
+    "snooper",
+    "dasher",
+    "brinely",
+    "spotty",
+    "flopper",
+    "stripey",
+    "glitter",
+    "blockfish",
+    "betty",
+    "clayfish",
 ];
 
 /// Ported from: `TropicalFishEntity.COLOR_NAMES`
 const FISH_COLORS: [&str; 16] = [
-    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray",
-    "cyan", "purple", "blue", "brown", "green", "red", "black",
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
 ];
 
 #[cfg(test)]
@@ -586,23 +579,15 @@ mod tests {
         let none = DataComponents::new();
         let level = |level: &str| {
             let properties = [("level".to_string(), level.to_string())].into();
-            let state =
-                with(DataComponentType::BlockState, DataComponentValue::BlockState(properties));
+            let state = with(DataComponentType::BlockState, DataComponentValue::BlockState(properties));
             bedrock_identifier("minecraft:light", &state)
         };
         assert_eq!(level("7").unwrap(), "minecraft:light_block_7");
-        assert_eq!(
-            bedrock_identifier("minecraft:light", &none).unwrap(),
-            "minecraft:light_block_15"
-        );
+        assert_eq!(bedrock_identifier("minecraft:light", &none).unwrap(), "minecraft:light_block_15");
         assert_eq!(bedrock_identifier("minecraft:compass", &none), None);
-        let tracker =
-            DataComponentValue::LodestoneTracker(Box::new(LodestoneTracker { target: None, tracked: true }));
+        let tracker = DataComponentValue::LodestoneTracker(Box::new(LodestoneTracker { target: None, tracked: true }));
         let compass = with(DataComponentType::LodestoneTracker, tracker);
-        assert_eq!(
-            bedrock_identifier("minecraft:compass", &compass).unwrap(),
-            "minecraft:lodestone_compass"
-        );
+        assert_eq!(bedrock_identifier("minecraft:compass", &compass).unwrap(), "minecraft:lodestone_compass");
     }
 
     #[test]
@@ -647,10 +632,7 @@ mod tests {
     #[test]
     fn banners_keep_the_patterns_that_bedrock_knows() {
         let layer = BannerPatternLayer { pattern: Holder::RegistryId(3), color_id: 14 };
-        let components = with(
-            DataComponentType::BannerPatterns,
-            DataComponentValue::BannerPatterns(vec![layer]),
-        );
+        let components = with(DataComponentType::BannerPatterns, DataComponentValue::BannerPatterns(vec![layer]));
         let mut tag = Compound::new();
         banner_patterns(&JavaRegistryProvider::default(), &components, &mut tag);
         assert_eq!(tag["Patterns"], Value::List(vec![]));

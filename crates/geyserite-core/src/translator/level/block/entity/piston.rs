@@ -12,11 +12,9 @@ use nbtx::Value;
 use super::{bedrock_only_tag, block_state_nbt, constant_tag, piston_tag};
 use crate::entity::Vec3f;
 use crate::level::block::java_block::BlockClass;
-use crate::level::block::BlockState;
 use crate::level::block::update::update_block;
-use crate::level::block::{
-    can_piston_destroy_block, can_piston_move_block, is_block_attached, is_block_sticky,
-};
+use crate::level::block::BlockState;
+use crate::level::block::{can_piston_destroy_block, can_piston_move_block, is_block_attached, is_block_sticky};
 use crate::level::physics::{BoundingBox, Direction, COLLISION_TOLERANCE};
 use crate::registry::BlockMappings;
 use crate::session::cache::piston_cache::{is_slime_block, PistonAction, PistonState};
@@ -87,10 +85,9 @@ fn move_player(session: &GeyserSession) {
 }
 
 fn push_player(session: &GeyserSession, piston: &PistonState) {
-    let on_ground = session.simulated_vehicle().map_or_else(
-        || session.player_entity().base().is_on_ground(),
-        |vehicle| vehicle.base().is_on_ground(),
-    );
+    let on_ground = session
+        .simulated_vehicle()
+        .map_or_else(|| session.player_entity().base().is_on_ground(), |vehicle| vehicle.base().is_on_ground());
 
     // Pushes only count in the direction of the piston. Without this, players next to the side of
     // a block would be pushed too.
@@ -120,13 +117,7 @@ fn push_player(session: &GeyserSession, piston: &PistonState) {
     resize(size.size_x(), size.size_y(), size.size_z());
 }
 
-fn push_with_block(
-    session: &GeyserSession,
-    piston: &PistonState,
-    state: BlockState,
-    start: BlockPos,
-    on_ground: bool,
-) {
+fn push_with_block(session: &GeyserSession, piston: &PistonState, state: BlockState, start: BlockPos, on_ground: bool) {
     let is_slime = is_slime_block(state);
     let progress = piston.movement_progress(piston.last_progress);
     let (x, y, z) = piston.get_movement();
@@ -203,8 +194,7 @@ fn is_above_honey(session: &GeyserSession, honey: BlockState, (x, y, z): Vec3d) 
     let Some(block) = collision.bounding_boxes().first() else { return false };
     // Also on something that lies on the honey, such as a carpet
     let height = 1.5 - block.max_y();
-    let above =
-        BoundingBox::new(0.5, block.max_y() + height / 2.0, 0.5, block.size_x(), height, block.size_z());
+    let above = BoundingBox::new(0.5, block.max_y() + height / 2.0, 0.5, block.size_x(), height, block.size_z());
     above.check_intersection(x, y, z, &session.active_bounding_box())
 }
 
@@ -217,7 +207,11 @@ fn displace_player(session: &GeyserSession, displacement: Vec3d) {
 
 fn movement_direction(piston: &PistonState) -> Direction {
     let direction = piston.direction;
-    if piston.action == PistonAction::Pulling { direction.reversed() } else { direction }
+    if piston.action == PistonAction::Pulling {
+        direction.reversed()
+    } else {
+        direction
+    }
 }
 
 fn add(a: BlockPos, b: BlockPos) -> BlockPos {
@@ -236,15 +230,8 @@ pub fn set_action(session: &GeyserSession, piston: PistonState, action: PistonAc
 /// Starts to push or pull these blocks, which are given by their positions
 ///
 /// Ported from: `PistonBlockEntity.setAction(PistonValueType, Map)`
-pub fn start(
-    session: &GeyserSession,
-    piston: PistonState,
-    action: PistonAction,
-    blocks: HashMap<BlockPos, i32>,
-) {
-    start_with(session, piston, action, |_, _| {
-        if blocks.len() <= 12 { blocks } else { HashMap::new() }
-    });
+pub fn start(session: &GeyserSession, piston: PistonState, action: PistonAction, blocks: HashMap<BlockPos, i32>) {
+    start_with(session, piston, action, |_, _| if blocks.len() <= 12 { blocks } else { HashMap::new() });
 }
 
 fn start_with(
@@ -262,8 +249,7 @@ fn start_with(
     piston.action = action;
     piston.attached_blocks.clear();
     // Blocks only move when pushing or pulling with sticky pistons
-    let moves_blocks = action == PistonAction::Pushing
-        || (action == PistonAction::Pulling && piston.sticky);
+    let moves_blocks = action == PistonAction::Pushing || (action == PistonAction::Pulling && piston.sticky);
     if moves_blocks {
         piston.attached_blocks = find_blocks(session, &piston);
         for position in piston.attached_blocks.keys() {
@@ -320,11 +306,7 @@ fn find_affected_blocks(session: &GeyserSession, piston: &PistonState) -> HashMa
         to_check.push_back(in_front);
     } else {
         checked.insert(in_front);
-        to_check.push_back((
-            in_front.0 - movement.0,
-            in_front.1 - movement.1,
-            in_front.2 - movement.2,
-        ));
+        to_check.push_back((in_front.0 - movement.0, in_front.1 - movement.1, in_front.2 - movement.2));
     }
 
     while let Some(position) = to_check.pop_front() {
@@ -352,10 +334,7 @@ fn find_affected_blocks(session: &GeyserSession, piston: &PistonState) -> HashMa
                 let offset = direction.unit_vector();
                 let offset = (offset.x, offset.y, offset.z);
                 let adjacent = add(position, offset);
-                if offset == movement
-                    || adjacent == piston.position
-                    || (!is_pushing && adjacent == in_front)
-                {
+                if offset == movement || adjacent == piston.position || (!is_pushing && adjacent == in_front) {
                     continue;
                 }
                 let adjacent_state = session.block_at(adjacent).java_id();
@@ -377,7 +356,11 @@ fn find_affected_blocks(session: &GeyserSession, piston: &PistonState) -> HashMa
         }
         to_check.push_back(add(position, movement));
     }
-    if blocks.len() > 12 { HashMap::new() } else { blocks }
+    if blocks.len() > 12 {
+        HashMap::new()
+    } else {
+        blocks
+    }
 }
 
 /// Shows the moving blocks at the positions where they will end
@@ -445,12 +428,7 @@ fn moving_piston_tag(piston: &PistonState) -> Value {
 }
 
 /// Ported from: `PistonBlockEntity.buildMovingBlockTag`
-fn moving_block_tag(
-    mappings: &BlockMappings,
-    position: BlockPos,
-    state: BlockState,
-    piston: &PistonState,
-) -> Value {
+fn moving_block_tag(mappings: &BlockMappings, position: BlockPos, state: BlockState, piston: &PistonState) -> Value {
     let block = block_state_nbt(mappings.get_bedrock_block(state.java_id()));
     let expanding = piston.action == PistonAction::Pushing;
     let mut tag = constant_tag("MovingBlock", position);

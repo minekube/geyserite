@@ -31,9 +31,7 @@ impl Click {
             Self::Left | Self::LeftBundle | Self::LeftBundleFromCursor | Self::LeftOutside => {
                 (ContainerActionType::ClickItem, 0)
             }
-            Self::Right | Self::RightBundle | Self::RightOutside => {
-                (ContainerActionType::ClickItem, 1)
-            }
+            Self::Right | Self::RightBundle | Self::RightOutside => (ContainerActionType::ClickItem, 1),
             Self::LeftShift => (ContainerActionType::ShiftClickItem, 0),
             Self::DropOne => (ContainerActionType::DropItem, 0),
             Self::DropAll => (ContainerActionType::DropItem, 1),

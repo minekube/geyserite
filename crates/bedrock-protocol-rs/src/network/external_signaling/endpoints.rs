@@ -71,9 +71,7 @@ fn ranked(mut endpoints: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
     });
     endpoints.dedup();
     if endpoints.len() > MAX_CANDIDATES {
-        return Err(
-            "More than 32 UDP endpoints; bind to a specific address to limit interface discovery".to_owned()
-        );
+        return Err("More than 32 UDP endpoints; bind to a specific address to limit interface discovery".to_owned());
     }
     Ok(endpoints)
 }

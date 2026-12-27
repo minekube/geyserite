@@ -89,7 +89,9 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         // A swing of a frostbite that just threw one is a throw
         if let (JavaEntityType::IceBall, ObjectData::Projectile { owner_id }) = (definition.entity_type, &packet.data) {
             let owner = session.get_entity_by_java_id(*owner_id);
-            if let Some(frostbite) = owner.as_ref().and_then(|owner| owner.as_entity().class().find::<FrostbiteEntity>()) {
+            if let Some(frostbite) =
+                owner.as_ref().and_then(|owner| owner.as_entity().class().find::<FrostbiteEntity>())
+            {
                 frostbite.mark_ranged_attack();
             }
         }

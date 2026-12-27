@@ -13,8 +13,7 @@ use bedrock_protocol_rs::packet::{
 use bedrock_protocol_rs::types::{Vector2f, Vector3f};
 use geyserite_api::{
     AnimationFinished, CameraAnimation, CameraControlScheme, CameraData, CameraEaseType, CameraError, CameraFade,
-    CameraPerspective, CameraPosition, CameraPreset, CameraSet, CameraShake, GeyserEntity, GuiElement,
-    Identifier,
+    CameraPerspective, CameraPosition, CameraPreset, CameraSet, CameraShake, GeyserEntity, GuiElement, Identifier,
 };
 use uuid::Uuid;
 

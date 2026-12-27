@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::entity::{EntityData, EntityPropertyUpdate, GeyserEntityDataValue, Vector3f};
 use crate::{
-    BedrockPlatform, CameraData, CommandSource, EntityPropertyDescriptor, Form, GeyserConnection, GeyserEntity, GeyserEntityDefinition,
-    GeyserPlayerEntity, Identifier, InputMode, Network, SkinData, UiProfile,
+    BedrockPlatform, CameraData, CommandSource, EntityPropertyDescriptor, Form, GeyserConnection, GeyserEntity,
+    GeyserEntityDefinition, GeyserPlayerEntity, Identifier, InputMode, Network, SkinData, UiProfile,
 };
 
 /// A player that nothing can be sent to

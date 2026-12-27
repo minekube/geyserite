@@ -26,11 +26,19 @@ impl EntityClass for CushionEntity {
     }
 
     fn test_interaction(&self, cx: Cx, _hand: Hand) -> InteractiveTag {
-        if can_sit(cx) { InteractiveTag::Sit } else { InteractiveTag::None }
+        if can_sit(cx) {
+            InteractiveTag::Sit
+        } else {
+            InteractiveTag::None
+        }
     }
 
     fn interact(&self, cx: Cx, _hand: Hand) -> InteractionResult {
-        if can_sit(cx) { InteractionResult::Consume } else { InteractionResult::Pass }
+        if can_sit(cx) {
+            InteractionResult::Consume
+        } else {
+            InteractionResult::Pass
+        }
     }
 }
 

@@ -5,9 +5,7 @@
 
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{
-    ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
-};
+use bedrock_protocol_rs::packet::{ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket};
 
 use crate::session::cache::Difficulty;
 use crate::session::GeyserSession;

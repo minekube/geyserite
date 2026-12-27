@@ -65,38 +65,22 @@ impl RespawnPacket {
 
     /// Create a new respawn packet with position
     pub fn new(position: Vector3f) -> Self {
-        Self {
-            position,
-            state: RespawnState::ServerReady,
-            runtime_entity_id: 0,
-        }
+        Self { position, state: RespawnState::ServerReady, runtime_entity_id: 0 }
     }
 
     /// Create a server ready respawn packet
     pub fn server_ready(position: Vector3f) -> Self {
-        Self {
-            position,
-            state: RespawnState::ServerReady,
-            runtime_entity_id: 0,
-        }
+        Self { position, state: RespawnState::ServerReady, runtime_entity_id: 0 }
     }
 
     /// Create a server searching respawn packet
     pub fn server_searching(position: Vector3f) -> Self {
-        Self {
-            position,
-            state: RespawnState::ServerSearching,
-            runtime_entity_id: 0,
-        }
+        Self { position, state: RespawnState::ServerSearching, runtime_entity_id: 0 }
     }
 
     /// Create a client ready respawn packet
     pub fn client_ready(runtime_entity_id: u64) -> Self {
-        Self {
-            position: Vector3f::default(),
-            state: RespawnState::ClientReady,
-            runtime_entity_id,
-        }
+        Self { position: Vector3f::default(), state: RespawnState::ClientReady, runtime_entity_id }
     }
 }
 
@@ -141,11 +125,7 @@ impl VersionedPacket for RespawnPacket {
             (RespawnState::ServerReady, 0)
         };
 
-        Ok(Self {
-            position,
-            state,
-            runtime_entity_id,
-        })
+        Ok(Self { position, state, runtime_entity_id })
     }
 }
 

@@ -131,9 +131,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
                 }
                 return;
             }
-            event::GOAT_LOWERING_HEAD => {
-                only_if(cx.java_type() == JavaEntityType::Goat, EntityEventType::AttackStart)
-            }
+            event::GOAT_LOWERING_HEAD => only_if(cx.java_type() == JavaEntityType::Goat, EntityEventType::AttackStart),
             event::GOAT_STOP_LOWERING_HEAD => {
                 only_if(cx.java_type() == JavaEntityType::Goat, EntityEventType::AttackStop)
             }

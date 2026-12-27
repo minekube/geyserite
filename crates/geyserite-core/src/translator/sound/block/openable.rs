@@ -31,12 +31,10 @@ impl SoundInteractionTranslator<BlockState> for OpenableSoundInteractionTranslat
 
         let extra_data = session.bedrock_block_id(state.java_id()) as i32;
 
-        let packet = LevelSoundEventPacket::new(
-            event,
-            Vector3f::new(position.0 + 0.5, position.1 + 0.5, position.2 + 0.5),
-        )
-        .with_extra_data(extra_data)
-        .with_identifier(":");
+        let packet =
+            LevelSoundEventPacket::new(event, Vector3f::new(position.0 + 0.5, position.1 + 0.5, position.2 + 0.5))
+                .with_extra_data(extra_data)
+                .with_identifier(":");
         session.send_packet(&packet);
     }
 }

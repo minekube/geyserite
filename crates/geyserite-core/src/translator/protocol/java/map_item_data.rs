@@ -71,13 +71,8 @@ mod tests {
     async fn pixels_and_icons_are_drawn() {
         let session = GeyserSession::for_test().await;
         session.set_sent_spawn_packet(true);
-        let icon = |icon_type| MapIcon {
-            x: -5,
-            z: 7,
-            icon_type,
-            rotation: 3,
-            display_name: Some(r#""Home""#.to_string()),
-        };
+        let icon =
+            |icon_type| MapIcon { x: -5, z: 7, icon_type, rotation: 3, display_name: Some(r#""Home""#.to_string()) };
         let packet = ClientboundMapItemDataPacket {
             map_id: 9,
             scale: 2,

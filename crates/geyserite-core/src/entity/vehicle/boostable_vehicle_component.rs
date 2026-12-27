@@ -51,9 +51,13 @@ mod tests {
     fn boost_has_java_sine_peak_and_stops_after_length() {
         let mut boost = BoostableVehicleComponent::default();
         boost.start_boost(10);
-        for _ in 0..4 { boost.tick_boost(); }
+        for _ in 0..4 {
+            boost.tick_boost();
+        }
         assert!((boost.boost_multiplier() - 2.15).abs() < 0.001);
-        for _ in 0..6 { boost.tick_boost(); }
+        for _ in 0..6 {
+            boost.tick_boost();
+        }
         assert!(!boost.is_boosting());
         assert_eq!(boost.boost_multiplier(), 1.0);
     }

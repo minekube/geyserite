@@ -68,7 +68,8 @@ pub(in crate::network) async fn connect(
     let answer = signal(server, &identity.with_assertion(&offer).map_err(refused)?).await?;
 
     let theirs = Offer::parse(&answer).map_err(refused)?;
-    let mut candidates: HashMap<_, _> = theirs.candidates.iter().filter_map(|candidate| endpoint_of(candidate)).collect();
+    let mut candidates: HashMap<_, _> =
+        theirs.candidates.iter().filter_map(|candidate| endpoint_of(candidate)).collect();
     if same_machine {
         candidates = candidates.into_iter().map(|(at, kind)| (SocketAddr::new(server.ip(), at.port()), kind)).collect();
         for at in candidates.keys() {

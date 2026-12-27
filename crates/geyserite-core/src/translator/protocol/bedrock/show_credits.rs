@@ -46,7 +46,8 @@ mod tests {
             // 0 is the respawn
             sent.iter().filter(|(id, data)| *id == ServerboundClientCommandPacket::PACKET_ID && data[..] == [0]).count()
         };
-        let win = |value| JavaGameEventTranslator.translate(&session, ClientboundGameEventPacket { event: WIN_GAME, value });
+        let win =
+            |value| JavaGameEventTranslator.translate(&session, ClientboundGameEventPacket { event: WIN_GAME, value });
         respawns();
 
         win(1.0);

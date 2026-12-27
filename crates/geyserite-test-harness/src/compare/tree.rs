@@ -82,7 +82,11 @@ impl Tree {
         Self::leaf(first)
     }
 
-    fn until<T>(end: &str, lines: &mut Peekable<Lines>, mut read: impl FnMut(&str, &mut Peekable<Lines>) -> T) -> Vec<T> {
+    fn until<T>(
+        end: &str,
+        lines: &mut Peekable<Lines>,
+        mut read: impl FnMut(&str, &mut Peekable<Lines>) -> T,
+    ) -> Vec<T> {
         let mut values = Vec::new();
         while let Some(line) = lines.next() {
             if line.trim().trim_end_matches(',') == end {
@@ -185,7 +189,9 @@ impl Tree {
         match self {
             Self::Leaf(value) => matches!(&**value, "0" | "0.0" | "false" | "None" | "\"\""),
             Self::List(values) => values.is_empty(),
-            Self::Map(name, fields) => name != "NBT" && !fields.is_empty() && fields.iter().all(|(_, value)| value.is_nothing()),
+            Self::Map(name, fields) => {
+                name != "NBT" && !fields.is_empty() && fields.iter().all(|(_, value)| value.is_nothing())
+            }
         }
     }
 

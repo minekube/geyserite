@@ -9,10 +9,10 @@
 //! Note: Deprecated since 1.19.30 (v553). Use UpdateAbilitiesPacket and
 //! UpdateAdventureSettingsPacket instead. However, still used by older clients.
 
-use std::collections::HashSet;
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+use std::collections::HashSet;
 
 /// Adventure setting flags
 ///
@@ -212,10 +212,12 @@ impl VersionedPacket for AdventureSettingsPacket {
     // Version parameter unused: packet format is consistent across all protocol versions
     fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         // Build flags1 bitfield
-        let flags1 = self.settings.iter().filter_map(AdventureSetting::flags1_bit).fold(0, |flags, bit| flags | 1 << bit);
+        let flags1 =
+            self.settings.iter().filter_map(AdventureSetting::flags1_bit).fold(0, |flags, bit| flags | 1 << bit);
 
         // Build flags2 bitfield
-        let flags2 = self.settings.iter().filter_map(AdventureSetting::flags2_bit).fold(0, |flags, bit| flags | 1 << bit);
+        let flags2 =
+            self.settings.iter().filter_map(AdventureSetting::flags2_bit).fold(0, |flags, bit| flags | 1 << bit);
 
         buf.write_unsigned_var_int(flags1);
         buf.write_unsigned_var_int(self.command_permission as u32);
@@ -259,12 +261,7 @@ impl VersionedPacket for AdventureSettingsPacket {
             }
         }
 
-        Ok(Self {
-            settings,
-            command_permission,
-            player_permission,
-            unique_entity_id,
-        })
+        Ok(Self { settings, command_permission, player_permission, unique_entity_id })
     }
 }
 

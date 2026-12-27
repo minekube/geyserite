@@ -11,10 +11,10 @@ use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
+use crate::level::block::update::{update_block, update_block_client_side};
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
-use crate::level::block::update::{update_block, update_block_client_side};
 
 /// The title times of Java Edition 1.18.2
 const DEFAULT_TITLE_TIMES: [i32; 3] = [10, 70, 20];
@@ -149,10 +149,7 @@ impl WorldCache {
         if ticks == 0 {
             cooldowns.remove(&cooldown_group);
         } else {
-            cooldowns.insert(
-                cooldown_group,
-                current_tick.saturating_add(ticks.max(0) as u64),
-            );
+            cooldowns.insert(cooldown_group, current_tick.saturating_add(ticks.max(0) as u64));
         }
     }
 
@@ -165,17 +162,11 @@ impl WorldCache {
     }
 
     /// Whether this stack's Java cooldown group is currently active.
-    pub fn has_cooldown(
-        &self,
-        session: &GeyserSession,
-        item: &crate::inventory::GeyserItemStack,
-    ) -> bool {
+    pub fn has_cooldown(&self, session: &GeyserSession, item: &crate::inventory::GeyserItemStack) -> bool {
         use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
-        let Some(identifier) = session
-            .item_mappings()
-            .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier)
+        let Some(identifier) =
+            session.item_mappings().get_mapping(item.java_id()).map(|mapping| mapping.java_identifier)
         else {
             return false;
         };
@@ -183,9 +174,7 @@ impl WorldCache {
             item.get_component(identifier, &session.component_cache().read(), DataComponentType::UseCooldown);
         let cooldown_group = match cooldown {
             Some(DataComponentValue::UseCooldown(cooldown)) => {
-                cooldown
-                    .cooldown_group
-                    .unwrap_or_else(|| identifier.to_string())
+                cooldown.cooldown_group.unwrap_or_else(|| identifier.to_string())
             }
             _ => identifier.to_string(),
         };
@@ -301,19 +290,12 @@ impl WorldCache {
     /// for it and updating the client.
     ///
     /// Ported from: `WorldCache.updateServerCorrectBlockState`
-    pub fn update_server_correct_block_state(
-        &self,
-        session: &GeyserSession,
-        position: BlockPos,
-        block_state: i32,
-    ) {
+    pub fn update_server_correct_block_state(&self, session: &GeyserSession, position: BlockPos, block_state: i32) {
         self.unverified_predictions.write().remove(&position);
 
         // So the block that is being broken doesn't have to be looked up each tick
         if session.block_break_handler().current_block_pos() == Some(position) {
-            session
-                .block_break_handler()
-                .set_updated_server_block_state_id(Some(block_state));
+            session.block_break_handler().set_updated_server_block_state_id(Some(block_state));
         }
 
         update_block(session, block_state, position);
@@ -616,11 +598,7 @@ fn bedrock_time_from_day_time_ticks(day_time_ticks: i64) -> i32 {
 /// out so the off-by-one-prone `<=` comparison against Java's
 /// `entry.getIntValue() <= sequence` is directly testable without a `GeyserSession`.
 fn positions_to_roll_back(predictions: &HashMap<BlockPos, i32>, sequence: i32) -> Vec<BlockPos> {
-    predictions
-        .iter()
-        .filter(|&(_, &seq)| seq <= sequence)
-        .map(|(&pos, _)| pos)
-        .collect()
+    predictions.iter().filter(|&(_, &seq)| seq <= sequence).map(|(&pos, _)| pos).collect()
 }
 
 #[cfg(test)]

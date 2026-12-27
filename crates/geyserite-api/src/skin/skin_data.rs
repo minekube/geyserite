@@ -27,10 +27,6 @@ impl SkinData {
     /// - `cape`: The player's cape
     /// - `geometry`: The player's skin geometry
     pub fn new(skin: Skin, cape: Cape, geometry: SkinGeometry) -> Self {
-        Self {
-            skin,
-            cape,
-            geometry,
-        }
+        Self { skin, cape, geometry }
     }
 }

@@ -83,21 +83,14 @@ impl ClientLogin {
 
     fn answer<T: MinecraftPacket>(&mut self, packet: &T, options: ConnectionOptions) -> Result<SettingsAnswer> {
         if options.encryption() && self.pending_encryption.is_none() {
-            return Err(JavaProtocolError::Protocol(
-                "Encryption was requested but no key was received".to_string(),
-            ));
+            return Err(JavaProtocolError::Protocol("Encryption was requested but no key was received".to_string()));
         }
         let settings = ConnectionSettings {
             encryption: self.pending_encryption.take_if(|_| options.encryption()),
             // Without a threshold there is no compression from now on
-            compression: options
-                .compression()
-                .then(|| self.pending_compression.take().unwrap_or(-1)),
+            compression: options.compression().then(|| self.pending_compression.take().unwrap_or(-1)),
         };
-        Ok(SettingsAnswer {
-            packet: login_packet(packet).with_settings_after(settings.clone()),
-            settings,
-        })
+        Ok(SettingsAnswer { packet: login_packet(packet).with_settings_after(settings.clone()), settings })
     }
 }
 
@@ -119,12 +112,7 @@ mod tests {
     const COMPRESSION: ConnectionOptions = ConnectionOptions(ConnectionOptions::COMPRESSION);
 
     fn key(should_authenticate: bool) -> ClientboundKeyPacket {
-        ClientboundKeyPacket {
-            salt: 5,
-            server_id: "server".to_string(),
-            public_key: [9; 32],
-            should_authenticate,
-        }
+        ClientboundKeyPacket { salt: 5, server_id: "server".to_string(), public_key: [9; 32], should_authenticate }
     }
 
     #[test]
@@ -152,10 +140,7 @@ mod tests {
 
         let compressed = login.apply_options(COMPRESSION).unwrap();
         assert_eq!((compressed.packet.id, compressed.packet.data.len()), (5, 0));
-        assert_eq!(
-            compressed.settings,
-            ConnectionSettings { encryption: None, compression: Some(256) }
-        );
+        assert_eq!(compressed.settings, ConnectionSettings { encryption: None, compression: Some(256) });
         assert!(login.apply_options(COMPRESSION).is_err());
 
         let encrypted = login.finished(ENCRYPTION).unwrap();

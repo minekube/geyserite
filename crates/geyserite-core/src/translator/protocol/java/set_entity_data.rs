@@ -42,8 +42,7 @@ mod tests {
 
     fn set_own_data(session: &GeyserSession, metadata: Vec<(u8, EntityMetadataValue)>) {
         session.player_entity().base().set_entity_id(1);
-        let metadata =
-            metadata.into_iter().map(|(id, value)| EntityMetadataEntry { id, value }).collect();
+        let metadata = metadata.into_iter().map(|(id, value)| EntityMetadataEntry { id, value }).collect();
         let packet = ClientboundSetEntityDataPacket { entity_id: 1, metadata };
         JavaSetEntityDataTranslator.translate(session, packet);
     }
@@ -56,10 +55,7 @@ mod tests {
         let data = |id| player.base().build_entity_data().entries.get(&id).cloned();
 
         let bed = Some(BlockPos { x: 3, y: 64, z: 4 });
-        let sleep = vec![
-            (6, EntityMetadataValue::Pose(SLEEPING)),
-            (14, EntityMetadataValue::OptionalBlockPos(bed)),
-        ];
+        let sleep = vec![(6, EntityMetadataValue::Pose(SLEEPING)), (14, EntityMetadataValue::OptionalBlockPos(bed))];
         set_own_data(&session, sleep);
         assert_eq!(player.position(), Vec3f::new(3.5, 64.6875, 4.5));
         assert_eq!(player.offset(), 0.2);
@@ -67,10 +63,7 @@ mod tests {
         assert_eq!(data(entity_data_id::BED_POSITION), Some(position));
         assert_eq!(data(entity_data_id::PLAYER_FLAGS), Some(EntityDataValue::Byte(2)));
 
-        let wake_up = vec![
-            (6, EntityMetadataValue::Pose(0)),
-            (14, EntityMetadataValue::OptionalBlockPos(None)),
-        ];
+        let wake_up = vec![(6, EntityMetadataValue::Pose(0)), (14, EntityMetadataValue::OptionalBlockPos(None))];
         set_own_data(&session, wake_up);
         assert_eq!(player.offset(), PLAYER_OFFSET);
         assert_eq!(data(entity_data_id::PLAYER_FLAGS), Some(EntityDataValue::Byte(0)));

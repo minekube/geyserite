@@ -26,10 +26,8 @@ pub fn duration() -> Result<Duration> {
 pub async fn twenty_at_once(live: &Live) -> Result<()> {
     let idle = live.proxy.memory().await?;
     let end = Instant::now() + duration()?;
-    let (rounds, samples) = tokio::try_join!(
-        try_join_all((0..PLAYERS).map(|index| play(live, index, end))),
-        watch_memory(live, end),
-    )?;
+    let (rounds, samples) =
+        tokio::try_join!(try_join_all((0..PLAYERS).map(|index| play(live, index, end))), watch_memory(live, end),)?;
     let after = live.proxy.memory().await?;
 
     // What is loaded once is there after the first third

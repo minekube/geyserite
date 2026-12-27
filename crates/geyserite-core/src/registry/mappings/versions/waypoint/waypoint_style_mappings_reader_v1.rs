@@ -66,17 +66,10 @@ mod tests {
             "far_distance": 30,
             "sprites": ["example:near", "example:far"]
         });
-        let (identifier, style) =
-            WaypointStyleMappingsReaderV1::read_entry("example:style", &value).unwrap();
+        let (identifier, style) = WaypointStyleMappingsReaderV1::read_entry("example:style", &value).unwrap();
         assert_eq!(identifier.as_string(), "example:style");
-        assert_eq!(
-            style.texture_path(&identifier, 0.0),
-            "ui/example/locator_bar_dot/near"
-        );
-        assert_eq!(
-            style.texture_path(&identifier, 30.0),
-            "ui/example/locator_bar_dot/far"
-        );
+        assert_eq!(style.texture_path(&identifier, 0.0), "ui/example/locator_bar_dot/near");
+        assert_eq!(style.texture_path(&identifier, 30.0), "ui/example/locator_bar_dot/far");
     }
 
     #[test]

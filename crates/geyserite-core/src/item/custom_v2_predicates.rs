@@ -41,9 +41,7 @@ pub struct GeyserDimensionPredicate {
     pub negated: bool,
 }
 
-item_predicate!(GeyserDimensionPredicate, |this, context| {
-    this.negated != (*context.dimension() == this.dimension)
-});
+item_predicate!(GeyserDimensionPredicate, |this, context| { this.negated != (*context.dimension() == this.dimension) });
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeyserChargeTypePredicate {
@@ -71,9 +69,7 @@ pub struct GeyserFlagPredicate {
     pub negated: bool,
 }
 
-item_predicate!(GeyserFlagPredicate, |this, context| {
-    this.negated != context.custom_model_data_flag(this.index)
-});
+item_predicate!(GeyserFlagPredicate, |this, context| { this.negated != context.custom_model_data_flag(this.index) });
 
 impl CustomModelDataFlagPredicate for GeyserFlagPredicate {
     fn index(&self) -> usize {
@@ -173,15 +169,17 @@ item_predicate!(GeyserRangeDispatchPredicate, |this, context| {
         RangeDispatchProperty::BundleFullness => (f64::from(context.bundle_fullness()), 0),
         RangeDispatchProperty::Damage => (f64::from(context.damage()), context.max_damage()),
         RangeDispatchProperty::Count => (f64::from(context.count()), context.max_stack_size()),
-        RangeDispatchProperty::CustomModelData => {
-            (f64::from(context.custom_model_data_float(this.index)), 0)
-        }
+        RangeDispatchProperty::CustomModelData => (f64::from(context.custom_model_data_float(this.index)), 0),
     };
     if this.normalized && maximum == 0 {
         return false;
     }
     let value = if this.normalized { value / f64::from(maximum) } else { value };
-    if this.negated { value < this.threshold } else { value >= this.threshold }
+    if this.negated {
+        value < this.threshold
+    } else {
+        value >= this.threshold
+    }
 });
 
 impl RangeDispatchPredicate for GeyserRangeDispatchPredicate {

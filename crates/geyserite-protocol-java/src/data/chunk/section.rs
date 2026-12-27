@@ -41,11 +41,7 @@ impl ChunkSection {
     }
 
     /// Ported from: `MinecraftTypes.readChunkSection`
-    pub fn read(
-        buf: &mut Bytes,
-        block_registry_size: usize,
-        biome_registry_size: usize,
-    ) -> Result<Self> {
+    pub fn read(buf: &mut Bytes, block_registry_size: usize, biome_registry_size: usize) -> Result<Self> {
         if buf.remaining() < 4 {
             return Err(JavaProtocolError::Decoding("Incomplete chunk section".to_string()));
         }

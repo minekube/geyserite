@@ -321,7 +321,10 @@ mod tests {
         assert_eq!(dump["java"]["address"], "***");
         assert_eq!(dump["bedrock"]["address"], "0.0.0.0");
         // Local and wildcard entries stay readable
-        assert_eq!(dump["bedrock"]["signaling"]["advertise-addresses"], json!(["***", "192.168.1.5", "::", "***", "***"]));
+        assert_eq!(
+            dump["bedrock"]["signaling"]["advertise-addresses"],
+            json!(["***", "192.168.1.5", "::", "***", "***"])
+        );
         assert_eq!(dump["advanced"]["bedrock"]["haproxy-protocol-whitelisted-ips"], json!(["***"]));
 
         let dump = censored_config(&config(), true);
@@ -331,7 +334,8 @@ mod tests {
 
     #[test]
     fn addresses_of_signaling_keep_their_ports() {
-        let addresses = ["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"].map(|address| address.parse().unwrap());
+        let addresses =
+            ["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"].map(|address| address.parse().unwrap());
         assert_eq!(
             builtin_signaling(&addresses, false, &[], false),
             json!({ "advertised": ["***:19132", "[***]:19133", "192.168.1.5:19132"], "stunDiscovery": false, "discovered": [] })
@@ -352,7 +356,11 @@ mod tests {
         assert!(dump["mappingInfo"]["customBlocks"].is_u64());
         let mut git: Vec<_> = dump["gitInfo"].as_object().unwrap().keys().collect();
         git.sort();
-        assert_eq!(git, ["buildNumber", "git.branch", "git.commit.id", "git.commit.id.abbrev"], "nothing about where it is from");
+        assert_eq!(
+            git,
+            ["buildNumber", "git.branch", "git.commit.id", "git.commit.id.abbrev"],
+            "nothing about where it is from"
+        );
         assert_eq!(dump["netherNetInfo"], json!({}), "nothing listens in tests");
         assert!(chrono::DateTime::parse_from_rfc3339(dump["systemTime"].as_str().unwrap()).is_ok());
         assert!(!dump["systemTimeZone"].as_str().unwrap().is_empty());

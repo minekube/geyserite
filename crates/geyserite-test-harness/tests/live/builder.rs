@@ -40,7 +40,9 @@ pub async fn command_block(live: &Live) -> Result<()> {
     let alex = live.join_at("Alex", X + 2, 0).await?;
     becomes_operator(live, &steve).await?;
     live.command(&format!("setblock {block} minecraft:command_block{{Command:\"say old\"}}")).await?;
-    let is_there = |name: &'static str| move |state: &geyserite_test_harness::client::ClientState| state.block(X, GROUND, 3) == Some(name);
+    let is_there = |name: &'static str| {
+        move |state: &geyserite_test_harness::client::ClientState| state.block(X, GROUND, 3) == Some(name)
+    };
     steve.until("the block is there", is_there("minecraft:command_block")).await?;
     alex.until("Alex sees the block", is_there("minecraft:command_block")).await?;
     opens(&steve, X, ContainerType::CommandBlock).await?;
@@ -125,9 +127,7 @@ pub async fn structure_block(live: &Live) -> Result<()> {
     live.command(&format!("setblock {X} {GROUND} 3 minecraft:structure_block[mode=save]")).await?;
     live.command(&format!("setblock {} {GROUND} 3 minecraft:structure_block[mode=load]", X + 6)).await?;
     steve
-        .until("the last block is there", |state| {
-            state.block(X + 6, GROUND, 3) == Some("minecraft:structure_block")
-        })
+        .until("the last block is there", |state| state.block(X + 6, GROUND, 3) == Some("minecraft:structure_block"))
         .await?;
     opens(&steve, X, ContainerType::StructureEditor).await?;
 
@@ -170,20 +170,12 @@ pub async fn structure_block(live: &Live) -> Result<()> {
     let load = StructureBlockUpdatePacket {
         block_position: at,
         structure_type: StructureBlockType::Load,
-        settings: StructureSettings {
-            size: Vector3i::new(2, 1, 3),
-            offset: Vector3i::new(1, 0, 1),
-            ..turned
-        },
+        settings: StructureSettings { size: Vector3i::new(2, 1, 3), offset: Vector3i::new(1, 0, 1), ..turned },
         ..save
     };
     steve.send(&load).await?;
     // Bedrock turns around the middle, so it is still next to the block. East is now south.
-    let turned = [
-        ("gold", X + 9, 4),
-        ("iron", X + 9, 5),
-        ("diamond", X + 7, 4),
-    ];
+    let turned = [("gold", X + 9, 4), ("iron", X + 9, 5), ("diamond", X + 7, 4)];
     for (block, x, z) in turned {
         live.server_says(&format!("execute if block {x} {GROUND} {z} minecraft:{block}_block"), "Test passed").await?;
         let name = format!("minecraft:{block}_block");

@@ -49,8 +49,14 @@ impl NewsHandler {
 
     /// Shows the known news with this action again.
     pub fn handle_news(&self, action: NewsItemAction) {
-        let messages: Vec<String> =
-            self.news.active.lock().values().filter(|item| item.actions.contains(&action)).map(NewsItem::message).collect();
+        let messages: Vec<String> = self
+            .news
+            .active
+            .lock()
+            .values()
+            .filter(|item| item.actions.contains(&action))
+            .map(NewsItem::message)
+            .collect();
         for message in messages {
             self.news.show(&message, action);
         }

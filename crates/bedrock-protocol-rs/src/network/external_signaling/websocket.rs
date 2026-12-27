@@ -373,7 +373,9 @@ mod tests {
         for (index, change) in changes.iter().enumerate() {
             assert!(response(change).is_err(), "{index}");
         }
-        assert!(read_response(r#"{"id":"0123456789abcdef","id":"0123456789abcdef","status":200,"headers":{},"body":""}"#)
-            .is_err());
+        assert!(read_response(
+            r#"{"id":"0123456789abcdef","id":"0123456789abcdef","status":200,"headers":{},"body":""}"#
+        )
+        .is_err());
     }
 }

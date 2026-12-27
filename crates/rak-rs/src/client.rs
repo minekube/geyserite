@@ -17,8 +17,8 @@ use tracing::trace;
 
 use crate::connection::{client, Connection, DisconnectReason, Phase};
 use crate::protocol::{
-    id, ip_header_size, offline, write_address, Malformed, ReadExt, MAGIC, MAXIMUM_MTU, MINIMUM_MTU,
-    PROTOCOL_VERSION, SESSION_TIMEOUT, UDP_HEADER_SIZE,
+    id, ip_header_size, offline, write_address, Malformed, ReadExt, MAGIC, MAXIMUM_MTU, MINIMUM_MTU, PROTOCOL_VERSION,
+    SESSION_TIMEOUT, UDP_HEADER_SIZE,
 };
 
 /// Requests of one size before a smaller one is tried.

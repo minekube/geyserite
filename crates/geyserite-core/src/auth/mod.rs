@@ -18,27 +18,41 @@ pub mod saved_auth_chains;
 pub mod session_service;
 mod validity;
 
-pub use chain::{AuthChainData, AuthError, AuthPayloadKind, IdentityData, create_encryption_handshake, parse_auth_chain, parse_auth_payload, parse_login_chain, validate_self_signed_token, verify_client_data_jwt, verify_jwt_chain};
+pub use chain::{
+    create_encryption_handshake, parse_auth_chain, parse_auth_payload, parse_login_chain, validate_self_signed_token,
+    verify_client_data_jwt, verify_jwt_chain, AuthChainData, AuthError, AuthPayloadKind, IdentityData,
+};
 pub(crate) use chain::{name_uuid_from_bytes, offline_uuid};
 pub use client_data::{
-    ClientData, ClientDataError, DeviceOS, InputMode, UIProfile,
-    SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,
+    parse_client_data, ClientData, ClientDataError, DeviceOS, InputMode, PersonaPiece, PieceTintColor, SkinAnimation,
+    SkinData, UIProfile,
 };
 pub(crate) use full_token::prefetch_full_token_keys;
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
-pub use session_service::{JavaAccount, SessionService};
 pub use microsoft::{
-    // Core types
-    MicrosoftAuthClient, MicrosoftAuthError, MsaApplicationConfig,
-    // Token types
-    MsaToken, MsaDeviceCode, XblUserToken, XblXstsToken, XblDeviceToken,
-    MinecraftToken, MinecraftProfile,
-    // High-level auth manager
-    JavaAuthManager, SavedLoginError,
+    // Functions
+    authenticate_device_code,
+    xsts_error_message,
     // Traits
     Expirable,
-    // Functions
-    authenticate_device_code, xsts_error_message,
+    // High-level auth manager
+    JavaAuthManager,
+    // Core types
+    MicrosoftAuthClient,
+    MicrosoftAuthError,
+    MinecraftProfile,
+    MinecraftToken,
+    MsaApplicationConfig,
+    MsaDeviceCode,
+    // Token types
+    MsaToken,
+    SavedLoginError,
+    XblDeviceToken,
+    XblUserToken,
+    XblXstsToken,
     // Constants
-    GEYSER_CLIENT_ID, SCOPE_OFFLINE_ACCESS, SCOPE_NO_OFFLINE_ACCESS,
+    GEYSER_CLIENT_ID,
+    SCOPE_NO_OFFLINE_ACCESS,
+    SCOPE_OFFLINE_ACCESS,
 };
+pub use session_service::{JavaAccount, SessionService};

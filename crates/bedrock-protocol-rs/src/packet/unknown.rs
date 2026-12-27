@@ -32,10 +32,7 @@ pub struct UnknownPacket {
 impl UnknownPacket {
     /// Create a new UnknownPacket with the given packet ID
     pub fn new(packet_id: u32) -> Self {
-        Self {
-            packet_id,
-            payload: Vec::new(),
-        }
+        Self { packet_id, payload: Vec::new() }
     }
 
     /// Create with packet ID and payload
@@ -48,23 +45,14 @@ impl UnknownPacket {
         if self.payload.is_empty() {
             "empty".to_string()
         } else {
-            self.payload
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<Vec<_>>()
-                .join(" ")
+            self.payload.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
         }
     }
 }
 
 impl std::fmt::Display for UnknownPacket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "UNKNOWN - {} - Hex: {}",
-            self.packet_id,
-            self.payload_hex()
-        )
+        write!(f, "UNKNOWN - {} - Hex: {}", self.packet_id, self.payload_hex())
     }
 }
 

@@ -63,7 +63,8 @@ async fn update(
     holder: &ResourcePackHolder,
 ) -> Result<(), String> {
     let path = fallback.path().to_owned();
-    let pack = in_background(move || ResourcePackLoader::read_pack(&path)).await.map_err(|error| error.to_string())??;
+    let pack =
+        in_background(move || ResourcePackLoader::read_pack(&path)).await.map_err(|error| error.to_string())??;
     let pack = pack.with_content_key(holder.pack().content_key().to_owned());
     let is_same_pack = pack.uuid() == holder.uuid();
     if is_same_pack {
@@ -222,7 +223,9 @@ mod tests {
         change(first.clone()).await.unwrap();
         assert_eq!(files(folder), first_file);
         // Without a manifest, no zip, and less than was promised
-        for (content, missing) in [(zip("a", b""), 0), (b"no zip".to_vec(), 0), (zip("a.zip", b""), 0), (pack(id, 2), 1)] {
+        for (content, missing) in
+            [(zip("a", b""), 0), (b"no zip".to_vec(), 0), (zip("a.zip", b""), 0), (pack(id, 2), 1)]
+        {
             let size = content.len() + missing;
             *served.lock() = (content, size);
             change(first.clone()).await.unwrap_err();

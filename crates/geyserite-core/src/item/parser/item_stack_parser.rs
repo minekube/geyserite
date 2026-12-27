@@ -4,12 +4,10 @@
 //!
 //! Only the components that change how the item looks are read.
 
-use geyserite_protocol_java::data::component::{
-    BannerPattern, BannerPatternLayer, FireworkExplosion, Holder,
-};
+use geyserite_protocol_java::data::component::{BannerPattern, BannerPatternLayer, FireworkExplosion, Holder};
 use geyserite_protocol_java::data::{
-    CustomModelData, DataComponentType, DataComponentValue, DataComponents, Enchantment,
-    ItemEnchantments, ItemStackTemplate, PotDecorations, PotionContents, ProfileProperty, ResolvableProfile,
+    CustomModelData, DataComponentType, DataComponentValue, DataComponents, Enchantment, ItemEnchantments,
+    ItemStackTemplate, PotDecorations, PotionContents, ProfileProperty, ResolvableProfile,
 };
 use nbtx::Value;
 
@@ -63,9 +61,7 @@ fn banner_patterns(session: &GeyserSession, value: &Value) -> Option<DataCompone
         let layer = as_compound(layer)?;
         // Patterns can be an ID or inline
         let pattern = match layer.get("pattern")? {
-            Value::String(id) => {
-                Holder::RegistryId(registry_id(session, "minecraft:banner_pattern", id)?)
-            }
+            Value::String(id) => Holder::RegistryId(registry_id(session, "minecraft:banner_pattern", id)?),
             Value::Compound(inline) => Holder::Custom(BannerPattern {
                 asset_id: with_namespace(inline.string("asset_id")).into_owned(),
                 translation_key: inline.string("translation_key").to_string(),
@@ -107,15 +103,9 @@ fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
     let flags = raw.list("flags").iter();
     let strings = raw.list("strings").iter();
     Some(DataComponentValue::CustomModelData(Box::new(CustomModelData {
-        floats: floats
-            .filter_map(|it| if let Value::Float(it) = it { Some(*it) } else { None })
-            .collect(),
-        bools: flags
-            .filter_map(|it| if let Value::Byte(it) = it { Some(*it != 0) } else { None })
-            .collect(),
-        strings: strings
-            .filter_map(|it| if let Value::String(it) = it { Some(it.clone()) } else { None })
-            .collect(),
+        floats: floats.filter_map(|it| if let Value::Float(it) = it { Some(*it) } else { None }).collect(),
+        bools: flags.filter_map(|it| if let Value::Byte(it) = it { Some(*it != 0) } else { None }).collect(),
+        strings: strings.filter_map(|it| if let Value::String(it) = it { Some(it.clone()) } else { None }).collect(),
         colors: ints(raw.list("colors")),
     })))
 }
@@ -164,9 +154,7 @@ fn parse_data_component(
         DataComponentType::ChargedProjectiles => {
             let Value::List(projectiles) = raw else { return None };
             let projectiles = projectiles.iter().filter_map(as_compound);
-            Some(DataComponentValue::ItemStackList(
-                projectiles.map(|it| parse_item_stack(session, it)).collect(),
-            ))
+            Some(DataComponentValue::ItemStackList(projectiles.map(|it| parse_item_stack(session, it)).collect()))
         }
         DataComponentType::CustomModelData => custom_model_data(raw),
         DataComponentType::DyedColor => int(raw),
@@ -174,9 +162,7 @@ fn parse_data_component(
             Value::Byte(value) => Some(DataComponentValue::Bool(*value != 0)),
             _ => None,
         },
-        DataComponentType::Enchantments | DataComponentType::StoredEnchantments => {
-            enchantments(session, raw)
-        }
+        DataComponentType::Enchantments | DataComponentType::StoredEnchantments => enchantments(session, raw),
         DataComponentType::FireworkExplosion => firework_explosion(raw),
         DataComponentType::ItemModel => match raw {
             Value::String(model) => Some(DataComponentValue::String(with_namespace(model).into_owned())),
@@ -235,8 +221,7 @@ pub fn parse_item_stack(session: &GeyserSession, map: &Compound) -> ItemStackTem
 /// The item as Bedrock has it in block entities
 pub fn java_item_stack_to_bedrock(session: &GeyserSession, map: &Compound) -> Compound {
     let item = parse_item_stack(session, map);
-    let item =
-        GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components);
+    let item = GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components);
     translated_item_nbt(session, &item)
 }
 
@@ -267,9 +252,10 @@ mod tests {
     #[tokio::test]
     async fn components_with_unknown_entries_are_left_out() {
         let session = GeyserSession::for_test().await;
-        session
-            .java_registry_cache()
-            .set_for_test(&[(JavaRegistries::ENCHANTMENT.name, &[("minecraft:mending", None), ("minecraft:sharpness", None)])]);
+        session.java_registry_cache().set_for_test(&[(
+            JavaRegistries::ENCHANTMENT.name,
+            &[("minecraft:mending", None), ("minecraft:sharpness", None)],
+        )]);
         let parse = |component: &str, value: Value| {
             let patch = parse_data_component_patch(&session, &compound(&[(component, value)]));
             patch.get(DataComponentType::from_key(component).unwrap()).cloned()
@@ -287,8 +273,7 @@ mod tests {
         assert_eq!(parse("minecraft:banner_patterns", Value::List(vec![Value::Compound(layer)])), None);
 
         let brew = compound(&[("potion", text("healing")), ("custom_name", text("brew"))]);
-        let expected =
-            PotionContents { custom_name: Some("brew".to_string()), ..Potion::Healing.to_component() };
+        let expected = PotionContents { custom_name: Some("brew".to_string()), ..Potion::Healing.to_component() };
         assert_eq!(
             parse("minecraft:potion_contents", Value::Compound(brew)),
             Some(DataComponentValue::PotionContents(Box::new(expected)))

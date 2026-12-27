@@ -12,10 +12,18 @@ use crate::wire::{Codec, VarInt, U8};
 struct SaveMode;
 impl Codec<StructureRedstoneSaveMode> for SaveMode {
     fn write(mode: &StructureRedstoneSaveMode, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { U8::write(mode, buf, version) } else { VarInt::write(mode, buf, version) }
+        if version >= 2168 {
+            U8::write(mode, buf, version)
+        } else {
+            VarInt::write(mode, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<StructureRedstoneSaveMode> {
-        if version >= 2168 { U8::read(buf, version) } else { VarInt::read(buf, version) }
+        if version >= 2168 {
+            U8::read(buf, version)
+        } else {
+            VarInt::read(buf, version)
+        }
     }
 }
 

@@ -87,19 +87,8 @@ const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 /// Build a player list entry for a skull player entity
 ///
 /// Ported from: `PlayerListUtils.forSkullPlayerEntity`
-pub fn for_skull_player_entity(
-    uuid: Uuid,
-    username: &str,
-    geyser_id: u64,
-    skin: SharedSkin,
-) -> SharedEntry {
-    SharedEntry {
-        uuid,
-        entity_id: geyser_id as i64,
-        name: username.to_string(),
-        xuid: String::new(),
-        skin,
-    }
+pub fn for_skull_player_entity(uuid: Uuid, username: &str, geyser_id: u64, skin: SharedSkin) -> SharedEntry {
+    SharedEntry { uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid: String::new(), skin }
 }
 
 /// Build a player list entry manually with full control over all fields
@@ -115,11 +104,7 @@ pub fn build_entry_manually(
 
     // If we are building a PlayerListEntry for our own session we use our AuthData UUID
     // instead of the Java UUID as Bedrock expects to get back its own provided UUID
-    let entry_uuid = if session.player_uuid() == uuid {
-        session.tab_list_uuid()
-    } else {
-        uuid
-    };
+    let entry_uuid = if session.player_uuid() == uuid { session.tab_list_uuid() } else { uuid };
 
     SharedEntry { uuid: entry_uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid, skin }
 }
@@ -134,18 +119,11 @@ pub fn build_entry_manually(
 /// * `entry` - The player list entry with skin data
 /// * `entity_uuid` - The entity's UUID for the remove packet
 /// * `persistent` - If true, don't remove from player list (entity stays listed)
-pub fn send_skin_using_player_list(
-    session: &GeyserSession,
-    entry: SharedEntry,
-    entity_uuid: Uuid,
-    persistent: bool,
-) {
+pub fn send_skin_using_player_list(session: &GeyserSession, entry: SharedEntry, entity_uuid: Uuid, persistent: bool) {
     batch_send_player_list_add(session, vec![entry]);
 
     if !persistent {
-        let remove_packet = PlayerListPacket {
-            action: PlayerListAction::Remove(vec![entity_uuid]),
-        };
+        let remove_packet = PlayerListPacket { action: PlayerListAction::Remove(vec![entity_uuid]) };
         session.send_packet(&remove_packet);
     }
 }
@@ -204,9 +182,7 @@ mod tests {
     #[tokio::test]
     async fn a_long_list_goes_out_in_parts() {
         let session = GeyserSession::for_test().await;
-        for (count, sizes) in
-            [(1, &[1][..]), (1000, &[1000]), (1001, &[1000, 1]), (2500, &[1000, 1000, 500])]
-        {
+        for (count, sizes) in [(1, &[1][..]), (1000, &[1000]), (1001, &[1000, 1]), (2500, &[1000, 1000, 500])] {
             let uuids: Vec<_> = (0..count).map(Uuid::from_u128).collect();
             batch_send_player_list_remove(&session, uuids.clone());
             let parts: Vec<_> = sent(&session)
@@ -240,11 +216,7 @@ mod tests {
         let (java, bedrock) = (Uuid::from_u128(4 << 76 | 1), Uuid::from_u128(4 << 76 | 2));
         session.set_auth_chain_data(AuthChainData {
             payload_kind: AuthPayloadKind::CertificateChain,
-            identity: IdentityData {
-                xuid: "2535".to_string(),
-                uuid: bedrock,
-                ..Default::default()
-            },
+            identity: IdentityData { xuid: "2535".to_string(), uuid: bedrock, ..Default::default() },
             xbox_authed: true,
             chain: vec![],
             token: None,
@@ -279,12 +251,17 @@ mod tests {
         use bytes::Bytes;
 
         const PLAYERS: u128 = 40;
-        let noise = |seed: u32, size: u32| (0..size).map(|at| ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 25) as u8).collect::<Vec<_>>();
+        let noise = |seed: u32, size: u32| {
+            (0..size).map(|at| ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 25) as u8).collect::<Vec<_>>()
+        };
         let shown = |player: u128| {
             let mut shown = determine_fallback_skin_data(Uuid::from_u128(player));
             // Some have a skin of their own, one of them a large one, and the others share theirs
             match player % 4 {
-                0 => shown.skin = crate::skin::types::Skin::new(format!("own {player}"), noise(player as u32, 64 * 64 * 4)),
+                0 => {
+                    shown.skin =
+                        crate::skin::types::Skin::new(format!("own {player}"), noise(player as u32, 64 * 64 * 4))
+                }
                 1 if player == 1 => shown.skin = crate::skin::types::Skin::new("large", noise(7, 128 * 128 * 4)),
                 _ => {}
             }
@@ -301,7 +278,9 @@ mod tests {
             let entries = |session: &GeyserSession| -> Vec<_> {
                 let skin = |player| SharedSkin::new(session, shown(player));
                 let id = |player| 1000 * viewer + player as u64;
-                (0..PLAYERS).map(|it| build_entry_manually(session, Uuid::from_u128(it), &format!("P{it}"), id(it), skin(it))).collect()
+                (0..PLAYERS)
+                    .map(|it| build_entry_manually(session, Uuid::from_u128(it), &format!("P{it}"), id(it), skin(it)))
+                    .collect()
             };
             batch_send_player_list_add(&session, entries(&session));
 
@@ -311,7 +290,10 @@ mod tests {
                 .chunks(MAX_ADDED_ENTRIES)
                 .map(|entries| {
                     let mut data = bytes::BytesMut::new();
-                    bedrock_protocol_rs::types::VarIntWrite::write_unsigned_var_int(&mut data, PlayerListPacket::packet_id());
+                    bedrock_protocol_rs::types::VarIntWrite::write_unsigned_var_int(
+                        &mut data,
+                        PlayerListPacket::packet_id(),
+                    );
                     let action = PlayerListAction::Add(entries.iter().map(SharedEntry::build).collect());
                     PlayerListPacket { action }.serialize(&mut data, version).unwrap();
                     data.freeze()
@@ -322,14 +304,16 @@ mod tests {
             codec.enable_compression(CompressionAlgorithm::Zlib, 256, 6);
             let (mut received, mut size) = (Vec::new(), 0);
             while received.len() < expected.len() {
-                let batch = tokio::time::timeout(std::time::Duration::from_secs(20), client.recv()).await.unwrap().unwrap();
+                let batch =
+                    tokio::time::timeout(std::time::Duration::from_secs(20), client.recv()).await.unwrap().unwrap();
                 size += batch.len();
                 let packets = codec.decode_batch(batch.slice(1..)).unwrap();
                 assert_eq!(packets.len(), 1, "each of them is a batch of its own");
                 received.extend(packets);
             }
             assert!(received == expected, "viewer {viewer} got something else");
-            let before: usize = expected.iter().map(|packet| codec.encode_batch(std::slice::from_ref(packet)).unwrap().len()).sum();
+            let before: usize =
+                expected.iter().map(|packet| codec.encode_batch(std::slice::from_ref(packet)).unwrap().len()).sum();
             sizes.push((size, before));
         }
         // The geometry is in each skin again, where the compression found it in the entry before

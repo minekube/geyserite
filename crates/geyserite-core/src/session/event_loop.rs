@@ -268,11 +268,7 @@ impl GeyserSession {
     }
 
     /// Like [`Self::execute_in_event_loop`], for a task with a packet of so many bytes
-    pub(crate) fn execute_packet_in_event_loop(
-        &self,
-        size: usize,
-        task: impl FnOnce(&GeyserSession) + Send + 'static,
-    ) {
+    pub(crate) fn execute_packet_in_event_loop(&self, size: usize, task: impl FnOnce(&GeyserSession) + Send + 'static) {
         match self.event_loop.tasks.get() {
             Some(tasks) => self.queue(tasks, size, Work::Run(Box::new(task))),
             None => erosion::run(self, || task(self)),

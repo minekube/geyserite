@@ -213,7 +213,8 @@ pub(super) fn only<'a>(lines: &[&'a str], prefix: &str) -> Option<&'a str> {
 }
 
 pub(super) fn is_data_channel_section(media: &str) -> bool {
-    let port = media.strip_prefix("application ").and_then(|rest| rest.strip_suffix(" UDP/DTLS/SCTP webrtc-datachannel"));
+    let port =
+        media.strip_prefix("application ").and_then(|rest| rest.strip_suffix(" UDP/DTLS/SCTP webrtc-datachannel"));
     port.is_some_and(|port| is_number(port, 5))
 }
 

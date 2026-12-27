@@ -122,10 +122,7 @@ async fn update_scores_when_objective_number_format_changes() {
     t.expect_none();
     // But also check updating both the objective name and format
     t.objective(Update, "objective1", &text("obj"), Some(Fixed(text("hello"))));
-    t.expect_unordered(vec![
-        data(3, &[(SCORE, string("abc §robj"))]),
-        data(2, &[(SCORE, string("hello §robj"))]),
-    ]);
+    t.expect_unordered(vec![data(3, &[(SCORE, string("abc §robj"))]), data(2, &[(SCORE, string("hello §robj"))])]);
     t.expect_none();
     // Ensure state is cleanly reset for the propagated number format score, by updating a score that has its own number format
     let players = t.session.entity_cache().read().all_player_entities();

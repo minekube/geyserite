@@ -8,9 +8,8 @@
 use std::borrow::Cow;
 
 use super::fixes::{
-    BellCollision, ChestCollision, ConduitCollision, DoorCollision, EndPortalCollision,
-    GlassPaneAndBarsCollision, LanternCollision, ScaffoldingCollision, SeaPickleCollision,
-    TrapdoorCollision, TurtleEggCollision,
+    BellCollision, ChestCollision, ConduitCollision, DoorCollision, EndPortalCollision, GlassPaneAndBarsCollision,
+    LanternCollision, ScaffoldingCollision, SeaPickleCollision, TrapdoorCollision, TurtleEggCollision,
 };
 use crate::level::block::BlockState;
 use crate::level::physics::{Axis, BoundingBox, Direction, COLLISION_TOLERANCE};
@@ -57,9 +56,7 @@ impl CollisionFix {
             "turtle_egg" => Self::TurtleEgg(TurtleEggCollision::new(state)),
             name if name.ends_with("_door") => Self::Door(DoorCollision::new(state)?),
             name if name.ends_with("_trapdoor") => Self::Trapdoor(TrapdoorCollision::new(state)?),
-            name if name.ends_with("copper_lantern") => {
-                Self::Lantern(LanternCollision::new(state))
-            }
+            name if name.ends_with("copper_lantern") => Self::Lantern(LanternCollision::new(state)),
             name if ["glass_pane", "iron_bars", "copper_bars"].iter().any(|end| name.ends_with(end)) => {
                 Self::GlassPane(GlassPaneAndBarsCollision::new(state))
             }
@@ -93,11 +90,7 @@ impl BlockCollision {
 
     /// A collision that is known from the start on, so looking it up copies no boxes. `differing` is the
     /// state if it differs in Bedrock.
-    pub(crate) fn known(
-        boxes: &'static [BoundingBox],
-        differing: Option<BlockState>,
-        is_solid: bool,
-    ) -> Self {
+    pub(crate) fn known(boxes: &'static [BoundingBox], differing: Option<BlockState>, is_solid: bool) -> Self {
         Self { boxes: Cow::Borrowed(boxes), fix: differing.and_then(CollisionFix::of), is_solid }
     }
 
@@ -106,11 +99,7 @@ impl BlockCollision {
     ///
     /// Ported from: `CollisionRegistryLoader.instantiateCollision`
     #[cfg(test)]
-    pub(crate) fn for_state(
-        state: BlockState,
-        default_boxes: Vec<BoundingBox>,
-        is_full_block: bool,
-    ) -> Option<Self> {
+    pub(crate) fn for_state(state: BlockState, default_boxes: Vec<BoundingBox>, is_full_block: bool) -> Option<Self> {
         // The mappings have no boxes for these because it depends on the block entity
         if state.block().is_some_and(|block| block.id().ends_with("shulker_box")) {
             let full_block = Self::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]);
@@ -154,14 +143,7 @@ impl BlockCollision {
     }
 
     /// Silently moves the box of the player out of the block
-    pub fn correct_position(
-        &self,
-        session: &GeyserSession,
-        x: i32,
-        y: i32,
-        z: i32,
-        player: &mut BoundingBox,
-    ) {
+    pub fn correct_position(&self, session: &GeyserSession, x: i32, y: i32, z: i32, player: &mut BoundingBox) {
         match self.fix {
             Some(CollisionFix::Scaffolding(scaffolding)) => {
                 scaffolding.correct_position(self, session, (x, y, z), player);
@@ -246,9 +228,7 @@ impl BlockCollision {
 
     /// Whether the whole block is below a box
     pub fn is_below(&self, block_y: i32, bounding_box: &BoundingBox) -> bool {
-        self.boxes
-            .iter()
-            .all(|it| block_y as f64 + it.max_y() - bounding_box.min_y() <= COLLISION_TOLERANCE)
+        self.boxes.iter().all(|it| block_y as f64 + it.max_y() - bounding_box.min_y() <= COLLISION_TOLERANCE)
     }
 }
 

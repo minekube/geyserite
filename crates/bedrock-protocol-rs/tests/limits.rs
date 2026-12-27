@@ -66,7 +66,10 @@ fn texts_and_lists_of_clients_have_a_limit() {
     limit("party id", 49, |len| PartyChangedPacket {
         party: Some(PartyInfo { party_id: text(len), is_party_leader: false }),
     });
-    limit("party destination cookie", 2048, |len| PartyDestinationCookieResponsePacket { cookie: text(len), accepted: false });
+    limit("party destination cookie", 2048, |len| PartyDestinationCookieResponsePacket {
+        cookie: text(len),
+        accepted: false,
+    });
     let store = |update| ServerboundDataStorePacket { update };
     limit("data store name", 1000, |len| store(DataStoreUpdate { data_store_name: text(len), ..Default::default() }));
     limit("data store property", 1000, |len| store(DataStoreUpdate { property: text(len), ..Default::default() }));
@@ -75,12 +78,17 @@ fn texts_and_lists_of_clients_have_a_limit() {
         store(DataStoreUpdate { data: DataStoreValue::String(text(len)), ..Default::default() })
     });
     // The name has the property in it since 2259
-    limit_in(&[2259], "data store name", 2000, |len| store(DataStoreUpdate { data_store_name: text(len), ..Default::default() }));
+    limit_in(&[2259], "data store name", 2000, |len| {
+        store(DataStoreUpdate { data_store_name: text(len), ..Default::default() })
+    });
     limit_in(&[2259], "chat text", 512, |len| ChatPacket {
         signed_chat: SignedChat { scan_text: text(len), ..Default::default() },
         ..Default::default()
     });
-    limit_in(&[2259], "music name", 256, |len| ServerboundRequestOnlineMusicPlaybackPacket { request_id: 1, sound_event_name: text(len) });
+    limit_in(&[2259], "music name", 256, |len| ServerboundRequestOnlineMusicPlaybackPacket {
+        request_id: 1,
+        sound_event_name: text(len),
+    });
 }
 
 #[test]

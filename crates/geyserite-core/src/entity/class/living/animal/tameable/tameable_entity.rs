@@ -61,5 +61,9 @@ impl TameableEntity {
 /// Lets it sit down or stand up
 pub fn sit_or_stand(cx: Cx) -> crate::util::InteractiveTag {
     use crate::util::InteractiveTag::{Sit, Stand};
-    if cx.flag(EntityFlag::Sitting) { Stand } else { Sit }
+    if cx.flag(EntityFlag::Sitting) {
+        Stand
+    } else {
+        Sit
+    }
 }

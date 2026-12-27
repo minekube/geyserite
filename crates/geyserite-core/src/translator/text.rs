@@ -436,8 +436,22 @@ fn parse_hex_color(color: &str) -> Option<(u8, u8, u8)> {
 }
 
 const COLOR_NAMES: [&str; 16] = [
-    "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
-    "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+    "black",
+    "dark_blue",
+    "dark_green",
+    "dark_aqua",
+    "dark_red",
+    "dark_purple",
+    "gold",
+    "gray",
+    "dark_gray",
+    "blue",
+    "green",
+    "aqua",
+    "red",
+    "light_purple",
+    "yellow",
+    "white",
 ];
 
 /// The code of a color in Bedrock's legacy format. An RGB color becomes the nearest one of
@@ -490,9 +504,7 @@ pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
 pub(crate) fn is_empty_component(message: &str) -> bool {
     match parse_component(message) {
         Value::String(text) => text.is_empty(),
-        Value::Object(component) => {
-            component.len() == 1 && component.get("text").is_some_and(|text| text == "")
-        }
+        Value::Object(component) => component.len() == 1 && component.get("text").is_some_and(|text| text == ""),
         _ => false,
     }
 }
@@ -514,8 +526,8 @@ pub fn handle_chat_packet(
         None => session.xuid().unwrap_or_default(),
         Some(sender) => {
             // Prefer looking up xuid using the session to catch linked players
-            let player = crate::geyser::Geyser::try_instance()
-                .and_then(|geyser| geyser.session_manager().get_session(&sender));
+            let player =
+                crate::geyser::Geyser::try_instance().and_then(|geyser| geyser.session_manager().get_session(&sender));
             match player {
                 Some(player) => player.xuid().unwrap_or_default(),
                 None if sender.get_version_num() == 0 => (sender.as_u128() as i64).to_string(),
@@ -549,12 +561,7 @@ pub fn handle_chat_packet(
     let message = convert_message(component.as_deref().unwrap_or(message), &session.locale());
     log_chat_send(message.len());
 
-    session.send_packet(&TextPacket {
-        text_type: TextType::Chat,
-        message,
-        xuid,
-        ..Default::default()
-    });
+    session.send_packet(&TextPacket { text_type: TextType::Chat, message, xuid, ..Default::default() });
 }
 
 /// Chat content may include names, addresses, or arbitrary player text; never preview it.
@@ -622,9 +629,8 @@ pub fn convert_to_plain_text(message: &str) -> String {
 /// GeyserMC/Geyser@850d4deed. If Geyser hasn't been initialized yet (e.g. in
 /// tests), this matches Java's `instance == null` fallback and strips codes.
 pub fn convert_incoming_to_plain_text(message: &str) -> String {
-    let block_legacy_codes = crate::geyser::Geyser::try_instance()
-        .map(|geyser| geyser.config().gameplay.block_legacy_codes)
-        .unwrap_or(true);
+    let block_legacy_codes =
+        crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().gameplay.block_legacy_codes).unwrap_or(true);
 
     if block_legacy_codes {
         convert_to_plain_text(message)
@@ -778,10 +784,7 @@ mod tests {
         // With no Geyser instance initialized (the common case for unit tests),
         // behavior must match Java's `instance == null` fallback: strip legacy codes.
         // (block-legacy-codes also defaults to `true` when a config is present.)
-        assert_eq!(
-            convert_incoming_to_plain_text("§aHello §bWorld"),
-            "Hello World"
-        );
+        assert_eq!(convert_incoming_to_plain_text("§aHello §bWorld"), "Hello World");
         assert_eq!(convert_incoming_to_plain_text("No formatting"), "No formatting");
     }
 
@@ -806,10 +809,7 @@ mod tests {
     #[test]
     fn test_convert_message_json_text_component() {
         // Simple text component
-        assert_eq!(
-            convert_message(r#"{"text":"Hello World"}"#, "en_US"),
-            "§rHello World"
-        );
+        assert_eq!(convert_message(r#"{"text":"Hello World"}"#, "en_US"), "§rHello World");
 
         // Text component with color
         let result = convert_message(r#"{"text":"Red text","color":"red"}"#, "en_US");
@@ -837,10 +837,7 @@ mod tests {
     #[test]
     fn test_convert_message_json_translate() {
         // Translatable component with known key
-        assert_eq!(
-            convert_message(r#"{"translate":"disconnect.timeout"}"#, "en_US"),
-            "§rConnection timed out"
-        );
+        assert_eq!(convert_message(r#"{"translate":"disconnect.timeout"}"#, "en_US"), "§rConnection timed out");
 
         // Translatable with fallback
         assert_eq!(
@@ -849,40 +846,25 @@ mod tests {
         );
 
         // Unknown key without fallback returns key
-        assert_eq!(
-            convert_message(r#"{"translate":"some.unknown.key"}"#, "en_US"),
-            "§rsome.unknown.key"
-        );
+        assert_eq!(convert_message(r#"{"translate":"some.unknown.key"}"#, "en_US"), "§rsome.unknown.key");
     }
 
     #[test]
     fn test_convert_message_json_extra() {
         // Component with extra array
-        assert_eq!(
-            convert_message(r#"{"text":"Hello ","extra":[{"text":"World"}]}"#, "en_US"),
-            "§rHello World"
-        );
+        assert_eq!(convert_message(r#"{"text":"Hello ","extra":[{"text":"World"}]}"#, "en_US"), "§rHello World");
 
         // Nested extras
-        assert_eq!(
-            convert_message(r#"{"text":"A","extra":[{"text":"B","extra":[{"text":"C"}]}]}"#, "en_US"),
-            "§rABC"
-        );
+        assert_eq!(convert_message(r#"{"text":"A","extra":[{"text":"B","extra":[{"text":"C"}]}]}"#, "en_US"), "§rABC");
     }
 
     #[test]
     fn test_convert_message_json_array() {
         // Array of components
-        assert_eq!(
-            convert_message(r#"[{"text":"Hello "},{"text":"World"}]"#, "en_US"),
-            "§rHello World"
-        );
+        assert_eq!(convert_message(r#"[{"text":"Hello "},{"text":"World"}]"#, "en_US"), "§rHello World");
 
         // Array with plain strings
-        assert_eq!(
-            convert_message(r#"["Hello"," ","World"]"#, "en_US"),
-            "§rHello World"
-        );
+        assert_eq!(convert_message(r#"["Hello"," ","World"]"#, "en_US"), "§rHello World");
     }
 
     /// Ported from: `MessageTranslatorTest.convertMessage`
@@ -1040,8 +1022,10 @@ mod tests {
         assert_eq!(wrap_lines("§g§h§gab", 1), "§g§h§ga\n§h§gb");
 
         // Every format that a client could know
-        let formats: String = ('!'..='~').filter(|code| !code.is_ascii_hexdigit() && *code != 'r').flat_map(|code| ['§', code]).collect();
-        for text in ["§c§l§oa".repeat(100_000), format!("{formats}{}", "\n".repeat(8000)), formats + &"a".repeat(8000)] {
+        let formats: String =
+            ('!'..='~').filter(|code| !code.is_ascii_hexdigit() && *code != 'r').flat_map(|code| ['§', code]).collect();
+        for text in ["§c§l§oa".repeat(100_000), format!("{formats}{}", "\n".repeat(8000)), formats + &"a".repeat(8000)]
+        {
             for width in [1, i32::MAX] {
                 let long = wrap_lines(&text, width).len();
                 assert!(long < MAX_WRAPPED_LENGTH + 10, "{} became {long}", text.len());
@@ -1082,9 +1066,15 @@ mod tests {
         let colors = "§cM§6a§en§ay §bc§5o§cl§6o§er§as §bh§5e§cr§6e";
         assert_eq!(convert_incoming_to_plain_text(colors), "Many colors here");
         for (message, expected) in [
-            (r#"{"extra":[{"color":"red","text":"Many "},{"color":"gold","text":"colors "}],"text":"","bold":true}"#, "Many colors "),
+            (
+                r#"{"extra":[{"color":"red","text":"Many "},{"color":"gold","text":"colors "}],"text":"","bold":true}"#,
+                "Many colors ",
+            ),
             (colors, "Many colors here"),
-            ("§kObf §lBold §mStrikethrough §nUnderline §oItalic §rReset", "Obf Bold Strikethrough Underline Italic Reset"),
+            (
+                "§kObf §lBold §mStrikethrough §nUnderline §oItalic §rReset",
+                "Obf Bold Strikethrough Underline Italic Reset",
+            ),
             ("§rStrange", "Strange"),
             ("", ""),
             ("     ", "     "),
@@ -1103,7 +1093,8 @@ mod tests {
     fn components_in_nbt() {
         use nbtx::Value;
         let string = |text: &str| Value::String(text.into());
-        let red = |key: &str, text| Value::Compound([(key.into(), string(text)), ("color".into(), string("red"))].into());
+        let red =
+            |key: &str, text| Value::Compound([(key.into(), string(text)), ("color".into(), string("red"))].into());
         let convert = |tag: &Value| convert_lenient_nbt_message(Some(tag), "en_us");
 
         assert_eq!(convert(&red("text", "a")), "§r§ca");
@@ -1122,7 +1113,9 @@ mod tests {
     fn lines_of_a_sign_have_no_parent() {
         use nbtx::Value;
         let compound = |entries: &[(&str, &str)]| {
-            Value::Compound(entries.iter().map(|(key, value)| (key.to_string(), Value::String(value.to_string()))).collect())
+            Value::Compound(
+                entries.iter().map(|(key, value)| (key.to_string(), Value::String(value.to_string()))).collect(),
+            )
         };
         // A list with both has its texts in a compound
         let lines = Value::List(vec![compound(&[("text", "a"), ("color", "red")]), compound(&[("", "b")])]);
@@ -1149,7 +1142,7 @@ mod tests {
         assert_eq!(color_to_code("#000000"), Some('0')); // black
         assert_eq!(color_to_code("#FFFFFF"), Some('f')); // white
         assert_eq!(color_to_code("#FF5555"), Some('c')); // red
-        // Exact material colors - these only exist because of the extended palette
+                                                         // Exact material colors - these only exist because of the extended palette
         assert_eq!(color_to_code("#2CBAA8"), Some('s')); // Diamond
         assert_eq!(color_to_code("#21497B"), Some('t')); // Lapis
         assert_eq!(color_to_code("#9A5CC6"), Some('u')); // Amethyst

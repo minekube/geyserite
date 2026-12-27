@@ -28,7 +28,8 @@ pub async fn are_known_by_floodgate(stage: &Stage) -> Result<()> {
         stage.says(server, &get_uuid, &uuid).await?;
         let log = stage.network.log(server.name(), 60).await?;
         let [a, b, c] = CLIENTS;
-        let line = log.lines().rfind(|line| line.contains(&name) && line.contains("logged in")).context("nobody logged in")?;
+        let line =
+            log.lines().rfind(|line| line.contains(&name) && line.contains("logged in")).context("nobody logged in")?;
         ensure!(line.contains(&format!("/{a}.{b}.{c}.")), "the server {} sees another address: {line}", server.name());
     }
     steve.leave().await;
@@ -87,8 +88,8 @@ pub async fn switch_at_the_same_time(stage: &Stage) -> Result<()> {
         let to = |index| on(round, index);
         let moving = clients.iter().enumerate().filter(|(index, _)| on(round - 1, *index) != to(*index));
         try_join_all(moving.map(|(index, client)| stage.switch(client, to(index))))
-        .await
-        .with_context(|| format!("in round {round}"))?;
+            .await
+            .with_context(|| format!("in round {round}"))?;
         for (index, client) in clients.iter().enumerate() {
             for (other_index, other) in clients.iter().enumerate().filter(|(it, _)| *it != index) {
                 let name = stage.name(other);

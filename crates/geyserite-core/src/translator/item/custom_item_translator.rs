@@ -6,8 +6,7 @@
 use std::sync::OnceLock;
 
 use geyserite_api::{
-    ChargeType, ChargedProjectile, Identifier, ItemPredicateContext, MinecraftPredicateContext,
-    PredicateStrategy,
+    ChargeType, ChargedProjectile, Identifier, ItemPredicateContext, MinecraftPredicateContext, PredicateStrategy,
 };
 use geyserite_protocol_java::data::component::{
     CustomModelData, DataComponentType, DataComponents, TrimMaterialHolder,
@@ -34,9 +33,8 @@ impl CustomItemTranslator {
         mapping: &ItemMapping,
     ) -> Option<&'a GeyserCustomMappingData> {
         let custom_items = session.item_mappings().custom_items(mapping.java_id)?;
-        let model = |components: &DataComponents| {
-            Identifier::parse(components.get_string(DataComponentType::ItemModel)?).ok()
-        };
+        let model =
+            |components: &DataComponents| Identifier::parse(components.get_string(DataComponentType::ItemModel)?).ok();
         let mut items = custom_items.of_model(&model(components)?);
         if items.is_empty() && custom_items.contains_old_items {
             // Items of the first mappings format are for the vanilla model
@@ -76,17 +74,12 @@ struct GeyserItemPredicateContext<'a> {
 }
 
 impl<'a> GeyserItemPredicateContext<'a> {
-    fn new(
-        session: &'a GeyserSession,
-        item: &'a GeyserItemStack,
-        components: &'a DataComponents,
-    ) -> Self {
+    fn new(session: &'a GeyserSession, item: &'a GeyserItemStack, components: &'a DataComponents) -> Self {
         let dimension = session.dimension().and_then(|dimension| Identifier::parse(&dimension).ok());
         let projectiles = components.get_item_stack_list(DataComponentType::ChargedProjectiles);
         let projectiles = projectiles.unwrap_or_default().iter().filter_map(|stack| {
             let mapping = session.item_mappings().get_mapping(stack.item_id);
-            let is_rocket =
-                mapping.is_some_and(|it| it.java_identifier == "minecraft:firework_rocket");
+            let is_rocket = mapping.is_some_and(|it| it.java_identifier == "minecraft:firework_rocket");
             let charge_type = if is_rocket { ChargeType::Rocket } else { ChargeType::Arrow };
             ChargedProjectile::new(charge_type, stack.count.try_into().ok()?).ok()
         });
@@ -102,8 +95,7 @@ impl<'a> GeyserItemPredicateContext<'a> {
             components,
             patch: item.component_patch(),
             count: item.amount(),
-            dimension: dimension
-                .unwrap_or_else(|| Identifier::new("minecraft", "overworld").expect("is valid")),
+            dimension: dimension.unwrap_or_else(|| Identifier::new("minecraft", "overworld").expect("is valid")),
             component_identifiers: OnceLock::new(),
             charged_projectiles: projectiles.collect(),
             fishing_rod_cast: session.has_fishing_rod_cast(),
@@ -238,8 +230,7 @@ mod tests {
     fn model_data(floats: Vec<f32>) -> DataComponents {
         let mut components = DataComponents::new();
         let data = CustomModelData { floats, ..Default::default() };
-        components
-            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(Box::new(data)));
+        components.put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(Box::new(data)));
         components
     }
 
@@ -271,9 +262,7 @@ mod tests {
         assert_eq!(shown(&session, "minecraft:stick", other_model), "geyser_custom:staff");
 
         let mut damaged = DataComponents::new();
-        let sword = |components: &DataComponents| {
-            shown(&session, "minecraft:iron_sword", components.clone())
-        };
+        let sword = |components: &DataComponents| shown(&session, "minecraft:iron_sword", components.clone());
         assert_eq!(sword(&damaged), "minecraft:iron_sword");
         // This is a whole number in the first format, so only 1 is of any use: the item is broken
         damaged.set_damage(249);

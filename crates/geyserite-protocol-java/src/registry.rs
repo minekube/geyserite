@@ -131,17 +131,13 @@ impl PacketRegistry {
 
     /// Create a clientbound packet from ID and bytes
     pub fn create_clientbound_packet(&self, id: i32, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let def = self.clientbound.get(&id).ok_or({
-            crate::error::JavaProtocolError::UnknownPacket(id)
-        })?;
+        let def = self.clientbound.get(&id).ok_or({ crate::error::JavaProtocolError::UnknownPacket(id) })?;
         def.new_instance(buf)
     }
 
     /// Create a serverbound packet from ID and bytes
     pub fn create_serverbound_packet(&self, id: i32, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let def = self.serverbound.get(&id).ok_or({
-            crate::error::JavaProtocolError::UnknownPacket(id)
-        })?;
+        let def = self.serverbound.get(&id).ok_or({ crate::error::JavaProtocolError::UnknownPacket(id) })?;
         def.new_instance(buf)
     }
 
@@ -293,9 +289,7 @@ mod tests {
         fn deserialize(buf: &mut Bytes) -> Result<Self> {
             use bytes::Buf;
             if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "TestPacket too short".to_string(),
-                ));
+                return Err(crate::error::JavaProtocolError::Decoding("TestPacket too short".to_string()));
             }
             Ok(Self { value: buf.get_i32() })
         }
@@ -303,9 +297,7 @@ mod tests {
 
     #[test]
     fn test_registration_order_assigns_ids() {
-        let registry = MinecraftPacketRegistryBuilder::new()
-            .register_clientbound::<TestPacket>()
-            .build();
+        let registry = MinecraftPacketRegistryBuilder::new().register_clientbound::<TestPacket>().build();
 
         // First registered packet should have ID 0
         assert_eq!(registry.get_clientbound_id::<TestPacket>(), Some(0));

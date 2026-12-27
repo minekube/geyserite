@@ -61,10 +61,7 @@ impl Direction {
 
     /// Check if this is a horizontal direction
     pub fn is_horizontal(&self) -> bool {
-        matches!(
-            self,
-            Direction::North | Direction::South | Direction::East | Direction::West
-        )
+        matches!(self, Direction::North | Direction::South | Direction::East | Direction::West)
     }
 
     /// Check if this is a vertical direction
@@ -140,10 +137,7 @@ pub fn get_block_position_on_face(pos: BlockPos, face: Direction) -> BlockPos {
 /// assert_eq!(get_clean_identifier("minecraft:stone"), "minecraft:stone");
 /// ```
 pub fn get_clean_identifier(full_identifier: &str) -> &str {
-    full_identifier
-        .find('[')
-        .map(|i| &full_identifier[..i])
-        .unwrap_or(full_identifier)
+    full_identifier.find('[').map(|i| &full_identifier[..i]).unwrap_or(full_identifier)
 }
 
 /// Calculate reciprocal for mining progress
@@ -170,11 +164,7 @@ pub fn get_mining_fatigue_slowdown(fatigue_level: i32) -> f32 {
 /// Calculate mining progress per tick
 ///
 /// Returns the mining progress added by mining the block in a single tick
-pub fn get_block_mining_progress_per_tick(
-    destroy_time: f32,
-    has_correct_tool: bool,
-    destroy_speed: f32,
-) -> f32 {
+pub fn get_block_mining_progress_per_tick(destroy_time: f32, has_correct_tool: bool, destroy_speed: f32) -> f32 {
     if destroy_time == -1.0 {
         return 0.0;
     }
@@ -202,10 +192,8 @@ fn is_correct_item_for_drops(
 ) -> bool {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
-    let Some(java_identifier) = session
-        .item_mappings()
-        .get_mapping(stack.java_id())
-        .map(|mapping| mapping.java_identifier.to_string())
+    let Some(java_identifier) =
+        session.item_mappings().get_mapping(stack.java_id()).map(|mapping| mapping.java_identifier.to_string())
     else {
         return false;
     };
@@ -234,10 +222,8 @@ fn get_item_destroy_speed(
 ) -> f32 {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
-    let Some(java_identifier) = session
-        .item_mappings()
-        .get_mapping(stack.java_id())
-        .map(|mapping| mapping.java_identifier.to_string())
+    let Some(java_identifier) =
+        session.item_mappings().get_mapping(stack.java_id()).map(|mapping| mapping.java_identifier.to_string())
     else {
         return 1.0;
     };
@@ -347,8 +333,7 @@ fn property_matches(state: BlockState, matcher: &PropertyMatcher) -> bool {
     }
     let min = matcher.min_value.as_deref().map(parse);
     let max = matcher.max_value.as_deref().map(parse);
-    min.is_none_or(|min| min.is_some() && actual >= min)
-        && max.is_none_or(|max| max.is_some() && actual <= max)
+    min.is_none_or(|min| min.is_some() && actual >= min) && max.is_none_or(|max| max.is_some() && actual <= max)
 }
 
 /// Send the directional block-breaking particle burst. Ported from:
@@ -410,10 +395,8 @@ pub fn restore_correct_block_and_item(
 ) {
     use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
-    let defined_head =
-        session.skull_cache().read().defined_block((position.x, position.y, position.z));
-    let runtime_id = defined_head
-        .unwrap_or_else(|| session.bedrock_block_id(java_block_state));
+    let defined_head = session.skull_cache().read().defined_block((position.x, position.y, position.z));
+    let runtime_id = defined_head.unwrap_or_else(|| session.bedrock_block_id(java_block_state));
 
     let update = |id| UpdateBlockPacket::with_flag_all_priority(position.x, position.y, position.z, id);
     session.send_packet(&update(runtime_id));
@@ -440,7 +423,11 @@ pub fn restore_correct_block(session: &crate::session::GeyserSession, position: 
 }
 
 /// Ported from: `BlockUtils.stopBreakAndRestoreBlock`.
-pub fn stop_break_and_restore_block(session: &crate::session::GeyserSession, position: BlockPos, java_block_state: i32) {
+pub fn stop_break_and_restore_block(
+    session: &crate::session::GeyserSession,
+    position: BlockPos,
+    java_block_state: i32,
+) {
     send_bedrock_stop_block_break(session, position);
     restore_correct_block(session, position, java_block_state);
 }
@@ -563,10 +550,7 @@ mod tests {
 
     #[test]
     fn test_clean_identifier() {
-        assert_eq!(
-            get_clean_identifier("minecraft:oak_log[axis=x]"),
-            "minecraft:oak_log"
-        );
+        assert_eq!(get_clean_identifier("minecraft:oak_log[axis=x]"), "minecraft:oak_log");
         assert_eq!(
             get_clean_identifier("minecraft:stone_brick_wall[east=low,north=tall]"),
             "minecraft:stone_brick_wall"

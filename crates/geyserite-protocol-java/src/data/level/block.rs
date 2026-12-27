@@ -145,20 +145,8 @@ pub struct BlockEntityInfo {
 }
 
 impl BlockEntityInfo {
-    pub fn new(
-        x: u8,
-        y: i16,
-        z: u8,
-        block_entity_type: Option<BlockEntityType>,
-        nbt: Option<NbtValue>,
-    ) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            block_entity_type,
-            nbt,
-        }
+    pub fn new(x: u8, y: i16, z: u8, block_entity_type: Option<BlockEntityType>, nbt: Option<NbtValue>) -> Self {
+        Self { x, y, z, block_entity_type, nbt }
     }
 }
 

@@ -12,8 +12,8 @@ use serde_json::json;
 
 use crate::command::{Argument, ArgumentKind, Arguments, CommandContext, GeyserCommand};
 use crate::geyser::Geyser;
-use crate::network::ExternalSignaling;
 use crate::network::nethernet_connection_stats::{details, summary};
+use crate::network::ExternalSignaling;
 use crate::session::GeyserSession;
 
 const NOT_RUNNING: &str = "Provider is not running.";

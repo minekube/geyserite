@@ -30,12 +30,7 @@ pub struct PacketTimeline {
 impl PacketTimeline {
     /// Create a new packet timeline
     pub fn new(session_id: String, client_info: ClientInfo) -> Self {
-        Self {
-            session_id,
-            start_time: Utc::now(),
-            client_info,
-            packets: Vec::new(),
-        }
+        Self { session_id, start_time: Utc::now(), client_info, packets: Vec::new() }
     }
 
     /// Add a packet entry to the timeline
@@ -221,10 +216,7 @@ pub enum PacketData {
 impl PacketData {
     /// Build the only packet-data representation accepted by the production writer.
     pub fn redacted(byte_length: usize) -> Self {
-        Self::Redacted {
-            kind: RedactionKind::PayloadRemoved,
-            byte_length,
-        }
+        Self::Redacted { kind: RedactionKind::PayloadRemoved, byte_length }
     }
 
     /// Create summary data from key-value pairs
@@ -234,10 +226,7 @@ impl PacketData {
         K: Into<String>,
         V: Into<serde_json::Value>,
     {
-        let map: HashMap<String, serde_json::Value> = iter
-            .into_iter()
-            .map(|(k, v)| (k.into(), v.into()))
-            .collect();
+        let map: HashMap<String, serde_json::Value> = iter.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
         PacketData::Summary(map)
     }
 }
@@ -255,8 +244,7 @@ mod tests {
             platform: Some("private-device".to_owned()),
             version: Some("private-version".to_owned()),
         };
-        let timeline =
-            PacketTimeline::new("123e4567-e89b-42d3-a456-426614174000".to_owned(), client);
+        let timeline = PacketTimeline::new("123e4567-e89b-42d3-a456-426614174000".to_owned(), client);
         let value = serde_json::to_string(&timeline).unwrap();
         assert!(!value.contains("player@example.invalid"));
         assert!(!value.contains("203.0.113.7"));

@@ -52,9 +52,7 @@ const TEXT: u8 = 2;
 
 impl BedrockBlockStates {
     /// What [`Self::new`] reads
-    pub fn write<'a>(
-        states: impl IntoIterator<Item = (&'a String, &'a BedrockBlockStateValue)>,
-    ) -> Vec<u8> {
+    pub fn write<'a>(states: impl IntoIterator<Item = (&'a String, &'a BedrockBlockStateValue)>) -> Vec<u8> {
         let mut bytes = Vec::new();
         let write_text = |bytes: &mut Vec<u8>, text: &str| {
             let length = u16::try_from(text.len()).expect("text of NBT is not longer");
@@ -448,7 +446,7 @@ fn states(block: usize) -> BedrockBlockStates {
 
 /// The hash by which Bedrock sorts its blocks, FNV-1. Unlike FNV-1a, it multiplies first.
 pub(super) fn hash(identifier: &str) -> u64 {
-    identifier.bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
-        hash.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(byte)
-    })
+    identifier
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| hash.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(byte))
 }

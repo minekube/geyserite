@@ -3,10 +3,10 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaClientboundResourcePackPushPacket.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaClientboundResourcePackPushPacket.java
 
-pub use geyserite_protocol_java::packets::ClientboundResourcePackPushPacket;
 use geyserite_protocol_java::packets::serverbound::{
     ResourcePackResponseStatus as Status, ServerboundResourcePackResponsePacket,
 };
+pub use geyserite_protocol_java::packets::ClientboundResourcePackPushPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

@@ -92,7 +92,8 @@ struct Own([AtomicUsize; PLACES]);
 
 impl Own {
     fn sum(&self, for_processor: bool) -> usize {
-        const ALL: [Place; PLACES] = [Place::Reading, Place::Uncompressed, Place::Stored, Place::Transport, Place::ToServer];
+        const ALL: [Place; PLACES] =
+            [Place::Reading, Place::Uncompressed, Place::Stored, Place::Transport, Place::ToServer];
         let places = ALL.into_iter().filter(|place| place.is_for_processor() == for_processor);
         places.map(|place| self.0[place as usize].load(Ordering::Relaxed)).sum()
     }
@@ -104,17 +105,16 @@ pub(crate) struct Share {
     budget: &'static Budget,
 }
 
-static ALL: LazyLock<Budget> =
-    LazyLock::new(|| Budget {
-        unfinished: unfinished_bytes,
-        is_short: crate::memory::is_short,
-        ..Budget::new(crate::memory::limit())
-    });
+static ALL: LazyLock<Budget> = LazyLock::new(|| Budget {
+    unfinished: unfinished_bytes,
+    is_short: crate::memory::is_short,
+    ..Budget::new(crate::memory::limit())
+});
 
 impl Budget {
     pub fn new(memory_limit: Option<u64>) -> Self {
-        let bytes = memory_limit
-            .map_or(WITHOUT_LIMIT, |limit| usize::try_from(limit / PART).unwrap_or(usize::MAX).max(LEAST));
+        let bytes =
+            memory_limit.map_or(WITHOUT_LIMIT, |limit| usize::try_from(limit / PART).unwrap_or(usize::MAX).max(LEAST));
         Self {
             bytes,
             counts_slow: memory_limit.is_some(),
@@ -136,7 +136,11 @@ impl Budget {
     }
 
     fn sum(&self, for_processor: bool) -> &AtomicUsize {
-        if for_processor { &self.for_processor } else { &self.for_others }
+        if for_processor {
+            &self.for_processor
+        } else {
+            &self.for_others
+        }
     }
 
     /// How much of one kind there may be. The processor always gets half of the budget, and what it doesn't use of that
@@ -241,7 +245,11 @@ impl Share {
     /// How much may wait for the client and the server of this player before their server has to wait, which is
     /// `usually` as long as there is room for everybody, and never less than `least`
     pub fn may_wait(&self, usually: usize, least: usize) -> usize {
-        if self.budget.is_full(false) { usually.min(self.budget.level(false).max(least)) } else { usually }
+        if self.budget.is_full(false) {
+            usually.min(self.budget.level(false).max(least))
+        } else {
+            usually
+        }
     }
 }
 
@@ -277,7 +285,10 @@ mod tests {
 
     #[test]
     fn it_is_an_eighth_of_the_limit() {
-        assert_eq!([None, Some(8 << 20), Some(32 << 20), Some(1 << 30)].map(|it| budget(it).bytes / MIB), [8, 2, 4, 128]);
+        assert_eq!(
+            [None, Some(8 << 20), Some(32 << 20), Some(1 << 30)].map(|it| budget(it).bytes / MIB),
+            [8, 2, 4, 128]
+        );
     }
 
     #[test]
@@ -404,7 +415,9 @@ mod tests {
                 scope.spawn(move || {
                     for round in 0..500 {
                         let share = budget.share();
-                        for place in [Place::Reading, Place::Uncompressed, Place::Stored, Place::Transport, Place::ToServer] {
+                        for place in
+                            [Place::Reading, Place::Uncompressed, Place::Stored, Place::Transport, Place::ToServer]
+                        {
                             share.set(place, thread * 1000 + round);
                             share.add(place, 10_000);
                             share.has_too_much(0);

@@ -63,12 +63,16 @@ impl GeyserExtensionManager {
                 let events = events.owned_by(extension.description().id());
                 match extension.enable(&events) {
                     Ok(()) => {
-                        tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.success", &[name]));
+                        tracing::info!(
+                            "{}",
+                            GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.success", &[name])
+                        );
                         true
                     }
                     Err(error) => {
                         events.unregister_all();
-                        let failed = GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.failed", &[name]);
+                        let failed =
+                            GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.failed", &[name]);
                         tracing::error!("{failed} {error:#}");
                         false
                     }
@@ -85,7 +89,10 @@ impl GeyserExtensionManager {
             events.owned_by(extension.description().id()).unregister_all();
             extension.disable();
             let name = extension.description().name();
-            tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.disable.success", &[name]));
+            tracing::info!(
+                "{}",
+                GeyserLocale::get_locale_string_log_args("geyser.extensions.disable.success", &[name])
+            );
         }
     }
 }

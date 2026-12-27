@@ -102,7 +102,11 @@ impl TextRoom {
     /// Counts what has to be looked at
     pub(super) fn work(&mut self, size: usize) -> Result<(), Full> {
         self.worked = (self.worked + size).min(self.work);
-        if self.worked == self.work { self.fail() } else { Ok(()) }
+        if self.worked == self.work {
+            self.fail()
+        } else {
+            Ok(())
+        }
     }
 
     /// Gives as much of the text as there is room for with its formats
@@ -150,7 +154,7 @@ impl Drop for TextRoom {
 pub(crate) fn growing_text(doublings: usize) -> serde_json::Value {
     use serde_json::json;
     let lines = json!({"text": "\n".repeat(1000), "color": "red", "bold": true, "italic": true, "obfuscated": true});
-    let doubled = (0..doublings)
-        .fold(lines, |inner, _| json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]}));
+    let doubled =
+        (0..doublings).fold(lines, |inner, _| json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]}));
     json!({"text": "", "extra": [doubled, {"text": "b", "color": "blue"}]})
 }

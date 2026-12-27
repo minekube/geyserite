@@ -64,7 +64,11 @@ impl GeyserAdvancement {
 
     /// Purple for challenges and green for normal advancements
     pub fn display_color(&self) -> &'static str {
-        if self.is_challenge() { chat_color::LIGHT_PURPLE } else { chat_color::GREEN }
+        if self.is_challenge() {
+            chat_color::LIGHT_PURPLE
+        } else {
+            chat_color::GREEN
+        }
     }
 
     /// The category this belongs to, among `count` advancements that `find` knows by their id.

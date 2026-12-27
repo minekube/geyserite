@@ -73,7 +73,11 @@ async fn main() -> Result<()> {
             }
             // Until everything around is generated as well
             sleep(Duration::from_secs(10)).await;
-            println!("round {round} visited after {:.0} s, {}", start.elapsed().as_secs_f32(), chunks_of(&clients, round));
+            println!(
+                "round {round} visited after {:.0} s, {}",
+                start.elapsed().as_secs_f32(),
+                chunks_of(&clients, round)
+            );
         }
         return Ok(());
     }
@@ -126,7 +130,8 @@ fn chunks_of(clients: &[Client], round: usize) -> String {
 }
 
 async fn report(process: u32, began: Instant, round: usize, clients: &[Client]) -> Result<()> {
-    let status = std::fs::read_to_string(format!("/proc/{process}/status")).context("the proxy does not run anymore")?;
+    let status =
+        std::fs::read_to_string(format!("/proc/{process}/status")).context("the proxy does not run anymore")?;
     let mebibytes = |name: &str| -> u64 {
         let line = status.lines().find_map(|line| line.strip_prefix(name)).unwrap_or_default();
         line.trim().trim_end_matches(" kB").trim().parse::<u64>().unwrap_or(0) / 1024
@@ -156,7 +161,8 @@ async fn sockets(process: u32) -> Result<[usize; 3]> {
         for pair in lines.windows(2).filter(|pair| pair[0].contains(&format!("pid={process},"))) {
             let Some(memory) = pair[1].split("skmem:(").nth(1) else { continue };
             for part in memory.split([',', ')']) {
-                let number = |prefix: &str| part.strip_prefix(prefix).and_then(|it| it.parse::<usize>().ok()).unwrap_or(0);
+                let number =
+                    |prefix: &str| part.strip_prefix(prefix).and_then(|it| it.parse::<usize>().ok()).unwrap_or(0);
                 if is_tcp {
                     sums[0] += number("r");
                     sums[1] += number("w");

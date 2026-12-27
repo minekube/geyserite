@@ -26,11 +26,9 @@ impl PacketTranslator<ClientboundBlockDestructionPacket> for JavaBlockDestructio
             return;
         }
 
-        let Some((event, progress)) = next_progress(
-            handler.destruction_progress(position),
-            packet.stage,
-            session.client_ticks(),
-        ) else {
+        let Some((event, progress)) =
+            next_progress(handler.destruction_progress(position), packet.stage, session.client_ticks())
+        else {
             return;
         };
         handler.put_destruction_progress(position, progress);
@@ -61,14 +59,12 @@ fn next_progress(
 
     let whole_block = WHOLE_BLOCK as f64;
     let ticks_since = tick.saturating_sub(last.tick) as f64;
-    let displayed_progress =
-        (last.displayed_progress + last.rate as f64 * ticks_since / whole_block).clamp(0.0, 1.0);
+    let displayed_progress = (last.displayed_progress + last.rate as f64 * ticks_since / whole_block).clamp(0.0, 1.0);
     let ticks_per_stage = (ticks_since / stages_since as f64).max(1.0);
     // The client should be where Java is when the next stage comes
     let next_progress = ((stage.ordinal() + 1) as f64 / 10.0).min(1.0);
-    let rate = ((next_progress - displayed_progress) * whole_block / ticks_per_stage)
-        .ceil()
-        .clamp(0.0, whole_block) as i32;
+    let rate =
+        ((next_progress - displayed_progress) * whole_block / ticks_per_stage).ceil().clamp(0.0, whole_block) as i32;
     let progress = DestructionProgress { tick, stage, displayed_progress, rate };
     Some((level_events::BLOCK_UPDATE_BREAK, progress))
 }

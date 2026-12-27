@@ -48,7 +48,10 @@ impl GeyserDefineEntityPropertiesEvent {
         if !(min..=max).contains(&default) {
             return Err(format!("property {property_identifier} has a default outside its range"));
         }
-        self.register(EntityPropertyDescriptor::Float { identifier: property_identifier, default, min, max }, entity_identifier)
+        self.register(
+            EntityPropertyDescriptor::Float { identifier: property_identifier, default, min, max },
+            entity_identifier,
+        )
     }
 
     pub fn register_integer_property(
@@ -66,7 +69,10 @@ impl GeyserDefineEntityPropertiesEvent {
         if !(min..=max).contains(&default) {
             return Err(format!("property {property_identifier} has a default outside its range"));
         }
-        self.register(EntityPropertyDescriptor::Int { identifier: property_identifier, default, min, max }, entity_identifier)
+        self.register(
+            EntityPropertyDescriptor::Int { identifier: property_identifier, default, min, max },
+            entity_identifier,
+        )
     }
 
     pub fn register_boolean_property(
@@ -92,7 +98,10 @@ impl GeyserDefineEntityPropertiesEvent {
         if !values.contains(&default) {
             return Err(format!("property {property_identifier} has a default outside its enum domain"));
         }
-        self.register(EntityPropertyDescriptor::Enum { identifier: property_identifier, default, values }, entity_identifier)
+        self.register(
+            EntityPropertyDescriptor::Enum { identifier: property_identifier, default, values },
+            entity_identifier,
+        )
     }
 
     fn register(

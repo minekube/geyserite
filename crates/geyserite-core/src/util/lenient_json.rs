@@ -39,7 +39,11 @@ impl<'a> Reader<'a> {
         let value = self.value(0)?;
         self.rest = self.rest.trim_start_matches(SPACES);
         // Java doesn't look at what comes after null
-        if self.rest.is_empty() || value.is_null() { Ok(value) } else { Err("Did not consume the entire document".into()) }
+        if self.rest.is_empty() || value.is_null() {
+            Ok(value)
+        } else {
+            Err("Did not consume the entire document".into())
+        }
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, String> {
@@ -179,8 +183,7 @@ impl<'a> Reader<'a> {
 
     /// Everything up to the next character with a meaning
     fn unquoted(&mut self) -> Result<&'a str, String> {
-        const ENDS: &[char] =
-            &['/', '\\', ';', '#', '=', '{', '}', '[', ']', ':', ',', ' ', '\t', '\u{c}', '\r', '\n'];
+        const ENDS: &[char] = &['/', '\\', ';', '#', '=', '{', '}', '[', ']', ':', ',', ' ', '\t', '\u{c}', '\r', '\n'];
         let (text, rest) = self.rest.split_at(self.rest.find(ENDS).unwrap_or(self.rest.len()));
         if text.is_empty() {
             let error = if rest.is_empty() { "End of input" } else { "Expected value" };

@@ -204,9 +204,8 @@ impl Location {
         let country = text("country").map(str::to_uppercase);
         let city = text("city").map(str::to_owned);
         let is_country = |country: &String| country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase());
-        let is_city = |city: &String| {
-            (1..=120).contains(&city.chars().count()) && !city.contains(|c: char| c.is_ascii_control())
-        };
+        let is_city =
+            |city: &String| (1..=120).contains(&city.chars().count()) && !city.contains(|c: char| c.is_ascii_control());
         let has_place = country.is_some() || coordinates.is_some();
         if !has_place || !country.iter().all(is_country) || !city.iter().all(is_city) {
             return Err(invalid());
@@ -316,7 +315,8 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn addresses_without_a_port_are_on_the_webrtc_port() {
-        let listed = advertising(PROVIDER, &["8.8.8.8:29133", "[2606:4700:4700::1111]:39133", "8.8.8.8:29133", "1.1.1.1"]);
+        let listed =
+            advertising(PROVIDER, &["8.8.8.8:29133", "[2606:4700:4700::1111]:39133", "8.8.8.8:29133", "1.1.1.1"]);
         let (config, left_out) = listed.resolve(20000, false).await.unwrap();
         assert_eq!(endpoints(&config), ["8.8.8.8:29133", "[2606:4700:4700::1111]:39133", "1.1.1.1:20000"]);
         assert_eq!(left_out, None);
@@ -379,7 +379,10 @@ pub(super) mod tests {
             Location::read(&settings).map(|location| location.map(|location| location.to_json()))
         };
         assert_eq!(read(&[]), Ok(None));
-        assert_eq!(read(&[("country", " nl "), ("city", "Delft")]), Ok(Some(json!({"country": "NL", "city": "Delft"}))));
+        assert_eq!(
+            read(&[("country", " nl "), ("city", "Delft")]),
+            Ok(Some(json!({"country": "NL", "city": "Delft"})))
+        );
         assert_eq!(
             read(&[("latitude", "52.5"), ("longitude", "-4")]),
             Ok(Some(json!({"latitude": 52.5, "longitude": -4.0})))

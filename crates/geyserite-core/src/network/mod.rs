@@ -45,8 +45,6 @@ pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
-#[cfg(all(test, unix))]
-mod robustness_tests;
 pub mod java_login_handler;
 pub(crate) mod java_packet;
 mod join_address;
@@ -54,9 +52,9 @@ mod login_identity;
 mod login_packet_handler;
 #[cfg(test)]
 mod memory_tests;
-pub mod nethernet_connection_stats;
 #[cfg(test)]
 mod nesting_tests;
+pub mod nethernet_connection_stats;
 mod nethernet_server;
 mod on_its_way;
 pub(crate) mod outbox;
@@ -65,6 +63,8 @@ pub mod protocol;
 mod raknet_server;
 mod receive_buffers;
 mod resource_packs;
+#[cfg(all(test, unix))]
+mod robustness_tests;
 mod secret_value;
 mod server;
 mod trusted_proxies;
@@ -73,18 +73,17 @@ pub mod upstream;
 
 pub use join_address::JoinAddress;
 
+pub(crate) use bedrock_ping_handler::on_query as server_status;
 pub use downstream::DownstreamSession;
-pub use handler::{PacketHandler, PacketResult, packet_ids};
+pub use external_signaling::{ExternalSignaling, Published};
+pub use handler::{packet_ids, PacketHandler, PacketResult};
 pub use java_config_handler::JavaConfigHandler;
 pub use java_handler::JavaPacketHandler;
 pub use java_login_handler::JavaLoginHandler;
+pub use nethernet_server::NetherNetInfo;
 pub use protocol::{
-    all_supported_versions, get_protocol, is_supported, version_string,
-    BedrockProtocol, DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION,
-    MIN_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS,
+    all_supported_versions, get_protocol, is_supported, version_string, BedrockProtocol, DEFAULT_BEDROCK_PROTOCOL,
+    DEFAULT_BEDROCK_VERSION, MIN_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS,
 };
 pub(crate) use server::RunningServer;
-pub use nethernet_server::NetherNetInfo;
-pub use external_signaling::{ExternalSignaling, Published};
-pub(crate) use bedrock_ping_handler::on_query as server_status;
 pub use upstream::UpstreamSession;

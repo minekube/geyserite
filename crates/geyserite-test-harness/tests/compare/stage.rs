@@ -123,7 +123,8 @@ impl<'a> Stage<'a> {
             .until_within(Duration::from_secs(40), &format!("they see everything around {x} {y} {z}"), |state| {
                 let at = state.feet();
                 let is_there = (at.x - to_x).abs() < 0.1 && (at.z - to_z).abs() < 0.1 && !state.changes_dimension;
-                is_there && (-4..=4).all(|dx| (-4..=4).all(|dz| state.chunks.contains_key(&((x >> 4) + dx, (z >> 4) + dz))))
+                is_there
+                    && (-4..=4).all(|dx| (-4..=4).all(|dz| state.chunks.contains_key(&((x >> 4) + dx, (z >> 4) + dz))))
             })
             .await?;
         // Empty chunks can come first

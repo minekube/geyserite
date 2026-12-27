@@ -166,15 +166,9 @@ impl BitArrayVersion {
     /// Create a new bit array with the given size and pre-existing words
     pub fn create_array_with_words(&self, size: usize, words: Vec<u32>) -> BitArray {
         match self {
-            Self::V3 | Self::V5 | Self::V6 => {
-                BitArray::Padded(PaddedBitArray::new(*self, size, words))
-            }
-            Self::V0 => {
-                BitArray::Singleton(SingletonBitArray)
-            }
-            _ => {
-                BitArray::Pow2(Pow2BitArray::new(*self, size, words))
-            }
+            Self::V3 | Self::V5 | Self::V6 => BitArray::Padded(PaddedBitArray::new(*self, size, words)),
+            Self::V0 => BitArray::Singleton(SingletonBitArray),
+            _ => BitArray::Pow2(Pow2BitArray::new(*self, size, words)),
         }
     }
 

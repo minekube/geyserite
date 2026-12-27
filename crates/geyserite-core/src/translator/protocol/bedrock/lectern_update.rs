@@ -88,11 +88,7 @@ impl PacketTranslator<ServerboundLecternUpdatePacket> for BedrockLecternUpdateTr
 
 /// Clamp Bedrock lectern requests to one adjacent spread and to the current book's bounds.
 fn constrained_lectern_page(current_page: i32, requested_page: i32, max_pages: i32) -> i32 {
-    constrain(
-        constrain(requested_page, current_page - 1, current_page + 1),
-        0,
-        max_pages,
-    )
+    constrain(constrain(requested_page, current_page - 1, current_page + 1), 0, max_pages)
 }
 
 /// Exact integer behavior of Java's `MathUtils.constrain`, including when bounds cross.

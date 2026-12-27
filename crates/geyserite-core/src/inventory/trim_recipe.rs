@@ -126,9 +126,10 @@ pub fn add_discovered_recipe(
         .get_mapping(template.java_id())
         .is_some_and(|mapping| mapping.java_identifier.ends_with(TEMPLATE_SUFFIX));
     let registries = session.java_registries();
-    let known = session.recipe_cache().smithing_recipes().any(|recipe| {
-        recipe.is_trim() == is_trim && recipe.matches(&registries, template, input, material)
-    });
+    let known = session
+        .recipe_cache()
+        .smithing_recipes()
+        .any(|recipe| recipe.is_trim() == is_trim && recipe.matches(&registries, template, input, material));
     if known {
         return None;
     }
@@ -160,9 +161,7 @@ mod tests {
     async fn a_discovered_recipe_does_not_take_a_used_net_id() {
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
-        let stack = |name| {
-            GeyserItemStack::new(session.item_mappings().get_by_identifier(name).unwrap().java_id, 1)
-        };
+        let stack = |name| GeyserItemStack::new(session.item_mappings().get_by_identifier(name).unwrap().java_id, 1);
         let template = stack("minecraft:netherite_upgrade_smithing_template");
         let (input, output) = (stack("minecraft:diamond_sword"), stack("minecraft:netherite_sword"));
         let material = stack("minecraft:netherite_ingot");
@@ -189,8 +188,17 @@ mod tests {
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
         let vanilla = [
-            "resin", "redstone", "quartz", "netherite", "lapis", "iron", "gold", "emerald",
-            "diamond", "copper", "amethyst",
+            "resin",
+            "redstone",
+            "quartz",
+            "netherite",
+            "lapis",
+            "iron",
+            "gold",
+            "emerald",
+            "diamond",
+            "copper",
+            "amethyst",
         ]
         .map(|name| format!("minecraft:{name}"));
         let mut materials: Vec<_> = vanilla.iter().map(|id| (id.as_str(), None)).collect();
@@ -208,17 +216,10 @@ mod tests {
             .iter()
             .map(|it| (it.material_id.as_str(), it.color.as_str(), it.item_name.as_str()))
             .collect();
-        assert_eq!(
-            materials[1..3],
-            [("redstone", "§m", "minecraft:redstone"), ("quartz", "§h", "minecraft:quartz")]
-        );
+        assert_eq!(materials[1..3], [("redstone", "§m", "minecraft:redstone"), ("quartz", "§h", "minecraft:quartz")]);
         assert_eq!(materials[11..], [("other:frost", "", AIR)]);
-        let patterns: Vec<_> =
-            data.patterns.iter().map(|it| (it.item_name.as_str(), it.pattern_id.as_str())).collect();
-        assert_eq!(
-            patterns,
-            [("minecraft:coast_armor_trim_smithing_template", "coast"), (AIR, "other:lines")]
-        );
+        let patterns: Vec<_> = data.patterns.iter().map(|it| (it.item_name.as_str(), it.pattern_id.as_str())).collect();
+        assert_eq!(patterns, [("minecraft:coast_armor_trim_smithing_template", "coast"), (AIR, "other:lines")]);
     }
 
     /// What `TrimRecipes.translateJavaTrimMaterial` makes of them. Vanilla only has colors.

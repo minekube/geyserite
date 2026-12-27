@@ -71,9 +71,7 @@ fn java_key(key: &str) -> Option<String> {
 mod tests {
     use super::*;
     use bedrock_protocol_rs::types::Vector3i;
-    use geyserite_protocol_java::packets::serverbound::{
-        ServerboundSetJigsawBlockPacket, ServerboundSignUpdatePacket,
-    };
+    use geyserite_protocol_java::packets::serverbound::{ServerboundSetJigsawBlockPacket, ServerboundSignUpdatePacket};
     use nbtx::Value;
 
     async fn edit(front: bool, tag: Compound) -> Vec<(i32, bytes::Bytes)> {

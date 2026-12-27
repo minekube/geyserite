@@ -142,10 +142,7 @@ impl EnderDragonEntity {
     }
 
     fn is_sitting(&self) -> bool {
-        matches!(
-            self.phase.get(),
-            phase::SITTING_FLAMING | phase::SITTING_SCANNING | phase::SITTING_ATTACKING
-        )
+        matches!(self.phase.get(), phase::SITTING_FLAMING | phase::SITTING_SCANNING | phase::SITTING_ATTACKING)
     }
 
     fn is_flying(&self) -> bool {
@@ -344,10 +341,14 @@ mod tests {
             let round = |value: f32| (value * 10.0).round() / 10.0;
             (*size, round(position.x), round(position.y), round(position.z))
         };
-        let [head, neck, body, near_tail, tail, far_tail, right_wing, left_wing] = std::array::from_fn(|i| part(i as i32 + 1));
+        let [head, neck, body, near_tail, tail, far_tail, right_wing, left_wing] =
+            std::array::from_fn(|i| part(i as i32 + 1));
         assert_eq!([head, neck], [(1.0, 0.0, 70.0, -6.5), (3.0, 0.0, 70.0, -5.5)]);
         assert_eq!(body, (5.0, 0.0, 70.0, -0.5));
-        assert_eq!([near_tail, tail, far_tail].map(|(size, _, y, z)| (size, y, z)), [(2.0, 71.5, 3.5), (2.0, 71.5, 5.5), (2.0, 71.5, 7.5)]);
+        assert_eq!(
+            [near_tail, tail, far_tail].map(|(size, _, y, z)| (size, y, z)),
+            [(2.0, 71.5, 3.5), (2.0, 71.5, 5.5), (2.0, 71.5, 7.5)]
+        );
         assert_eq!([right_wing, left_wing], [(4.0, 4.5, 72.0, 0.0), (4.0, -4.5, 72.0, 0.0)]);
     }
 }

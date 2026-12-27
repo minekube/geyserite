@@ -19,21 +19,18 @@ pub struct JavaExplodeTranslator;
 
 impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundExplodePacket) {
-        let center =
-            Vector3f::new(packet.center_x as f32, packet.center_y as f32, packet.center_z as f32);
+        let center = Vector3f::new(packet.center_x as f32, packet.center_y as f32, packet.center_z as f32);
         if let Some(show) = packet.explosion_particle.as_ref().and_then(|it| particle_sender(session, it)) {
             show(&ParticleRandomization::of_static(center));
         }
         // Bedrock may show nothing for this one, but its own server sends it too
-        session.send_packet(
-            &LevelEventGenericPacket::new(LevelEvent::ParticleBlockExplosion.id()).with_tag(
-                Compound::from([
-                    ("originX".to_string(), Value::Float(center.x)),
-                    ("originY".to_string(), Value::Float(center.y)),
-                    ("originZ".to_string(), Value::Float(center.z)),
-                ]),
-            ),
-        );
+        session.send_packet(&LevelEventGenericPacket::new(LevelEvent::ParticleBlockExplosion.id()).with_tag(
+            Compound::from([
+                ("originX".to_string(), Value::Float(center.x)),
+                ("originY".to_string(), Value::Float(center.y)),
+                ("originZ".to_string(), Value::Float(center.z)),
+            ]),
+        ));
 
         // The formula of the Java client
         let pitch = (1.0 + (rand::random::<f32>() - rand::random::<f32>()) * 0.2) * 0.7;

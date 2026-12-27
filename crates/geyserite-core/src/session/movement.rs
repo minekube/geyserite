@@ -6,9 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType, AbilityPlayerPermission,
-    SetEntityMotionPacket, UpdateAbilitiesPacket, UpdateAdventureSettingsPacket,
-    UpdateClientInputLocksPacket,
+    Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType, AbilityPlayerPermission, SetEntityMotionPacket,
+    UpdateAbilitiesPacket, UpdateAdventureSettingsPacket, UpdateClientInputLocksPacket,
 };
 use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundUseItemPacket};
 use parking_lot::Mutex;
@@ -189,7 +188,11 @@ impl GeyserSession {
         let duration = {
             let effects = self.effect_cache().read();
             let haste = effects.haste().max(effects.conduit_power());
-            if haste > 0 { 6 - haste } else { 6 + effects.mining_fatigue().max(0) * 2 }
+            if haste > 0 {
+                6 - haste
+            } else {
+                6 + effects.mining_fatigue().max(0) * 2
+            }
         };
         if ticks + 1 < duration {
             self.movement.arm_animation_ticks.store(ticks + 1, Ordering::Release);
@@ -224,9 +227,7 @@ impl GeyserSession {
         }
 
         // What a click on a horse does depends on it
-        let entity = self
-            .mouseover_entity()
-            .and_then(|id| self.entity_cache().read().get_entity_by_geyser_id(id));
+        let entity = self.mouseover_entity().and_then(|id| self.entity_cache().read().get_entity_by_geyser_id(id));
         if let Some(entity) = entity {
             Cx::new(self, entity.as_ref()).update_interactive_tag();
         }
@@ -346,18 +347,13 @@ impl GeyserSession {
             true,
         );
         if teleport.teleport_type == TeleportType::KeepVelocity {
-            self.send_packet(&SetEntityMotionPacket::new(
-                player.geyser_id(),
-                teleport.velocity.into(),
-            ));
+            self.send_packet(&SetEntityMotionPacket::new(player.geyser_id(), teleport.velocity.into()));
         }
     }
 
     /// The vehicle of the player, if we move it because the client doesn't do that itself
     pub fn simulated_vehicle(&self) -> Option<Arc<dyn Entity>> {
-        self.player_entity()
-            .vehicle_entity(self)
-            .filter(|entity| vehicle::should_simulate(self, entity.as_ref()))
+        self.player_entity().vehicle_entity(self).filter(|entity| vehicle::should_simulate(self, entity.as_ref()))
     }
 
     pub fn with_mounted_vehicle<T>(&self, get: impl FnOnce(&VehicleController) -> T) -> Option<T> {
@@ -372,8 +368,7 @@ impl GeyserSession {
     /// The box that moves through the world: the one of the vehicle if we simulate it, otherwise
     /// the one of the player
     pub fn active_bounding_box(&self) -> BoundingBox {
-        self.simulated_vehicle_box()
-            .unwrap_or_else(|| self.collision_manager().player_bounding_box())
+        self.simulated_vehicle_box().unwrap_or_else(|| self.collision_manager().player_bounding_box())
     }
 
     pub fn update_active_bounding_box(&self, update: impl FnOnce(&mut BoundingBox)) {

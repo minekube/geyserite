@@ -153,7 +153,11 @@ impl ByteFile {
             }
         }
         block.resize(block.len().next_multiple_of(PAGE_LENGTH), 0);
-        if block.is_empty() { Ok(()) } else { self.disk.write(&block, position) }
+        if block.is_empty() {
+            Ok(())
+        } else {
+            self.disk.write(&block, position)
+        }
     }
 
     #[cfg(test)]

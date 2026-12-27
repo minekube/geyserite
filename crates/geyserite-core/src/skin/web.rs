@@ -89,8 +89,7 @@ pub(crate) mod testing {
     }
 
     pub(crate) fn textures_property(texture: &str) -> String {
-        base64::engine::general_purpose::STANDARD.encode(format!(
-            r#"{{"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/{texture}"}}}}}}"#
-        ))
+        base64::engine::general_purpose::STANDARD
+            .encode(format!(r#"{{"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/{texture}"}}}}}}"#))
     }
 }

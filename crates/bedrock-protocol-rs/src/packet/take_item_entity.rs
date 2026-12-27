@@ -29,10 +29,7 @@ impl TakeItemEntityPacket {
 
     /// Create a new packet
     pub fn new(item_runtime_entity_id: u64, runtime_entity_id: u64) -> Self {
-        Self {
-            item_runtime_entity_id,
-            runtime_entity_id,
-        }
+        Self { item_runtime_entity_id, runtime_entity_id }
     }
 }
 

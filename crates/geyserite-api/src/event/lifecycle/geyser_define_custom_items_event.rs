@@ -4,11 +4,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{
-    CustomItemData, CustomItemDefinition, Identifier, NonVanillaCustomItemData,
-    NonVanillaCustomItemDefinition,
-};
 use crate::event::Event;
+use crate::{
+    CustomItemData, CustomItemDefinition, Identifier, NonVanillaCustomItemData, NonVanillaCustomItemDefinition,
+};
 
 /// Registration service owned by the standalone item registry populator.
 pub trait CustomItemDefinitionRegistrar: Send + Sync {
@@ -31,11 +30,27 @@ pub struct GeyserDefineCustomItemsEvent {
 }
 
 impl GeyserDefineCustomItemsEvent {
-    pub fn new(registrar: Arc<dyn CustomItemDefinitionRegistrar>) -> Self { Self { registrar } }
-    pub fn custom_item_definitions(&self) -> HashMap<Identifier, Vec<Arc<dyn CustomItemDefinition>>> { self.registrar.definitions() }
-    pub fn non_vanilla_custom_item_definitions(&self) -> HashMap<Identifier, Vec<Arc<dyn NonVanillaCustomItemDefinition>>> { self.registrar.non_vanilla_definitions() }
-    pub fn register(&mut self, identifier: Identifier, definition: Arc<dyn CustomItemDefinition>) -> Result<(), String> { self.registrar.register(identifier, definition) }
-    pub fn register_non_vanilla(&mut self, definition: Arc<dyn NonVanillaCustomItemDefinition>) -> Result<(), String> { self.registrar.register_non_vanilla(definition) }
+    pub fn new(registrar: Arc<dyn CustomItemDefinitionRegistrar>) -> Self {
+        Self { registrar }
+    }
+    pub fn custom_item_definitions(&self) -> HashMap<Identifier, Vec<Arc<dyn CustomItemDefinition>>> {
+        self.registrar.definitions()
+    }
+    pub fn non_vanilla_custom_item_definitions(
+        &self,
+    ) -> HashMap<Identifier, Vec<Arc<dyn NonVanillaCustomItemDefinition>>> {
+        self.registrar.non_vanilla_definitions()
+    }
+    pub fn register(
+        &mut self,
+        identifier: Identifier,
+        definition: Arc<dyn CustomItemDefinition>,
+    ) -> Result<(), String> {
+        self.registrar.register(identifier, definition)
+    }
+    pub fn register_non_vanilla(&mut self, definition: Arc<dyn NonVanillaCustomItemDefinition>) -> Result<(), String> {
+        self.registrar.register_non_vanilla(definition)
+    }
 
     /// Registers an item of the old API, which is converted to a definition.
     #[deprecated = "use register"]

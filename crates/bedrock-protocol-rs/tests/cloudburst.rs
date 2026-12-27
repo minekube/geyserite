@@ -17,8 +17,14 @@ fn hex(text: &str) -> Vec<u8> {
 }
 
 /// These have a map or a JSON object in them. Java writes the entries in another order.
-const UNORDERED: [&str; 6] =
-    ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket", "SubClientLoginPacket"];
+const UNORDERED: [&str; 6] = [
+    "AddEntityPacket",
+    "AddItemEntityPacket",
+    "AddPlayerPacket",
+    "SetEntityDataPacket",
+    "LoginPacket",
+    "SubClientLoginPacket",
+];
 
 fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, String> {
     let codec = codec(version).ok_or("unknown version")?;
@@ -39,8 +45,14 @@ fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, Stri
         if !name.contains("Login") && sorted(&written) != sorted(bytes) {
             return Err(format!("writes {written:02x?} for {packet:?}"));
         }
-        let again = codec.try_decode(&mut written.clone().freeze(), id).map_err(|e| format!("can't read its own bytes: {e}"))?;
-        return if format!("{again:?}") == format!("{packet:?}") { Ok(format!("{packet:?}")) } else { Err(format!("reads {packet:?} but writes {again:?}")) };
+        let again = codec
+            .try_decode(&mut written.clone().freeze(), id)
+            .map_err(|e| format!("can't read its own bytes: {e}"))?;
+        return if format!("{again:?}") == format!("{packet:?}") {
+            Ok(format!("{packet:?}"))
+        } else {
+            Err(format!("reads {packet:?} but writes {again:?}"))
+        };
     }
     if name == "LevelEventGenericPacket" && sorted(&written) == sorted(bytes) {
         return Ok(name.to_string());
@@ -76,7 +88,8 @@ fn every_packet_has_the_bytes_of_cloudburst() {
     if let Ok(path) = std::env::var("CLOUDBURST_DUMP") {
         std::fs::write(path, dump).unwrap();
     }
-    let report: Vec<_> = failures.iter().map(|((name, version), (count, why))| format!("{name} {version} x{count}: {why}")).collect();
+    let report: Vec<_> =
+        failures.iter().map(|((name, version), (count, why))| format!("{name} {version} x{count}: {why}")).collect();
     assert!(report.is_empty(), "{} packets differ\n{}", report.len(), report.join("\n"));
 }
 

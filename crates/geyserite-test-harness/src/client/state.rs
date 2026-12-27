@@ -162,7 +162,8 @@ impl ClientState {
     pub(super) fn take_back_hook(&mut self) {
         let is_own = |entity: &SeenEntity| {
             entity.identifier == "minecraft:fishing_hook"
-                && entity.metadata.entries.get(&entity_data_id::OWNER_EID) == Some(&EntityDataValue::Long(self.unique_id))
+                && entity.metadata.entries.get(&entity_data_id::OWNER_EID)
+                    == Some(&EntityDataValue::Long(self.unique_id))
         };
         let hooks: Vec<u64> = self.entities.iter().filter(|(_, it)| is_own(it)).map(|(id, _)| *id).collect();
         for id in hooks {
@@ -179,7 +180,8 @@ impl ClientState {
 
     /// Everything that was wrong until now
     pub fn problems(&self) -> Vec<String> {
-        let early = self.early.iter().map(|(id, packet)| format!("{packet} is for the entity {id}, which never appeared"));
+        let early =
+            self.early.iter().map(|(id, packet)| format!("{packet} is for the entity {id}, which never appeared"));
         self.problems.iter().cloned().chain(early).collect()
     }
 
@@ -578,7 +580,9 @@ impl ClientState {
         let mut unknown = Vec::new();
         for (index, int, shown) in ints.chain(floats) {
             match known.get(index as usize) {
-                Some(property) if property.kind == Property::FLOAT => entity.properties.insert(property.name.clone(), shown),
+                Some(property) if property.kind == Property::FLOAT => {
+                    entity.properties.insert(property.name.clone(), shown)
+                }
                 Some(property) => entity.properties.insert(property.name.clone(), property.show(int)),
                 None => {
                     unknown.push(format!("{} has no property with the number {index}", entity.identifier));
@@ -699,7 +703,10 @@ impl ClientState {
     pub fn has_ability(&self, ability: Ability) -> bool {
         let layers = self.abilities.iter().flat_map(|it| &it.ability_layers);
         let bit = 1 << ability as u32;
-        layers.fold(false, |has, layer| if layer.abilities_set & bit != 0 { layer.ability_values & bit != 0 } else { has })
+        layers.fold(
+            false,
+            |has, layer| if layer.abilities_set & bit != 0 { layer.ability_values & bit != 0 } else { has },
+        )
     }
 }
 

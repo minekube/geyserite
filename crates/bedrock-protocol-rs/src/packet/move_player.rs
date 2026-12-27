@@ -5,10 +5,10 @@
 //!
 //! Packet ID: 19
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Move mode for player movement
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -121,12 +121,7 @@ impl MovePlayerPacket {
     }
 
     /// Create a teleport packet
-    pub fn teleport(
-        runtime_entity_id: u64,
-        position: Vector3f,
-        rotation: Vector3f,
-        cause: TeleportationCause,
-    ) -> Self {
+    pub fn teleport(runtime_entity_id: u64, position: Vector3f, rotation: Vector3f, cause: TeleportationCause) -> Self {
         Self {
             runtime_entity_id,
             position,
@@ -200,17 +195,9 @@ impl VersionedPacket for MovePlayerPacket {
         if buf.remaining() < 24 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let position = Vector3f {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-            z: buf.get_f32_le(),
-        };
+        let position = Vector3f { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() };
 
-        let rotation = Vector3f {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-            z: buf.get_f32_le(),
-        };
+        let rotation = Vector3f { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() };
 
         if buf.remaining() < 2 {
             return Err(ProtocolError::BufferUnderflow);
@@ -226,10 +213,7 @@ impl VersionedPacket for MovePlayerPacket {
                 if buf.remaining() < 8 {
                     return Err(ProtocolError::BufferUnderflow);
                 }
-                (
-                    TeleportationCause::from_i32(buf.get_i32_le()),
-                    buf.get_i32_le(),
-                )
+                (TeleportationCause::from_i32(buf.get_i32_le()), buf.get_i32_le())
             } else {
                 (TeleportationCause::Unknown, 0)
             }
@@ -237,20 +221,13 @@ impl VersionedPacket for MovePlayerPacket {
             if buf.remaining() < 8 {
                 return Err(ProtocolError::BufferUnderflow);
             }
-            (
-                TeleportationCause::from_i32(buf.get_i32_le()),
-                buf.get_i32_le(),
-            )
+            (TeleportationCause::from_i32(buf.get_i32_le()), buf.get_i32_le())
         } else {
             (TeleportationCause::Unknown, 0)
         };
 
         // Tick field added in v419
-        let tick = if version >= 419 {
-            buf.read_unsigned_var_long()?
-        } else {
-            0
-        };
+        let tick = if version >= 419 { buf.read_unsigned_var_long()? } else { 0 };
 
         Ok(Self {
             runtime_entity_id,
@@ -391,11 +368,7 @@ mod tests {
 
     #[test]
     fn test_riding() {
-        let mut packet = MovePlayerPacket::new(
-            1,
-            Vector3f::new(0.0, 64.0, 0.0),
-            Vector3f::new(0.0, 0.0, 0.0),
-        );
+        let mut packet = MovePlayerPacket::new(1, Vector3f::new(0.0, 64.0, 0.0), Vector3f::new(0.0, 0.0, 0.0));
         packet.riding_runtime_entity_id = 42;
 
         let mut buf = BytesMut::new();

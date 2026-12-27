@@ -29,8 +29,7 @@ impl BlockRegistries {
 
     /// The player heads that the server owner has defined as blocks, by the hash of their skin
     pub fn custom_skulls() -> &'static MappedRegistry<String, Arc<CustomSkull>> {
-        static REGISTRY: LazyLock<MappedRegistry<String, Arc<CustomSkull>>> =
-            LazyLock::new(MappedRegistry::new);
+        static REGISTRY: LazyLock<MappedRegistry<String, Arc<CustomSkull>>> = LazyLock::new(MappedRegistry::new);
         &REGISTRY
     }
 

@@ -26,10 +26,8 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::packets::serverbound::{Direction as JavaDirection, Hand, PlayerActionStatus};
 use geyserite_protocol_java::packets::BlockBreakStage;
-use geyserite_protocol_java::packets::serverbound::{
-    Direction as JavaDirection, Hand, PlayerActionStatus,
-};
 use parking_lot::Mutex;
 
 use crate::entity::class::item_frame_at;
@@ -330,10 +328,7 @@ impl BlockBreakHandler {
     ///
     /// Ported from: `BlockBreakHandler.handlePlayerAuthInputPacket`.
     pub fn handle_player_auth_input_packet(&self, session: &GeyserSession, packet: &PlayerAuthInputPacket) {
-        if packet
-            .input_data
-            .contains(&PlayerAuthInputData::PerformBlockActions)
-        {
+        if packet.input_data.contains(&PlayerAuthInputData::PerformBlockActions) {
             self.handle_block_break_actions(session, packet);
             self.restored_blocks.lock().clear();
             self.set_item_frame_pos(None);
@@ -344,11 +339,9 @@ impl BlockBreakHandler {
 
     /// Ported from: `BlockBreakHandler.tick`.
     fn tick(&self, session: &GeyserSession) {
-        if let (Some(face), Some(pos), Some(_)) = (
-            self.current_block_face(),
-            self.current_block_pos(),
-            self.current_block_state_id(),
-        ) {
+        if let (Some(face), Some(pos), Some(_)) =
+            (self.current_block_face(), self.current_block_pos(), self.current_block_state_id())
+        {
             let state = self.get_current_block_state(session, pos);
             self.handle_continue_destroy(session, pos, state, face, false, false, session.client_ticks());
         }
@@ -575,8 +568,7 @@ impl BlockBreakHandler {
             let is_non_vanilla_block = BlockState::from_java_id(state).is_non_vanilla();
             let block_state_override = session.shows_custom_block(state);
             let non_vanilla_custom_item = session.item_mappings().is_non_vanilla(item.java_id());
-            let skull_block_override =
-                session.skull_cache().read().defined_block(position).is_some();
+            let skull_block_override = session.skull_cache().read().defined_block(position).is_some();
 
             self.set_server_side_block_breaking(
                 is_non_vanilla_block
@@ -697,7 +689,14 @@ impl BlockBreakHandler {
     }
 
     /// Ported from: `BlockBreakHandler.handlePredictDestroy`.
-    fn handle_predict_destroy(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, tick: u64) {
+    fn handle_predict_destroy(
+        &self,
+        session: &GeyserSession,
+        position: BlockPos,
+        state: i32,
+        face: Direction,
+        tick: u64,
+    ) {
         self.handle_continue_destroy(session, position, state, face, true, true, tick);
     }
 
@@ -755,16 +754,7 @@ impl BlockBreakHandler {
         if BlockState::from_java_id(state).is_true("has_book") {
             session.set_dropping_lectern_book(true);
 
-            session.use_item_on(
-                Hand::MainHand,
-                position.0,
-                position.1,
-                position.2,
-                JavaDirection::Down,
-                0.0,
-                0.0,
-                0.0,
-            );
+            session.use_item_on(Hand::MainHand, position.0, position.1, position.2, JavaDirection::Down, 0.0, 0.0, 0.0);
             self.set_item_frame_pos(Some(position));
             return true;
         }
@@ -823,11 +813,7 @@ impl BlockBreakHandler {
         }
 
         let player_pos = session.player_entity().position();
-        let eye_pos = crate::entity::Vec3f {
-            x: player_pos.x,
-            y: player_pos.y + session.eye_height(),
-            z: player_pos.z,
-        };
+        let eye_pos = crate::entity::Vec3f { x: player_pos.x, y: player_pos.y + session.eye_height(), z: player_pos.z };
         crate::translator::protocol::bedrock::inventory_transaction::can_interact_with_block(session, eye_pos, position)
     }
 
@@ -836,10 +822,8 @@ impl BlockBreakHandler {
         let instabuild = session.instabuild();
         if instabuild {
             let item = session.player_inventory().read().item_in_hand().clone();
-            if let Some(java_identifier) = session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.to_string())
+            if let Some(java_identifier) =
+                session.item_mappings().get_mapping(item.java_id()).map(|mapping| mapping.java_identifier.to_string())
             {
                 let component_cache = session.component_cache().read();
                 if let Some(DataComponentValue::Tool(tool)) =
@@ -867,12 +851,15 @@ impl BlockBreakHandler {
     }
 
     /// Ported from: `BlockBreakHandler.destroyBlock`.
-    fn destroy_block(&self, session: &GeyserSession, state: i32, position: BlockPos, direction: Direction, instamine: bool) {
-        let status = if instamine {
-            PlayerActionStatus::StartedDigging
-        } else {
-            PlayerActionStatus::FinishedDigging
-        };
+    fn destroy_block(
+        &self,
+        session: &GeyserSession,
+        state: i32,
+        position: BlockPos,
+        direction: Direction,
+        instamine: bool,
+    ) {
+        let status = if instamine { PlayerActionStatus::StartedDigging } else { PlayerActionStatus::FinishedDigging };
         let sequence = session.world_cache().next_prediction_sequence();
         session.send_player_action(status, position.0, position.1, position.2, to_java_direction(direction), sequence);
         session.world_cache().mark_position_in_sequence(session, position);
@@ -952,10 +939,8 @@ impl BlockBreakHandler {
             return false;
         }
 
-        let Some(java_identifier) = session
-            .item_mappings()
-            .get_mapping(stack.java_id())
-            .map(|mapping| mapping.java_identifier.to_string())
+        let Some(java_identifier) =
+            session.item_mappings().get_mapping(stack.java_id()).map(|mapping| mapping.java_identifier.to_string())
         else {
             return false;
         };
@@ -1041,10 +1026,10 @@ mod tests {
     fn test_handler_progress() {
         let handler = BlockBreakHandler::new();
         assert_eq!(handler.current_progress(), 0.0);
-        
+
         handler.add_progress(0.5);
         assert!((handler.current_progress() - 0.5).abs() < 0.001);
-        
+
         handler.add_progress(0.3);
         assert!((handler.current_progress() - 0.8).abs() < 0.001);
     }
@@ -1052,12 +1037,12 @@ mod tests {
     #[test]
     fn test_may_break() {
         let handler = BlockBreakHandler::new();
-        
+
         // Server-side: needs 100%
         handler.set_server_side_block_breaking(true);
         assert!(!handler.may_break(0.99, false));
         assert!(handler.may_break(1.0, false));
-        
+
         // Bedrock destroyed: needs 65%
         handler.set_server_side_block_breaking(false);
         assert!(!handler.may_break(0.5, true));
@@ -1117,12 +1102,8 @@ mod tests {
     #[test]
     fn only_the_last_200_blocks_others_break_are_known() {
         let handler = BlockBreakHandler::new();
-        let progress = |tick| DestructionProgress {
-            tick,
-            stage: BlockBreakStage::Stage1,
-            displayed_progress: 0.0,
-            rate: 10,
-        };
+        let progress =
+            |tick| DestructionProgress { tick, stage: BlockBreakStage::Stage1, displayed_progress: 0.0, rate: 10 };
         for x in 0..200 {
             handler.put_destruction_progress((x, 0, 0), progress(1));
         }

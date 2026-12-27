@@ -8,8 +8,7 @@
 /// Protocol states in the Java Edition protocol
 ///
 /// Each state has a different set of valid packets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ProtocolState {
     /// Initial state - handshake packet only
     #[default]
@@ -36,4 +35,3 @@ impl ProtocolState {
         }
     }
 }
-

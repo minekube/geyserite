@@ -5,9 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use geyserite_protocol_java::packets::clientbound::{
-    ClientboundPlayerInfoUpdatePacket, PlayerListEntry,
-};
+use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerInfoUpdatePacket, PlayerListEntry};
 
 use crate::entity::PlayerListing;
 use crate::session::GeyserSession;
@@ -185,8 +183,7 @@ mod tests {
         manager::send_skin_packet(&session, &Avatar::own(&session), &shown);
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         let sent = session.take_sent::<PlayerListPacket>();
-        let [PlayerListAction::Add(added), PlayerListAction::Remove(removed)] =
-            [&sent[0].action, &sent[1].action]
+        let [PlayerListAction::Add(added), PlayerListAction::Remove(removed)] = [&sent[0].action, &sent[1].action]
         else {
             panic!("{sent:?}")
         };
@@ -232,7 +229,12 @@ mod tests {
         let session = GeyserSession::shared_for_test().await;
         let textures = Textures::parse(&answer_skin("forgotten", [3, 2, 1, 255])).unwrap();
         let [seen, listed] = [5, 6].map(|id| {
-            let player = PlayerEntity::new(id, Uuid::from_u128(id.into()), Some("Alex".into()), Some(Arc::new(textures.clone())));
+            let player = PlayerEntity::new(
+                id,
+                Uuid::from_u128(id.into()),
+                Some("Alex".into()),
+                Some(Arc::new(textures.clone())),
+            );
             let player = Arc::new(player);
             session.entity_cache().read().add_player_entity(player.clone());
             player
@@ -240,7 +242,9 @@ mod tests {
         seen.send_player(&session);
         for player in [&listed, &seen] {
             let first = update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(player.uuid(), true));
-            assert!(matches!(&first[..], [PlayerListAction::Add(entries)] if entries[0].skin.skin_id.starts_with("geysermc:")));
+            assert!(
+                matches!(&first[..], [PlayerListAction::Add(entries)] if entries[0].skin.skin_id.starts_with("geysermc:"))
+            );
         }
         let PlayerListAction::Add(entries) = session.wait_for_sent::<PlayerListPacket>().await.action else { panic!() };
         assert_eq!((entries[0].uuid, &entries[0].skin.skin_data[..4]), (seen.uuid(), &[3, 2, 1, 255][..]));
@@ -269,7 +273,10 @@ mod tests {
         for (sent, entry) in added.concat().iter().zip(&entries) {
             assert_eq!((sent.uuid, Some(&sent.name)), (entry.profile_id, entry.name.as_ref()));
             let looks = provider::determine_fallback_skin_data(entry.profile_id);
-            assert_eq!((&sent.skin.skin_data, &*sent.skin.skin_id), (&looks.skin.skin_data(), looks.skin.texture_url()));
+            assert_eq!(
+                (&sent.skin.skin_data, &*sent.skin.skin_id),
+                (&looks.skin.skin_data(), looks.skin.texture_url())
+            );
             assert_eq!(sent.skin.skin_resource_patch, *looks.geometry.geometry_name);
             assert!(sent.skin.geometry_data.contains("geometry.humanoid"));
             assert!(sent.trusted_skin && sent.skin.trusted && sent.skin.override_arm_size);
@@ -279,11 +286,8 @@ mod tests {
     #[tokio::test]
     async fn only_the_own_skin_needs_no_signature() {
         let session = GeyserSession::for_test().await;
-        let property = GameProfileProperty {
-            name: "textures".to_string(),
-            value: textures_property("unsigned"),
-            signature: None,
-        };
+        let property =
+            GameProfileProperty { name: "textures".to_string(), value: textures_property("unsigned"), signature: None };
         let own = session.player_entity().base().uuid();
         for uuid in [own, Uuid::from_u128(2)] {
             let entry = PlayerListEntry { properties: vec![property.clone()], ..entry(uuid, false) };

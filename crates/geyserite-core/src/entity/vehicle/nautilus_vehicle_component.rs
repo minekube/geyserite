@@ -12,11 +12,15 @@ impl NautilusVehicleComponent {
     pub const DASH_COOLDOWN: i32 = 40;
 
     pub fn set_dash_cooldown(&mut self, cooldown: i32) {
-        if self.dash_cooldown == 0 { self.dash_cooldown = cooldown; }
+        if self.dash_cooldown == 0 {
+            self.dash_cooldown = cooldown;
+        }
     }
 
     pub fn tick(&mut self) {
-        if self.dash_cooldown > 0 { self.dash_cooldown -= 1; }
+        if self.dash_cooldown > 0 {
+            self.dash_cooldown -= 1;
+        }
     }
 }
 

@@ -8,9 +8,7 @@ use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
 
-use geyserite_protocol_java::packets::{
-    ClientboundUpdateAdvancementsPacket, ServerboundSeenAdvancementsPacket,
-};
+use geyserite_protocol_java::packets::{ClientboundUpdateAdvancementsPacket, ServerboundSeenAdvancementsPacket};
 use geyserite_protocol_java::MinecraftPacket;
 use indexmap::IndexSet;
 use parking_lot::Mutex;
@@ -174,9 +172,9 @@ impl AdvancementsCache {
         let (ids, titles): (Vec<_>, Vec<_>) = {
             let mut cache = self.0.lock();
             cache.form_open = true;
-            let categories = cache.advancements().filter(|advancement| {
-                advancement.parent_id.is_none() && cache.is_visible(advancement)
-            });
+            let categories = cache
+                .advancements()
+                .filter(|advancement| advancement.parent_id.is_none() && cache.is_visible(advancement));
             categories
                 .map(|category| {
                     let title = convert_message(&category.title, &locale);
@@ -218,7 +216,9 @@ impl AdvancementsCache {
             let listed = cache.advancements().filter(|advancement| {
                 advancement.parent_id.is_some()
                     && cache.is_visible(advancement)
-                    && advancement.root_id(cache.stored.len(), |id| cache.advancement(id).map(|advancement| &**advancement)) == category.id
+                    && advancement
+                        .root_id(cache.stored.len(), |id| cache.advancement(id).map(|advancement| &**advancement))
+                        == category.id
             });
             let (ids, titles): (Vec<_>, Vec<_>) = listed
                 .map(|advancement| {
@@ -228,12 +228,7 @@ impl AdvancementsCache {
                     (advancement.id.clone(), format!("{color}{title}\n"))
                 })
                 .unzip();
-            (
-                convert_message(&category.title, &locale),
-                convert_message(&category.description, &locale),
-                ids,
-                titles,
-            )
+            (convert_message(&category.title, &locale), convert_message(&category.description, &locale), ids, titles)
         };
         let form = titles.iter().fold(Form::simple(&title).content(&content), |form, title| form.button(title));
         session.send_form(form.button(&back(&locale)).on_button(move |session, button| {
@@ -267,9 +262,7 @@ impl AdvancementsCache {
     /// category.
     fn show_advancement(&self, session: &GeyserSession, id: &str) {
         let locale = session.locale();
-        let geyser_text = |key: &str, argument: &str| {
-            GeyserLocale::get_player_locale_string(key, &locale, &[argument])
-        };
+        let geyser_text = |key: &str, argument: &str| GeyserLocale::get_player_locale_string(key, &locale, &[argument]);
         let (title, content) = {
             let cache = self.0.lock();
             let Some(advancement) = cache.advancement(id) else { return };
@@ -353,22 +346,18 @@ mod tests {
     use std::sync::Arc;
 
     use bedrock_protocol_rs::packet::{
-        ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket,
-        ToastRequestPacket,
+        ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket, ToastRequestPacket,
     };
     use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
     use geyserite_protocol_java::packets::{
-        AdvancementData, AdvancementDisplayDataProto, ClientboundSelectAdvancementsTabPacket,
-        CriterionProgress,
+        AdvancementData, AdvancementDisplayDataProto, ClientboundSelectAdvancementsTabPacket, CriterionProgress,
     };
     use serde_json::Value;
     use serial_test::serial;
 
     use super::*;
     use crate::translator::protocol::bedrock::BedrockModalFormResponseTranslator;
-    use crate::translator::protocol::java::{
-        JavaSelectAdvancementsTabTranslator, JavaUpdateAdvancementsTranslator,
-    };
+    use crate::translator::protocol::java::{JavaSelectAdvancementsTabTranslator, JavaUpdateAdvancementsTranslator};
     use crate::translator::PacketTranslator;
 
     const TOAST: i32 = 0x2;
@@ -564,17 +553,18 @@ mod tests {
             let progress = vec![progress("shared", &["a"]), progress("shared stone", &[])];
             send(session, true, vec![advancement("shared", None, 0, 0), stone], progress);
         }
-        let advancement = |session: &GeyserSession, id| session.advancements_cache().0.lock().advancement(id).cloned().unwrap();
+        let advancement =
+            |session: &GeyserSession, id| session.advancements_cache().0.lock().advancement(id).cloned().unwrap();
         assert!(Interned::ptr_eq(&advancement(&one, "shared"), &advancement(&other, "shared")));
         assert_eq!(advancement(&one, "shared stone").title, r#"{"text":"Stone Age"}"#);
         assert_eq!(advancement(&other, "shared stone").title, r#"{"text":"Steinzeit"}"#);
-        let met = |session: &GeyserSession| session.advancements_cache().0.lock().progress.get("shared").unwrap().0.clone();
+        let met =
+            |session: &GeyserSession| session.advancements_cache().0.lock().progress.get("shared").unwrap().0.clone();
         assert!(Interned::ptr_eq(&met(&one), &met(&other)));
 
         // What one of them gets later is only for them
         send(&one, false, vec![], vec![progress("shared", &["a", "b"])]);
         assert_eq!((&met(&one).met[..], &met(&other).met[..]), (&["a".into(), "b".into()][..], &["a".into()][..]));
-
     }
 
     #[tokio::test]

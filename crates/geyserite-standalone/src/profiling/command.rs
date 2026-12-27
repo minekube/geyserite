@@ -59,7 +59,10 @@ fn run(folder: &Path, work: impl FnOnce(&Path) -> anyhow::Result<PathBuf> + Send
     std::thread::spawn(move || match work(&folder) {
         Ok(file) => {
             console().send_message(&format!("Saved {}", file.display()));
-            console().send_message(&format!("With Go, this shows it as a flame graph: go tool pprof -http=: {}", file.display()));
+            console().send_message(&format!(
+                "With Go, this shows it as a flame graph: go tool pprof -http=: {}",
+                file.display()
+            ));
         }
         Err(error) => console().send_message(&format!("The profile failed: {error}")),
     });

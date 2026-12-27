@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, EntityLinkData, EntityLinkType, ItemStackRequest, ItemStackRequestAction,
-    RemoveEntityPacket, SetEntityDataPacket, SetEntityLinkPacket,
+    AddEntityPacket, EntityLinkData, EntityLinkType, ItemStackRequest, ItemStackRequestAction, RemoveEntityPacket,
+    SetEntityDataPacket, SetEntityLinkPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 
@@ -17,9 +17,7 @@ use super::block::named_slots;
 use super::request::Rejected;
 use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{Trade2Ingredient1, Trade2Ingredient2, Trade2Result};
-use crate::inventory::{
-    BedrockContainerSlot, ContainerType, InventoryHolder, InventoryHolderRef, SlotType,
-};
+use crate::inventory::{BedrockContainerSlot, ContainerType, InventoryHolder, InventoryHolderRef, SlotType};
 use crate::session::GeyserSession;
 use crate::util::inventory_utils;
 
@@ -70,19 +68,19 @@ impl InventoryTranslator for MerchantTranslator {
         let villager = session.entity_cache().read().next_entity_id();
         let position = player.base().position();
 
-        let mut packet = AddEntityPacket::new(villager as i64, villager, "minecraft:villager_v2")
-            .with_position(position.x, position.y - 3.0, position.z);
+        let mut packet = AddEntityPacket::new(villager as i64, villager, "minecraft:villager_v2").with_position(
+            position.x,
+            position.y - 3.0,
+            position.z,
+        );
         packet.metadata.set(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(300));
         for size in [entity_data_id::SCALE, entity_data_id::WIDTH, entity_data_id::HEIGHT] {
             packet.metadata.set(size, EntityDataValue::Float(0.0));
         }
         session.send_packet(&packet);
 
-        let mut link = EntityLinkData::new(
-            player.base().geyser_id() as i64,
-            villager as i64,
-            EntityLinkType::Passenger,
-        );
+        let mut link =
+            EntityLinkData::new(player.base().geyser_id() as i64, villager as i64, EntityLinkType::Passenger);
         link.immediate = true;
         session.send_packet(&SetEntityLinkPacket { entity_link: link });
 
@@ -138,9 +136,8 @@ fn handle_trade(
     // 1.13 servers put the ingredients into their slots only after this packet
     let actions = request.actions.clone();
     session.schedule_in_event_loop(std::time::Duration::from_millis(100), move |session| {
-        let merchant = session
-            .open_inventory()
-            .filter(|open| open.inventory().container_type() == Some(ContainerType::Merchant));
+        let merchant =
+            session.open_inventory().filter(|open| open.inventory().container_type() == Some(ContainerType::Merchant));
         if let Some(merchant) = merchant {
             select_trade(&session, &merchant, trade);
             // Whether it works or not, the client gets all items again

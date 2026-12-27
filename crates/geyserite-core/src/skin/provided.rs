@@ -10,15 +10,18 @@ use uuid::Uuid;
 use super::provider::{empty_skin, image_size};
 use super::types::Skin;
 
-const NAMES: [&str; 9] =
-    ["alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"];
+const NAMES: [&str; 9] = ["alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"];
 const COUNT: usize = NAMES.len() * 2;
 
 /// First all slim ones, then all wide ones
 static SKINS: RwLock<[Option<Skin>; COUNT]> = RwLock::new([const { None }; COUNT]);
 
 fn model(index: usize) -> &'static str {
-    if index < NAMES.len() { "slim" } else { "wide" }
+    if index < NAMES.len() {
+        "slim"
+    } else {
+        "wide"
+    }
 }
 
 /// Where the client jar has each skin, and where it is kept.

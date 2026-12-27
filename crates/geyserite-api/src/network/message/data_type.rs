@@ -66,7 +66,11 @@ impl<D: DataType> DataType for OptionalType<D> {
     type Value = Option<D::Value>;
 
     fn read<B: MessageBuffer, C: MessageCodec<B>>(&self, codec: &C, buffer: &mut B) -> Result<Self::Value, BoxError> {
-        if codec.read_boolean(buffer)? { self.0.read(codec, buffer).map(Some) } else { Ok(None) }
+        if codec.read_boolean(buffer)? {
+            self.0.read(codec, buffer).map(Some)
+        } else {
+            Ok(None)
+        }
     }
 
     fn write<B: MessageBuffer, C: MessageCodec<B>>(&self, codec: &C, buffer: &mut B, value: &Self::Value) {

@@ -55,15 +55,13 @@ pub fn start_file(config_folder: &Path) {
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
     let (file, woken) = ByteFile::new(budget, Box::new(file));
     if STORE.use_file(file, maximum) {
-        let sweeping = std::thread::Builder::new()
-            .name("memory-file".to_owned())
-            .spawn(move || loop {
-                match woken.recv_timeout(RETRY_INTERVAL) {
-                    Ok(()) => STORE.sweep(),
-                    Err(RecvTimeoutError::Timeout) => STORE.try_again(),
-                    Err(RecvTimeoutError::Disconnected) => break,
-                }
-            });
+        let sweeping = std::thread::Builder::new().name("memory-file".to_owned()).spawn(move || loop {
+            match woken.recv_timeout(RETRY_INTERVAL) {
+                Ok(()) => STORE.sweep(),
+                Err(RecvTimeoutError::Timeout) => STORE.try_again(),
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        });
         match sweeping {
             Ok(_) => info!(
                 "The container has {} MB. Rarely used data moves to a file in {place} when it needs more than {} MB",
@@ -242,7 +240,9 @@ impl ByteStore {
 
     /// Not without a file, and not if it is full or slower than what comes
     fn frees_memory(&self) -> bool {
-        self.file.get().is_some_and(|file| !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget().saturating_mul(2))
+        self.file.get().is_some_and(|file| {
+            !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget().saturating_mul(2)
+        })
     }
 
     fn read(&self, number: u32) -> Option<Arc<[u8]>> {

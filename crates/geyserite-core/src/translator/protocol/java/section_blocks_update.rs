@@ -37,8 +37,8 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::repeats::keep_last_entries;
 
-use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::{is_special, refresh_item_frame, send_block};
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::session::cache::block_break::BlockPos as BreakBlockPos;
 use crate::session::cache::OldBlock;
 
@@ -99,9 +99,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             // Both also for the unchanged blocks that are skipped below
             session.world_cache().remove_prediction(pos_tuple);
             if client_break_pos == Some(pos_tuple) {
-                session
-                    .block_break_handler()
-                    .set_updated_server_block_state_id(Some(entry.block));
+                session.block_break_handler().set_updated_server_block_state_id(Some(entry.block));
             }
 
             let Some(old_block) = chunk_cache.replace_block(pos.x, pos.y, pos.z, entry.block) else { continue };
@@ -124,18 +122,9 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             // Skull is gone
             session.skull_cache().write().remove_skull(session, pos_tuple);
 
-            let bedrock_runtime_id = mappings
-                .as_ref()
-                .map(|m| m.get_bedrock_block_id(entry.block) as u32)
-                .unwrap_or(0);
+            let bedrock_runtime_id = mappings.as_ref().map(|m| m.get_bedrock_block_id(entry.block) as u32).unwrap_or(0);
 
-            standard_blocks.push(SubChunkBlockChangeEntry::new(
-                pos.x,
-                pos.y,
-                pos.z,
-                bedrock_runtime_id,
-                FLAG_ALL,
-            ));
+            standard_blocks.push(SubChunkBlockChangeEntry::new(pos.x, pos.y, pos.z, bedrock_runtime_id, FLAG_ALL));
 
             let waterlogged = is_waterlogged(entry.block);
             let has_changed = match old_block {
@@ -147,18 +136,9 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                 let layer_runtime_id = if waterlogged {
                     mappings.as_ref().map(|m| m.bedrock_water_id as u32).unwrap_or(0)
                 } else {
-                    mappings
-                        .as_ref()
-                        .map(|m| m.bedrock_air.runtime_id as u32)
-                        .unwrap_or(0)
+                    mappings.as_ref().map(|m| m.bedrock_air.runtime_id as u32).unwrap_or(0)
                 };
-                extra_blocks.push(SubChunkBlockChangeEntry::new(
-                    pos.x,
-                    pos.y,
-                    pos.z,
-                    layer_runtime_id,
-                    0,
-                ));
+                extra_blocks.push(SubChunkBlockChangeEntry::new(pos.x, pos.y, pos.z, layer_runtime_id, 0));
             }
         }
 
@@ -224,10 +204,13 @@ mod tests {
             chunks.move_to_file();
         }
         let update = |blocks: &[(i32, i32)]| {
-            let entries = blocks.iter().map(|(x, block)| BlockChangeEntry { position: BlockPos::new(*x, 64, 0), block: *block });
+            let entries =
+                blocks.iter().map(|(x, block)| BlockChangeEntry { position: BlockPos::new(*x, 64, 0), block: *block });
             let entries = entries.collect();
-            JavaSectionBlocksUpdateTranslator
-                .translate(&session, ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries });
+            JavaSectionBlocksUpdateTranslator.translate(
+                &session,
+                ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries },
+            );
             let sent = session.take_sent::<UpdateSubChunkBlocksPacket>();
             sent.first().map(|packet| (packet.standard_blocks.len(), packet.extra_blocks.len()))
         };
@@ -248,12 +231,7 @@ mod tests {
 
     #[test]
     fn test_empty_entries() {
-        let packet = ClientboundSectionBlocksUpdatePacket {
-            section_x: 0,
-            section_y: 4,
-            section_z: 0,
-            entries: vec![],
-        };
+        let packet = ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries: vec![] };
         assert!(packet.entries.is_empty());
     }
 
@@ -294,9 +272,6 @@ mod tests {
     #[test]
     fn test_flag_all_matches_update_block_flag_bits() {
         use bedrock_protocol_rs::packet::UpdateBlockFlag;
-        assert_eq!(
-            FLAG_ALL,
-            UpdateBlockFlag::Neighbors.bit() | UpdateBlockFlag::Network.bit()
-        );
+        assert_eq!(FLAG_ALL, UpdateBlockFlag::Neighbors.bit() | UpdateBlockFlag::Network.bit());
     }
 }

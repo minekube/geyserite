@@ -16,8 +16,8 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundLevelChunkWithLightPacket, ClientboundMoveEntityPosRotPacket, ClientboundRemoveEntitiesPacket,
     ClientboundRotateHeadPacket, ClientboundSectionBlocksUpdatePacket, ClientboundSetDisplayObjectivePacket,
     ClientboundSetEntityDataPacket, ClientboundSetEntityMotionPacket, ClientboundSetObjectivePacket,
-    ClientboundSetPassengersPacket, ClientboundSetScorePacket, EntityDelta, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
-    ScoreboardPosition,
+    ClientboundSetPassengersPacket, ClientboundSetScorePacket, EntityDelta, EntityMetadataEntry, EntityMetadataValue,
+    ObjectiveAction, ScoreType, ScoreboardPosition,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use uuid::Uuid;
@@ -77,9 +77,9 @@ pub fn join(place: Place, view_distance: i32, mobs: i32) -> Vec<RawPacket> {
 /// A tick in which all the mobs move
 pub fn tick(place: Place, tick: i32, mobs: i32) -> Vec<RawPacket> {
     let mut packets = moves(tick, mobs);
-    packets.extend(entities(mobs).map(|entity_id| {
-        packet(ClientboundRotateHeadPacket { entity_id, head_yaw: (tick * 3) as i8 })
-    }));
+    packets.extend(
+        entities(mobs).map(|entity_id| packet(ClientboundRotateHeadPacket { entity_id, head_yaw: (tick * 3) as i8 })),
+    );
     packets.extend(metadata(tick, mobs / 6));
     packets.extend(block_updates(place, tick));
     if tick % 5 == 0 {
@@ -105,7 +105,12 @@ pub fn stress(place: Place, tick: i32, player_id: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
     match tick % 40 {
         0 => {
-            packets.push(spawn_as(BOAT, EntityType::OakBoat, (place.position(8.5), 65.0, 8.5), Uuid::from_u128(BOAT as u128)));
+            packets.push(spawn_as(
+                BOAT,
+                EntityType::OakBoat,
+                (place.position(8.5), 65.0, 8.5),
+                Uuid::from_u128(BOAT as u128),
+            ));
             packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![player_id] }));
         }
         20 => packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![] })),
@@ -268,9 +273,33 @@ fn natural_states() -> &'static [i32] {
     static STATES: OnceLock<Vec<i32>> = OnceLock::new();
     STATES.get_or_init(|| {
         let names = [
-            "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "dirt", "grass_block", "gravel", "sand", "clay",
-            "coal_ore", "iron_ore", "copper_ore", "gold_ore", "deepslate_redstone_ore", "deepslate_iron_ore", "water", "lava",
-            "oak_log", "oak_leaves", "short_grass", "tall_grass", "glow_lichen", "seagrass", "cave_vines", "pointed_dripstone",
+            "stone",
+            "deepslate",
+            "granite",
+            "diorite",
+            "andesite",
+            "tuff",
+            "dirt",
+            "grass_block",
+            "gravel",
+            "sand",
+            "clay",
+            "coal_ore",
+            "iron_ore",
+            "copper_ore",
+            "gold_ore",
+            "deepslate_redstone_ore",
+            "deepslate_iron_ore",
+            "water",
+            "lava",
+            "oak_log",
+            "oak_leaves",
+            "short_grass",
+            "tall_grass",
+            "glow_lichen",
+            "seagrass",
+            "cave_vines",
+            "pointed_dripstone",
         ];
         let blocks = names.map(|name| JavaBlock::by_identifier(&format!("minecraft:{name}")).expect("a block"));
         blocks.iter().flat_map(|block| block.states().take(12)).map(|state| state.java_id()).collect()
@@ -306,7 +335,11 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize, terrain: T
     // Most of the blocks are the same few ones
     let block = |index: usize| {
         let random = random(index / 4 + palette_size);
-        if random % 4 == 0 { random / 4 % palette_size } else { random % 3 }
+        if random % 4 == 0 {
+            random / 4 % palette_size
+        } else {
+            random % 3
+        }
     };
 
     data.put_i16(BLOCKS as i16);

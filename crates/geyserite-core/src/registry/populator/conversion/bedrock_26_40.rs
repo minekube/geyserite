@@ -7,9 +7,22 @@ use super::{ConversionHelper, COLORS};
 
 /// The stairs and slabs that replace the ones of concrete and wool, by color
 const MATERIALS: [&str; 16] = [
-    "smooth_quartz", "red_sandstone", "polished_granite", "prismarine_brick", "bamboo",
-    "prismarine_brick", "granite", "andesite", "polished_andesite", "warped", "purpur",
-    "prismarine", "cinnabar", "dark_prismarine", "crimson", "blackstone",
+    "smooth_quartz",
+    "red_sandstone",
+    "polished_granite",
+    "prismarine_brick",
+    "bamboo",
+    "prismarine_brick",
+    "granite",
+    "andesite",
+    "polished_andesite",
+    "warped",
+    "purpur",
+    "prismarine",
+    "cinnabar",
+    "dark_prismarine",
+    "crimson",
+    "blackstone",
 ];
 
 const BLOCKS: &[(&str, &str)] = &[
@@ -50,18 +63,12 @@ pub(super) fn helper(parent: &'static ConversionHelper) -> ConversionHelper {
             };
             helper.renamed_block((&stairs, bedrock_fallback), (&stairs, &fallback));
             helper.block(&format!("{color}_{base}_slab"), &format!("{material}_slab"));
-            helper.block_only(
-                &format!("{color}_{base}_double_slab"),
-                &format!("{material}_double_slab"),
-            );
+            helper.block_only(&format!("{color}_{base}_double_slab"), &format!("{material}_double_slab"));
         }
         helper.item(&format!("{color}_cushion"), &format!("{color}_carpet"));
     }
 
-    helper.renamed_block(
-        ("poplar_standing_sign", "pale_oak_standing_sign"),
-        ("poplar_sign", "pale_oak_sign"),
-    );
+    helper.renamed_block(("poplar_standing_sign", "pale_oak_standing_sign"), ("poplar_sign", "pale_oak_sign"));
     for (new, fallback) in BLOCKS {
         helper.block(new, fallback);
     }

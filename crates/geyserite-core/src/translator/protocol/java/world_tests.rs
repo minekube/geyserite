@@ -70,11 +70,7 @@ fn spawn_info(dimension: i32, world_name: &str) -> PlayerSpawnInfo {
 }
 
 fn respawn(session: &GeyserSession, spawn_info: PlayerSpawnInfo) -> Vec<(u32, Bytes)> {
-    let packet = ClientboundRespawnPacket {
-        spawn_info,
-        keep_metadata: false,
-        keep_attribute_modifiers: false,
-    };
+    let packet = ClientboundRespawnPacket { spawn_info, keep_metadata: false, keep_attribute_modifiers: false };
     JavaRespawnTranslator.translate(session, packet);
     sent(session)
 }
@@ -230,10 +226,8 @@ async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
 #[tokio::test]
 async fn the_compass_points_to_the_last_death() {
     let session = session().await;
-    let death = GlobalPos {
-        dimension: "custom:second_world".to_string(),
-        position: BlockPos { x: 100, y: -5, z: -30_000 },
-    };
+    let death =
+        GlobalPos { dimension: "custom:second_world".to_string(), position: BlockPos { x: 100, y: -5, z: -30_000 } };
     let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "minecraft:overworld") };
     let packets = respawn(&session, info.clone());
 
@@ -310,8 +304,7 @@ async fn another_server_clears_the_world_of_the_previous_one() {
     // Every server is told that we know Erosion, and only the ones that do answer
     let register = [&[18], &b"minecraft:registererosion:msg"[..]].concat();
     let messages = session.sent_java_packets.lock();
-    let messages: Vec<_> =
-        messages.iter().filter(|it| it.0 == ServerboundCustomPayloadPacket::PACKET_ID).collect();
+    let messages: Vec<_> = messages.iter().filter(|it| it.0 == ServerboundCustomPayloadPacket::PACKET_ID).collect();
     // ... and which plugin messages extensions want
     let extension = [&[18], &b"minecraft:registerextension:channel"[..]].concat();
     let messages: Vec<_> = messages.iter().map(|(_, data)| &data[..]).collect();

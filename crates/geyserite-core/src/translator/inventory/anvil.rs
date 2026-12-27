@@ -16,8 +16,8 @@ use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{self, AnvilMaterial, AnvilResult};
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolder};
-use crate::session::GeyserSession;
 use crate::registry::ItemMapping;
+use crate::session::GeyserSession;
 use crate::translator::item::item_name::{custom_name, hover_name, java_custom_name, java_name};
 use crate::translator::text::{convert_component_to_plain_text, convert_to_plain_text, is_java_blank};
 
@@ -55,9 +55,7 @@ fn special_request(
     holder: &Arc<InventoryHolder>,
     request: &ItemStackRequest,
 ) -> Option<Outcome> {
-    if let Some(ItemStackRequestAction::CraftRecipeOptional { filtered_string_index, .. }) =
-        request.actions.first()
-    {
+    if let Some(ItemStackRequestAction::CraftRecipeOptional { filtered_string_index, .. }) = request.actions.first() {
         let name = request.filter_strings.get(*filtered_string_index as usize);
         if let Some(name) = name {
             if holder.inventory().anvil_rename_text().as_ref() != Some(name) {
@@ -149,8 +147,7 @@ impl AnvilInput {
         }
         let plain = self.plain_rename(name);
         if is_java_blank(&plain) {
-            let has_custom_name =
-                self.components.as_ref().is_some_and(|it| it.contains(DataComponentType::CustomName));
+            let has_custom_name = self.components.as_ref().is_some_and(|it| it.contains(DataComponentType::CustomName));
             return !has_custom_name;
         }
         self.hover_name.as_ref() == Some(&plain)

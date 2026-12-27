@@ -6,8 +6,8 @@ use geyserite_api::EntityPropertyValue;
 
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
-use crate::entity::EntityFlag;
 use crate::entity::class::FoodTag;
+use crate::entity::EntityFlag;
 use crate::session::cache::tags::ItemTag;
 
 pub const HAS_NECTAR: &str = "has_nectar";

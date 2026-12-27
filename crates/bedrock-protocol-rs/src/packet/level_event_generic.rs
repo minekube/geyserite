@@ -55,10 +55,7 @@ impl LevelEventGenericPacket {
 
     /// Creates a generic level event with a particle type resolved through
     /// Cloudburst's versioned `PARTICLE_TYPES` map.
-    pub fn particle_type(
-        particle_type: ParticleType,
-        version: i32,
-    ) -> Result<Self, ProtocolError> {
+    pub fn particle_type(particle_type: ParticleType, version: i32) -> Result<Self, ProtocolError> {
         let particle_id = particle_type.id(version).ok_or_else(|| {
             ProtocolError::SerializeError(format!(
                 "particle type {particle_type:?} is unavailable in Bedrock protocol {version}"

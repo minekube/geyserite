@@ -42,7 +42,9 @@ pub async fn kicked_from_the_last_server(stage: &Stage) -> Result<()> {
         let reason = reason(&steve, PATIENCE).await?;
         println!("        They read: {reason}");
         // Velocity and Gate say that the other server is not there instead
-        let is_why = ["Last warning", "Unable to connect you to two", "Unable to connect to \"two\""].iter().any(|it| reason.contains(it));
+        let is_why = ["Last warning", "Unable to connect you to two", "Unable to connect to \"two\""]
+            .iter()
+            .any(|it| reason.contains(it));
         ensure!(is_why, "they do not read why they had to go: {reason}");
         Ok(())
     }

@@ -25,14 +25,11 @@ pub(crate) struct PrivacyPolicy {
 
 impl PrivacyPolicy {
     pub(crate) fn new(log_player_details: bool) -> Self {
-        Self {
-            log_player_details: AtomicBool::new(log_player_details),
-        }
+        Self { log_player_details: AtomicBool::new(log_player_details) }
     }
 
     pub(crate) fn update(&self, log_player_details: bool) {
-        self.log_player_details
-            .store(log_player_details, Ordering::Release);
+        self.log_player_details.store(log_player_details, Ordering::Release);
     }
 
     pub(crate) fn allows_player_details(&self) -> bool {
@@ -40,22 +37,12 @@ impl PrivacyPolicy {
     }
 
     pub(crate) fn address(self: &Arc<Self>, address: SocketAddr) -> PlayerAddress {
-        PlayerAddress {
-            policy: Arc::clone(self),
-            address,
-        }
+        PlayerAddress { policy: Arc::clone(self), address }
     }
 
-    pub(crate) fn detail<'a, T: fmt::Display + ?Sized>(
-        self: &Arc<Self>,
-        detail: &'a T,
-    ) -> PlayerDetail<'a, T> {
-        PlayerDetail {
-            policy: Arc::clone(self),
-            detail,
-        }
+    pub(crate) fn detail<'a, T: fmt::Display + ?Sized>(self: &Arc<Self>, detail: &'a T) -> PlayerDetail<'a, T> {
+        PlayerDetail { policy: Arc::clone(self), detail }
     }
-
 }
 
 /// Installs the one process-wide panic hook. The hook consults the atomic policy at panic time,
@@ -69,9 +56,7 @@ pub(crate) fn install_panic_hook(policy: Arc<PrivacyPolicy>) {
             let _ = writeln!(std::io::stderr(), "{text}");
         });
         panic::set_hook(Box::new(move |panic_info| {
-            let policy = PANIC_POLICY
-                .get()
-                .expect("panic policy is installed before hook execution");
+            let policy = PANIC_POLICY.get().expect("panic policy is installed before hook execution");
             let mut text = Limited::default();
             // Writing to it cannot fail
             let _ = if policy.allows_player_details() {
@@ -148,8 +133,7 @@ pub(crate) fn bounded_player_text(text: &str, max_chars: usize) -> String {
 /// Diagnostics outside a live Geyser instance fail closed.
 pub(crate) fn runtime_detail<T: fmt::Display + ?Sized>(detail: &T) -> RuntimePlayerDetail<'_, T> {
     runtime_detail_with_policy(
-        crate::geyser::Geyser::try_instance()
-            .map(|geyser| Arc::clone(geyser.privacy_policy())),
+        crate::geyser::Geyser::try_instance().map(|geyser| Arc::clone(geyser.privacy_policy())),
         detail,
     )
 }
@@ -166,16 +150,13 @@ pub(crate) fn runtime_detail_with_policy<T: fmt::Display + ?Sized>(
 /// Formats a peer address using the active Geyser policy at event emission time.
 pub(crate) fn runtime_address(address: SocketAddr) -> RuntimePlayerAddress {
     RuntimePlayerAddress {
-        policy: crate::geyser::Geyser::try_instance()
-            .map(|geyser| Arc::clone(geyser.privacy_policy())),
+        policy: crate::geyser::Geyser::try_instance().map(|geyser| Arc::clone(geyser.privacy_policy())),
         address,
     }
 }
 
 fn runtime_allows(policy: &Option<Arc<PrivacyPolicy>>) -> bool {
-    policy
-        .as_ref()
-        .is_some_and(|policy| policy.allows_player_details())
+    policy.as_ref().is_some_and(|policy| policy.allows_player_details())
 }
 
 pub(crate) struct RuntimePlayerDetail<'a, T: fmt::Display + ?Sized> {
@@ -301,25 +282,15 @@ pub(crate) mod tests {
     fn captured_structured_diagnostics_follow_runtime_policy() {
         let policy = Arc::new(PrivacyPolicy::new(false));
         let redacted = capture_structured_player_diagnostic(&policy);
-        for secret in [
-            "203.0.113.42",
-            "2001:db8::42",
-            "Alex",
-            "2533274791234567",
-            "de305d54",
-        ] {
+        for secret in ["203.0.113.42", "2001:db8::42", "Alex", "2533274791234567", "de305d54"] {
             assert!(!redacted.contains(secret), "disabled log leaked {secret}");
         }
         assert!(redacted.contains(WITHHELD));
 
         policy.update(true);
         let detailed = capture_structured_player_diagnostic(&policy);
-        for expected in [
-            "203.0.113.42:19132",
-            "[2001:db8::42]:19132",
-            "Alex xuid=2533274791234567",
-            "LoginHello Alex",
-        ] {
+        for expected in ["203.0.113.42:19132", "[2001:db8::42]:19132", "Alex xuid=2533274791234567", "LoginHello Alex"]
+        {
             assert!(detailed.contains(expected), "enabled log omitted {expected}");
         }
     }
@@ -383,10 +354,9 @@ pub(crate) mod tests {
     fn a_player_cannot_make_up_a_line_of_the_log() {
         let policy = Arc::new(PrivacyPolicy::new(true));
         let name = format!("Eve\n[INFO] Alex{}", "x".repeat(5000));
-        for shown in [
-            policy.detail(&name).to_string(),
-            runtime_detail_with_policy(Some(policy.clone()), &name).to_string(),
-        ] {
+        for shown in
+            [policy.detail(&name).to_string(), runtime_detail_with_policy(Some(policy.clone()), &name).to_string()]
+        {
             assert!(shown.starts_with("Eve\\n[INFO] Alexx") && shown.len() < 1100, "{shown}");
         }
     }
@@ -429,24 +399,25 @@ pub(crate) mod tests {
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
-                text_sentinel.len(), text_sentinel.len(),
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::inventory::open_screen::log_open_screen(
-                1, 2, text_sentinel.len(),
-            );
+            crate::translator::protocol::java::inventory::open_screen::log_open_screen(1, 2, text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
-                "sidebar", text_sentinel.len(), false,
+                "sidebar",
+                text_sentinel.len(),
+                false,
             );
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
-            crate::translator::level::block::entity::log_invalid_skull(
-                (1, 2, 3), policy.detail("Eve"),
-            );
+            crate::translator::level::block::entity::log_invalid_skull((1, 2, 3), policy.detail("Eve"));
             crate::translator::protocol::java::tracked_waypoint::log_tracked_waypoint(
                 crate::session::cache::WaypointOperation::Track,
                 &crate::translator::protocol::java::tracked_waypoint::WaypointData {
-                    identity: crate::translator::protocol::java::tracked_waypoint::WaypointIdentity::Id(text_sentinel.to_owned()),
+                    identity: crate::translator::protocol::java::tracked_waypoint::WaypointIdentity::Id(
+                        text_sentinel.to_owned(),
+                    ),
                     icon: Default::default(),
                     payload: Some(crate::translator::protocol::java::tracked_waypoint::WaypointPayload::Vec3i {
                         x: 9_999_991,
@@ -457,20 +428,38 @@ pub(crate) mod tests {
             );
             crate::translator::protocol::java::scoreboard::set_objective::log_duplicate_objective(text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_objective::log_objective_packet(
-                "add", text_sentinel.len(), text_sentinel.len(),
+                "add",
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_score::log_score_set(
-                policy.detail("Eve"), 1, text_sentinel.len(), text_sentinel.len(),
+                policy.detail("Eve"),
+                1,
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::reset_score::log_reset_without_objective(
-                policy.detail("Eve"), policy.detail("Alex"), text_sentinel.len(),
+                policy.detail("Eve"),
+                policy.detail("Alex"),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::reset_score::log_score_reset(
-                policy.detail("Eve"), text_sentinel.len(),
+                policy.detail("Eve"),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::add_entity::log_unlisted_player(policy.detail("Eve"));
         });
-        for secret in ["203.0.113.77", "2001:db8::77", "Eve", "2533274791234567", packet_sentinel, text_sentinel, "9999991", "9999992", "9999993"] {
+        for secret in [
+            "203.0.113.77",
+            "2001:db8::77",
+            "Eve",
+            "2533274791234567",
+            packet_sentinel,
+            text_sentinel,
+            "9999991",
+            "9999992",
+            "9999993",
+        ] {
             assert!(!disabled.contains(secret), "disabled production log leaked {secret}");
         }
         assert!(disabled.contains(WITHHELD));
@@ -509,24 +498,25 @@ pub(crate) mod tests {
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
-                text_sentinel.len(), text_sentinel.len(),
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::inventory::open_screen::log_open_screen(
-                1, 2, text_sentinel.len(),
-            );
+            crate::translator::protocol::java::inventory::open_screen::log_open_screen(1, 2, text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
-                "sidebar", text_sentinel.len(), false,
+                "sidebar",
+                text_sentinel.len(),
+                false,
             );
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
-            crate::translator::level::block::entity::log_invalid_skull(
-                (1, 2, 3), policy.detail("Eve"),
-            );
+            crate::translator::level::block::entity::log_invalid_skull((1, 2, 3), policy.detail("Eve"));
             crate::translator::protocol::java::tracked_waypoint::log_tracked_waypoint(
                 crate::session::cache::WaypointOperation::Track,
                 &crate::translator::protocol::java::tracked_waypoint::WaypointData {
-                    identity: crate::translator::protocol::java::tracked_waypoint::WaypointIdentity::Id(text_sentinel.to_owned()),
+                    identity: crate::translator::protocol::java::tracked_waypoint::WaypointIdentity::Id(
+                        text_sentinel.to_owned(),
+                    ),
                     icon: Default::default(),
                     payload: Some(crate::translator::protocol::java::tracked_waypoint::WaypointPayload::Vec3i {
                         x: 9_999_991,
@@ -537,16 +527,24 @@ pub(crate) mod tests {
             );
             crate::translator::protocol::java::scoreboard::set_objective::log_duplicate_objective(text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_objective::log_objective_packet(
-                "add", text_sentinel.len(), text_sentinel.len(),
+                "add",
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_score::log_score_set(
-                policy.detail("Eve"), 1, text_sentinel.len(), text_sentinel.len(),
+                policy.detail("Eve"),
+                1,
+                text_sentinel.len(),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::reset_score::log_reset_without_objective(
-                policy.detail("Eve"), policy.detail("Alex"), text_sentinel.len(),
+                policy.detail("Eve"),
+                policy.detail("Alex"),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::reset_score::log_score_reset(
-                policy.detail("Eve"), text_sentinel.len(),
+                policy.detail("Eve"),
+                text_sentinel.len(),
             );
             crate::translator::protocol::java::add_entity::log_unlisted_player(policy.detail("Eve"));
         });
@@ -590,10 +588,7 @@ pub(crate) mod tests {
         ];
 
         for (name, source, required_safe_boundary, forbidden_raw_interpolation) in audit {
-            let production = source
-                .split("#[cfg(test)]")
-                .next()
-                .expect("source split is always present");
+            let production = source.split("#[cfg(test)]").next().expect("source split is always present");
             assert!(
                 production.contains(required_safe_boundary),
                 "{name} no longer uses its reviewed metadata-only boundary"
@@ -683,14 +678,41 @@ pub(crate) mod tests {
         }
 
         let sensitive_tokens = [
-            "packet.name", "packet.title", "packet.message", "packet.command", "packet.form",
-            "packet.players", "packet.reason", "serde_json", "nbt", "NBT", "dialog.title",
-            "inventory.title()", "nametag", "inline", ".username()", "bedrock_username",
-            "uuid", "UUID", "xuid", "XUID", "SocketAddr", "addr", "address",
+            "packet.name",
+            "packet.title",
+            "packet.message",
+            "packet.command",
+            "packet.form",
+            "packet.players",
+            "packet.reason",
+            "serde_json",
+            "nbt",
+            "NBT",
+            "dialog.title",
+            "inventory.title()",
+            "nametag",
+            "inline",
+            ".username()",
+            "bedrock_username",
+            "uuid",
+            "UUID",
+            "xuid",
+            "XUID",
+            "SocketAddr",
+            "addr",
+            "address",
         ];
         let allowlisted_reductions = [
-            "runtime_detail", "runtime_address", "privacy_policy.address", "privacy_policy.detail", "policy.address",
-            "Payload=redacted", "payload=redacted", "content=redacted", "_len", "_count",
+            "runtime_detail",
+            "runtime_address",
+            "privacy_policy.address",
+            "privacy_policy.detail",
+            "policy.address",
+            "Payload=redacted",
+            "payload=redacted",
+            "content=redacted",
+            "_len",
+            "_count",
         ];
         let classified_sources = [
             ("connection address", include_str!("network/connection_handler.rs")),
@@ -719,11 +741,10 @@ pub(crate) mod tests {
             for invocation in tracing_invocations(production) {
                 let arguments = without_string_literals(invocation);
                 if sensitive_tokens.iter().any(|token| arguments.contains(token)) {
-                    let constrained_helper = name == "skin uploader identity"
-                        && production.contains("PrivacySafeDisplay");
+                    let constrained_helper =
+                        name == "skin uploader identity" && production.contains("PrivacySafeDisplay");
                     assert!(
-                        constrained_helper
-                            || allowlisted_reductions.iter().any(|safe| arguments.contains(safe)),
+                        constrained_helper || allowlisted_reductions.iter().any(|safe| arguments.contains(safe)),
                         "{name} has a sensitive tracing argument outside the privacy allowlist: {invocation}"
                     );
                 }

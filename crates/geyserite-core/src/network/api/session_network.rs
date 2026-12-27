@@ -22,8 +22,8 @@ use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
 use bytes::{Bytes, BytesMut};
 use geyserite_api::network::message::{ByteBufCodec, MessageBuffer, MessageCodec};
 use geyserite_api::{
-    ChannelKind, DefineNetworkChannelsState, EventBus, HandlerDefinition, HandlerRegistry, JavaState,
-    MessageDirection, Network, NetworkApiError, NetworkChannel, OutgoingMessage, PacketContext, PacketData, PacketFlag,
+    ChannelKind, DefineNetworkChannelsState, EventBus, HandlerDefinition, HandlerRegistry, JavaState, MessageDirection,
+    Network, NetworkApiError, NetworkChannel, OutgoingMessage, PacketContext, PacketData, PacketFlag,
     SessionDefineNetworkChannelsEvent,
 };
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
@@ -31,7 +31,7 @@ use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use geyserite_protocol_java::{JavaProtocolError, MinecraftPacket, ProtocolState};
 
-use super::geyser_network::{encode_error, guard, OutgoingPacket, Outcome};
+use super::geyser_network::{encode_error, guard, Outcome, OutgoingPacket};
 use super::packet_access::{api_state, core_state};
 use crate::geyser::Geyser;
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -98,7 +98,11 @@ impl GeyserSession {
     /// Every packet comes here, so this does nothing without handlers.
     #[inline]
     pub(crate) fn before_bedrock_send(&self, packet: Bytes) -> Result<Option<Bytes>, NetworkApiError> {
-        if self.network().has_packet_handlers() { self.hand_to_bedrock_handlers(packet) } else { Ok(Some(packet)) }
+        if self.network().has_packet_handlers() {
+            self.hand_to_bedrock_handlers(packet)
+        } else {
+            Ok(Some(packet))
+        }
     }
 
     fn hand_to_bedrock_handlers(&self, bytes: Bytes) -> Result<Option<Bytes>, NetworkApiError> {
@@ -366,7 +370,11 @@ impl GeyserSession {
 
     /// Hands a packet of the Java server to the extensions. Gives nothing if it ends there.
     #[inline]
-    pub(crate) fn java_packet_received(&self, downstream: &DownstreamSession, mut packet: RawPacket) -> Option<RawPacket> {
+    pub(crate) fn java_packet_received(
+        &self,
+        downstream: &DownstreamSession,
+        mut packet: RawPacket,
+    ) -> Option<RawPacket> {
         if !self.network().has_packet_handlers() {
             return Some(packet);
         }
@@ -485,7 +493,9 @@ impl GeyserSession {
     fn send_plugin_message_of_extension(&self, channel: &str, data: Vec<u8>) -> Result<(), NetworkApiError> {
         let state = self.java_state().unwrap_or(ProtocolState::Handshake);
         let packets = MINECRAFT_CODEC.get_registry(state);
-        let Some(id) = packets.and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<ServerboundCustomPayloadPacket>) else {
+        let Some(id) = packets
+            .and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<ServerboundCustomPayloadPacket>)
+        else {
             return Err(NetworkApiError::dispatch(
                 channel.split(':').next(),
                 format!("Channel '{channel}' can't be used in the {} protocol state", api_state(state)),

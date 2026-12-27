@@ -48,9 +48,8 @@ pub trait EntityDefinitionProvider: Send + Sync {
     ) -> Result<Arc<CustomEntityDefinition>, CustomEntityDefinitionError>;
 }
 
-pub(crate) static ENTITY_DEFINITION_PROVIDER: LazyLock<
-    RwLock<Option<Arc<dyn EntityDefinitionProvider>>>,
-> = LazyLock::new(|| RwLock::new(None));
+pub(crate) static ENTITY_DEFINITION_PROVIDER: LazyLock<RwLock<Option<Arc<dyn EntityDefinitionProvider>>>> =
+    LazyLock::new(|| RwLock::new(None));
 
 /// Installs the standalone core's definition provider before extensions begin
 /// registering entity definitions.
@@ -59,10 +58,7 @@ pub fn install_entity_definition_provider(provider: Arc<dyn EntityDefinitionProv
 }
 
 pub fn entity_definition_of(identifier: &Identifier) -> Option<Arc<dyn GeyserEntityDefinition>> {
-    ENTITY_DEFINITION_PROVIDER
-        .read()
-        .as_ref()
-        .map(|provider| provider.definition(identifier))
+    ENTITY_DEFINITION_PROVIDER.read().as_ref().map(|provider| provider.definition(identifier))
 }
 
 /// A type of entity on Java, and what it is on Bedrock by default

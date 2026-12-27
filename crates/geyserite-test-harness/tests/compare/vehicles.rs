@@ -19,7 +19,13 @@ fn summon(kind: &str, tag: &str, x: f32, data: &str) -> String {
 }
 
 fn mount(rider: &str, vehicle: &str) -> String {
-    let named = |name: &str| if name.starts_with(char::is_uppercase) { name.to_owned() } else { format!("@e[tag={name},limit=1]") };
+    let named = |name: &str| {
+        if name.starts_with(char::is_uppercase) {
+            name.to_owned()
+        } else {
+            format!("@e[tag={name},limit=1]")
+        }
+    };
     format!("ride {} mount {}", named(rider), named(vehicle))
 }
 
@@ -52,18 +58,47 @@ pub async fn every_vehicle(stage: &Stage<'_>) -> Result<()> {
     let tame = format!(",Tame:1b{SADDLE}");
     let harness = ",equipment:{body:{id:\"minecraft:white_harness\",count:1}}";
     for (kind, data) in [
-        ("oak_boat", ""), ("bamboo_raft", ""), ("oak_chest_boat", ""), ("minecart", ""), ("pig", SADDLE), ("strider", SADDLE),
-        ("horse", &tame), ("donkey", &tame), ("skeleton_horse", &tame), ("zombie_horse", &tame), ("llama", &tame),
-        ("camel", SADDLE), ("camel_husk", SADDLE), ("happy_ghast", harness), ("nautilus", &tame), ("zombie_nautilus", &tame),
+        ("oak_boat", ""),
+        ("bamboo_raft", ""),
+        ("oak_chest_boat", ""),
+        ("minecart", ""),
+        ("pig", SADDLE),
+        ("strider", SADDLE),
+        ("horse", &tame),
+        ("donkey", &tame),
+        ("skeleton_horse", &tame),
+        ("zombie_horse", &tame),
+        ("llama", &tame),
+        ("camel", SADDLE),
+        ("camel_husk", SADDLE),
+        ("happy_ghast", harness),
+        ("nautilus", &tame),
+        ("zombie_nautilus", &tame),
         // Nobody rides them in the game, but commands can do it
-        ("cow", ""), ("chicken", ""), ("ghast", ""), ("spider", ""), ("ender_dragon", ""), ("armor_stand", ""), ("shulker", ""),
-        ("text_display", ""), ("interaction", ",width:2f,height:2f"), ("sulfur_cube", ""),
+        ("cow", ""),
+        ("chicken", ""),
+        ("ghast", ""),
+        ("spider", ""),
+        ("ender_dragon", ""),
+        ("armor_stand", ""),
+        ("shulker", ""),
+        ("text_display", ""),
+        ("interaction", ",width:2f,height:2f"),
+        ("sulfur_cube", ""),
     ] {
         step(stage, &steve, &format!("a {kind}"), &[summon(kind, "mount", 0.5, data)]).await?;
         step(stage, &steve, &format!("gets on a {kind}"), &[mount("Steve", "mount")]).await?;
         // If the proxy moves it, the last move from the old place may come after that
-        if !data.contains("saddle") && !data.contains("harness") && !kind.contains("boat") && !kind.contains("raft") || kind == "llama" {
-            step(stage, &steve, &format!("is taken away on a {kind}"), &[format!("tp @e[tag=mount] {}.5 {GROUND} 4.5 80 0", YARD + 3)]).await?;
+        if !data.contains("saddle") && !data.contains("harness") && !kind.contains("boat") && !kind.contains("raft")
+            || kind == "llama"
+        {
+            step(
+                stage,
+                &steve,
+                &format!("is taken away on a {kind}"),
+                &[format!("tp @e[tag=mount] {}.5 {GROUND} 4.5 80 0", YARD + 3)],
+            )
+            .await?;
         }
         step(stage, &steve, &format!("gets off a {kind}"), &["ride Steve dismount".to_owned()]).await?;
         step(stage, &steve, &format!("gets on a {kind} again"), &[mount("Steve", "mount")]).await?;
@@ -76,13 +111,18 @@ pub async fn every_vehicle(stage: &Stage<'_>) -> Result<()> {
 pub async fn changes(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     let mut kinds = Vec::new();
-    for (tag, kind, x, data) in
-        [("a", "oak_boat", -2.5, ""), ("b", "pig", 0.5, SADDLE), ("c", "minecart", 2.0, ""), ("d", "strider", 3.0, SADDLE)]
-    {
+    for (tag, kind, x, data) in [
+        ("a", "oak_boat", -2.5, ""),
+        ("b", "pig", 0.5, SADDLE),
+        ("c", "minecart", 2.0, ""),
+        ("d", "strider", 3.0, SADDLE),
+    ] {
         let since = steve.now();
         step(stage, &steve, &format!("a {kind}"), &[summon(kind, tag, x, data)]).await?;
         let identifier = if kind == "oak_boat" { "minecraft:boat".to_owned() } else { format!("minecraft:{kind}") };
-        let added = steve.packet::<AddEntityPacket>(since, &format!("the {kind} is there"), |it| it.identifier == identifier).await?;
+        let added = steve
+            .packet::<AddEntityPacket>(since, &format!("the {kind} is there"), |it| it.identifier == identifier)
+            .await?;
         kinds.push((kind, added.runtime_entity_id));
     }
     for index in [0, 1, 2, 3, 1, 0, 2, 1] {
@@ -116,7 +156,13 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
         step(stage, &steve, &format!("a {kind} for two"), &[summon(kind, "mount", 0.5, data)]).await?;
         for riders in [["Steve", "Alex"], ["Alex", "Steve"]] {
             for (rider, other) in [(riders[0], ""), (riders[1], " too")] {
-                step(stage, &steve, &format!("{rider} gets on the {kind}{other}, {} first", riders[0]), &[mount(rider, "mount")]).await?;
+                step(
+                    stage,
+                    &steve,
+                    &format!("{rider} gets on the {kind}{other}, {} first", riders[0]),
+                    &[mount(rider, "mount")],
+                )
+                .await?;
             }
             for rider in riders {
                 let off = [format!("ride {rider} dismount"), format!("tp {rider} {YARD}.5 {GROUND} 0.5 0 0")];
@@ -127,28 +173,78 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     }
     let mob = |tag: &str, kind: &str, data: &str| summon(kind, tag, 3.0, data);
     for (name, commands) in [
-        ("a happy ghast with four", vec![
-            summon("happy_ghast", "mount", 0.5, harness), mob("a", "zombie", ""), mob("b", "villager", ""),
-            mount("Steve", "mount"), mount("Alex", "mount"), mount("a", "mount"), mount("b", "mount"),
-        ]),
-        ("a boat with a cow", vec![summon("oak_boat", "mount", 0.5, ""), mob("a", "cow", ""), mount("a", "mount"), mount("Steve", "mount")]),
-        ("a boat with a baby", vec![summon("oak_boat", "mount", 0.5, ""), mob("a", "cow", ",Age:-24000"), mount("Steve", "mount"), mount("a", "mount")]),
-        ("a small horse", vec![
-            summon("horse", "mount", 0.5, &format!(",Tame:1b,attributes:[{{id:\"minecraft:scale\",base:0.5}}]{SADDLE}")), mount("Steve", "mount"),
-        ]),
-        ("a big pig", vec![summon("pig", "mount", 0.5, &format!(",attributes:[{{id:\"minecraft:scale\",base:2}}]{SADDLE}")), mount("Steve", "mount")]),
+        (
+            "a happy ghast with four",
+            vec![
+                summon("happy_ghast", "mount", 0.5, harness),
+                mob("a", "zombie", ""),
+                mob("b", "villager", ""),
+                mount("Steve", "mount"),
+                mount("Alex", "mount"),
+                mount("a", "mount"),
+                mount("b", "mount"),
+            ],
+        ),
+        (
+            "a boat with a cow",
+            vec![
+                summon("oak_boat", "mount", 0.5, ""),
+                mob("a", "cow", ""),
+                mount("a", "mount"),
+                mount("Steve", "mount"),
+            ],
+        ),
+        (
+            "a boat with a baby",
+            vec![
+                summon("oak_boat", "mount", 0.5, ""),
+                mob("a", "cow", ",Age:-24000"),
+                mount("Steve", "mount"),
+                mount("a", "mount"),
+            ],
+        ),
+        (
+            "a small horse",
+            vec![
+                summon(
+                    "horse",
+                    "mount",
+                    0.5,
+                    &format!(",Tame:1b,attributes:[{{id:\"minecraft:scale\",base:0.5}}]{SADDLE}"),
+                ),
+                mount("Steve", "mount"),
+            ],
+        ),
+        (
+            "a big pig",
+            vec![
+                summon("pig", "mount", 0.5, &format!(",attributes:[{{id:\"minecraft:scale\",base:2}}]{SADDLE}")),
+                mount("Steve", "mount"),
+            ],
+        ),
         ("a pig that grows", vec!["attribute @e[tag=mount,limit=1] minecraft:scale base set 1".to_owned()]),
         ("a baby pig", vec![summon("pig", "mount", 0.5, ",Age:-24000"), mount("Steve", "mount")]),
         ("a baby pig that grew up", vec!["data merge entity @e[tag=mount,limit=1] {Age:0}".to_owned()]),
         ("a jockey", vec![summon("chicken", "a", 0.5, ""), mob("b", "zombie", ",IsBaby:1b"), mount("b", "a")]),
-        ("a small rider", vec![
-            summon("pig", "mount", 0.5, SADDLE), "attribute Steve minecraft:scale base set 0.5".to_owned(), mount("Steve", "mount"),
-        ]),
+        (
+            "a small rider",
+            vec![
+                summon("pig", "mount", 0.5, SADDLE),
+                "attribute Steve minecraft:scale base set 0.5".to_owned(),
+                mount("Steve", "mount"),
+            ],
+        ),
         ("a big rider", vec!["attribute Steve minecraft:scale base set 1.6".to_owned()]),
         ("a rider as before", vec!["attribute Steve minecraft:scale base reset".to_owned()]),
-        ("a boat in a cart", vec![
-            summon("minecart", "a", 0.5, ""), summon("oak_boat", "b", 2.0, ""), mount("b", "a"), mount("Steve", "b"),
-        ]),
+        (
+            "a boat in a cart",
+            vec![
+                summon("minecart", "a", 0.5, ""),
+                summon("oak_boat", "b", 2.0, ""),
+                mount("b", "a"),
+                mount("Steve", "b"),
+            ],
+        ),
         ("somebody on Alex", vec![mob("a", "parrot", ""), mount("a", "Alex")]),
         ("Steve on Alex", vec![mount("Steve", "Alex")]),
     ] {
@@ -172,7 +268,8 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
 /// Striders are warm on lava, and so are those who stand on them.
 pub async fn striders(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
-    let pool = |block: &str| format!("fill {} {} 6 {} {} 10 minecraft:{block}", YARD - 2, GROUND - 1, YARD + 2, GROUND - 1);
+    let pool =
+        |block: &str| format!("fill {} {} 6 {} {} 10 minecraft:{block}", YARD - 2, GROUND - 1, YARD + 2, GROUND - 1);
     let go = |who: &str, z: f32| format!("tp @e[tag={who}] {YARD}.5 {} {z}", GROUND as f32);
     let strider = |tag: &str, x: f32| {
         // Without AI it would never notice the lava
@@ -182,13 +279,15 @@ pub async fn striders(stage: &Stage<'_>) -> Result<()> {
     step(stage, &steve, "a strider", &[strider("a", 0.5)]).await?;
     step(stage, &steve, "on lava", &[go("a", 8.5)]).await?;
     step(stage, &steve, "off lava", &[go("a", 2.5)]).await?;
-    step(stage, &steve, "two more on it", &[strider("b", 2.0), strider("c", 3.5), mount("b", "a"), mount("c", "b")]).await?;
+    step(stage, &steve, "two more on it", &[strider("b", 2.0), strider("c", 3.5), mount("b", "a"), mount("c", "b")])
+        .await?;
     step(stage, &steve, "three on lava", &[go("a", 8.5)]).await?;
     step(stage, &steve, "three off lava", &[go("a", 2.5)]).await?;
     step(stage, &steve, "three on lava again", &[go("a", 8.5)]).await?;
     let gone = "execute as @e[tag=a] on passengers run ride @s dismount".to_owned();
     step(stage, &steve, "without the lowest", &[gone, "kill @e[tag=a]".to_owned(), go("b", 2.5)]).await?;
-    step(stage, &steve, "Steve on one of them", &["ride @e[tag=c,limit=1] dismount".to_owned(), mount("Steve", "b")]).await?;
+    step(stage, &steve, "Steve on one of them", &["ride @e[tag=c,limit=1] dismount".to_owned(), mount("Steve", "b")])
+        .await?;
     step(stage, &steve, "Steve on lava", &[go("b", 8.5)]).await?;
     step(stage, &steve, "Steve off lava", &[go("b", 2.5)]).await?;
     let end = [vec!["ride Steve dismount".to_owned()], all_off(), vec![pool("grass_block")]].concat();
@@ -210,14 +309,22 @@ pub async fn driving(stage: &Stage<'_>) -> Result<()> {
     let tame = format!(",Tame:1b{SADDLE}");
     let harness = ",equipment:{body:{id:\"minecraft:white_harness\",count:1}}";
     for (kind, data, predicts) in [
-        ("oak_boat", "", true), ("oak_boat", "", false), ("horse", &tame, true), ("horse", &tame, false),
-        ("camel", SADDLE, false), ("llama", &tame, true), ("happy_ghast", harness, false), ("nautilus", &tame, false),
+        ("oak_boat", "", true),
+        ("oak_boat", "", false),
+        ("horse", &tame, true),
+        ("horse", &tame, false),
+        ("camel", SADDLE, false),
+        ("llama", &tame, true),
+        ("happy_ghast", harness, false),
+        ("nautilus", &tame, false),
     ] {
         let kind_name = if predicts { format!("{kind} that the client moves") } else { kind.to_owned() };
         let since = steve.now();
         step(stage, &steve, &format!("a {kind_name}"), &[summon(kind, "mount", 0.5, data)]).await?;
         let identifier = format!("minecraft:{}", kind.trim_start_matches("oak_"));
-        let added = steve.packet::<AddEntityPacket>(since, &format!("the {kind} is there"), |it| it.identifier == identifier).await?;
+        let added = steve
+            .packet::<AddEntityPacket>(since, &format!("the {kind} is there"), |it| it.identifier == identifier)
+            .await?;
         let (id, start) = (added.unique_entity_id, added.position);
         let turned = if kind == "oak_boat" { 90.0 } else { 0.0 };
         // A real client says it from the first to the last moment
@@ -232,7 +339,11 @@ pub async fn driving(stage: &Stage<'_>) -> Result<()> {
         steve.keep_input(move |input| drive(input, (0.0, 0.0), (0.0, 0.0)));
         step(stage, &steve, &format!("gets on a {kind_name}"), &[mount("Steve", "mount")]).await?;
         let mut from = (0.0, 0.0);
-        for (name, motion, to) in [("ahead", (0.0, 1.0), (0.0, 5.0)), ("back", (0.0, -1.0), (0.0, 2.0)), ("to the side", (1.0, 0.0), (2.0, 2.0))] {
+        for (name, motion, to) in [
+            ("ahead", (0.0, 1.0), (0.0, 5.0)),
+            ("back", (0.0, -1.0), (0.0, 2.0)),
+            ("to the side", (1.0, 0.0), (2.0, 2.0)),
+        ] {
             // Long enough for all of them to come to the fence, except for the boats: they are too wide with the
             // Java Geyser, which only gives its rider the real size
             for tick in 1..=if kind == "oak_boat" { 60 } else { 100u8 } {

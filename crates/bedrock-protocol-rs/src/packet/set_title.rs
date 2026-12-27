@@ -96,29 +96,17 @@ pub struct SetTitlePacket {
 impl SetTitlePacket {
     /// Create a packet to display a title
     pub fn title(text: impl Into<String>) -> Self {
-        Self {
-            title_type: TitleType::Title,
-            text: text.into(),
-            ..Default::default()
-        }
+        Self { title_type: TitleType::Title, text: text.into(), ..Default::default() }
     }
 
     /// Create a packet to display a subtitle
     pub fn subtitle(text: impl Into<String>) -> Self {
-        Self {
-            title_type: TitleType::Subtitle,
-            text: text.into(),
-            ..Default::default()
-        }
+        Self { title_type: TitleType::Subtitle, text: text.into(), ..Default::default() }
     }
 
     /// Create a packet to display an action bar message
     pub fn actionbar(text: impl Into<String>) -> Self {
-        Self {
-            title_type: TitleType::Actionbar,
-            text: text.into(),
-            ..Default::default()
-        }
+        Self { title_type: TitleType::Actionbar, text: text.into(), ..Default::default() }
     }
 
     /// Create a packet to set title animation times
@@ -134,18 +122,12 @@ impl SetTitlePacket {
 
     /// Create a packet to clear the current title
     pub fn clear() -> Self {
-        Self {
-            title_type: TitleType::Clear,
-            ..Default::default()
-        }
+        Self { title_type: TitleType::Clear, ..Default::default() }
     }
 
     /// Create a packet to reset title settings
     pub fn reset() -> Self {
-        Self {
-            title_type: TitleType::Reset,
-            ..Default::default()
-        }
+        Self { title_type: TitleType::Reset, ..Default::default() }
     }
 
     /// Set the animation times
@@ -162,8 +144,8 @@ crate::wire::wire_id!(TitleType: i32);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bytes::BytesMut;
     use crate::packet::VersionedPacket;
+    use bytes::BytesMut;
 
     #[test]
     fn test_title_roundtrip_v291() {

@@ -73,30 +73,22 @@ pub struct PlayStatusPacket {
 impl PlayStatusPacket {
     /// Create a login success status
     pub fn login_success() -> Self {
-        Self {
-            status: PlayStatus::LoginSuccess,
-        }
+        Self { status: PlayStatus::LoginSuccess }
     }
 
     /// Create a player spawn status
     pub fn player_spawn() -> Self {
-        Self {
-            status: PlayStatus::PlayerSpawn,
-        }
+        Self { status: PlayStatus::PlayerSpawn }
     }
 
     /// Create a login failed (client outdated) status
     pub fn login_failed_client_old() -> Self {
-        Self {
-            status: PlayStatus::LoginFailedClientOld,
-        }
+        Self { status: PlayStatus::LoginFailedClientOld }
     }
 
     /// Create a login failed (server outdated) status
     pub fn login_failed_server_old() -> Self {
-        Self {
-            status: PlayStatus::LoginFailedServerOld,
-        }
+        Self { status: PlayStatus::LoginFailedServerOld }
     }
 }
 

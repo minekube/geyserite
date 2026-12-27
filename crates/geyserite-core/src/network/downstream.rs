@@ -21,8 +21,8 @@ use bedrock_protocol_rs::network::Traffic;
 use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec, ReceivedPacket};
 use geyserite_protocol_java::crypt::ConnectionSettings;
-use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::packets::clientbound::ClientboundLevelChunkWithLightPacket;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
@@ -126,9 +126,8 @@ pub fn proxy_protocol_header(source: SocketAddr, destination: SocketAddr) -> Vec
 fn lifecycle_event_after_dequeue(
     diagnostic_kind: OutboundDiagnosticKind,
 ) -> Option<crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent> {
-    (diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand).then_some(
-        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandQueued,
-    )
+    (diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand)
+        .then_some(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandQueued)
 }
 
 /// A write failure must never produce a successful-write lifecycle event.
@@ -136,9 +135,8 @@ fn lifecycle_event_after_write(
     diagnostic_kind: OutboundDiagnosticKind,
     write_succeeded: bool,
 ) -> Option<crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent> {
-    (write_succeeded && diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand).then_some(
-        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandWritten,
-    )
+    (write_succeeded && diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand)
+        .then_some(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandWritten)
 }
 
 /// Packets are written together until they have this many bytes
@@ -521,9 +519,8 @@ impl DownstreamSession {
             }
             Ok::<_, io::Error>((stream, buffer))
         };
-        let (stream, kernel_buffer) = tokio::time::timeout(TIMEOUT, connecting)
-            .await
-            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+        let (stream, kernel_buffer) =
+            tokio::time::timeout(TIMEOUT, connecting).await.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let (reader, writer) = stream.into_split();
         let (outgoing, packets) = small_queue::unbounded();
         let (session, connected) = Self::new(outgoing);
@@ -672,9 +669,12 @@ impl DownstreamSession {
 
     fn encode<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<RawPacket, JavaProtocolError> {
         let state = self.state_sync();
-        let id = MINECRAFT_CODEC.get_registry(state).and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<P>).ok_or_else(
-            || JavaProtocolError::Protocol(format!("{} doesn't exist in {state:?}", std::any::type_name::<P>())),
-        )?;
+        let id = MINECRAFT_CODEC
+            .get_registry(state)
+            .and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<P>)
+            .ok_or_else(|| {
+                JavaProtocolError::Protocol(format!("{} doesn't exist in {state:?}", std::any::type_name::<P>()))
+            })?;
         let mut data = BytesMut::new();
         packet.serialize(&mut data);
         Ok(RawPacket::new(id, data.freeze()))
@@ -1171,8 +1171,8 @@ mod tests {
 
     #[test]
     fn tagged_command_has_dequeue_then_successful_write_events_only() {
-        let command = RawPacket::new(ServerboundChatCommandPacket::PACKET_ID, Bytes::new())
-            .with_java_chat_command_diagnostic();
+        let command =
+            RawPacket::new(ServerboundChatCommandPacket::PACKET_ID, Bytes::new()).with_java_chat_command_diagnostic();
         assert_eq!(
             lifecycle_event_after_dequeue(command.diagnostic_kind()),
             Some(DownstreamLifecycleEvent::JavaChatCommandQueued)
@@ -1189,7 +1189,9 @@ mod tests {
         let (outgoing, mut queue) = small_queue::unbounded();
         let (downstream, _connected) = DownstreamSession::new(outgoing);
         let packet = ServerboundKeepAlivePacket::new(7);
-        for (state, id) in [(ProtocolState::Configuration, 4), (ProtocolState::Game, ServerboundKeepAlivePacket::PACKET_ID)] {
+        for (state, id) in
+            [(ProtocolState::Configuration, 4), (ProtocolState::Game, ServerboundKeepAlivePacket::PACKET_ID)]
+        {
             downstream.set_state_sync(state);
             downstream.send(&packet).unwrap();
             assert!(matches!(queue.try_recv(), Ok(Outgoing::Packet(sent)) if sent.id == id));

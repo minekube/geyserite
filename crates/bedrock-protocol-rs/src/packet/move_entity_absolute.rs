@@ -141,30 +141,15 @@ impl VersionedPacket for MoveEntityAbsolutePacket {
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let position = Vector3f {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-            z: buf.get_f32_le(),
-        };
+        let position = Vector3f { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() };
 
         if buf.remaining() < 3 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let rotation = Vector3f {
-            x: byte_to_angle(buf.get_u8()),
-            y: byte_to_angle(buf.get_u8()),
-            z: byte_to_angle(buf.get_u8()),
-        };
+        let rotation =
+            Vector3f { x: byte_to_angle(buf.get_u8()), y: byte_to_angle(buf.get_u8()), z: byte_to_angle(buf.get_u8()) };
 
-        Ok(Self {
-            runtime_entity_id,
-            position,
-            rotation,
-            on_ground,
-            teleported,
-            force_move,
-            force_completion,
-        })
+        Ok(Self { runtime_entity_id, position, rotation, on_ground, teleported, force_move, force_completion })
     }
 }
 
@@ -203,10 +188,7 @@ mod tests {
 
     #[test]
     fn test_v975_force_completion_wire_boundary() {
-        let packet = MoveEntityAbsolutePacket {
-            force_completion: true,
-            ..MoveEntityAbsolutePacket::default()
-        };
+        let packet = MoveEntityAbsolutePacket { force_completion: true, ..MoveEntityAbsolutePacket::default() };
 
         let mut pre_v975 = BytesMut::new();
         packet.serialize(&mut pre_v975, 944).unwrap();
@@ -221,11 +203,8 @@ mod tests {
 
     #[test]
     fn test_teleport() {
-        let packet = MoveEntityAbsolutePacket::teleport(
-            999,
-            Vector3f::new(0.0, 100.0, 0.0),
-            Vector3f::new(0.0, 90.0, 0.0),
-        );
+        let packet =
+            MoveEntityAbsolutePacket::teleport(999, Vector3f::new(0.0, 100.0, 0.0), Vector3f::new(0.0, 90.0, 0.0));
         assert_eq!(packet.runtime_entity_id, 999);
         assert!(packet.teleported);
         assert!(!packet.on_ground);

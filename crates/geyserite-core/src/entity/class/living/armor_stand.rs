@@ -131,7 +131,11 @@ impl ArmorStandEntity {
     }
 
     fn java_scale(&self) -> f32 {
-        if self.is_small.get() { 0.5 } else { 1.0 }
+        if self.is_small.get() {
+            0.5
+        } else {
+            1.0
+        }
     }
 
     pub fn set_armor_stand_flags(&self, cx: Cx, flags: i8) {

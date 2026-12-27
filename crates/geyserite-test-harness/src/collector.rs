@@ -98,7 +98,11 @@ impl Collected {
                 for of_resource in ExportMetricsServiceRequest::decode(body)?.resource_metrics {
                     self.resource = attributes(of_resource.resource.context("no resource")?.attributes)?;
                     for metric in of_resource.scope_metrics.into_iter().flat_map(|scope| scope.metrics) {
-                        ensure!(!metric.unit.is_empty() && !metric.description.is_empty(), "{} is not described", metric.name);
+                        ensure!(
+                            !metric.unit.is_empty() && !metric.description.is_empty(),
+                            "{} is not described",
+                            metric.name
+                        );
                         self.add_metric(&metric.name, metric.data.context("a metric without data")?)?;
                     }
                 }
@@ -270,7 +274,9 @@ impl Collector {
                 sleep(Duration::from_millis(20)).await;
             }
         });
-        found.await.with_context(|| format!("the collector waits for {what}, but only has {:#?}", self.collected().points))?
+        found
+            .await
+            .with_context(|| format!("the collector waits for {what}, but only has {:#?}", self.collected().points))?
     }
 }
 
@@ -336,7 +342,9 @@ async fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
         // The messages for all three signals are the same
         let partial_success = match shared.rejects.load(Ordering::Relaxed) as i64 {
             0 => None,
-            rejected_spans => Some(ExportTracePartialSuccess { rejected_spans, error_message: "They are too old".into() }),
+            rejected_spans => {
+                Some(ExportTracePartialSuccess { rejected_spans, error_message: "They are too old".into() })
+            }
         };
         let body = ExportTraceServiceResponse { partial_success }.encode_to_vec();
         let head = format!("HTTP/1.1 {answer} Answer\r\nContent-Length: {}\r\n\r\n", body.len());

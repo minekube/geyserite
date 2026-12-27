@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    ContainerOpenPacket, ContainerType, InventoryContentPacket, InventorySlotPacket, ItemData,
-    UpdateBlockFlag, UpdateBlockPacket,
+    ContainerOpenPacket, ContainerType, InventoryContentPacket, InventorySlotPacket, ItemData, UpdateBlockFlag,
+    UpdateBlockPacket,
 };
 
 use super::base::{SlotTranslator, WindowSlot};
@@ -86,16 +86,11 @@ pub(crate) fn unusable_space_block(session: &GeyserSession, description: &str) -
         .unwrap_or_else(|| "minecraft:barrier".to_string());
     let definition = mappings.get_bedrock_definition(&configured).unwrap_or_else(|| {
         tracing::error!("Invalid value {configured}. Resorting to barrier block.");
-        mappings
-            .get_bedrock_definition("minecraft:barrier")
-            .expect("the barrier exists in every Bedrock version")
+        mappings.get_bedrock_definition("minecraft:barrier").expect("the barrier exists in every Bedrock version")
     });
 
     let text = |value: String| nbtx::Value::String(value);
-    let name = format!(
-        "§r{}",
-        GeyserLocale::get_locale_string_log("geyser.inventory.unusable_item.name")
-    );
+    let name = format!("§r{}", GeyserLocale::get_locale_string_log("geyser.inventory.unusable_item.name"));
     let lore = format!("§r§5{}", GeyserLocale::get_locale_string_log(description));
     let display = nbtx::Value::Compound(HashMap::from([
         ("Name".to_string(), text(name)),
@@ -201,9 +196,7 @@ impl SlotTranslator for PlayerInventoryTranslator {
     }
 
     fn bedrock_slot_to_java(&self, container: ContainerSlotType, slot: i32) -> i32 {
-        use ContainerSlotType::{
-            Armor, CraftingInput, CreatedOutput, Hotbar, HotbarAndInventory, Inventory, Offhand,
-        };
+        use ContainerSlotType::{Armor, CraftingInput, CreatedOutput, Hotbar, HotbarAndInventory, Inventory, Offhand};
         match (container, slot) {
             (HotbarAndInventory | Hotbar | Inventory, 0..=8) => slot + 36,
             (Armor, 0..=3) => slot + 5,
@@ -260,8 +253,7 @@ mod tests {
     fn a_requested_slot_is_the_one_that_was_shown() {
         for slot in 1..SIZE {
             let shown = PlayerInventoryTranslator.java_slot_to_bedrock_container(slot);
-            let requested =
-                PlayerInventoryTranslator.bedrock_slot_to_java(shown.container, shown.slot);
+            let requested = PlayerInventoryTranslator.bedrock_slot_to_java(shown.container, shown.slot);
             assert_eq!(requested, slot);
         }
     }

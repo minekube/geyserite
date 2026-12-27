@@ -7,9 +7,9 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::error::Result;
 use crate::packet::{
-    by_ordinal, known, read_byte_array, read_count, read_enum, read_key, read_list_max,
-    read_nullable, read_string, read_string_max, read_uuid, read_varint, read_varlong, rest,
-    write_bool, write_list, write_nullable, write_string, write_varint, write_varlong,
+    by_ordinal, known, read_byte_array, read_count, read_enum, read_key, read_list_max, read_nullable, read_string,
+    read_string_max, read_uuid, read_varint, read_varlong, rest, write_bool, write_list, write_nullable, write_string,
+    write_varint, write_varlong,
 };
 use crate::packets::clientbound::{read_ordinal, BlockPos};
 
@@ -34,9 +34,7 @@ impl ServerboundKeepAlivePacket {
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "KeepAlive packet too short".to_string(),
-            ));
+            return Err(crate::error::JavaProtocolError::Decoding("KeepAlive packet too short".to_string()));
         }
         Ok(Self { id: buf.try_get_i64()? })
     }
@@ -64,9 +62,7 @@ impl ServerboundPongPacket {
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 4 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "Pong packet too short".to_string(),
-            ));
+            return Err(crate::error::JavaProtocolError::Decoding("Pong packet too short".to_string()));
         }
         Ok(Self { id: buf.try_get_i32()? })
     }
@@ -266,7 +262,11 @@ pub enum Hand {
 impl Hand {
     /// Java takes unknown ids as the main hand
     fn by_id(id: i32) -> Self {
-        if id == Self::OffHand as i32 { Self::OffHand } else { Self::MainHand }
+        if id == Self::OffHand as i32 {
+            Self::OffHand
+        } else {
+            Self::MainHand
+        }
     }
 }
 
@@ -515,14 +515,7 @@ impl ServerboundMoveVehiclePacket {
     pub const PACKET_ID: i32 = 0x22; // 1.21.4
 
     pub fn new(x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            yaw,
-            pitch,
-            on_ground,
-        }
+        Self { x, y, z, yaw, pitch, on_ground }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -556,10 +549,7 @@ impl ServerboundPaddleBoatPacket {
     pub const PACKET_ID: i32 = 0x23; // 1.21.4
 
     pub fn new(right_paddle_turning: bool, left_paddle_turning: bool) -> Self {
-        Self {
-            right_paddle_turning,
-            left_paddle_turning,
-        }
+        Self { right_paddle_turning, left_paddle_turning }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -673,7 +663,18 @@ pub enum PlayerState {
 
 impl PlayerState {
     fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::LeaveBed, Self::StartSprinting, Self::StopSprinting, Self::StartHorseJump, Self::StopHorseJump, Self::OpenVehicleInventory, Self::StartElytraFlying])
+        by_ordinal(
+            id,
+            &[
+                Self::LeaveBed,
+                Self::StartSprinting,
+                Self::StopSprinting,
+                Self::StartHorseJump,
+                Self::StopHorseJump,
+                Self::OpenVehicleInventory,
+                Self::StartElytraFlying,
+            ],
+        )
     }
 }
 
@@ -695,19 +696,11 @@ impl ServerboundPlayerCommandPacket {
     pub const PACKET_ID: i32 = 0x2A; // ID 42 in game state registry
 
     pub fn new(entity_id: i32, action: PlayerState) -> Self {
-        Self {
-            entity_id,
-            action,
-            data: 0,
-        }
+        Self { entity_id, action, data: 0 }
     }
 
     pub fn with_data(entity_id: i32, action: PlayerState, data: i32) -> Self {
-        Self {
-            entity_id,
-            action,
-            data,
-        }
+        Self { entity_id, action, data }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -784,22 +777,12 @@ impl ServerboundInteractPacket {
     /// also defaults `location` to zero, matching this codebase's pre-775 behavior for plain
     /// (non-`INTERACT_AT`) interactions.
     pub fn interact(entity_id: i32, hand: Hand, sneaking: bool) -> Self {
-        Self {
-            entity_id,
-            hand,
-            location: (0.0, 0.0, 0.0),
-            sneaking,
-        }
+        Self { entity_id, hand, location: (0.0, 0.0, 0.0), sneaking }
     }
 
     /// Create an interact packet with an explicit target location (the old `INTERACT_AT` case).
     pub fn interact_at(entity_id: i32, x: f64, y: f64, z: f64, hand: Hand, sneaking: bool) -> Self {
-        Self {
-            entity_id,
-            hand,
-            location: (x, y, z),
-            sneaking,
-        }
+        Self { entity_id, hand, location: (x, y, z), sneaking }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -855,14 +838,7 @@ impl ServerboundPlayerActionPacket {
     pub const PACKET_ID: i32 = 0x29; // Protocol 774 (1.21.11)
 
     pub fn new(status: PlayerActionStatus, x: i32, y: i32, z: i32, face: Direction, sequence: i32) -> Self {
-        Self {
-            status,
-            x,
-            y,
-            z,
-            face,
-            sequence,
-        }
+        Self { status, x, y, z, face, sequence }
     }
 
     /// Create a start digging packet
@@ -933,19 +909,7 @@ impl ServerboundUseItemOnPacket {
         world_border_hit: bool,
         sequence: i32,
     ) -> Self {
-        Self {
-            hand,
-            x,
-            y,
-            z,
-            face,
-            cursor_x,
-            cursor_y,
-            cursor_z,
-            inside_block,
-            world_border_hit,
-            sequence,
-        }
+        Self { hand, x, y, z, face, cursor_x, cursor_y, cursor_z, inside_block, world_border_hit, sequence }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -984,12 +948,7 @@ impl ServerboundUseItemPacket {
     pub const PACKET_ID: i32 = 0x43; // ID 67 in game state registry
 
     pub fn new(hand: Hand, sequence: i32, yaw: f32, pitch: f32) -> Self {
-        Self {
-            hand,
-            sequence,
-            yaw,
-            pitch,
-        }
+        Self { hand, sequence, yaw, pitch }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1023,12 +982,7 @@ impl ServerboundPickItemFromBlockPacket {
     pub const PACKET_ID: i32 = 0x24; // ID 36 in game state registry
 
     pub fn new(x: i32, y: i32, z: i32, include_data: bool) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            include_data,
-        }
+        Self { x, y, z, include_data }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1056,10 +1010,7 @@ impl ServerboundPickItemFromEntityPacket {
     pub const PACKET_ID: i32 = 0x25; // ID 37 in game state registry
 
     pub fn new(entity_id: i32, include_data: bool) -> Self {
-        Self {
-            entity_id,
-            include_data,
-        }
+        Self { entity_id, include_data }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1140,11 +1091,7 @@ impl ServerboundContainerSlotStateChangedPacket {
     pub const PACKET_ID: i32 = 0x14; // ID 20 in game state registry
 
     pub fn new(slot_id: i32, container_id: i32, new_state: bool) -> Self {
-        Self {
-            slot_id,
-            container_id,
-            new_state,
-        }
+        Self { slot_id, container_id, new_state }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1226,10 +1173,7 @@ impl ServerboundContainerButtonClickPacket {
     pub const PACKET_ID: i32 = 0x11; // ID 17 in game state registry
 
     pub fn new(container_id: i32, button_id: i32) -> Self {
-        Self {
-            container_id,
-            button_id,
-        }
+        Self { container_id, button_id }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1325,16 +1269,7 @@ impl ServerboundSetCommandBlockPacket {
         conditional: bool,
         automatic: bool,
     ) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            command,
-            mode,
-            track_output,
-            conditional,
-            automatic,
-        }
+        Self { x, y, z, command, mode, track_output, conditional, automatic }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1377,10 +1312,7 @@ impl ServerboundSetBeaconPacket {
     pub const PACKET_ID: i32 = 0x35;
 
     pub fn new(primary_effect: Option<i32>, secondary_effect: Option<i32>) -> Self {
-        Self {
-            primary_effect,
-            secondary_effect,
-        }
+        Self { primary_effect, secondary_effect }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1425,11 +1357,7 @@ impl ServerboundSetCommandMinecartPacket {
     pub const PACKET_ID: i32 = 0x38;
 
     pub fn new(entity_id: i32, command: String, track_output: bool) -> Self {
-        Self {
-            entity_id,
-            command,
-            track_output,
-        }
+        Self { entity_id, command, track_output }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1501,13 +1429,7 @@ impl ServerboundSignUpdatePacket {
     pub const PACKET_ID: i32 = 0x3E;
 
     pub fn new(x: i32, y: i32, z: i32, is_front_text: bool, lines: [String; 4]) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            is_front_text,
-            lines,
-        }
+        Self { x, y, z, is_front_text, lines }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1611,18 +1533,7 @@ impl ServerboundSetJigsawBlockPacket {
         selection_priority: i32,
         placement_priority: i32,
     ) -> Self {
-        Self {
-            x,
-            y,
-            z,
-            name,
-            target,
-            pool,
-            final_state,
-            joint_type,
-            selection_priority,
-            placement_priority,
-        }
+        Self { x, y, z, name, target, pool, final_state, joint_type, selection_priority, placement_priority }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -1712,8 +1623,7 @@ pub enum JavaStructureRotation {
 impl JavaStructureRotation {
     /// Like in Java, every id is a rotation
     fn from_id(id: i32) -> Self {
-        [Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90]
-            [id.rem_euclid(4) as usize]
+        [Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90][id.rem_euclid(4) as usize]
     }
 }
 
@@ -1988,10 +1898,7 @@ impl ServerboundCustomQueryAnswerPacket {
 
     /// Create a null response (standard for vanilla-compatible response)
     pub fn null_response(message_id: i32) -> Self {
-        Self {
-            message_id,
-            data: None,
-        }
+        Self { message_id, data: None }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -2067,12 +1974,7 @@ pub struct HashedStack {
 impl HashedStack {
     /// A stack with no data component patch (matches vanilla's un-patched item stacks).
     pub fn unpatched(item_id: i32, count: i32) -> Self {
-        Self {
-            item_id,
-            count,
-            added_components: Vec::new(),
-            removed_components: Vec::new(),
-        }
+        Self { item_id, count, added_components: Vec::new(), removed_components: Vec::new() }
     }
 
     fn read(buf: &mut Bytes) -> Result<Self> {
@@ -2093,12 +1995,7 @@ impl HashedStack {
             removed_components.push(read_varint(buf)?);
         }
 
-        Ok(Self {
-            item_id,
-            count,
-            added_components,
-            removed_components,
-        })
+        Ok(Self { item_id, count, added_components, removed_components })
     }
 
     fn write(&self, buf: &mut BytesMut) {
@@ -2208,11 +2105,8 @@ impl ServerboundContainerClickPacket {
         buf.put_i16(self.slot);
 
         // Action param - for DROP_ITEM, param is mod 2
-        let param = if self.action_type == ContainerActionType::DropItem {
-            self.action_param % 2
-        } else {
-            self.action_param
-        };
+        let param =
+            if self.action_type == ContainerActionType::DropItem { self.action_param % 2 } else { self.action_param };
         buf.put_u8(param);
         buf.put_u8(self.action_type as u8);
 
@@ -2289,10 +2183,7 @@ impl ServerboundCustomPayloadPacket {
         // Write string bytes
         data.extend_from_slice(brand.as_bytes());
 
-        Self {
-            channel: "minecraft:brand".to_string(),
-            data,
-        }
+        Self { channel: "minecraft:brand".to_string(), data }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -2323,10 +2214,7 @@ impl ServerboundSelectBundleItemPacket {
     pub const PACKET_ID: i32 = 0x03; // 1.21.4 (third serverbound packet in game state)
 
     pub fn new(slot_id: i32, selected_item_index: i32) -> Self {
-        Self {
-            slot_id,
-            selected_item_index,
-        }
+        Self { slot_id, selected_item_index }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
@@ -2358,7 +2246,19 @@ pub enum ResourcePackResponseStatus {
 
 impl ResourcePackResponseStatus {
     fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::SuccessfullyLoaded, Self::Declined, Self::FailedDownload, Self::Accepted, Self::Downloaded, Self::InvalidUrl, Self::FailedReload, Self::Discarded])
+        by_ordinal(
+            id,
+            &[
+                Self::SuccessfullyLoaded,
+                Self::Declined,
+                Self::FailedDownload,
+                Self::Accepted,
+                Self::Downloaded,
+                Self::InvalidUrl,
+                Self::FailedReload,
+                Self::Discarded,
+            ],
+        )
     }
 }
 
@@ -2432,11 +2332,7 @@ impl ServerboundRecipeBookChangeSettingsPacket {
     pub const PACKET_ID: i32 = 0x2F;
 
     pub fn new(book_type: CraftingBookStateType, book_open: bool, filter_active: bool) -> Self {
-        Self {
-            book_type,
-            book_open,
-            filter_active,
-        }
+        Self { book_type, book_open, filter_active }
     }
 
     /// Create a crafting recipe book settings packet
@@ -2524,24 +2420,8 @@ impl ServerboundPlayerInputPacket {
     const FLAG_SHIFT: u8 = 0x20;
     const FLAG_SPRINT: u8 = 0x40;
 
-    pub fn new(
-        forward: bool,
-        backward: bool,
-        left: bool,
-        right: bool,
-        jump: bool,
-        shift: bool,
-        sprint: bool,
-    ) -> Self {
-        Self {
-            forward,
-            backward,
-            left,
-            right,
-            jump,
-            shift,
-            sprint,
-        }
+    pub fn new(forward: bool, backward: bool, left: bool, right: bool, jump: bool, shift: bool, sprint: bool) -> Self {
+        Self { forward, backward, left, right, jump, shift, sprint }
     }
 
     /// Create a packet with no input (all false)
@@ -2637,9 +2517,7 @@ impl ServerboundPlayerInputPacket {
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 1 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "PlayerInput packet too short".to_string(),
-            ));
+            return Err(crate::error::JavaProtocolError::Decoding("PlayerInput packet too short".to_string()));
         }
         Ok(Self::from_flags(buf.try_get_u8()?))
     }
@@ -2775,10 +2653,7 @@ impl MinecraftPacket for ServerboundSelectBundleItemPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            slot_id: read_varint(buf)?,
-            selected_item_index: read_varint(buf)?,
-        })
+        Ok(Self { slot_id: read_varint(buf)?, selected_item_index: read_varint(buf)? })
     }
 }
 
@@ -2865,9 +2740,7 @@ impl MinecraftPacket for ServerboundChunkBatchReceivedPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            desired_chunks_per_tick: buf.try_get_f32()?,
-        })
+        Ok(Self { desired_chunks_per_tick: buf.try_get_f32()? })
     }
 }
 
@@ -2951,10 +2824,7 @@ impl MinecraftPacket for ServerboundContainerButtonClickPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            container_id: read_varint(buf)?,
-            button_id: read_varint(buf)?,
-        })
+        Ok(Self { container_id: read_varint(buf)?, button_id: read_varint(buf)? })
     }
 }
 
@@ -2983,28 +2853,12 @@ impl MinecraftPacket for ServerboundContainerClickPacket {
         for _ in 0..changed_slot_count {
             let s = buf.try_get_i16()?;
             let present = buf.try_get_u8()? != 0;
-            let item = if present {
-                Some(HashedStack::read(buf)?)
-            } else {
-                None
-            };
+            let item = if present { Some(HashedStack::read(buf)?) } else { None };
             changed_slots.push((s, item));
         }
         let carried_present = buf.try_get_u8()? != 0;
-        let carried_item = if carried_present {
-            Some(HashedStack::read(buf)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            container_id,
-            state_id,
-            slot,
-            action_type,
-            action_param,
-            changed_slots,
-            carried_item,
-        })
+        let carried_item = if carried_present { Some(HashedStack::read(buf)?) } else { None };
+        Ok(Self { container_id, state_id, slot, action_type, action_param, changed_slots, carried_item })
     }
 }
 
@@ -3086,8 +2940,8 @@ mod container_click_hashed_stack_tests {
 #[cfg(test)]
 mod set_creative_mode_slot_tests {
     use super::*;
-    use crate::packets::clientbound::ItemStackJava;
     use crate::data::DataComponents;
+    use crate::packets::clientbound::ItemStackJava;
 
     /// Regression test: a non-empty item must round-trip per MCProtocolLib's
     /// `MinecraftTypes.writeOptionalItemStack`/`readOptionalItemStack` - count (VarInt) first,
@@ -3096,11 +2950,7 @@ mod set_creative_mode_slot_tests {
     fn round_trips_with_item() {
         let packet = ServerboundSetCreativeModeSlotPacket::new(
             36,
-            ItemStackJava {
-                item_id: 5,
-                count: 12,
-                data_components: DataComponents::new(),
-            },
+            ItemStackJava { item_id: 5, count: 12, data_components: DataComponents::new() },
         );
 
         let mut buf = BytesMut::new();
@@ -3140,9 +2990,7 @@ impl MinecraftPacket for ServerboundContainerClosePacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            container_id: read_varint(buf)?,
-        })
+        Ok(Self { container_id: read_varint(buf)? })
     }
 }
 
@@ -3151,11 +2999,7 @@ impl MinecraftPacket for ServerboundContainerSlotStateChangedPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            slot_id: read_varint(buf)?,
-            container_id: read_varint(buf)?,
-            new_state: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { slot_id: read_varint(buf)?, container_id: read_varint(buf)?, new_state: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -3202,11 +3046,7 @@ impl MinecraftPacket for ServerboundEditBookPacket {
             pages.push(read_string(buf)?);
         }
         let has_title = buf.try_get_u8()? != 0;
-        let title = if has_title {
-            Some(read_string(buf)?)
-        } else {
-            None
-        };
+        let title = if has_title { Some(read_string(buf)?) } else { None };
         Ok(Self { slot, pages, title })
     }
 }
@@ -3220,12 +3060,7 @@ impl MinecraftPacket for ServerboundInteractPacket {
         let hand = Hand::by_id(read_varint(buf)?);
         let location = crate::packets::clientbound::read_lp_vec3(buf)?;
         let sneaking = buf.try_get_u8()? != 0;
-        Ok(Self {
-            entity_id,
-            hand,
-            location,
-            sneaking,
-        })
+        Ok(Self { entity_id, hand, location, sneaking })
     }
 }
 
@@ -3355,8 +3190,7 @@ mod interact_attack_spectate_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded =
-            ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
+        let decoded = ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.entity_id, Some(123));
     }
 
@@ -3366,8 +3200,7 @@ mod interact_attack_spectate_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded =
-            ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
+        let decoded = ServerboundSpectatorActionPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.entity_id, None);
     }
 
@@ -3382,7 +3215,6 @@ mod interact_attack_spectate_tests {
         let raw = read_varint(&mut frozen).expect("should decode varint");
         assert_eq!(raw, 1);
     }
-
 }
 
 impl MinecraftPacket for ServerboundKeepAlivePacket {
@@ -3399,12 +3231,7 @@ impl MinecraftPacket for ServerboundMovePlayerPosPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            x: buf.try_get_f64()?,
-            y: buf.try_get_f64()?,
-            z: buf.try_get_f64()?,
-            flags: buf.try_get_u8()?,
-        })
+        Ok(Self { x: buf.try_get_f64()?, y: buf.try_get_f64()?, z: buf.try_get_f64()?, flags: buf.try_get_u8()? })
     }
 }
 
@@ -3429,11 +3256,7 @@ impl MinecraftPacket for ServerboundMovePlayerRotPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            yaw: buf.try_get_f32()?,
-            pitch: buf.try_get_f32()?,
-            flags: buf.try_get_u8()?,
-        })
+        Ok(Self { yaw: buf.try_get_f32()?, pitch: buf.try_get_f32()?, flags: buf.try_get_u8()? })
     }
 }
 
@@ -3467,9 +3290,7 @@ impl MinecraftPacket for ServerboundMovePlayerStatusOnlyPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            flags: buf.try_get_u8()?,
-        })
+        Ok(Self { flags: buf.try_get_u8()? })
     }
 }
 
@@ -3494,10 +3315,7 @@ impl MinecraftPacket for ServerboundPaddleBoatPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            right_paddle_turning: buf.try_get_u8()? != 0,
-            left_paddle_turning: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { right_paddle_turning: buf.try_get_u8()? != 0, left_paddle_turning: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -3508,12 +3326,7 @@ impl MinecraftPacket for ServerboundPickItemFromBlockPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
         let include_data = buf.try_get_u8()? != 0;
-        Ok(Self {
-            x,
-            y,
-            z,
-            include_data,
-        })
+        Ok(Self { x, y, z, include_data })
     }
 }
 
@@ -3522,10 +3335,7 @@ impl MinecraftPacket for ServerboundPickItemFromEntityPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            entity_id: read_varint(buf)?,
-            include_data: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { entity_id: read_varint(buf)?, include_data: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -3535,9 +3345,7 @@ impl MinecraftPacket for ServerboundPlayerAbilitiesPacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let flags = buf.try_get_u8()?;
-        Ok(Self {
-            flying: (flags & 0x02) != 0,
-        })
+        Ok(Self { flying: (flags & 0x02) != 0 })
     }
 }
 
@@ -3548,18 +3356,9 @@ impl MinecraftPacket for ServerboundPlayerActionPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let status = read_enum(buf, "player action", PlayerActionStatus::from_id)?;
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let face = known(buf.try_get_u8()?, "direction", |id| {
-            (id < 6).then(|| Direction::from_id(id.into()))
-        })?;
+        let face = known(buf.try_get_u8()?, "direction", |id| (id < 6).then(|| Direction::from_id(id.into())))?;
         let sequence = read_varint(buf)?;
-        Ok(Self {
-            status,
-            x,
-            y,
-            z,
-            face,
-            sequence,
-        })
+        Ok(Self { status, x, y, z, face, sequence })
     }
 }
 
@@ -3571,11 +3370,7 @@ impl MinecraftPacket for ServerboundPlayerCommandPacket {
         let entity_id = read_varint(buf)?;
         let action = read_enum(buf, "player state", PlayerState::from_id)?;
         let data = read_varint(buf)?;
-        Ok(Self {
-            entity_id,
-            action,
-            data,
-        })
+        Ok(Self { entity_id, action, data })
     }
 }
 
@@ -3615,11 +3410,7 @@ impl MinecraftPacket for ServerboundRecipeBookChangeSettingsPacket {
         let book_type = read_enum(buf, "crafting book", CraftingBookStateType::from_id)?;
         let book_open = buf.try_get_u8()? != 0;
         let filter_active = buf.try_get_u8()? != 0;
-        Ok(Self {
-            book_type,
-            book_open,
-            filter_active,
-        })
+        Ok(Self { book_type, book_open, filter_active })
     }
 }
 
@@ -3628,9 +3419,7 @@ impl MinecraftPacket for ServerboundRenameItemPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            name: read_string(buf)?,
-        })
+        Ok(Self { name: read_string(buf)? })
     }
 }
 
@@ -3650,9 +3439,7 @@ impl MinecraftPacket for ServerboundSelectTradePacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            slot: read_varint(buf)?,
-        })
+        Ok(Self { slot: read_varint(buf)? })
     }
 }
 
@@ -3662,21 +3449,10 @@ impl MinecraftPacket for ServerboundSetBeaconPacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let has_primary = buf.try_get_u8()? != 0;
-        let primary_effect = if has_primary {
-            Some(read_varint(buf)?)
-        } else {
-            None
-        };
+        let primary_effect = if has_primary { Some(read_varint(buf)?) } else { None };
         let has_secondary = buf.try_get_u8()? != 0;
-        let secondary_effect = if has_secondary {
-            Some(read_varint(buf)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            primary_effect,
-            secondary_effect,
-        })
+        let secondary_effect = if has_secondary { Some(read_varint(buf)?) } else { None };
+        Ok(Self { primary_effect, secondary_effect })
     }
 }
 
@@ -3685,9 +3461,7 @@ impl MinecraftPacket for ServerboundSetCarriedItemPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            slot: buf.try_get_i16()?,
-        })
+        Ok(Self { slot: buf.try_get_i16()? })
     }
 }
 
@@ -3703,16 +3477,7 @@ impl MinecraftPacket for ServerboundSetCommandBlockPacket {
         let track_output = (flags & 0x01) != 0;
         let conditional = (flags & 0x02) != 0;
         let automatic = (flags & 0x04) != 0;
-        Ok(Self {
-            x,
-            y,
-            z,
-            command,
-            mode,
-            track_output,
-            conditional,
-            automatic,
-        })
+        Ok(Self { x, y, z, command, mode, track_output, conditional, automatic })
     }
 }
 
@@ -3721,11 +3486,7 @@ impl MinecraftPacket for ServerboundSetCommandMinecartPacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            entity_id: read_varint(buf)?,
-            command: read_string(buf)?,
-            track_output: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { entity_id: read_varint(buf)?, command: read_string(buf)?, track_output: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -3813,13 +3574,7 @@ impl MinecraftPacket for ServerboundSignUpdatePacket {
         let mut line = || read_string_max(buf, Self::MAX_LINE_LENGTH);
         let lines = [line()?, line()?, line()?, line()?];
         let is_front_text = read_varint(buf)? == 1;
-        Ok(Self {
-            x,
-            y,
-            z,
-            is_front_text,
-            lines,
-        })
+        Ok(Self { x, y, z, is_front_text, lines })
     }
 }
 
@@ -3837,19 +3592,7 @@ impl MinecraftPacket for ServerboundUseItemOnPacket {
         let inside_block = buf.try_get_u8()? != 0;
         let world_border_hit = buf.try_get_u8()? != 0;
         let sequence = read_varint(buf)?;
-        Ok(Self {
-            hand,
-            x,
-            y,
-            z,
-            face,
-            cursor_x,
-            cursor_y,
-            cursor_z,
-            inside_block,
-            world_border_hit,
-            sequence,
-        })
+        Ok(Self { hand, x, y, z, face, cursor_x, cursor_y, cursor_z, inside_block, world_border_hit, sequence })
     }
 }
 
@@ -3862,12 +3605,7 @@ impl MinecraftPacket for ServerboundUseItemPacket {
         let sequence = read_varint(buf)?;
         let yaw = buf.try_get_f32()?;
         let pitch = buf.try_get_f32()?;
-        Ok(Self {
-            hand,
-            sequence,
-            yaw,
-            pitch,
-        })
+        Ok(Self { hand, sequence, yaw, pitch })
     }
 }
 
@@ -3943,24 +3681,19 @@ mod gamerule_packet_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded =
-            ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
+        let decoded = ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.action, ClientCommand::RequestGameRuleValues);
     }
 
     #[test]
     fn client_command_all_variants_round_trip() {
-        for action in [
-            ClientCommand::PerformRespawn,
-            ClientCommand::RequestStats,
-            ClientCommand::RequestGameRuleValues,
-        ] {
+        for action in [ClientCommand::PerformRespawn, ClientCommand::RequestStats, ClientCommand::RequestGameRuleValues]
+        {
             let packet = ServerboundClientCommandPacket::new(action);
             let mut buf = BytesMut::new();
             packet.serialize(&mut buf);
             let mut frozen: Bytes = buf.freeze();
-            let decoded =
-                ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
+            let decoded = ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
             assert_eq!(decoded.action, action);
         }
     }
@@ -3995,10 +3728,8 @@ mod gamerule_packet_tests {
         assert_eq!(
             encoded.as_ref(),
             [
-                0x06, b'm', b'a', b'r', b'k', b'e', b'r',
-                0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-                0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
-                0x00, 0x00, 0x00, 0x00, 0x00, 0xa5,
+                0x06, b'm', b'a', b'r', b'k', b'e', b'r', 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x11, 0x12,
+                0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa5,
             ]
         );
         let mut frozen = encoded.freeze();

@@ -45,27 +45,21 @@ pub struct GeyserCustomBlockStateBuilder {
 
 impl GeyserCustomBlockStateBuilder {
     pub fn new(block_data: Arc<GeyserCustomBlockData>) -> Self {
-        Self {
-            block_data,
-            properties: HashMap::new(),
-        }
+        Self { block_data, properties: HashMap::new() }
     }
 
     pub fn boolean_property(mut self, property_name: String, value: bool) -> Self {
-        self.properties
-            .insert(property_name, PropertyValue::Boolean(if value { 1 } else { 0 }));
+        self.properties.insert(property_name, PropertyValue::Boolean(if value { 1 } else { 0 }));
         self
     }
 
     pub fn int_property(mut self, property_name: String, value: i32) -> Self {
-        self.properties
-            .insert(property_name, PropertyValue::Integer(value));
+        self.properties.insert(property_name, PropertyValue::Integer(value));
         self
     }
 
     pub fn string_property(mut self, property_name: String, value: String) -> Self {
-        self.properties
-            .insert(property_name, PropertyValue::String(value));
+        self.properties.insert(property_name, PropertyValue::String(value));
         self
     }
 
@@ -86,16 +80,11 @@ impl GeyserCustomBlockStateBuilder {
                 .ok_or_else(|| format!("Unknown property: {property_name}"))?;
 
             if !property.values().contains(property_value) {
-                return Err(format!(
-                    "Invalid value: {property_value:?} for property: {property_name}"
-                ));
+                return Err(format!("Invalid value: {property_value:?} for property: {property_name}"));
             }
         }
 
-        Ok(GeyserCustomBlockState::new(
-            self.block_data,
-            self.properties,
-        ))
+        Ok(GeyserCustomBlockState::new(self.block_data, self.properties))
     }
 }
 
@@ -132,15 +121,27 @@ impl geyserite_api::block::custom::CustomBlockState for GeyserCustomBlockState {
 }
 
 impl geyserite_api::block::custom::CustomBlockStateBuilder for GeyserCustomBlockStateBuilder {
-    fn boolean_property(self: Box<Self>, property_name: &str, value: bool) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+    fn boolean_property(
+        self: Box<Self>,
+        property_name: &str,
+        value: bool,
+    ) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
         Box::new(GeyserCustomBlockStateBuilder::boolean_property(*self, property_name.to_string(), value))
     }
 
-    fn int_property(self: Box<Self>, property_name: &str, value: i32) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+    fn int_property(
+        self: Box<Self>,
+        property_name: &str,
+        value: i32,
+    ) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
         Box::new(GeyserCustomBlockStateBuilder::int_property(*self, property_name.to_string(), value))
     }
 
-    fn string_property(self: Box<Self>, property_name: &str, value: &str) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+    fn string_property(
+        self: Box<Self>,
+        property_name: &str,
+        value: &str,
+    ) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
         Box::new(GeyserCustomBlockStateBuilder::string_property(*self, property_name.to_string(), value.to_string()))
     }
 

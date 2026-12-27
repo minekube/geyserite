@@ -118,7 +118,10 @@ impl LoginPacketHandler {
         })
     }
 
-    pub(super) async fn handle_request_network_settings(&mut self, packet: RequestNetworkSettingsPacket) -> Result<(), PacketResult> {
+    pub(super) async fn handle_request_network_settings(
+        &mut self,
+        packet: RequestNetworkSettingsPacket,
+    ) -> Result<(), PacketResult> {
         let version = packet.protocol_version;
         // Also for a client that isn't supported, or it doesn't understand why it has to leave
         self.session.upstream().write().set_protocol_version(version);
@@ -202,7 +205,10 @@ impl LoginPacketHandler {
         let broken = |error: &dyn std::fmt::Display| LoginError::Broken(error.to_string());
         let handshake = create_encryption_handshake(&public_key).map_err(|error| broken(&error))?;
         session
-            .send_handshake_and_enable_encryption(&ServerToClientHandshakePacket::new(handshake.jwt), handshake.encryption_key)
+            .send_handshake_and_enable_encryption(
+                &ServerToClientHandshakePacket::new(handshake.jwt),
+                handshake.encryption_key,
+            )
             .await
             .map_err(|error| broken(&error))?;
         self.stage = Stage::Handshake;
@@ -250,7 +256,8 @@ fn outdated_message(client_version: i32) -> String {
     if VersionCheckUtils::latest_bedrock_release() == Some(client_version) {
         // A longer message would be cut off on smaller screens
         message.push('\n');
-        message += &GeyserLocale::get_locale_string_log_args("geyser.version.new.on_disconnect", &[GEYSER_DOWNLOAD_LOCATION]);
+        message +=
+            &GeyserLocale::get_locale_string_log_args("geyser.version.new.on_disconnect", &[GEYSER_DOWNLOAD_LOCATION]);
     }
     message
 }
@@ -395,18 +402,18 @@ mod tests {
 
     #[tokio::test]
     async fn only_the_request_for_network_settings_comes_first() {
-        for id in [LoginPacket::packet_id(), ClientToServerHandshakePacket::packet_id(), COMMAND_REQUEST, LOADING_SCREEN] {
+        for id in
+            [LoginPacket::packet_id(), ClientToServerHandshakePacket::packet_id(), COMMAND_REQUEST, LOADING_SCREEN]
+        {
             Client::new(true).await.assert_disconnected_by(id).await;
         }
     }
 
     #[tokio::test]
     async fn only_a_login_follows_the_network_settings() {
-        for id in [
-            RequestNetworkSettingsPacket::packet_id(),
-            ClientToServerHandshakePacket::packet_id(),
-            COMMAND_REQUEST,
-        ] {
+        for id in
+            [RequestNetworkSettingsPacket::packet_id(), ClientToServerHandshakePacket::packet_id(), COMMAND_REQUEST]
+        {
             let mut client = Client::new(true).await;
             client.request_network_settings().await;
             client.assert_disconnected_by(id).await;

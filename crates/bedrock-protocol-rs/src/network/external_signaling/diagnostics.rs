@@ -240,12 +240,7 @@ impl Host {
     }
 
     /// Makes sure that a check runs once, and that there is room.
-    fn begin(
-        self: &Arc<Self>,
-        admission: &Admission,
-        purpose: &Purpose,
-        source: SocketAddr,
-    ) -> Result<Place, String> {
+    fn begin(self: &Arc<Self>, admission: &Admission, purpose: &Purpose, source: SocketAddr) -> Result<Place, String> {
         let now = unix_millis();
         let claims = &admission.claims;
         let has_room = self.has_room();
@@ -379,7 +374,11 @@ impl Check {
 
     /// What it means that the other side is gone.
     fn gone(&self) -> &'static str {
-        if self.echoed.is_some() { "pong_sent" } else { "transport_failed" }
+        if self.echoed.is_some() {
+            "pong_sent"
+        } else {
+            "transport_failed"
+        }
     }
 
     async fn drain(&mut self) -> Result<Instant, &'static str> {
@@ -443,9 +442,8 @@ impl Check {
             return Ok(());
         };
         let pong = [&FRAME_START[..], &[PONG, 0], &self.attempt, &value].concat();
-        let sent = self.wire.rtc.channel(reliable).is_some_and(|mut channel| {
-            matches!(channel.write(true, &pong), Ok(true))
-        });
+        let sent =
+            self.wire.rtc.channel(reliable).is_some_and(|mut channel| matches!(channel.write(true, &pong), Ok(true)));
         if !sent {
             return Err("invalid_ping");
         }
@@ -539,8 +537,8 @@ mod tests {
     use tokio::time::timeout;
 
     use super::super::admission::{audience, AdmissionKey, AdmissionKeys};
-    use super::super::profile::Versions;
     use super::super::issuing::{answering_with, TestKey};
+    use super::super::profile::Versions;
     use super::super::testing::{assisted_join, fixture, Arrivals};
     use super::*;
     use crate::network::nethernet::tests::{eventually, Dialer, Player, SOON};
@@ -585,7 +583,11 @@ mod tests {
 
     fn bracketed(arrivals: &Arrivals) -> String {
         let own = arrivals.host.mux.hosts()[0].ip();
-        if own.is_ipv6() { format!("[{own}]") } else { own.to_string() }
+        if own.is_ipv6() {
+            format!("[{own}]")
+        } else {
+            own.to_string()
+        }
     }
 
     fn active(arrivals: &Arrivals) -> usize {
@@ -731,7 +733,9 @@ mod tests {
             assert_eq!(purpose.offer_digest[..], Sha256::digest(named("offer"))[..]);
             let assisted = claims["profile"] == 2;
             match purpose.target {
-                Target::Endpoint(endpoint) => assert_eq!(endpoint.port(), claims["targetPort"].as_u64().unwrap() as u16),
+                Target::Endpoint(endpoint) => {
+                    assert_eq!(endpoint.port(), claims["targetPort"].as_u64().unwrap() as u16)
+                }
                 Target::Assisted(family) => assert_eq!(family, purpose.family),
             }
             assert_eq!(matches!(purpose.target, Target::Assisted(_)), assisted);

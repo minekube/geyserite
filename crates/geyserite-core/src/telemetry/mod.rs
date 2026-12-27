@@ -149,7 +149,9 @@ impl Player {
         match allowed {
             PlayerIdentity::None => Self::Unnamed,
             // Nobody has one before the Java server says so
-            PlayerIdentity::Uuid => Some(session.player_uuid()).filter(|uuid| !uuid.is_nil()).map_or(Self::Unnamed, Self::Uuid),
+            PlayerIdentity::Uuid => {
+                Some(session.player_uuid()).filter(|uuid| !uuid.is_nil()).map_or(Self::Unnamed, Self::Uuid)
+            }
             // Without the validation of logins it can be anything
             PlayerIdentity::Name => Self::Name(session.bedrock_username().chars().take(LONGEST_NAME).collect()),
         }

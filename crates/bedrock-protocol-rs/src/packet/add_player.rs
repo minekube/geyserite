@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::packet::add_entity::{EntityProperties, PassengerOfBlockArguments};
 use crate::packet::player_list::BUILD_PLATFORM_UNKNOWN;
-use crate::packet::start_game::GameType;
 use crate::packet::set_entity_link::EntityLinkData;
+use crate::packet::start_game::GameType;
 use crate::packet::update_abilities::UpdateAbilitiesPacket;
 use crate::types::{EntityDataMap, ItemData};
 

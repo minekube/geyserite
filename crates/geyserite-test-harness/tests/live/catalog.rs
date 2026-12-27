@@ -68,7 +68,8 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                 let after = live.inventory_when(&client, |after| not_moved(&before, after).is_empty()).await?;
                 let wrong = not_moved(&before, &after);
                 ensure!(wrong.is_empty(), "moved in {mode}: {}", wrong.join("\n"));
-                let names: Vec<_> = corrected(live, &client, since).await?.iter().map(|slot| &*items[slot % HALF].id).collect();
+                let names: Vec<_> =
+                    corrected(live, &client, since).await?.iter().map(|slot| &*items[slot % HALF].id).collect();
                 ensure!(names.is_empty(), "the server corrects these after a move in {mode}: {}", names.join(", "));
             }
             live.command(&format!("gamemode survival {player}")).await?;
@@ -95,7 +96,10 @@ async fn move_at_once(client: &Client, from: Slot, to: Slot) -> Result<()> {
 /// The items that are not the same in the other half of the inventory
 fn not_moved(before: &BTreeMap<usize, String>, after: &BTreeMap<usize, String>) -> Vec<String> {
     let moved = before.iter().map(|(slot, item)| (item, after.get(&((slot + HALF) % (2 * HALF)))));
-    moved.filter(|(item, moved)| *moved != Some(*item)).map(|(item, moved)| format!("{item} became {moved:?}")).collect()
+    moved
+        .filter(|(item, moved)| *moved != Some(*item))
+        .map(|(item, moved)| format!("{item} became {moved:?}"))
+        .collect()
 }
 
 /// The slots that the server sends again, because it disagrees about what is in them
@@ -131,16 +135,31 @@ pub async fn every_item(live: &Live) -> Result<()> {
 
 /// Items as commands name them, with what the client gets
 const COMPONENTS: &[(&str, &str)] = &[
-    (r#"stone[custom_name={"text":"Name","color":"gold"},lore=["one",{"text":"two","italic":false}]]"#, r#"minecraft:stone {display:{Lore:["one","§r§5two"],Name:"§6Name"}}"#),
-    (r#"diamond_sword[damage=100,enchantments={"minecraft:sharpness":5,"minecraft:looting":3},unbreakable={}]"#, r#"minecraft:diamond_sword {Damage:100,Unbreakable:1b,display:{Lore:["§r§9Unbreakable"]},ench:[{id:9s,lvl:5s},{id:14s,lvl:3s}]}"#),
-    (r#"enchanted_book[stored_enchantments={"minecraft:mending":1}]"#, r#"minecraft:enchanted_book {ench:[{id:26s,lvl:1s}]}"#),
+    (
+        r#"stone[custom_name={"text":"Name","color":"gold"},lore=["one",{"text":"two","italic":false}]]"#,
+        r#"minecraft:stone {display:{Lore:["one","§r§5two"],Name:"§6Name"}}"#,
+    ),
+    (
+        r#"diamond_sword[damage=100,enchantments={"minecraft:sharpness":5,"minecraft:looting":3},unbreakable={}]"#,
+        r#"minecraft:diamond_sword {Damage:100,Unbreakable:1b,display:{Lore:["§r§9Unbreakable"]},ench:[{id:9s,lvl:5s},{id:14s,lvl:3s}]}"#,
+    ),
+    (
+        r#"enchanted_book[stored_enchantments={"minecraft:mending":1}]"#,
+        r#"minecraft:enchanted_book {ench:[{id:26s,lvl:1s}]}"#,
+    ),
     (
         r#"stick[custom_data={plugin:{id:7L,list:[1b,2b],name:"x"}},item_model="minecraft:diamond",custom_model_data={floats:[1.5f],strings:["a"]}]"#,
         r#"minecraft:stick"#,
     ),
     (r#"leather_chestplate[dyed_color=1193046]"#, r#"minecraft:leather_chestplate {Damage:0,customColor:1193046}"#),
-    (r#"diamond_chestplate[trim={material:"minecraft:gold",pattern:"minecraft:coast"}]"#, r#"minecraft:diamond_chestplate {Damage:0,Trim:{Material:"gold",Pattern:"coast"}}"#),
-    (r#"writable_book[writable_book_content={pages:["first","second"]}]"#, r#"minecraft:writable_book {pages:[{photoname:"",text:"§rfirst"},{photoname:"",text:"§rsecond"}]}"#),
+    (
+        r#"diamond_chestplate[trim={material:"minecraft:gold",pattern:"minecraft:coast"}]"#,
+        r#"minecraft:diamond_chestplate {Damage:0,Trim:{Material:"gold",Pattern:"coast"}}"#,
+    ),
+    (
+        r#"writable_book[writable_book_content={pages:["first","second"]}]"#,
+        r#"minecraft:writable_book {pages:[{photoname:"",text:"§rfirst"},{photoname:"",text:"§rsecond"}]}"#,
+    ),
     (
         r#"written_book[written_book_content={title:"Title",author:"Somebody",generation:1,pages:["one",{"text":"two","color":"red"}]}]"#,
         r#"minecraft:written_book {author:"Somebody",display:{Name:"§r§fTitle"},generation:1,pages:[{photoname:"",text:"§rone"},{photoname:"",text:"§r§ctwo"}],title:"Title"}"#,
@@ -149,33 +168,75 @@ const COMPONENTS: &[(&str, &str)] = &[
         r#"firework_rocket[fireworks={flight_duration:3b,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;14602026],has_trail:1b,has_twinkle:1b}]}]"#,
         r#"minecraft:firework_rocket {Fireworks:{Explosions:[{FireworkColor:[1]b,FireworkFade:[11]b,FireworkFlicker:1b,FireworkTrail:1b,FireworkType:2b}],Flight:3b},display:{Lore:["{\"rawtext\":[{\"translate\":\"§r\"},{\"translate\":\"item.fireworks.flight\"},{\"translate\":\" 3\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.type.2\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.red\"},{\"translate\":\" \"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.fadeTo\"},{\"translate\":\" \"},{\"translate\":\"item.fireworksCharge.yellow\"},{\"translate\":\" \"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.trail\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.flicker\"}]}"]}}"#,
     ),
-    (r#"firework_star[firework_explosion={shape:"creeper",colors:[I;11743532,4312372]}]"#, r#"minecraft:firework_star {FireworksItem:{FireworkColor:[1, 10]b,FireworkFade:[]b,FireworkFlicker:0b,FireworkTrail:0b,FireworkType:3b},customColor:8027952}"#),
-    (r#"bundle[bundle_contents=[{id:"minecraft:apple",count:3},{id:"minecraft:stick",count:2}]]"#, r#"minecraft:bundle {bundle_id:0}"#),
+    (
+        r#"firework_star[firework_explosion={shape:"creeper",colors:[I;11743532,4312372]}]"#,
+        r#"minecraft:firework_star {FireworksItem:{FireworkColor:[1, 10]b,FireworkFade:[]b,FireworkFlicker:0b,FireworkTrail:0b,FireworkType:3b},customColor:8027952}"#,
+    ),
+    (
+        r#"bundle[bundle_contents=[{id:"minecraft:apple",count:3},{id:"minecraft:stick",count:2}]]"#,
+        r#"minecraft:bundle {bundle_id:0}"#,
+    ),
     (r#"filled_map[map_id=3]"#, r#"minecraft:filled_map {map_display_players:1b,map_name_index:3,map_uuid:3L}"#),
     (r#"potion[potion_contents={potion:"minecraft:strong_healing"}]"#, r#"minecraft:potion damage 22"#),
     (
         r#"splash_potion[potion_contents={custom_color:255,custom_effects:[{id:"minecraft:speed",duration:200,amplifier:1b}]}]"#,
         r#"minecraft:splash_potion {display:{Name:"§r§fSplash Uncraftable Potion\n§r§9Speed II (00:10)"}}"#,
     ),
-    (r#"tipped_arrow[potion_contents={potion:"minecraft:poison"}] 5"#, r#"minecraft:arrow damage 26 x5 {display:{Name:"§r§fTipped Arrow"}}"#),
-    (r#"suspicious_stew[suspicious_stew_effects=[{id:"minecraft:blindness",duration:100}]]"#, r#"minecraft:suspicious_stew"#),
-    (r#"white_banner[banner_patterns=[{pattern:"minecraft:creeper",color:"red"}]]"#, r#"minecraft:banner damage 15 {Patterns:[{Color:1,Pattern:"cre"}]}"#),
-    (r#"shield[base_color="blue",banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]"#, r#"minecraft:shield {Base:4,Damage:0,Patterns:[{Color:15,Pattern:"cr"}]}"#),
-    (r#"shulker_box[container=[{slot:2,item:{id:"minecraft:apple",count:3}}]]"#, r#"minecraft:undyed_shulker_box {Items:[{Count:3b,Damage:0s,Name:"minecraft:apple",Slot:2b,WasPickedUp:0b}]}"#),
+    (
+        r#"tipped_arrow[potion_contents={potion:"minecraft:poison"}] 5"#,
+        r#"minecraft:arrow damage 26 x5 {display:{Name:"§r§fTipped Arrow"}}"#,
+    ),
+    (
+        r#"suspicious_stew[suspicious_stew_effects=[{id:"minecraft:blindness",duration:100}]]"#,
+        r#"minecraft:suspicious_stew"#,
+    ),
+    (
+        r#"white_banner[banner_patterns=[{pattern:"minecraft:creeper",color:"red"}]]"#,
+        r#"minecraft:banner damage 15 {Patterns:[{Color:1,Pattern:"cre"}]}"#,
+    ),
+    (
+        r#"shield[base_color="blue",banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]"#,
+        r#"minecraft:shield {Base:4,Damage:0,Patterns:[{Color:15,Pattern:"cr"}]}"#,
+    ),
+    (
+        r#"shulker_box[container=[{slot:2,item:{id:"minecraft:apple",count:3}}]]"#,
+        r#"minecraft:undyed_shulker_box {Items:[{Count:3b,Damage:0s,Name:"minecraft:apple",Slot:2b,WasPickedUp:0b}]}"#,
+    ),
     (r#"chest[container_loot={loot_table:"minecraft:chests/simple_dungeon"}]"#, r#"minecraft:chest"#),
-    (r#"player_head[profile={name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805]}]"#, r#"minecraft:player_head {display:{Name:"§r§eNotch's Head"}}"#),
-    (r#"decorated_pot[pot_decorations={front:{id:"minecraft:heart_pottery_sherd"}}]"#, r#"minecraft:decorated_pot {sherds:["minecraft:brick","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#),
-    (r#"crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]"#, r#"minecraft:crossbow {Damage:0,chargedItem:{Count:1b,Damage:0s,Name:"minecraft:arrow"}}"#),
+    (
+        r#"player_head[profile={name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805]}]"#,
+        r#"minecraft:player_head {display:{Name:"§r§eNotch's Head"}}"#,
+    ),
+    (
+        r#"decorated_pot[pot_decorations={front:{id:"minecraft:heart_pottery_sherd"}}]"#,
+        r#"minecraft:decorated_pot {sherds:["minecraft:brick","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#,
+    ),
+    (
+        r#"crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]"#,
+        r#"minecraft:crossbow {Damage:0,chargedItem:{Count:1b,Damage:0s,Name:"minecraft:arrow"}}"#,
+    ),
     (r#"goat_horn[instrument="minecraft:sing_goat_horn"]"#, r#"minecraft:goat_horn damage 1"#),
-    (r#"axolotl_bucket[axolotl/variant="gold",bucket_entity_data={Health:9.0f}]"#, r#"minecraft:axolotl_bucket {AppendCustomName:1b,BodyID:"",ColorID:"",CustomName:"Axolotl"}"#),
-    (r#"compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:"minecraft:overworld"},tracked:0b}]"#, r#"minecraft:lodestone_compass {trackingHandle:1}"#),
+    (
+        r#"axolotl_bucket[axolotl/variant="gold",bucket_entity_data={Health:9.0f}]"#,
+        r#"minecraft:axolotl_bucket {AppendCustomName:1b,BodyID:"",ColorID:"",CustomName:"Axolotl"}"#,
+    ),
+    (
+        r#"compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:"minecraft:overworld"},tracked:0b}]"#,
+        r#"minecraft:lodestone_compass {trackingHandle:1}"#,
+    ),
     (
         r#"diamond_pickaxe[can_break={blocks:"minecraft:stone"},attribute_modifiers=[{type:"minecraft:luck",slot:"mainhand",id:"a:b",amount:2.0d,operation:"add_value"}]]"#,
         r#"minecraft:diamond_pickaxe breaks ["stone"] on [] {Damage:0,display:{Lore:["§r§7\n§7When in Main Hand:","§r§9+2 Luck"]}}"#,
     ),
     (r#"stone[can_place_on={blocks:"minecraft:dirt"}]"#, r#"minecraft:stone breaks [] on ["dirt"]"#),
-    (r#"iron_sword[tooltip_display={hide_tooltip:1b},rarity="epic",max_damage=500,repair_cost=3]"#, r#"minecraft:iron_sword {Damage:0,RepairCost:3,display:{Name:""}}"#),
-    (r#"golden_apple[food={nutrition:3,saturation:1.0f},consumable={consume_seconds:3.0f},max_stack_size=16] 9"#, r#"minecraft:golden_apple x9"#),
+    (
+        r#"iron_sword[tooltip_display={hide_tooltip:1b},rarity="epic",max_damage=500,repair_cost=3]"#,
+        r#"minecraft:iron_sword {Damage:0,RepairCost:3,display:{Name:""}}"#,
+    ),
+    (
+        r#"golden_apple[food={nutrition:3,saturation:1.0f},consumable={consume_seconds:3.0f},max_stack_size=16] 9"#,
+        r#"minecraft:golden_apple x9"#,
+    ),
     (
         r#"beehive[bees=[{entity_data:{id:"minecraft:bee"},ticks_in_hive:5,min_ticks_in_hive:100}],block_state={honey_level:"3"}]"#,
         r#"minecraft:beehive"#,
@@ -184,7 +245,10 @@ const COMPONENTS: &[(&str, &str)] = &[
     (r#"oak_sign[sign_text_front={messages:["Hello","","",""],color:"red"},waxed={}]"#, r#"minecraft:oak_sign"#),
     (r#"ominous_bottle[ominous_bottle_amplifier=3]"#, r#"minecraft:ominous_bottle damage 3"#),
     (r#"painting[painting/variant="minecraft:kebab"]"#, r#"minecraft:painting"#),
-    (r#"tropical_fish_bucket[tropical_fish/pattern="kob",tropical_fish/base_color="red"]"#, r#"minecraft:tropical_fish_bucket {AppendCustomName:1b,CustomName:"Tropical Fish",display:{Lore:["§r§7§oTomato Clownfish"]}}"#),
+    (
+        r#"tropical_fish_bucket[tropical_fish/pattern="kob",tropical_fish/base_color="red"]"#,
+        r#"minecraft:tropical_fish_bucket {AppendCustomName:1b,CustomName:"Tropical Fish",display:{Lore:["§r§7§oTomato Clownfish"]}}"#,
+    ),
 ];
 
 /// Items with more than their type
@@ -348,7 +412,8 @@ fn differences(state: &ClientState, seen: &ItemData, menu: &ItemData) -> Result<
         _ => seen_tag.get(key) == Some(value),
     };
     let lost = menu_tag.iter().filter(|(key, value)| !keeps(key, value));
-    let is_new = |key: &str, value: &Value| !menu_tag.contains_key(key) && !is_added(name, damage, &menu_tag, key, value);
+    let is_new =
+        |key: &str, value: &Value| !menu_tag.contains_key(key) && !is_added(name, damage, &menu_tag, key, value);
     let added = seen_tag.iter().filter(|(key, value)| is_new(key, value));
     differences.extend(lost.chain(added).map(|(key, _)| key.clone()));
     Ok(differences)

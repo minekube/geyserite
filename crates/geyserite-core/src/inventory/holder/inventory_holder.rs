@@ -11,9 +11,7 @@ use parking_lot::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, GeyserItemStack, Inventory};
 use crate::session::GeyserSession;
-use crate::translator::inventory::{
-    InventoryTranslator, PlayerInventoryTranslator, SlotTranslator, WindowSlot,
-};
+use crate::translator::inventory::{InventoryTranslator, PlayerInventoryTranslator, SlotTranslator, WindowSlot};
 
 /// A container that the server opened.
 ///
@@ -64,9 +62,7 @@ impl InventoryHolder {
     pub fn item(&self, session: &GeyserSession, slot: i32) -> GeyserItemStack {
         match self.translator.window_slot(slot) {
             Some(WindowSlot::Own(slot)) => self.inventory().get_item(slot).clone(),
-            Some(WindowSlot::Player(slot)) => {
-                session.player_inventory().read().get_item(slot).clone()
-            }
+            Some(WindowSlot::Player(slot)) => session.player_inventory().read().get_item(slot).clone(),
             None => GeyserItemStack::EMPTY,
         }
     }
@@ -149,11 +145,7 @@ impl InventoryHolderRef {
         }
     }
 
-    pub fn with_inventory_mut<R>(
-        &self,
-        session: &GeyserSession,
-        change: impl FnOnce(&mut Inventory) -> R,
-    ) -> R {
+    pub fn with_inventory_mut<R>(&self, session: &GeyserSession, change: impl FnOnce(&mut Inventory) -> R) -> R {
         match self {
             Self::Player => change(session.player_inventory_mut().inventory_mut()),
             Self::Container(holder) => change(&mut holder.inventory_mut()),
@@ -247,8 +239,7 @@ impl InventoryHolderRef {
     }
 
     pub fn requires_opening_delay(&self) -> bool {
-        self.container()
-            .is_some_and(|holder| holder.translator().requires_opening_delay(&holder.inventory()))
+        self.container().is_some_and(|holder| holder.translator().requires_opening_delay(&holder.inventory()))
     }
 
     pub fn open(&self, session: &GeyserSession) {

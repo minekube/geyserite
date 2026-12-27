@@ -23,15 +23,9 @@ fn skull_skin(session: &GeyserSession, skin: Skin) -> SharedSkin {
 /// one that can't be loaded.
 ///
 /// Ported from: `SkullSkinManager.requestAndHandleSkin`
-pub async fn request_and_handle_skin(
-    session: &GeyserSession,
-    uuid: Uuid,
-    geyser_id: u64,
-    skin_url: &str,
-) {
+pub async fn request_and_handle_skin(session: &GeyserSession, uuid: Uuid, geyser_id: u64, skin_url: &str) {
     let skin = request_skin(&to_https(skin_url)).await;
-    let entry =
-        player_list_utils::for_skull_player_entity(uuid, "", geyser_id, skull_skin(session, skin));
+    let entry = player_list_utils::for_skull_player_entity(uuid, "", geyser_id, skull_skin(session, skin));
     // Since 1.21.130 the skin packet only works for players in the player list
     player_list_utils::send_skin_using_player_list(session, entry, uuid, false);
 }

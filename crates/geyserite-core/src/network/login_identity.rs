@@ -178,7 +178,11 @@ pub(super) mod tests {
     }
 
     /// Logs in on a transport that was opened with `admitted`
-    fn log_in(admitted: &SigningKey, chain: AuthChainData, forwarded: bool) -> (Option<LoginError>, GeyserSession, bool) {
+    fn log_in(
+        admitted: &SigningKey,
+        chain: AuthChainData,
+        forwarded: bool,
+    ) -> (Option<LoginError>, GeyserSession, bool) {
         let session = GeyserSession::on_connection_for_test(Connection::for_nethernet_test(&public_key(admitted)));
         let refused = identify(&session, chain, forwarded).err();
         let pending = session.upstream().read().connection().is_login_pending();
@@ -251,9 +255,12 @@ pub(super) mod tests {
     async fn a_login_only_has_to_be_signed_while_logins_are_validated() {
         let session = GeyserSession::for_test().await;
         let mut config = GeyserConfig::default();
-        for (validated, auth_type) in
-            [(true, AuthType::Full), (true, AuthType::SelfSigned), (false, AuthType::Full), (false, AuthType::SelfSigned)]
-        {
+        for (validated, auth_type) in [
+            (true, AuthType::Full),
+            (true, AuthType::SelfSigned),
+            (false, AuthType::Full),
+            (false, AuthType::SelfSigned),
+        ] {
             config.advanced.bedrock.validate_bedrock_login = validated;
             match check_login(&session, &config, unsigned_login(auth_type)).await {
                 Ok(login) => assert_eq!((validated, login.chain.identity.xuid.as_str()), (false, "2535")),

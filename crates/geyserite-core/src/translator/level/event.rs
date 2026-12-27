@@ -15,17 +15,30 @@ use crate::session::GeyserSession;
 /// What Bedrock gets for a level event of effects.json
 #[derive(Debug, Clone, PartialEq)]
 pub enum LevelEventTranslator {
-    SoundLevel { event: LevelEvent, data: i32 },
+    SoundLevel {
+        event: LevelEvent,
+        data: i32,
+    },
     /// `sound` is an id of `sound_events`
-    SoundEvent { sound: u32, identifier: String, extra_data: i32 },
+    SoundEvent {
+        sound: u32,
+        identifier: String,
+        extra_data: i32,
+    },
     /// `relative` sounds play at the block, the others at the player
-    PlaySound { name: String, volume: f32, pitch_sub: bool, pitch_mul: f32, pitch_add: f32, relative: bool },
+    PlaySound {
+        name: String,
+        volume: f32,
+        pitch_sub: bool,
+        pitch_mul: f32,
+        pitch_add: f32,
+        relative: bool,
+    },
 }
 
 impl LevelEventTranslator {
     pub fn translate(&self, session: &GeyserSession, packet: &ClientboundLevelEventPacket) {
-        let position =
-            Vector3f::new(packet.x as f32 + 0.5, packet.y as f32 + 0.5, packet.z as f32 + 0.5);
+        let position = Vector3f::new(packet.x as f32 + 0.5, packet.y as f32 + 0.5, packet.z as f32 + 0.5);
         match self {
             Self::SoundLevel { event, data } => {
                 session.send_packet(&LevelEventPacket::new(event.id(), position, *data));

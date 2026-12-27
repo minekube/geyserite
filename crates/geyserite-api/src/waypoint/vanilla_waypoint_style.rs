@@ -19,11 +19,7 @@ impl VanillaWaypointStyle {
     pub const DEFAULT_FAR_DISTANCE: i32 = 332;
 
     /// Creates a validated vanilla-like style.
-    pub fn new(
-        near_distance: i32,
-        far_distance: i32,
-        textures: Vec<String>,
-    ) -> Result<Self, String> {
+    pub fn new(near_distance: i32, far_distance: i32, textures: Vec<String>) -> Result<Self, String> {
         if near_distance < 0 {
             return Err("near_distance may not be below 0".to_string());
         }
@@ -33,11 +29,7 @@ impl VanillaWaypointStyle {
         if textures.is_empty() {
             return Err("waypoint style must have at least one texture".to_string());
         }
-        Ok(Self {
-            near_distance,
-            far_distance,
-            textures,
-        })
+        Ok(Self { near_distance, far_distance, textures })
     }
 
     /// The built-in Bedrock locator-bar style used when no custom mapping is registered.
@@ -45,16 +37,13 @@ impl VanillaWaypointStyle {
         Self::new(
             Self::DEFAULT_NEAR_DISTANCE,
             Self::DEFAULT_FAR_DISTANCE,
-            (0..=3)
-                .map(|index| format!("ui/locator_bar_dot_{index}"))
-                .collect(),
+            (0..=3).map(|index| format!("ui/locator_bar_dot_{index}")).collect(),
         )
         .expect("the built-in waypoint style is valid")
     }
 
     fn lerp_index(&self, distance: f32) -> usize {
-        let alpha = (distance - self.near_distance as f32)
-            / (self.far_distance - self.near_distance) as f32;
+        let alpha = (distance - self.near_distance as f32) / (self.far_distance - self.near_distance) as f32;
         let upper = self.textures.len() as i32 - 1;
         (1 + (alpha * (upper - 1) as f32).floor() as i32).max(0) as usize
     }

@@ -5,9 +5,9 @@
 //!
 //! Packet ID: 69
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 69
 ///
@@ -29,10 +29,7 @@ impl RequestChunkRadiusPacket {
 
     /// Create a new RequestChunkRadiusPacket
     pub fn new(radius: i32) -> Self {
-        Self {
-            radius,
-            max_radius: 0,
-        }
+        Self { radius, max_radius: 0 }
     }
 
     /// Create a new RequestChunkRadiusPacket with max_radius (v582+)

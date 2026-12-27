@@ -117,10 +117,7 @@ pub trait Expirable {
 
     /// Check if this token is expired
     fn is_expired(&self) -> bool {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
         self.expire_time_ms() <= now
     }
 }
@@ -142,10 +139,7 @@ impl<T: Expirable + Clone> Holder<T> {
     where
         F: Fn() -> Result<T, MicrosoftAuthError> + Send + Sync + 'static,
     {
-        Self {
-            value: Mutex::new(None),
-            refresh_fn: Box::new(refresh_fn),
-        }
+        Self { value: Mutex::new(None), refresh_fn: Box::new(refresh_fn) }
     }
 
     /// Returns the currently cached value without validation or refresh
@@ -169,8 +163,7 @@ impl<T: Expirable + Clone> Holder<T> {
     /// Returns the up-to-date value, refreshing if necessary
     pub fn get_up_to_date(&self) -> Result<T, MicrosoftAuthError> {
         self.refresh_if_expired()?;
-        self.get_cached()
-            .ok_or_else(|| MicrosoftAuthError::Io("No value after refresh".to_string()))
+        self.get_cached().ok_or_else(|| MicrosoftAuthError::Io("No value after refresh".to_string()))
     }
 
     /// Refreshes the value if it is None or expired
@@ -212,12 +205,7 @@ pub struct MsaApplicationConfig {
 
 impl MsaApplicationConfig {
     pub fn new(client_id: impl Into<String>, scope: impl Into<String>) -> Self {
-        Self {
-            client_id: client_id.into(),
-            scope: scope.into(),
-            client_secret: None,
-            redirect_uri: None,
-        }
+        Self { client_id: client_id.into(), scope: scope.into(), client_secret: None, redirect_uri: None }
     }
 
     /// Returns true if this is a "title" client ID (hex format, not UUID)
@@ -484,40 +472,28 @@ pub struct MicrosoftAuthClient {
 
 impl std::fmt::Debug for MicrosoftAuthClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MicrosoftAuthClient")
-            .field("app_config", &self.app_config)
-            .finish_non_exhaustive()
+        f.debug_struct("MicrosoftAuthClient").field("app_config", &self.app_config).finish_non_exhaustive()
     }
 }
 
 impl MicrosoftAuthClient {
     /// Create a new client with the given application config
     pub fn new(app_config: MsaApplicationConfig) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("Failed to create HTTP client");
+        let client = Client::builder().timeout(Duration::from_secs(30)).build().expect("Failed to create HTTP client");
         Self { client, app_config }
     }
 
     /// Create a new client with Geyser's default config
     pub fn geyser() -> Self {
-        Self::new(MsaApplicationConfig::new(
-            GEYSER_CLIENT_ID,
-            SCOPE_OFFLINE_ACCESS,
-        ))
+        Self::new(MsaApplicationConfig::new(GEYSER_CLIENT_ID, SCOPE_OFFLINE_ACCESS))
     }
 
     fn device_code_url(&self) -> String {
-        format!(
-            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/devicecode"
-        )
+        format!("https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/devicecode")
     }
 
     fn token_url(&self) -> String {
-        format!(
-            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/token"
-        )
+        format!("https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/token")
     }
 
     /// Request device code for user authentication
@@ -526,10 +502,7 @@ impl MicrosoftAuthClient {
         let response = self
             .client
             .post(self.device_code_url())
-            .form(&[
-                ("client_id", &self.app_config.client_id),
-                ("scope", &self.app_config.scope),
-            ])
+            .form(&[("client_id", &self.app_config.client_id), ("scope", &self.app_config.scope)])
             .send()
             .await?;
 
@@ -546,19 +519,13 @@ impl MicrosoftAuthClient {
     }
 
     /// Poll for Microsoft access token
-    pub async fn poll_for_token(
-        &self,
-        device_code: &str,
-    ) -> Result<MsaToken, MicrosoftAuthError> {
+    pub async fn poll_for_token(&self, device_code: &str) -> Result<MsaToken, MicrosoftAuthError> {
         let response = self
             .client
             .post(self.token_url())
             .form(&[
                 ("client_id", &self.app_config.client_id),
-                (
-                    "grant_type",
-                    &"urn:ietf:params:oauth:grant-type:device_code".to_string(),
-                ),
+                ("grant_type", &"urn:ietf:params:oauth:grant-type:device_code".to_string()),
                 ("device_code", &device_code.to_string()),
             ])
             .send()
@@ -587,10 +554,7 @@ impl MicrosoftAuthClient {
         }
 
         let resp: TokenResponse = response.json().await?;
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
+        let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
 
         Ok(MsaToken {
             expire_time_ms: now_ms + (resp.expires_in as i64 * 1000),
@@ -601,14 +565,8 @@ impl MicrosoftAuthClient {
 
     /// Refresh an MSA token
     /// Ported from: MsaRefreshTokenRequest
-    pub async fn refresh_msa_token(
-        &self,
-        msa_token: &MsaToken,
-    ) -> Result<MsaToken, MicrosoftAuthError> {
-        let refresh_token = msa_token
-            .refresh_token
-            .as_ref()
-            .ok_or(MicrosoftAuthError::NoRefreshToken)?;
+    pub async fn refresh_msa_token(&self, msa_token: &MsaToken) -> Result<MsaToken, MicrosoftAuthError> {
+        let refresh_token = msa_token.refresh_token.as_ref().ok_or(MicrosoftAuthError::NoRefreshToken)?;
 
         let response = self
             .client
@@ -639,10 +597,7 @@ impl MicrosoftAuthClient {
         }
 
         let resp: TokenResponse = response.json().await?;
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
+        let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
 
         Ok(MsaToken {
             expire_time_ms: now_ms + (resp.expires_in as i64 * 1000),
@@ -653,10 +608,7 @@ impl MicrosoftAuthClient {
 
     /// Authenticate with Xbox Live
     /// Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java
-    pub async fn authenticate_xbl_user(
-        &self,
-        msa_token: &MsaToken,
-    ) -> Result<XblUserToken, MicrosoftAuthError> {
+    pub async fn authenticate_xbl_user(&self, msa_token: &MsaToken) -> Result<XblUserToken, MicrosoftAuthError> {
         // For non-title client IDs (like Geyser's UUID-format ID), use "d=" prefix
         // For title client IDs (hex format), use "t=" prefix
         let rps_ticket = if self.app_config.is_title_client_id() {
@@ -703,11 +655,7 @@ impl MicrosoftAuthClient {
             .map(|dt| dt.timestamp_millis())
             .unwrap_or(i64::MAX);
 
-        Ok(XblUserToken {
-            expire_time_ms,
-            token: api_response.token,
-            user_hash,
-        })
+        Ok(XblUserToken { expire_time_ms, token: api_response.token, user_hash })
     }
 
     /// Authorize XSTS token
@@ -759,11 +707,7 @@ impl MicrosoftAuthClient {
             .map(|dt| dt.timestamp_millis())
             .unwrap_or(i64::MAX);
 
-        Ok(XblXstsToken {
-            expire_time_ms,
-            token: api_response.token,
-            user_hash,
-        })
+        Ok(XblXstsToken { expire_time_ms, token: api_response.token, user_hash })
     }
 
     /// Login to Minecraft services
@@ -792,10 +736,7 @@ impl MicrosoftAuthClient {
         }
 
         let api_response: MinecraftAuthApiResponse = response.json().await?;
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
+        let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
 
         Ok(MinecraftToken {
             expire_time_ms: now_ms + (api_response.expires_in as i64 * 1000),
@@ -845,10 +786,7 @@ impl MicrosoftAuthClient {
         }
         .map_err(|e| MicrosoftAuthError::MinecraftAuthFailed(format!("Invalid UUID '{}': {}", api_response.id, e)))?;
 
-        Ok(MinecraftProfile {
-            id: uuid,
-            name: api_response.name,
-        })
+        Ok(MinecraftProfile { id: uuid, name: api_response.name })
     }
 }
 
@@ -1011,9 +949,13 @@ impl JavaAuthManager {
             xsts_token: saved.java_xsts_token.map(|java_save::XblToken { expire_time_ms, token, user_hash }| {
                 XblXstsToken { expire_time_ms, token, user_hash }
             }),
-            minecraft_token: saved.minecraft_token.map(|java_save::MinecraftToken { expire_time_ms, r#type, token }| {
-                MinecraftToken { expire_time_ms, token_type: r#type, token }
-            }),
+            minecraft_token: saved.minecraft_token.map(
+                |java_save::MinecraftToken { expire_time_ms, r#type, token }| MinecraftToken {
+                    expire_time_ms,
+                    token_type: r#type,
+                    token,
+                },
+            ),
             minecraft_profile: saved
                 .minecraft_profile
                 .map(|java_save::MinecraftProfile { id, name }| MinecraftProfile { id, name }),
@@ -1119,9 +1061,7 @@ impl JavaAuthManager {
     }
 
     /// Refresh Minecraft profile
-    pub async fn refresh_minecraft_profile(
-        &mut self,
-    ) -> Result<&MinecraftProfile, MicrosoftAuthError> {
+    pub async fn refresh_minecraft_profile(&mut self) -> Result<&MinecraftProfile, MicrosoftAuthError> {
         self.refresh_minecraft_token().await?;
 
         // Profile doesn't expire, but we need the token to be fresh
@@ -1162,16 +1102,9 @@ pub async fn authenticate_device_code<F>(
 where
     F: FnOnce(&MsaDeviceCode),
 {
-    let scope = if offline_access {
-        SCOPE_OFFLINE_ACCESS
-    } else {
-        SCOPE_NO_OFFLINE_ACCESS
-    };
+    let scope = if offline_access { SCOPE_OFFLINE_ACCESS } else { SCOPE_NO_OFFLINE_ACCESS };
 
-    let client = Arc::new(MicrosoftAuthClient::new(MsaApplicationConfig::new(
-        GEYSER_CLIENT_ID,
-        scope,
-    )));
+    let client = Arc::new(MicrosoftAuthClient::new(MsaApplicationConfig::new(GEYSER_CLIENT_ID, scope)));
 
     // Step 1: Request device code
     let device_code = client.request_device_code().await?;
@@ -1234,11 +1167,8 @@ mod tests {
 
     #[test]
     fn test_xsts_authorization_header() {
-        let token = XblXstsToken {
-            expire_time_ms: i64::MAX,
-            token: "token123".to_string(),
-            user_hash: "hash456".to_string(),
-        };
+        let token =
+            XblXstsToken { expire_time_ms: i64::MAX, token: "token123".to_string(), user_hash: "hash456".to_string() };
         assert_eq!(token.authorization_header(), "XBL3.0 x=hash456;token123");
     }
 
@@ -1256,17 +1186,10 @@ mod tests {
     fn test_expirable() {
         use std::time::{SystemTime, UNIX_EPOCH};
 
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as i64;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
 
         // Expired token
-        let expired = MsaToken {
-            expire_time_ms: now - 1000,
-            access_token: "test".to_string(),
-            refresh_token: None,
-        };
+        let expired = MsaToken { expire_time_ms: now - 1000, access_token: "test".to_string(), refresh_token: None };
         assert!(expired.is_expired());
 
         // Valid token
@@ -1367,11 +1290,7 @@ mod tests {
     /// Panics are caught, and the player still wants to log in
     #[test]
     fn a_login_is_refreshed_after_a_panic() {
-        let token = MsaToken {
-            expire_time_ms: 0,
-            access_token: String::new(),
-            refresh_token: None,
-        };
+        let token = MsaToken { expire_time_ms: 0, access_token: String::new(), refresh_token: None };
         let holder = Holder::new(move || Ok(token.clone()));
         std::thread::scope(|scope| {
             let panicked = scope.spawn(|| {

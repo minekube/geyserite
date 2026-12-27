@@ -3,10 +3,10 @@
 //! Ported from: org/geysermc/geyser/level/block/GeyserCustomBlockData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java
 
-use crate::level::block::{GeyserCustomBlockState, GeyserCustomBlockStateBuilder, GeyserCustomBlockComponents};
+use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockState, GeyserCustomBlockStateBuilder};
 use geyserite_api::block::custom::nonvanilla::NonVanillaCustomBlockData;
-use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
+use geyserite_api::block::custom::CustomBlockPermutation;
 pub use geyserite_api::util::CreativeCategory;
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -155,34 +155,22 @@ impl GeyserCustomBlockDataBuilder {
 
     pub fn boolean_property(mut self, property_name: String) -> Self {
         let values = vec![PropertyValue::Boolean(0), PropertyValue::Boolean(1)];
-        self.properties.insert(
-            property_name.clone(),
-            CustomBlockProperty::new(property_name, values, PropertyType::Boolean),
-        );
+        self.properties
+            .insert(property_name.clone(), CustomBlockProperty::new(property_name, values, PropertyType::Boolean));
         self
     }
 
     pub fn int_property(mut self, property_name: String, values: Vec<i32>) -> Self {
-        let prop_values: Vec<PropertyValue> = values
-            .into_iter()
-            .map(PropertyValue::Integer)
-            .collect();
-        self.properties.insert(
-            property_name.clone(),
-            CustomBlockProperty::new(property_name, prop_values, PropertyType::Integer),
-        );
+        let prop_values: Vec<PropertyValue> = values.into_iter().map(PropertyValue::Integer).collect();
+        self.properties
+            .insert(property_name.clone(), CustomBlockProperty::new(property_name, prop_values, PropertyType::Integer));
         self
     }
 
     pub fn string_property(mut self, property_name: String, values: Vec<String>) -> Self {
-        let prop_values: Vec<PropertyValue> = values
-            .into_iter()
-            .map(PropertyValue::String)
-            .collect();
-        self.properties.insert(
-            property_name.clone(),
-            CustomBlockProperty::new(property_name, prop_values, PropertyType::String),
-        );
+        let prop_values: Vec<PropertyValue> = values.into_iter().map(PropertyValue::String).collect();
+        self.properties
+            .insert(property_name.clone(), CustomBlockProperty::new(property_name, prop_values, PropertyType::String));
         self
     }
 

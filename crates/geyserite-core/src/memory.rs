@@ -155,7 +155,14 @@ impl Watch {
         Some(if own >= all / 2 { all } else { own })
     }
 
-    fn room(&self, now: usize, most: usize, time: Instant, used: &dyn Fn() -> Option<u64>, release: &dyn Fn()) -> usize {
+    fn room(
+        &self,
+        now: usize,
+        most: usize,
+        time: Instant,
+        used: &dyn Fn() -> Option<u64>,
+        release: &dyn Fn(),
+    ) -> usize {
         let mut state = self.state.lock();
         let is_new = |since: Option<Instant>, age| since.is_some_and(|since| time.duration_since(since) < age);
         if let Some((room, since)) = state.room {
@@ -297,7 +304,8 @@ impl Cgroup {
         };
         let used = read();
         if used.is_none() {
-            self.failed.get_or_init(|| tracing::warn!("The memory of the container can not be read, only our own counts"));
+            self.failed
+                .get_or_init(|| tracing::warn!("The memory of the container can not be read, only our own counts"));
         }
         used
     }
@@ -324,7 +332,9 @@ mod tests {
 
     #[test]
     fn sizes_are_written_as_for_docker() {
-        for (text, bytes) in [("64m", 64 * MIB), ("1g", 1024 * MIB), (" 512K ", 512 * 1024), ("100", 100), ("7MiB", 7 * MIB)] {
+        for (text, bytes) in
+            [("64m", 64 * MIB), ("1g", 1024 * MIB), (" 512K ", 512 * 1024), ("100", 100), ("7MiB", 7 * MIB)]
+        {
             assert_eq!(parse(text), Some(Setting::Bytes(bytes)), "{text}");
         }
         assert_eq!(parse("none"), Some(Setting::Unlimited));

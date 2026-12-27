@@ -12,15 +12,13 @@ use std::hash::{BuildHasher, Hash, Hasher};
 use std::sync::{Arc, Weak};
 
 use bedrock_protocol_rs::packet::{
-    AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag,
-    CommandOverloadData, CommandParamData, CommandPermissionLevel,
+    AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag, CommandOverloadData,
+    CommandParamData, CommandPermissionLevel,
 };
 
 use geyserite_api::event::java::{CommandInfo, ServerDefineCommandsEvent};
 use geyserite_api::EventBus;
-use geyserite_protocol_java::data::{
-    AttributeType, CommandNode, CommandParser, CommandProperties,
-};
+use geyserite_protocol_java::data::{AttributeType, CommandNode, CommandParser, CommandProperties};
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
 use crate::registry::java::Keys;
@@ -28,8 +26,8 @@ use crate::session::command_names::CommandNames;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use crate::Geyser;
 use crate::util::entity_utils::EntityUtils;
+use crate::Geyser;
 
 /// `NamedTextColor.NAMES`
 const VALID_COLORS: [&str; 16] = [
@@ -75,9 +73,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             tracing::debug!("Not sending translated command suggestions as they are disabled.");
             // Send a mostly empty packet so Bedrock doesn't override /help with its own, built-in
             // help command.
-            session.send_packet(&AvailableCommandsPacket::with_commands(vec![
-                fake_help_command(),
-            ]));
+            session.send_packet(&AvailableCommandsPacket::with_commands(vec![fake_help_command()]));
             return;
         }
 
@@ -116,8 +112,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             keep_commands(&mut commands, event.commands());
         }
 
-        let mut command_data: Vec<CommandData> =
-            commands.into_iter().map(BedrockCommandInfo::build).collect();
+        let mut command_data: Vec<CommandData> = commands.into_iter().map(BedrockCommandInfo::build).collect();
         add_help_first(&mut command_data);
 
         if let Some(registry) = registry {
@@ -155,9 +150,7 @@ impl BedrockCommandInfo {
     /// Merging help causes Bedrock to fall back to its own help command.
     /// <https://github.com/GeyserMC/Geyser/issues/2573>
     fn can_be_merged_with(&self, other: &Self) -> bool {
-        self.is_help() == other.is_help()
-            && self.description == other.description
-            && self.overloads == other.overloads
+        self.is_help() == other.is_help() && self.description == other.description && self.overloads == other.overloads
     }
 
     fn build(self) -> CommandData {
@@ -321,22 +314,14 @@ pub(crate) fn not_cheat() -> HashSet<CommandFlag> {
 pub(crate) fn aliases(command: &str, names: &[String]) -> CommandEnumData {
     CommandEnumData {
         name: format!("{command}Aliases"),
-        values: names
-            .iter()
-            .map(|name| (name.clone(), HashSet::from([CommandEnumConstraint::AllowAliases])))
-            .collect(),
+        values: names.iter().map(|name| (name.clone(), HashSet::from([CommandEnumConstraint::AllowAliases]))).collect(),
         is_soft: false,
     }
 }
 
 /// Ported from: `JavaCommandsTranslator.createFakeHelpCommand()`.
 fn fake_help_command() -> CommandData {
-    BedrockCommandInfo {
-        names: vec!["help".to_string()],
-        description: String::new(),
-        overloads: Vec::new(),
-    }
-    .build()
+    BedrockCommandInfo { names: vec!["help".to_string()], description: String::new(), overloads: Vec::new() }.build()
 }
 
 /// The client only shows the parameters of the commands that come after help. The order of Java's
@@ -375,7 +360,11 @@ struct TooComplex;
 
 /// The depth of what a parameter contains
 fn deeper(depth: usize) -> Result<usize, TooComplex> {
-    if depth < MAX_DEPTH { Ok(depth + 1) } else { Err(TooComplex) }
+    if depth < MAX_DEPTH {
+        Ok(depth + 1)
+    } else {
+        Err(TooComplex)
+    }
 }
 
 /// Every way to use a command.
@@ -485,9 +474,7 @@ impl<'a> CommandBuilderContext<'a> {
         let strings = |name, values: &[&str]| hard_enum(name, values.iter().map(ToString::to_string).collect());
         let of_session = |load: fn(&GeyserSession) -> Vec<String>| self.session.map(load).unwrap_or_default();
         match parser {
-            CommandParser::Float | CommandParser::Rotation | CommandParser::Double => {
-                ParamKind::Type(param::FLOAT)
-            }
+            CommandParser::Float | CommandParser::Rotation | CommandParser::Double => ParamKind::Type(param::FLOAT),
             CommandParser::Integer | CommandParser::Long => ParamKind::Type(param::INT),
             CommandParser::Entity | CommandParser::GameProfile => ParamKind::Type(param::TARGET),
             CommandParser::BlockPos => ParamKind::Type(param::BLOCK_POSITION),
@@ -496,9 +483,7 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::NbtCompoundTag | CommandParser::NbtTag | CommandParser::NbtPath => {
                 ParamKind::Type(param::JSON)
             }
-            CommandParser::ResourceLocation | CommandParser::Function => {
-                ParamKind::Type(param::FILE_PATH)
-            }
+            CommandParser::ResourceLocation | CommandParser::Function => ParamKind::Type(param::FILE_PATH),
             CommandParser::Bool => strings("bool", &["true", "false"]),
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
             CommandParser::BlockState => hard_enum("block_state", self.names("minecraft:block")),
@@ -613,8 +598,7 @@ impl<'a> ParamInfo<'a> {
                     // Example vanilla commands: ban-ip, ban, and kick
                     if param_type == param::MESSAGE
                         && parent_data.is_some_and(|parent| {
-                            parent.enum_data.is_none()
-                                && matches!(parent.param_type, param::STRING | param::TARGET)
+                            parent.enum_data.is_none() && matches!(parent.param_type, param::STRING | param::TARGET)
                         })
                     {
                         data.optional = false;
@@ -726,12 +710,10 @@ mod tests {
 
     #[test]
     fn help_is_the_first_command() {
-        let command = |name: &str| BedrockCommandInfo {
-            names: vec![name.to_string()],
-            description: String::new(),
-            overloads: Vec::new(),
-        }
-        .build();
+        let command = |name: &str| {
+            BedrockCommandInfo { names: vec![name.to_string()], description: String::new(), overloads: Vec::new() }
+                .build()
+        };
         let names = |mut commands: Vec<CommandData>| -> Vec<String> {
             add_help_first(&mut commands);
             commands.into_iter().map(|command| command.name).collect()
@@ -750,7 +732,9 @@ mod tests {
             (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
             (CommandParser::Resource, resource("minecraft:entity_type"), ["marker", "poplar_boat"]),
         ] {
-            let Ok(ParamKind::Enum(found)) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
+            let Ok(ParamKind::Enum(found)) = context.kind(parser, &properties) else {
+                panic!("{parser:?} has no names")
+            };
             let values = &found.values;
             assert!(values.len() > 150, "{}", values.len());
             for name in names {
@@ -848,7 +832,13 @@ mod tests {
         );
         // Both have to be compared forever to know whether they are the same
         assert_eq!(
-            check(&[literal("a", &[1, 2]), literal("b", &[3]), literal("c", &[4]), literal("d", &[1]), literal("e", &[2])]),
+            check(&[
+                literal("a", &[1, 2]),
+                literal("b", &[3]),
+                literal("c", &[4]),
+                literal("d", &[1]),
+                literal("e", &[2])
+            ]),
             Some(TooComplex)
         );
         let mut long: Vec<_> = (1..100_000).map(|next| literal("a", &[next])).collect();
@@ -936,7 +926,8 @@ mod tests {
         assert!(names.max().unwrap() > 49_000);
         // Each of them takes memory, so not all are there, but Geyser's own ones come afterwards
         let commands = sent(100_000).unwrap().commands;
-        let names: usize = commands.iter().filter_map(|command| command.aliases.as_ref()).map(|aliases| aliases.values.len()).sum();
+        let names: usize =
+            commands.iter().filter_map(|command| command.aliases.as_ref()).map(|aliases| aliases.values.len()).sum();
         assert!((60_000..70_000).contains(&names), "{names}");
     }
 
@@ -949,9 +940,15 @@ mod tests {
         for command in 0..COMMANDS {
             let first = nodes.len() as i32 + 1;
             nodes[0].child_indices.push(first - 1);
-            nodes.push(literal(&format!("c{command:04}"), &(first..first + arguments(command) as i32).collect::<Vec<_>>()));
+            nodes.push(literal(
+                &format!("c{command:04}"),
+                &(first..first + arguments(command) as i32).collect::<Vec<_>>(),
+            ));
             // The names make sure that no two commands are the same
-            nodes.extend((0..arguments(command)).map(|index| argument(&format!("{command:04}-{index:02}"), CommandParser::Integer, &[])));
+            nodes.extend(
+                (0..arguments(command))
+                    .map(|index| argument(&format!("{command:04}-{index:02}"), CommandParser::Integer, &[])),
+            );
         }
         // One that contains itself, and some with more ways to use them than anybody can count
         let endless = nodes.len() as i32;
@@ -1011,7 +1008,10 @@ mod tests {
             let (names, overloads) = (vec![node.get_name().to_string()], overloads(&context, node, &nodes).unwrap());
             commands.add(BedrockCommandInfo { names, description: String::new(), overloads });
         }
-        assert_eq!(commands.list.iter().map(|command| command.names.join(" ")).collect::<Vec<_>>(), ["time plugin:time", "a"]);
+        assert_eq!(
+            commands.list.iter().map(|command| command.names.join(" ")).collect::<Vec<_>>(),
+            ["time plugin:time", "a"]
+        );
         assert_eq!(values(&commands.list[0].overloads[0].parameters[0]), ["day", "night"]);
         assert_eq!(values(&commands.list[1].overloads[0].parameters[0]), ["day"]);
 

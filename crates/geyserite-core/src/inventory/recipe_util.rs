@@ -245,19 +245,13 @@ fn translate_choices(
                 Some(out)
             }
         }
-        SlotDisplay::OnlyWithComponent {
-            source,
-            component_id: _,
-        } => {
+        SlotDisplay::OnlyWithComponent { source, component_id: _ } => {
             // Java knows no way to tell Bedrock about the component either
             translate_choices(session, source, choices)
         }
         SlotDisplay::WithAnyPotion(display) => {
             // Not sure how I feel about this... (matches Java's comment verbatim)
-            let mut stack = GeyserItemStack::from_slot_display(
-                &session.java_registries(),
-                display,
-            );
+            let mut stack = GeyserItemStack::from_slot_display(&session.java_registries(), display);
             let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
             // Everything that the item has is translated again for each potion
             let size = display.written_len();
@@ -286,42 +280,25 @@ fn translate_choices(
 /// Returns the resolved Java item ID (used by [`combinations`] to check for the
 /// `BedrockRequiresTagItem` special case) alongside the translated Bedrock item, or `None` for
 /// an empty/unrecognized slot display (matches Java's `null` return).
-pub fn translate_to_output(
-    session: &GeyserSession,
-    slot_display: &SlotDisplay,
-) -> Option<(i32, BedrockItemData)> {
+pub fn translate_to_output(session: &GeyserSession, slot_display: &SlotDisplay) -> Option<(i32, BedrockItemData)> {
     match slot_display {
         SlotDisplay::Empty => None,
         // Just show the first one
         SlotDisplay::Composite(contents) => translate_to_output(session, contents.first()?),
         SlotDisplay::Item(item_id) => {
             let stack = GeyserItemStack::new(*item_id, 1);
-            Some((
-                *item_id,
-                ItemTranslator::translate_to_bedrock(session, &stack),
-            ))
+            Some((*item_id, ItemTranslator::translate_to_bedrock(session, &stack)))
         }
         SlotDisplay::ItemStack(template) => {
             let stack = GeyserItemStack::from_template(template);
-            Some((
-                template.item_id,
-                ItemTranslator::translate_to_bedrock(session, &stack),
-            ))
+            Some((template.item_id, ItemTranslator::translate_to_bedrock(session, &stack)))
         }
-        SlotDisplay::Dyed { .. }
-        | SlotDisplay::OnlyWithComponent { .. }
-        | SlotDisplay::WithAnyPotion(_) => {
-            let stack = GeyserItemStack::from_slot_display(
-                &session.java_registries(),
-                slot_display,
-            );
+        SlotDisplay::Dyed { .. } | SlotDisplay::OnlyWithComponent { .. } | SlotDisplay::WithAnyPotion(_) => {
+            let stack = GeyserItemStack::from_slot_display(&session.java_registries(), slot_display);
             if stack.is_empty() {
                 None
             } else {
-                Some((
-                    stack.java_id(),
-                    ItemTranslator::translate_to_bedrock(session, &stack),
-                ))
+                Some((stack.java_id(), ItemTranslator::translate_to_bedrock(session, &stack)))
             }
         }
         _ => {
@@ -414,10 +391,7 @@ pub fn combinations(
 
     let mut final_recipes = Vec::with_capacity(total_simple_recipes);
     for i in 0..total_simple_recipes {
-        let combo = inputs
-            .iter()
-            .map(|descriptors| descriptors.get(i).unwrap_or(&descriptors[0]).clone())
-            .collect();
+        let combo = inputs.iter().map(|descriptors| descriptors.get(i).unwrap_or(&descriptors[0]).clone()).collect();
         final_recipes.push(combo);
     }
 
@@ -435,9 +409,7 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
     for sub in contents {
         let id = match sub {
             SlotDisplay::Item(item_id) => Some(*item_id),
-            SlotDisplay::ItemStack(stack)
-                if stack.count == 1 && stack.data_components.is_empty() =>
-            {
+            SlotDisplay::ItemStack(stack) if stack.count == 1 && stack.data_components.is_empty() => {
                 Some(stack.item_id)
             }
             _ => None,
@@ -455,10 +427,7 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
 ///
 /// Returns `Some` with a single collapsed `ItemTagDescriptor` on an exact match, `None` otherwise
 /// (matches Java's `@Nullable` return - callers fall back to per-item expansion).
-fn lookup_bedrock_tag(
-    session: &GeyserSession,
-    items: &[i32],
-) -> Option<Vec<ItemDescriptorWithCount>> {
+fn lookup_bedrock_tag(session: &GeyserSession, items: &[i32]) -> Option<Vec<ItemDescriptorWithCount>> {
     let bedrock_tag = TagRegistryPopulator::tag_of(session.protocol_version(), items)?;
     Some(vec![ItemDescriptorWithCount::item_tag(bedrock_tag, 1)])
 }
@@ -512,10 +481,9 @@ fn descriptor_cmp(a: &ItemDescriptorWithCount, b: &ItemDescriptorWithCount) -> s
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => match (&a.descriptor, &b.descriptor) {
-            (
-                ItemDescriptor::Default { item_id: a_id, .. },
-                ItemDescriptor::Default { item_id: b_id, .. },
-            ) => a_id.cmp(b_id),
+            (ItemDescriptor::Default { item_id: a_id, .. }, ItemDescriptor::Default { item_id: b_id, .. }) => {
+                a_id.cmp(b_id)
+            }
             // Both non-tag, non-Default descriptors shouldn't occur from this module's own
             // output (only `from_item`/`descriptor_from_bedrock_item` produce entries here,
             // both of which only ever emit `Invalid` (EMPTY) or `Default`), but keep a total
@@ -527,9 +495,7 @@ fn descriptor_cmp(a: &ItemDescriptorWithCount, b: &ItemDescriptorWithCount) -> s
 
 /// Expand ingredient-position candidate lists into their full cartesian product. Only called
 /// when the product is already known to be `<= 500` (checked by the caller).
-fn cartesian_product(
-    positions: &[Vec<ItemDescriptorWithCount>],
-) -> Vec<Vec<ItemDescriptorWithCount>> {
+fn cartesian_product(positions: &[Vec<ItemDescriptorWithCount>]) -> Vec<Vec<ItemDescriptorWithCount>> {
     positions.iter().fold(vec![Vec::new()], |acc, position| {
         acc.into_iter()
             .flat_map(|combo| {
@@ -556,14 +522,8 @@ mod tests {
     #[test]
     fn test_cartesian_product_basic() {
         let positions = vec![
-            vec![
-                ItemDescriptorWithCount::default_item(1, 0, 1),
-                ItemDescriptorWithCount::default_item(2, 0, 1),
-            ],
-            vec![
-                ItemDescriptorWithCount::default_item(3, 0, 1),
-                ItemDescriptorWithCount::default_item(4, 0, 1),
-            ],
+            vec![ItemDescriptorWithCount::default_item(1, 0, 1), ItemDescriptorWithCount::default_item(2, 0, 1)],
+            vec![ItemDescriptorWithCount::default_item(3, 0, 1), ItemDescriptorWithCount::default_item(4, 0, 1)],
         ];
         let combos = cartesian_product(&positions);
         assert_eq!(combos.len(), 4);
@@ -602,11 +562,7 @@ mod tests {
         assert_eq!(descriptor.count, 3);
         assert_eq!(
             descriptor.descriptor,
-            ItemDescriptor::Default {
-                item_id: 5,
-                aux_value: 2,
-                identifier: Some("minecraft:stick".to_string()),
-            }
+            ItemDescriptor::Default { item_id: 5, aux_value: 2, identifier: Some("minecraft:stick".to_string()) }
         );
     }
 
@@ -620,23 +576,13 @@ mod tests {
 
     #[test]
     fn test_composite_to_sorted_item_ids_plain_items() {
-        let contents = vec![
-            SlotDisplay::Item(30),
-            SlotDisplay::Item(10),
-            SlotDisplay::Item(20),
-        ];
-        assert_eq!(
-            composite_to_sorted_item_ids(&contents),
-            Some(vec![10, 20, 30])
-        );
+        let contents = vec![SlotDisplay::Item(30), SlotDisplay::Item(10), SlotDisplay::Item(20)];
+        assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![10, 20, 30]));
     }
 
     #[test]
     fn test_composite_to_sorted_item_ids_accepts_componentless_single_item_stacks() {
-        let contents = vec![
-            SlotDisplay::Item(5),
-            stack_display(1, 1, DataComponents::new()),
-        ];
+        let contents = vec![SlotDisplay::Item(5), stack_display(1, 1, DataComponents::new())];
         assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![1, 5]));
     }
 
@@ -645,29 +591,20 @@ mod tests {
         // Matches Java's `itemStack.getDataComponentsPatch() != null` -> id = -1 -> bail out.
         let mut components = DataComponents::new();
         components.set_custom_name("Named".to_string());
-        let contents = vec![
-            SlotDisplay::Item(1),
-            stack_display(2, 1, components),
-        ];
+        let contents = vec![SlotDisplay::Item(1), stack_display(2, 1, components)];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 
     #[test]
     fn test_composite_to_sorted_item_ids_rejects_stack_with_count_other_than_one() {
         // Matches Java's `itemStack.getAmount() == 1` check.
-        let contents = vec![
-            SlotDisplay::Item(1),
-            stack_display(2, 2, DataComponents::new()),
-        ];
+        let contents = vec![SlotDisplay::Item(1), stack_display(2, 2, DataComponents::new())];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 
     #[test]
     fn test_composite_to_sorted_item_ids_rejects_nested_composite() {
-        let contents = vec![
-            SlotDisplay::Item(1),
-            SlotDisplay::Composite(vec![SlotDisplay::Item(2)]),
-        ];
+        let contents = vec![SlotDisplay::Item(1), SlotDisplay::Composite(vec![SlotDisplay::Item(2)])];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 }

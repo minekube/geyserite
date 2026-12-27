@@ -45,9 +45,7 @@ impl VersionedPacket for ServerPlayerPostMovePositionPacket {
         let y = buf.read_float_le()?;
         let z = buf.read_float_le()?;
 
-        Ok(Self {
-            position: Vector3f { x, y, z },
-        })
+        Ok(Self { position: Vector3f { x, y, z } })
     }
 }
 
@@ -59,9 +57,7 @@ impl ServerPlayerPostMovePositionPacket {
 
     /// Create a new packet from coordinates
     pub fn from_coords(x: f32, y: f32, z: f32) -> Self {
-        Self {
-            position: Vector3f { x, y, z },
-        }
+        Self { position: Vector3f { x, y, z } }
     }
 }
 

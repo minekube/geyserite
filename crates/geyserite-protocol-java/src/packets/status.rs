@@ -32,10 +32,7 @@ pub struct ClientboundStatusResponsePacket {
 
 impl MinecraftPacket for ClientboundStatusResponsePacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(
-            buf,
-            &serde_json::Value::Object(self.data.clone()).to_string(),
-        );
+        write_string(buf, &serde_json::Value::Object(self.data.clone()).to_string());
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {

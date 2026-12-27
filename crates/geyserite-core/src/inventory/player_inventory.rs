@@ -129,8 +129,7 @@ impl PlayerInventory {
         let main_hand_id = self.item_in_hand().java_id();
         let offhand_id = self.offhand().java_id();
 
-        item_mappings.is_totem_of_undying(main_hand_id)
-            || item_mappings.is_totem_of_undying(offhand_id)
+        item_mappings.is_totem_of_undying(main_hand_id) || item_mappings.is_totem_of_undying(offhand_id)
     }
 
     /// Get armor items (helmet, chestplate, leggings, boots)

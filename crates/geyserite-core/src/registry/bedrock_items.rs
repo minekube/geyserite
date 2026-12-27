@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::{
-    CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemComponentPacket,
-    ItemData, ItemDefinition, ItemVersion, VersionedPacket, BLOCKING_ITEM_IDENTIFIER,
+    CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemComponentPacket, ItemData,
+    ItemDefinition, ItemVersion, VersionedPacket, BLOCKING_ITEM_IDENTIFIER,
 };
 use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::{Bytes, BytesMut};
@@ -299,11 +299,7 @@ impl ItemMappings {
         self.non_vanilla_items.contains_key(&java_id)
     }
 
-    pub fn add_non_vanilla_item(
-        &mut self,
-        definition: Arc<dyn NonVanillaCustomItemDefinition>,
-        mapping: ItemMapping,
-    ) {
+    pub fn add_non_vanilla_item(&mut self, definition: Arc<dyn NonVanillaCustomItemDefinition>, mapping: ItemMapping) {
         self.non_vanilla_items.insert(mapping.java_id, definition);
         self.non_vanilla_ids.insert(mapping.java_identifier, mapping.java_id);
         self.changed.insert(mapping.java_id, mapping);
@@ -436,13 +432,7 @@ impl ItemMappings {
     }
 
     /// Adds an item to the creative inventory
-    pub fn add_creative_item(
-        &mut self,
-        item: i32,
-        block: i32,
-        category: CreativeItemCategory,
-        group: Option<&str>,
-    ) {
+    pub fn add_creative_item(&mut self, item: i32, block: i32, category: CreativeItemCategory, group: Option<&str>) {
         let index = self.vanilla_creative_items() + self.creative.items.len();
         let entry = creative_entry(item, block, index, self.creative_group(category, group));
         self.creative.items.push(entry);
@@ -548,8 +538,8 @@ impl ItemMappings {
             vanilla.chain(changed.copied())
         };
         // For the block with the runtime id 0, Bedrock sends the same as for none
-        let is_block = data.block_runtime_id != 0
-            || candidates().any(|mapping| mapping.bedrock_block_runtime_id == Some(0));
+        let is_block =
+            data.block_runtime_id != 0 || candidates().any(|mapping| mapping.bedrock_block_runtime_id == Some(0));
         candidates()
             .filter(|mapping| {
                 if is_block && data.damage == 0 {

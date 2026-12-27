@@ -102,11 +102,7 @@ impl NetworkEntity {
             base.set_bedrock_definition(Some(context.bedrock_definition));
         }
 
-        let entity = Arc::new(Self {
-            base,
-            definition: context.definition,
-            class: (context.definition.class)(),
-        });
+        let entity = Arc::new(Self { base, definition: context.definition, class: (context.definition.class)() });
         entity.class.initialize_metadata(Cx::new(session, entity.as_ref()));
         entity
     }

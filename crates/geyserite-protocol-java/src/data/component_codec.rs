@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
-use crate::{memory, nesting};
 use crate::packet::{write_string, write_varint};
+use crate::{memory, nesting};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
 
@@ -268,7 +268,8 @@ mod text {
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
         let json = memory::temporary(|| -> Result<String> {
-            let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
+            let mut json =
+                NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
             json.shrink_to_fit();
             Ok(json)
         })?;
@@ -325,11 +326,7 @@ mod enchantments {
     }
 }
 
-fn read_list<T>(
-    buf: &mut Bytes,
-    max_size: usize,
-    read: impl Fn(&mut Bytes) -> Result<T>,
-) -> Result<Vec<T>> {
+fn read_list<T>(buf: &mut Bytes, max_size: usize, read: impl Fn(&mut Bytes) -> Result<T>) -> Result<Vec<T>> {
     let size = read_count(buf)?;
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
@@ -348,10 +345,7 @@ fn write_list<T>(values: &[T], buf: &mut BytesMut, write: impl Fn(&T, &mut Bytes
     values.iter().for_each(|value| write(value, buf));
 }
 
-fn read_nullable<T>(
-    buf: &mut Bytes,
-    read: impl FnOnce(&mut Bytes) -> Result<T>,
-) -> Result<Option<T>> {
+fn read_nullable<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> Result<T>) -> Result<Option<T>> {
     bool::read(buf)?.then(|| read(buf)).transpose()
 }
 
@@ -552,10 +546,7 @@ impl Wire for Resolvable<f32> {
     }
 }
 
-fn read_resolvable<T>(
-    buf: &mut Bytes,
-    read: impl FnOnce(&mut Bytes) -> Result<T>,
-) -> Result<Resolvable<T>> {
+fn read_resolvable<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> Result<T>) -> Result<Resolvable<T>> {
     if bool::read(buf)? {
         read(buf).map(Resolvable::Constant)
     } else {
@@ -563,11 +554,7 @@ fn read_resolvable<T>(
     }
 }
 
-fn write_resolvable<T>(
-    value: &Resolvable<T>,
-    buf: &mut BytesMut,
-    write: impl FnOnce(&T, &mut BytesMut),
-) {
+fn write_resolvable<T>(value: &Resolvable<T>, buf: &mut BytesMut, write: impl FnOnce(&T, &mut BytesMut)) {
     match value {
         Resolvable::Constant(value) => {
             true.write(buf);
@@ -716,10 +703,7 @@ impl Wire for ConsumeEffect {
             0 => Self::ApplyEffects { effects: Wire::read(buf)?, probability: Wire::read(buf)? },
             1 => Self::RemoveEffects(Wire::read(buf)?),
             2 => Self::ClearAllEffects,
-            3 => Self::TeleportRandomly {
-                diameter: Wire::read(buf)?,
-                directional_particles: Wire::read(buf)?,
-            },
+            3 => Self::TeleportRandomly { diameter: Wire::read(buf)?, directional_particles: Wire::read(buf)? },
             4 => Self::PlaySound(Wire::read(buf)?),
             other => return Err(invalid(format!("unknown consume effect {other}"))),
         })
@@ -916,17 +900,51 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         Recipes => Value::Nbt(read_tag_of(9, buf)?),
         // A key, or data that only the server knows
         DispenseBehavior => Value::Nbt(read_any_tag(buf, RawNbt::read_from)?),
-        MaxStackSize | MaxDamage | Damage | DamageType | Rarity | RepairCost | Enchantable
-        | AdditionalTradeCost | BlockTransformer | VillagerFood | ProvidesPotteryPattern
-        | CushionColor | Dye | MapId | MapPostProcessing | OminousBottleAmplifier
-        | BaseColor | VillagerVariant | WolfVariant | WolfSoundVariant | WolfCollar | FoxVariant
-        | SalmonSize | ParrotVariant | TropicalFishPattern | TropicalFishBaseColor
-        | TropicalFishPatternColor | MooshroomVariant | RabbitVariant | PigVariant
-        | PigSoundVariant | CowVariant | CowSoundVariant | ChickenVariant | ChickenSoundVariant
-        | ZombieNautilusVariant | FrogVariant | HorseVariant | LlamaVariant | AxolotlVariant
-        | CatVariant | CatSoundVariant | CatCollar | SheepColor | ShulkerColor => {
-            Value::Int(Wire::read(buf)?)
-        }
+        MaxStackSize
+        | MaxDamage
+        | Damage
+        | DamageType
+        | Rarity
+        | RepairCost
+        | Enchantable
+        | AdditionalTradeCost
+        | BlockTransformer
+        | VillagerFood
+        | ProvidesPotteryPattern
+        | CushionColor
+        | Dye
+        | MapId
+        | MapPostProcessing
+        | OminousBottleAmplifier
+        | BaseColor
+        | VillagerVariant
+        | WolfVariant
+        | WolfSoundVariant
+        | WolfCollar
+        | FoxVariant
+        | SalmonSize
+        | ParrotVariant
+        | TropicalFishPattern
+        | TropicalFishBaseColor
+        | TropicalFishPatternColor
+        | MooshroomVariant
+        | RabbitVariant
+        | PigVariant
+        | PigSoundVariant
+        | CowVariant
+        | CowSoundVariant
+        | ChickenVariant
+        | ChickenSoundVariant
+        | ZombieNautilusVariant
+        | FrogVariant
+        | HorseVariant
+        | LlamaVariant
+        | AxolotlVariant
+        | CatVariant
+        | CatSoundVariant
+        | CatCollar
+        | SheepColor
+        | ShulkerColor => Value::Int(Wire::read(buf)?),
         DyedColor => Value::Int(int::read(buf)?),
         Unbreakable | CreativeSlotLock | Glider | Waxed => Value::Unit,
         IntangibleProjectile => {
@@ -946,9 +964,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         Food => Value::Food(Wire::read(buf)?),
         Consumable => Value::Consumable(Wire::read(buf)?),
         UseCooldown => Value::UseCooldown(Wire::read(buf)?),
-        DamageResistant | Repairable | ProvidesBannerPatterns => {
-            Value::HolderSet(Wire::read(buf)?)
-        }
+        DamageResistant | Repairable | ProvidesBannerPatterns => Value::HolderSet(Wire::read(buf)?),
         Tool => Value::Tool(Wire::read(buf)?),
         Weapon => Value::Weapon(Wire::read(buf)?),
         AttackRange => Value::AttackRange(Wire::read(buf)?),
@@ -979,9 +995,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         Fireworks => Value::Fireworks(Wire::read(buf)?),
         Profile => Value::Profile(Wire::read(buf)?),
         BannerPatterns => Value::BannerPatterns(Wire::read(buf)?),
-        BlockState => {
-            Value::BlockState(<Vec<(String, String)>>::read(buf)?.into_iter().collect())
-        }
+        BlockState => Value::BlockState(<Vec<(String, String)>>::read(buf)?.into_iter().collect()),
         Bees => Value::Bees(Wire::read(buf)?),
         BreakSound => Value::Sound(Wire::read(buf)?),
         PaintingVariant => Value::PaintingVariant(Wire::read(buf)?),
@@ -990,8 +1004,8 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         BrewingFuel => Value::BrewingFuel(Wire::read(buf)?),
         MobVisibility => Value::MobVisibility(Wire::read(buf)?),
         SignTextFront | SignTextBack => Value::SignText(Wire::read(buf)?),
-        UseRemainder | SulfurCubeContent | ChargedProjectiles | BundleContents | Container | CanPlaceOn
-        | CanBreak | PotDecorations => unreachable!("{component:?} has items"),
+        UseRemainder | SulfurCubeContent | ChargedProjectiles | BundleContents | Container | CanPlaceOn | CanBreak
+        | PotDecorations => unreachable!("{component:?} has items"),
     })
 }
 
@@ -1186,7 +1200,6 @@ pub(crate) fn write_exact_component_matcher(buf: &mut BytesMut, components: &Dat
 pub(crate) fn read_text_component(buf: &mut Bytes) -> Result<String> {
     text::read(buf)
 }
-
 
 pub(crate) fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile> {
     Wire::read(buf)
@@ -1430,12 +1443,10 @@ mod tests {
         let components = read_data_component_patch(&mut buf).unwrap();
         assert!(buf.is_empty());
         assert_eq!(components.get_int(DataComponentType::MapId), Some(9));
-        let Some(DataComponentValue::Container(slots)) = components.get(DataComponentType::Container)
-        else {
+        let Some(DataComponentValue::Container(slots)) = components.get(DataComponentType::Container) else {
             panic!("the container is missing");
         };
-        let slots: Vec<_> =
-            slots.iter().map(|slot| slot.as_ref().map(|item| (item.item_id, item.count))).collect();
+        let slots: Vec<_> = slots.iter().map(|slot| slot.as_ref().map(|item| (item.item_id, item.count))).collect();
         assert_eq!(slots, [Some((20, 5)), None, Some((21, 1))]);
     }
 
@@ -1479,10 +1490,7 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
 
         assert_eq!(buf.remaining(), 0);
-        assert_eq!(
-            components.get_text_component(DataComponentType::CustomName),
-            Some("\"Excalibur\"")
-        );
+        assert_eq!(components.get_text_component(DataComponentType::CustomName), Some("\"Excalibur\""));
         match components.get(DataComponentType::Lore) {
             Some(DataComponentValue::StringList(lines)) => {
                 assert_eq!(lines, &vec!["\"A legendary blade\"".to_string()]);
@@ -1516,10 +1524,7 @@ mod tests {
         let holder = InstrumentHolder::read(&mut buf).expect("parse instrument holder");
         match holder {
             InstrumentHolder::Custom(instrument) => {
-                assert!(matches!(
-                    instrument.sound_event,
-                    Sound::Builtin(2)
-                ));
+                assert!(matches!(instrument.sound_event, Sound::Builtin(2)));
                 assert_eq!(instrument.use_duration, 4.0);
                 assert_eq!(instrument.range, 16.0);
                 assert_eq!(instrument.durability_damage, 1);
@@ -1582,16 +1587,11 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse equippable patch");
         assert_eq!(buf.remaining(), 0);
 
-        let equippable = components
-            .get_equippable()
-            .expect("equippable should be retained");
+        let equippable = components.get_equippable().expect("equippable should be retained");
         assert_eq!(equippable.slot, EquipmentSlot::Body);
         assert!(!equippable.equip_on_interact);
         assert!(equippable.can_be_sheared);
-        assert_eq!(
-            equippable.allowed_entities,
-            Some(HolderSet::Direct(vec![78, 135]))
-        );
+        assert_eq!(equippable.allowed_entities, Some(HolderSet::Direct(vec![78, 135])));
     }
 
     #[test]
@@ -1621,10 +1621,7 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components
-            .get_instrument()
-            .expect("instrument should be decoded")
-        {
+        match components.get_instrument().expect("instrument should be decoded") {
             InstrumentHolder::RegistryId(id) => assert_eq!(*id, 7),
             InstrumentHolder::Custom(_) => panic!("expected registry id instrument"),
         }
@@ -1650,15 +1647,9 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components
-            .get_instrument()
-            .expect("instrument should be decoded")
-        {
+        match components.get_instrument().expect("instrument should be decoded") {
             InstrumentHolder::Custom(instrument) => {
-                assert!(matches!(
-                    instrument.sound_event,
-                    Sound::Builtin(4)
-                ));
+                assert!(matches!(instrument.sound_event, Sound::Builtin(4)));
                 assert_eq!(instrument.range, 32.0);
             }
             InstrumentHolder::RegistryId(_) => panic!("expected custom instrument"),
@@ -1680,10 +1671,7 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components
-            .get_provides_trim_material()
-            .expect("provides_trim_material should be decoded")
-        {
+        match components.get_provides_trim_material().expect("provides_trim_material should be decoded") {
             TrimMaterialHolder::RegistryId(id) => assert_eq!(*id, 5),
             TrimMaterialHolder::Custom(_) => panic!("expected registry id material"),
         }
@@ -1705,10 +1693,7 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components
-            .get_provides_trim_material()
-            .expect("provides_trim_material should be decoded")
-        {
+        match components.get_provides_trim_material().expect("provides_trim_material should be decoded") {
             TrimMaterialHolder::Custom(material) => {
                 assert_eq!(material.palette_id, "minecraft:modded_alloy");
             }
@@ -1749,7 +1734,7 @@ mod tests {
         bytes.extend(wire_varint(DataComponentType::Tool as i32));
 
         bytes.extend(wire_varint(2)); // 2 rules
-        // Rule 1: explicit block IDs [5, 6], speed 4.0, correctForDrops = true
+                                      // Rule 1: explicit block IDs [5, 6], speed 4.0, correctForDrops = true
         bytes.extend(wire_varint(3)); // holder set: 2 holders + 1
         bytes.extend(wire_varint(5));
         bytes.extend(wire_varint(6));
@@ -1757,7 +1742,7 @@ mod tests {
         bytes.extend_from_slice(&4.0f32.to_be_bytes());
         bytes.push(1); // has correctForDrops
         bytes.push(1); // true
-        // Rule 2: tag reference, no speed, no correctForDrops
+                       // Rule 2: tag reference, no speed, no correctForDrops
         bytes.extend(wire_varint(0)); // holder set: tag
         bytes.extend(wire_string("minecraft:mineable/pickaxe"));
         bytes.push(0); // no speed
@@ -1800,7 +1785,7 @@ mod tests {
         bytes.extend(wire_varint(42));
         bytes.push(0); // no properties
         bytes.push(0); // no nbt
-        // DataComponentMatchers: exact (0 count) + partial (0 count)
+                       // DataComponentMatchers: exact (0 count) + partial (0 count)
         bytes.extend(wire_varint(0));
         bytes.extend(wire_varint(0));
 
@@ -1878,12 +1863,24 @@ mod tests {
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse weapon defaults");
         assert_eq!(buf.remaining(), 0);
-        assert!(matches!(components.get(DataComponentType::Repairable), Some(DataComponentValue::HolderSet(HolderSet::Direct(ids))) if ids == &vec![99]));
-        assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::PiercingWeapon(weapon)) if weapon.deals_knockback && !weapon.dismounts));
-        let Some(DataComponentValue::KineticWeapon(weapon)) = components.get(DataComponentType::KineticWeapon) else { panic!("there is one") };
+        assert!(
+            matches!(components.get(DataComponentType::Repairable), Some(DataComponentValue::HolderSet(HolderSet::Direct(ids))) if ids == &vec![99])
+        );
+        assert!(
+            matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::PiercingWeapon(weapon)) if weapon.deals_knockback && !weapon.dismounts)
+        );
+        let Some(DataComponentValue::KineticWeapon(weapon)) = components.get(DataComponentType::KineticWeapon) else {
+            panic!("there is one")
+        };
         let condition = KineticWeaponCondition { max_duration_ticks: 4, min_speed: 1.5, min_relative_speed: 2.5 };
         assert_eq!((weapon.delay_ticks, &weapon.dismount_conditions), (3, &Some(condition)));
-        assert!(matches!(components.get(DataComponentType::AttackAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { animation_type: SwingAnimationType::Whack, duration: 8 }))));
+        assert!(matches!(
+            components.get(DataComponentType::AttackAnimation),
+            Some(DataComponentValue::SwingAnimation(SwingAnimation {
+                animation_type: SwingAnimationType::Whack,
+                duration: 8
+            }))
+        ));
     }
 
     #[test]
@@ -1910,16 +1907,17 @@ mod tests {
         patch.put(DataComponentType::DyedColor, DataComponentValue::Int(0x0102_0304));
         patch.put(
             DataComponentType::StoredEnchantments,
-            DataComponentValue::Enchantments(ItemEnchantments {
-                enchantments: vec![Enchantment { id: 7, level: 2 }],
-            }),
+            DataComponentValue::Enchantments(ItemEnchantments { enchantments: vec![Enchantment { id: 7, level: 2 }] }),
         );
-        patch.put(DataComponentType::PotionContents, DataComponentValue::PotionContents(Box::new(PotionContents::new(3))));
-        patch.put(DataComponentType::Instrument, DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(0))));
         patch.put(
-            DataComponentType::ItemName,
-            DataComponentValue::TextComponent(r#"{"translate":"a"}"#.to_string()),
+            DataComponentType::PotionContents,
+            DataComponentValue::PotionContents(Box::new(PotionContents::new(3))),
         );
+        patch.put(
+            DataComponentType::Instrument,
+            DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(0))),
+        );
+        patch.put(DataComponentType::ItemName, DataComponentValue::TextComponent(r#"{"translate":"a"}"#.to_string()));
         patch.put(
             DataComponentType::BundleContents,
             DataComponentValue::ItemStackList(vec![ItemStackTemplate {

@@ -21,9 +21,7 @@ pub fn read(name: &str) -> Option<Cow<'static, [u8]>> {
         return Some(Cow::Borrowed(content));
     }
     let mut decompressed = Vec::new();
-    GzDecoder::new(content)
-        .read_to_end(&mut decompressed)
-        .expect("resources are compressed by the build");
+    GzDecoder::new(content).read_to_end(&mut decompressed).expect("resources are compressed by the build");
     Some(Cow::Owned(decompressed))
 }
 

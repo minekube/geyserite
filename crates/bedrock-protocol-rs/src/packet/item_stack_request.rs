@@ -5,8 +5,12 @@ use crate::wire::prelude::*;
 use bytes::{BufMut, Bytes, BytesMut};
 
 use super::item_descriptor::{ItemDescriptorWithCount, RequestIngredient};
-use crate::types::{ContainerSlotType, FullContainerName, ItemData, ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{check_len, limits, read_entries, read_len, write_list, Codec, I32Le, ItemInstance, VarInt, VarUint, WireInt, U8};
+use crate::types::{
+    ContainerSlotType, FullContainerName, ItemData, ProtocolError, ProtocolResult, VarIntRead, VarIntWrite,
+};
+use crate::wire::{
+    check_len, limits, read_entries, read_len, write_list, Codec, I32Le, ItemInstance, VarInt, VarUint, WireInt, U8,
+};
 
 wire_enum! {
     /// Where a text comes from that the client has to filter. The ids are the ones of
@@ -72,9 +76,9 @@ impl ItemStackRequestActionType {
 struct ActionId;
 impl Codec<u32> for ActionId {
     fn write(ordinal: &u32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        let id = ItemStackRequestActionType::known(version)
-            .position(|action| action == *ordinal)
-            .ok_or_else(|| ProtocolError::SerializeError(format!("{version} has no item stack request action {ordinal}")))?;
+        let id = ItemStackRequestActionType::known(version).position(|action| action == *ordinal).ok_or_else(|| {
+            ProtocolError::SerializeError(format!("{version} has no item stack request action {ordinal}"))
+        })?;
         buf.put_u8(id as u8);
         if version >= 2168 {
             buf.put_u8(*ordinal as u8);
@@ -84,7 +88,9 @@ impl Codec<u32> for ActionId {
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<u32> {
         let id: u32 = if version >= 2168 { VarUint::read(buf, version)? } else { U8::read(buf, version)? };
-        let ordinal = ItemStackRequestActionType::known(version).nth(id as usize).ok_or(ProtocolError::InvalidEnumValue(id as i32))?;
+        let ordinal = ItemStackRequestActionType::known(version)
+            .nth(id as usize)
+            .ok_or(ProtocolError::InvalidEnumValue(id as i32))?;
         if version >= 2168 {
             buf.read_u8()?;
         }
@@ -96,11 +102,19 @@ impl Codec<u32> for ActionId {
 struct IntSince2168<C>(std::marker::PhantomData<C>);
 impl<T: WireInt, C: Codec<T>> Codec<T> for IntSince2168<C> {
     fn write(value: &T, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { I32Le::write(value, buf, version) } else { C::write(value, buf, version) }
+        if version >= 2168 {
+            I32Le::write(value, buf, version)
+        } else {
+            C::write(value, buf, version)
+        }
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<T> {
-        if version >= 2168 { I32Le::read(buf, version) } else { C::read(buf, version) }
+        if version >= 2168 {
+            I32Le::read(buf, version)
+        } else {
+            C::read(buf, version)
+        }
     }
 }
 

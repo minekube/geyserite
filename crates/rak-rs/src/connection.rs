@@ -239,7 +239,10 @@ pub(crate) enum Phase {
         accept: Option<(Connection, mpsc::Sender<Connection>)>,
     },
     /// A client waits for the server to accept its request.
-    ClientHandshake { guid: u64, done: Option<oneshot::Sender<()>> },
+    ClientHandshake {
+        guid: u64,
+        done: Option<oneshot::Sender<()>>,
+    },
     Active,
 }
 
@@ -644,7 +647,11 @@ fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
 /// A message that waits keeps all of the datagram it came in, but only counts its own bytes. So small ones are copied.
 fn without_datagram(message: Bytes) -> Bytes {
     const SMALL: usize = 1024;
-    if message.len() < SMALL { Bytes::copy_from_slice(&message) } else { message }
+    if message.len() < SMALL {
+        Bytes::copy_from_slice(&message)
+    } else {
+        message
+    }
 }
 
 #[cfg(test)]

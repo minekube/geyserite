@@ -10,9 +10,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
-use geyserite_api::{
-    DefineNetworkChannelsState, EventBus, RemoteServer, SessionDisconnectEvent, SessionLoginEvent,
-};
+use geyserite_api::{DefineNetworkChannelsState, EventBus, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
 use serde_json::Value;
 use uuid::Uuid;
 

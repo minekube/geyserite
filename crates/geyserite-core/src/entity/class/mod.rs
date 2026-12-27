@@ -27,7 +27,10 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
 use super::definitions::vanilla_identifier;
-use super::{send_dirty_entity_properties, BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
+use super::{
+    send_dirty_entity_properties, BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType,
+    Pose, Vec3f,
+};
 use crate::inventory::GeyserItemStack;
 use crate::registry::java::RegistryUnit;
 use crate::session::cache::tags::Tag;
@@ -396,7 +399,8 @@ impl<'a> Cx<'a> {
     ///
     /// Ported from: `InteractiveTagManager` and `BedrockInteractTranslator`
     pub fn update_interactive_tag(self) {
-        let tag = [Hand::MainHand, Hand::OffHand].into_iter()
+        let tag = [Hand::MainHand, Hand::OffHand]
+            .into_iter()
             .map(|hand| self.class().test_interaction(self, hand))
             .find(|tag| *tag != InteractiveTag::None)
             .unwrap_or(InteractiveTag::None);

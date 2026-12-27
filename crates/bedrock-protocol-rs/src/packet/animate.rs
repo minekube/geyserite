@@ -37,7 +37,8 @@ wire_enum! {
 }
 
 /// The names in the order of [`SwingSource`]
-const SOURCE_NAMES: [&str; 9] = ["none", "build", "mine", "interact", "attack", "useitem", "throwitem", "dropitem", "event"];
+const SOURCE_NAMES: [&str; 9] =
+    ["none", "build", "mine", "interact", "attack", "useitem", "throwitem", "dropitem", "event"];
 
 struct SourceName;
 impl Codec<SwingSource> for SourceName {

@@ -4,8 +4,8 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
-use crate::entity::EntityFlag;
 use crate::entity::class::FoodTag;
+use crate::entity::EntityFlag;
 use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]

@@ -97,22 +97,10 @@ impl VersionedPacket for ModalFormResponsePacket {
 
         let (form_data, cancel_reason) = if version >= 544 {
             // v544+: Optional fields
-            let has_data = if buf.remaining() > 0 {
-                buf.get_u8() != 0
-            } else {
-                false
-            };
-            let form_data = if has_data {
-                Some(buf.read_string()?)
-            } else {
-                None
-            };
+            let has_data = if buf.remaining() > 0 { buf.get_u8() != 0 } else { false };
+            let form_data = if has_data { Some(buf.read_string()?) } else { None };
 
-            let has_reason = if buf.remaining() > 0 {
-                buf.get_u8() != 0
-            } else {
-                false
-            };
+            let has_reason = if buf.remaining() > 0 { buf.get_u8() != 0 } else { false };
             let cancel_reason = if has_reason {
                 if buf.remaining() < 1 {
                     return Err(ProtocolError::BufferUnderflow);
@@ -130,31 +118,19 @@ impl VersionedPacket for ModalFormResponsePacket {
             (form_data, None)
         };
 
-        Ok(Self {
-            form_id,
-            form_data,
-            cancel_reason,
-        })
+        Ok(Self { form_id, form_data, cancel_reason })
     }
 }
 
 impl ModalFormResponsePacket {
     /// Create a new form response
     pub fn new(form_id: u32, form_data: impl Into<String>) -> Self {
-        Self {
-            form_id,
-            form_data: Some(form_data.into()),
-            cancel_reason: None,
-        }
+        Self { form_id, form_data: Some(form_data.into()), cancel_reason: None }
     }
 
     /// Create a cancelled form response (v544+)
     pub fn cancelled(form_id: u32, reason: ModalFormCancelReason) -> Self {
-        Self {
-            form_id,
-            form_data: None,
-            cancel_reason: Some(reason),
-        }
+        Self { form_id, form_data: None, cancel_reason: Some(reason) }
     }
 
     /// Check if the form was cancelled
@@ -223,10 +199,7 @@ mod tests {
 
         assert_eq!(decoded.form_id, 99);
         assert!(decoded.form_data.is_none());
-        assert_eq!(
-            decoded.cancel_reason,
-            Some(ModalFormCancelReason::UserClosed)
-        );
+        assert_eq!(decoded.cancel_reason, Some(ModalFormCancelReason::UserClosed));
         assert!(decoded.is_cancelled());
     }
 

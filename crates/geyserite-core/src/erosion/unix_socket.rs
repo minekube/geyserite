@@ -98,9 +98,7 @@ fn next_frame(buf: &mut BytesMut) -> io::Result<Option<Bytes>> {
         }
         return Ok(None);
     };
-    let length = buf[..=last].iter().rev().fold(0, |length, byte| {
-        length << 7 | usize::from(byte & 0x7F)
-    });
+    let length = buf[..=last].iter().rev().fold(0, |length, byte| length << 7 | usize::from(byte & 0x7F));
     if length > MAX_SIZE {
         return Err(io::Error::new(io::ErrorKind::InvalidData, format!("A packet of {length} bytes is too long.")));
     }

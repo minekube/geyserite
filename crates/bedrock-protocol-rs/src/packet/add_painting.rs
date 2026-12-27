@@ -7,10 +7,10 @@
 //!
 //! Spawns a painting entity in the world.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crate::types::Vector3f;
 use crate::packet::VersionedPacket;
+use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Packet ID: 22
 ///
@@ -47,13 +47,7 @@ impl AddPaintingPacket {
         direction: i32,
         motive: impl Into<String>,
     ) -> Self {
-        Self {
-            unique_entity_id,
-            runtime_entity_id,
-            position,
-            direction,
-            motive: motive.into(),
-        }
+        Self { unique_entity_id, runtime_entity_id, position, direction, motive: motive.into() }
     }
 }
 
@@ -94,11 +88,7 @@ impl VersionedPacket for AddPaintingPacket {
             if buf.remaining() < 12 {
                 return Err(ProtocolError::BufferUnderflow);
             }
-            Vector3f {
-                x: buf.get_f32_le(),
-                y: buf.get_f32_le(),
-                z: buf.get_f32_le(),
-            }
+            Vector3f { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() }
         } else {
             // v291-v360: Read as BlockPosition (x,z signed VarInt, y by version)
             // Matches CloudburstMC helper.readBlockPosition()
@@ -112,13 +102,7 @@ impl VersionedPacket for AddPaintingPacket {
         let direction = buf.read_var_int()?;
         let motive = buf.read_string()?;
 
-        Ok(Self {
-            unique_entity_id,
-            runtime_entity_id,
-            position,
-            direction,
-            motive,
-        })
+        Ok(Self { unique_entity_id, runtime_entity_id, position, direction, motive })
     }
 }
 
@@ -181,13 +165,7 @@ mod tests {
     fn test_direction_values() {
         // Test all 4 directions
         for direction in 0..4 {
-            let original = AddPaintingPacket::new(
-                1,
-                1,
-                Vector3f::new(0.0, 0.0, 0.0),
-                direction,
-                "Test",
-            );
+            let original = AddPaintingPacket::new(1, 1, Vector3f::new(0.0, 0.0, 0.0), direction, "Test");
 
             let mut buf = BytesMut::new();
             original.serialize(&mut buf, 361).unwrap();

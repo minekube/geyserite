@@ -23,10 +23,7 @@ pub struct ResourceKey {
 impl ResourceKey {
     /// Create a new resource key
     pub fn new(namespace: impl Into<String>, path: impl Into<String>) -> Self {
-        Self {
-            namespace: namespace.into(),
-            path: path.into(),
-        }
+        Self { namespace: namespace.into(), path: path.into() }
     }
 
     /// Create a resource key with the "minecraft" namespace

@@ -5,10 +5,10 @@
 //!
 //! Packet ID: 40
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 40
 ///
@@ -35,20 +35,12 @@ impl SetEntityMotionPacket {
 
     /// Create a new SetEntityMotionPacket
     pub fn new(runtime_entity_id: u64, motion: Vector3f) -> Self {
-        Self {
-            runtime_entity_id,
-            motion,
-            tick: 0,
-        }
+        Self { runtime_entity_id, motion, tick: 0 }
     }
 
     /// Create a new SetEntityMotionPacket with tick (v662+)
     pub fn with_tick(runtime_entity_id: u64, motion: Vector3f, tick: u64) -> Self {
-        Self {
-            runtime_entity_id,
-            motion,
-            tick,
-        }
+        Self { runtime_entity_id, motion, tick }
     }
 }
 
@@ -77,24 +69,12 @@ impl VersionedPacket for SetEntityMotionPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
-        let motion = Vector3f {
-            x: buf.read_float_le()?,
-            y: buf.read_float_le()?,
-            z: buf.read_float_le()?,
-        };
+        let motion = Vector3f { x: buf.read_float_le()?, y: buf.read_float_le()?, z: buf.read_float_le()? };
 
         // Tick field added in v662
-        let tick = if version >= 662 {
-            buf.read_unsigned_var_long()?
-        } else {
-            0
-        };
+        let tick = if version >= 662 { buf.read_unsigned_var_long()? } else { 0 };
 
-        Ok(Self {
-            runtime_entity_id,
-            motion,
-            tick,
-        })
+        Ok(Self { runtime_entity_id, motion, tick })
     }
 }
 
@@ -104,10 +84,7 @@ mod tests {
 
     #[test]
     fn test_set_entity_motion_roundtrip_v291() {
-        let original = SetEntityMotionPacket::new(
-            12345,
-            Vector3f::new(1.5, -0.5, 2.0),
-        );
+        let original = SetEntityMotionPacket::new(12345, Vector3f::new(1.5, -0.5, 2.0));
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 291).unwrap();
@@ -124,11 +101,7 @@ mod tests {
 
     #[test]
     fn test_set_entity_motion_roundtrip_v662() {
-        let original = SetEntityMotionPacket::with_tick(
-            99999,
-            Vector3f::new(-1.0, 0.0, 1.0),
-            1000,
-        );
+        let original = SetEntityMotionPacket::with_tick(99999, Vector3f::new(-1.0, 0.0, 1.0), 1000);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 662).unwrap();

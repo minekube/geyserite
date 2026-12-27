@@ -61,7 +61,8 @@ impl Settings {
     /// `None` if nobody asked for telemetry. What is wrong with the variables is only logged, without their values.
     pub fn read(config: &TelemetryConfig, variable: impl Fn(&str) -> Option<String>) -> Option<Self> {
         // As the specification wants it, an empty one is as good as none
-        let variable = |name: &str| variable(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+        let variable =
+            |name: &str| variable(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
         if variable("OTEL_SDK_DISABLED").is_some_and(|value| value.eq_ignore_ascii_case("true")) {
             return None;
         }
@@ -113,11 +114,17 @@ fn target(signal: Signal, config: &TelemetryConfig, variable: &impl Fn(&str) -> 
     // The address of a single signal is used as it is
     let is_whole = setting.contains(&name);
     let Some(url) = url_of(&address, (!is_whole).then_some(signal)) else {
-        tracing::warn!("{setting} is no address that starts with http:// or https://, so no {} are sent", signal.name());
+        tracing::warn!(
+            "{setting} is no address that starts with http:// or https://, so no {} are sent",
+            signal.name()
+        );
         return None;
     };
     if let Some((_, setting)) = option("PROTOCOL").filter(|(protocol, _)| protocol != "http/protobuf") {
-        tracing::warn!("{setting} has to be http/protobuf, so no {} are sent. Collectors expect it on port 4318.", signal.name());
+        tracing::warn!(
+            "{setting} has to be http/protobuf, so no {} are sent. Collectors expect it on port 4318.",
+            signal.name()
+        );
         return None;
     }
     let compression = option("COMPRESSION");
@@ -205,13 +212,18 @@ mod tests {
 
     fn read(endpoint: &str, variables: &[(&str, &str)]) -> Option<Settings> {
         let config = TelemetryConfig { endpoint: endpoint.to_owned(), ..Default::default() };
-        let find = |name: &str| variables.iter().find(|(other, _)| *other == name).map(|(_, value)| (*value).to_owned());
+        let find =
+            |name: &str| variables.iter().find(|(other, _)| *other == name).map(|(_, value)| (*value).to_owned());
         Settings::read(&config, find)
     }
 
     fn urls(endpoint: &str, variables: &[(&str, &str)]) -> Vec<String> {
         let settings = read(endpoint, variables).expect("it is on");
-        settings.targets.iter().map(|target| target.as_ref().map_or(String::new(), |target| target.url.to_string())).collect()
+        settings
+            .targets
+            .iter()
+            .map(|target| target.as_ref().map_or(String::new(), |target| target.url.to_string()))
+            .collect()
     }
 
     const ENDPOINT: &str = "OTEL_EXPORTER_OTLP_ENDPOINT";
@@ -234,7 +246,10 @@ mod tests {
     fn finds_the_address_of_each_signal() {
         let all = ["metrics", "traces", "logs"];
         assert_eq!(urls("http://a:4318", &[]), all.map(|signal| format!("http://a:4318/v1/{signal}")));
-        assert_eq!(urls("http://a", &[(ENDPOINT, "https://b/otlp/")]), all.map(|signal| format!("https://b/otlp/v1/{signal}")));
+        assert_eq!(
+            urls("http://a", &[(ENDPOINT, "https://b/otlp/")]),
+            all.map(|signal| format!("https://b/otlp/v1/{signal}"))
+        );
         let some = [
             (ENDPOINT, "http://b:4318"),
             ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://traces:4318"),

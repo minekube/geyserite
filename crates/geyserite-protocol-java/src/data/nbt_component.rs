@@ -31,8 +31,22 @@ type Object = Map<String, Json>;
 const DECORATIONS: [&str; 5] = ["bold", "italic", "underlined", "strikethrough", "obfuscated"];
 
 const NAMED_COLORS: [&str; 16] = [
-    "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
-    "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+    "black",
+    "dark_blue",
+    "dark_green",
+    "dark_aqua",
+    "dark_red",
+    "dark_purple",
+    "gold",
+    "gray",
+    "dark_gray",
+    "blue",
+    "green",
+    "aqua",
+    "red",
+    "light_purple",
+    "yellow",
+    "white",
 ];
 
 /// Utility for converting between JSON text components and NBT format
@@ -133,7 +147,8 @@ fn write_simple(tag: &Nbt, json: &mut Vec<u8>) -> bool {
         _ => return false,
     };
     let Some(text) = get_string(map, "text") else { return false };
-    if map.keys().any(|key| !matches!(key.as_str(), "text" | "extra" | "color") && !DECORATIONS.contains(&key.as_str())) {
+    if map.keys().any(|key| !matches!(key.as_str(), "text" | "extra" | "color") && !DECORATIONS.contains(&key.as_str()))
+    {
         return false;
     }
     let color = match get_string(map, "color").map(deserialize_color) {
@@ -447,8 +462,7 @@ fn click_event_field(action: &str) -> Option<&'static str> {
 fn deserialize_click_event(map: &Compound) -> Result<Json> {
     count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
-    let field = click_event_field(action)
-        .ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
+    let field = click_event_field(action).ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
     let value = match (action, map.get(field)) {
         ("change_page", Some(Nbt::Int(page))) => Json::from(*page),
         ("change_page", _) => Json::from(0),
@@ -456,7 +470,7 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
         ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline)?,
         ("show_dialog", dialog) => {
             let found = dialog.map_or("nothing", nbt_type_name);
-            return Err(error(format!("Expected a string reference or compound tag, got {found}")))
+            return Err(error(format!("Expected a string reference or compound tag, got {found}")));
         }
         // Java does not decode the payload either
         ("custom", _) => key(get_string(map, field).unwrap_or_default())?.into(),
@@ -510,12 +524,10 @@ fn deserialize_hover_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
             put("id", key(get_string(map, "id").unwrap_or_default())?.into());
             let uuid = match map.get("uuid") {
                 Some(Nbt::IntArray(id)) => deserialize_uuid(id)?,
-                Some(Nbt::String(id)) => {
-                    Uuid::parse_str(id).map_err(|e| error(format!("Invalid UUID {id}: {e}")))?
-                }
+                Some(Nbt::String(id)) => Uuid::parse_str(id).map_err(|e| error(format!("Invalid UUID {id}: {e}")))?,
                 id => {
                     let found = id.map_or("nothing", nbt_type_name);
-                    return Err(error(format!("Don't know how to leniently parse UUID: {found}")))
+                    return Err(error(format!("Don't know how to leniently parse UUID: {found}")));
                 }
             };
             put("uuid", uuid.to_string().into());
@@ -563,9 +575,7 @@ fn get_list<'a>(map: &'a Compound, key: &str) -> impl Iterator<Item = &'a Nbt> {
 ///
 /// Ported from: `HeterogeneousNbtList.build`
 fn heterogeneous_list(tags: Vec<Nbt>) -> Nbt {
-    let same_type = tags
-        .windows(2)
-        .all(|pair| std::mem::discriminant(&pair[0]) == std::mem::discriminant(&pair[1]));
+    let same_type = tags.windows(2).all(|pair| std::mem::discriminant(&pair[0]) == std::mem::discriminant(&pair[1]));
     if same_type && !matches!(tags.first(), Some(Nbt::Compound(_))) {
         return Nbt::List(tags);
     }
@@ -650,9 +660,7 @@ fn numbers<T: Copy + Into<Json>>(array: &[T]) -> Result<Json> {
 
 fn to_nbt(json: &Json) -> Nbt {
     match json {
-        Json::Object(object) => {
-            Nbt::Compound(object.iter().map(|(key, value)| (key.clone(), to_nbt(value))).collect())
-        }
+        Json::Object(object) => Nbt::Compound(object.iter().map(|(key, value)| (key.clone(), to_nbt(value))).collect()),
         Json::Array(array) => heterogeneous_list(array.iter().map(to_nbt).collect()),
         Json::String(value) => Nbt::String(value.clone()),
         Json::Bool(value) => Nbt::Byte((*value).into()),
@@ -672,9 +680,7 @@ fn serialize(json: &Json) -> Nbt {
                 return Nbt::String(text.clone());
             }
             let fields = component.iter().filter(|(_, value)| !value.is_null());
-            Nbt::Compound(
-                fields.map(|(key, value)| (key.clone(), serialize_field(key, value))).collect(),
-            )
+            Nbt::Compound(fields.map(|(key, value)| (key.clone(), serialize_field(key, value))).collect())
         }
         // A list is its first component, which has the others as children
         Json::Array(list) => match list.split_first() {
@@ -714,9 +720,7 @@ fn serialize_field(key: &str, value: &Json) -> Nbt {
             let fields = event.iter().map(|(key, value)| {
                 let value = match (key.as_str(), value) {
                     ("value" | "name", component) => serialize(component),
-                    ("uuid", Json::String(id)) => {
-                        Uuid::parse_str(id).map_or_else(|_| to_nbt(value), serialize_uuid)
-                    }
+                    ("uuid", Json::String(id)) => Uuid::parse_str(id).map_or_else(|_| to_nbt(value), serialize_uuid),
                     _ => to_nbt(value),
                 };
                 (key.clone(), value)
@@ -757,7 +761,8 @@ mod tests {
                     return text;
                 }
                 let mut map = Compound::from([("text".to_string(), text)]);
-                let colors = ["red", "gold", "#ffaa00", "#FFF", "#-1", "minecraft:red", "nothing", "white", "gray", "aqua"];
+                let colors =
+                    ["red", "gold", "#ffaa00", "#FFF", "#-1", "minecraft:red", "nothing", "white", "gray", "aqua"];
                 if self.below(2) == 0 {
                     map.insert("color".into(), Nbt::String(colors[self.below(colors.len() as u32) as usize].into()));
                 }
@@ -907,11 +912,7 @@ mod tests {
             }),
         );
         check(
-            compound([
-                ("nbt", string("Items[3]")),
-                ("separator", string(".")),
-                ("block", string("1 2 3")),
-            ]),
+            compound([("nbt", string("Items[3]")), ("separator", string(".")), ("block", string("1 2 3"))]),
             json!({"nbt": "Items[3]", "separator": ".", "block": "1 2 3"}),
         );
         check(
@@ -927,9 +928,7 @@ mod tests {
             compound([
                 ("player", compound([("id", id)])),
                 ("hat", Nbt::Byte(0)),
-                ("fallback", compound([
-                    ("keybind", string("key.forward")), ("strikethrough", Nbt::Byte(1)),
-                ])),
+                ("fallback", compound([("keybind", string("key.forward")), ("strikethrough", Nbt::Byte(1))])),
             ]),
             json!({
                 "player": {"id": "21e367d7-25cf-4e3b-b269-2c4a300a4deb"},
@@ -937,10 +936,7 @@ mod tests {
                 "fallback": {"keybind": "key.forward", "strikethrough": true},
             }),
         );
-        assert_eq!(
-            read(&compound([("player", string("Redned"))])),
-            Some(json!({"player": {"name": "Redned"}}))
-        );
+        assert_eq!(read(&compound([("player", string("Redned"))])), Some(json!({"player": {"name": "Redned"}})));
     }
 
     #[test]
@@ -951,10 +947,7 @@ mod tests {
         }
         assert_eq!(deserialize_argument(&Nbt::Short(345)).unwrap(), json!(345));
         let nested = compound([("text", string("hello")), ("extra", list([string("2"), string("4")]))]);
-        assert_eq!(
-            deserialize_argument(&nested).unwrap(),
-            json!({"text": "hello", "extra": ["2", "4"]})
-        );
+        assert_eq!(deserialize_argument(&nested).unwrap(), json!({"text": "hello", "extra": ["2", "4"]}));
     }
 
     /// Cases of `NbtComponentSerializerTest.LIST_COMPONENTS`
@@ -968,11 +961,8 @@ mod tests {
             read(&list([string("test"), list([string("5"), string("4")])])),
             Some(json!({"text": "test", "extra": [{"text": "5", "extra": ["4"]}]}))
         );
-        let first = compound([
-            ("translate", string("hello.world")),
-            ("color", string("#BBEEBB")),
-            ("bold", Nbt::Byte(0)),
-        ]);
+        let first =
+            compound([("translate", string("hello.world")), ("color", string("#BBEEBB")), ("bold", Nbt::Byte(0))]);
         let done = compound([("text", string("done!")), ("bold", Nbt::Byte(1))]);
         assert_eq!(
             read(&list([first, list([string("123"), done])])),
@@ -1013,10 +1003,7 @@ mod tests {
         for (tag, json) in [
             (vec![("color", string("dark_purple"))], json!({"color": "dark_purple"})),
             (vec![("color", string("#AACCEE"))], json!({"color": "#AACCEE"})),
-            (
-                vec![("shadow_color", Nbt::Int(0xAABB_CCDD_u32 as i32))],
-                json!({"shadow_color": 0xAABB_CCDD_u32 as i32}),
-            ),
+            (vec![("shadow_color", Nbt::Int(0xAABB_CCDD_u32 as i32))], json!({"shadow_color": 0xAABB_CCDD_u32 as i32})),
             (
                 vec![
                     ("bold", Nbt::Byte(1)),
@@ -1081,10 +1068,10 @@ mod tests {
                     ("action", string("show_item")),
                     ("id", string("minecraft:diamond_sword")),
                     ("count", Nbt::Int(32)),
-                    ("components", compound([
-                        ("minecraft:damage", Nbt::Int(50)),
-                        ("!minecraft:item_name", compound([])),
-                    ])),
+                    (
+                        "components",
+                        compound([("minecraft:damage", Nbt::Int(50)), ("!minecraft:item_name", compound([]))]),
+                    ),
                 ]),
                 json!({
                     "action": "show_item", "id": "minecraft:diamond_sword", "count": 32,
@@ -1126,9 +1113,7 @@ mod tests {
 
     #[test]
     fn components_nest_as_deep_as_in_nbt() {
-        let nest = |count: usize| {
-            format!(r#"{}"a"{}"#, r#"{"extra":["#.repeat(count), r#"],"text":""}"#.repeat(count))
-        };
+        let nest = |count: usize| format!(r#"{}"a"{}"#, r#"{"extra":["#.repeat(count), r#"],"text":""}"#.repeat(count));
         std::thread::Builder::new()
             .stack_size(2 << 20)
             .spawn(move || {

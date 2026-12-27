@@ -33,7 +33,11 @@ impl crate::wire::Codec<String> for SettingName {
         name.write(buf, version)
     }
     fn read(buf: &mut bytes::Bytes, version: i32) -> Result<String, ProtocolError> {
-        if version >= 2193 { crate::wire::MaxString::<128>::read(buf, version) } else { String::read(buf, version) }
+        if version >= 2193 {
+            crate::wire::MaxString::<128>::read(buf, version)
+        } else {
+            String::read(buf, version)
+        }
     }
 }
 

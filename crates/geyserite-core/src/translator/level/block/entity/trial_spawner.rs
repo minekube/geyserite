@@ -3,8 +3,8 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::BlockState;
 use crate::entity::definitions::ENTITY_DEFINITIONS;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::with_namespace;
@@ -12,16 +12,9 @@ use crate::util::with_namespace;
 pub struct TrialSpawnerBlockEntityTranslator;
 
 impl BlockEntityTranslator for TrialSpawnerBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        session: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
-        let entity = java
-            .and_then(|java| java.compound("spawn_data")?.compound("entity"))
-            .filter(|entity| !entity.is_empty());
+    fn translate_tag(&self, session: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
+        let entity =
+            java.and_then(|java| java.compound("spawn_data")?.compound("entity")).filter(|entity| !entity.is_empty());
         let Some(entity) = entity else { return };
         let mut data = Compound::new();
         if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(&with_namespace(entity.string("id"))) {

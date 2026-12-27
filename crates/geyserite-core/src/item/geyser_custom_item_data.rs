@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use geyserite_api::item::custom::{CustomItemData, CustomItemOptions, CustomRenderOffsets};
 use geyserite_api::{
-    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier,
-    IdentifierError, ItemConditionPredicate, OldCustomItem, RangeDispatchProperty, TriState,
+    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier, IdentifierError,
+    ItemConditionPredicate, OldCustomItem, RangeDispatchProperty, TriState,
 };
 
 use super::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
@@ -101,20 +101,16 @@ pub fn to_definition(
     let options = Box::new(bedrock_options(data)?);
 
     let identifier = Identifier::new(GEYSER_CUSTOM_NAMESPACE, data.name().to_lowercase());
-    let mut definition =
-        GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
+    let mut definition = GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
     definition.display_name(data.display_name().to_string());
     definition.bedrock_options(options)?;
     if let Some(model) = data.custom_item_options().custom_model_data() {
         let property = RangeDispatchProperty::CustomModelData;
-        definition
-            .predicate(Arc::new(GeyserRangeDispatchPredicate::new(property, f64::from(model))));
+        definition.predicate(Arc::new(GeyserRangeDispatchPredicate::new(property, f64::from(model))));
     }
     if let Some(damage) = data.custom_item_options().damage_predicate() {
-        let predicate =
-            GeyserRangeDispatchPredicate::new(RangeDispatchProperty::Damage, f64::from(damage));
-        definition
-            .predicate(Arc::new(GeyserRangeDispatchPredicate { normalized: true, ..predicate }));
+        let predicate = GeyserRangeDispatchPredicate::new(RangeDispatchProperty::Damage, f64::from(damage));
+        definition.predicate(Arc::new(GeyserRangeDispatchPredicate { normalized: true, ..predicate }));
     }
     match data.custom_item_options().unbreakable() {
         TriState::True => {
@@ -125,10 +121,8 @@ pub fn to_definition(
         }
         TriState::NotSet => {}
     }
-    definition.old_item(OldCustomItem {
-        render_offsets: data.render_offsets().cloned(),
-        texture_size: data.texture_size(),
-    });
+    definition
+        .old_item(OldCustomItem { render_offsets: data.render_offsets().cloned(), texture_size: data.texture_size() });
     Ok(definition)
 }
 
@@ -280,10 +274,7 @@ impl Builder {
     /// Build the CustomItemData
     pub fn build(&mut self) -> Result<GeyserCustomItemData, String> {
         let name = self.name.as_ref().ok_or("Name must be set")?.clone();
-        let custom_item_options = self
-            .custom_item_options
-            .take()
-            .ok_or("Custom item options must be set")?;
+        let custom_item_options = self.custom_item_options.take().ok_or("Custom item options must be set")?;
 
         let display_name = self.display_name.clone().unwrap_or_else(|| name.clone());
         let icon = self.icon.clone().unwrap_or_else(|| name.clone());

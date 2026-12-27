@@ -22,19 +22,11 @@ impl PacketTranslator<ClientboundCooldownPacket> for JavaCooldownTranslator {
         // their short built-in categories; every other group is forwarded unchanged.
         let cooldown_category = cooldown_category(&packet.cooldown_group);
 
-        let bedrock_ticks = bedrock_cooldown_ticks(
-            packet.cooldown_ticks,
-            session.milliseconds_per_tick(),
-        );
-        let cooldown_packet =
-            PlayerStartItemCooldownPacket::new(cooldown_category.to_string(), bedrock_ticks);
+        let bedrock_ticks = bedrock_cooldown_ticks(packet.cooldown_ticks, session.milliseconds_per_tick());
+        let cooldown_packet = PlayerStartItemCooldownPacket::new(cooldown_category.to_string(), bedrock_ticks);
         session.send_packet(&cooldown_packet);
 
-        session.world_cache().set_cooldown(
-            packet.cooldown_group.clone(),
-            packet.cooldown_ticks,
-            session.ticks(),
-        );
+        session.world_cache().set_cooldown(packet.cooldown_group.clone(), packet.cooldown_ticks, session.ticks());
 
         tracing::debug!(
             "Item cooldown: {} ({}) for {} Java ticks / {} Bedrock ticks",
@@ -76,10 +68,7 @@ mod tests {
 
     #[test]
     fn test_packet_creation() {
-        let packet = ClientboundCooldownPacket {
-            cooldown_group: "minecraft:shield".to_string(),
-            cooldown_ticks: 100,
-        };
+        let packet = ClientboundCooldownPacket { cooldown_group: "minecraft:shield".to_string(), cooldown_ticks: 100 };
 
         assert_eq!(packet.cooldown_group, "minecraft:shield");
         assert_eq!(packet.cooldown_ticks, 100);
@@ -89,14 +78,8 @@ mod tests {
     fn test_only_vanilla_built_in_categories_are_shortened() {
         assert_eq!(cooldown_category("minecraft:goat_horn"), "goat_horn");
         assert_eq!(cooldown_category("minecraft:shield"), "shield");
-        assert_eq!(
-            cooldown_category("example:shared_cooldown"),
-            "example:shared_cooldown"
-        );
-        assert_eq!(
-            cooldown_category("minecraft:ender_pearl"),
-            "minecraft:ender_pearl"
-        );
+        assert_eq!(cooldown_category("example:shared_cooldown"), "example:shared_cooldown");
+        assert_eq!(cooldown_category("minecraft:ender_pearl"), "minecraft:ender_pearl");
     }
 
     #[test]

@@ -97,8 +97,8 @@ impl ConfigLoader {
                 current.move_comments(&document);
             }
             let folder = self.file.parent().unwrap_or(Path::new("."));
-            let written = std::fs::create_dir_all(folder)
-                .and_then(|()| std::fs::write(&self.file, current.write(HEADER)));
+            let written =
+                std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&self.file, current.write(HEADER)));
             // The folder can be read-only, as with a config from Kubernetes
             if let Err(error) = written {
                 warn!("Could not save the config, so Geyser only updates it in memory: {error}");
@@ -145,7 +145,9 @@ fn read(root: &Value, defaults: &Value) -> Result<GeyserConfig, ConfigError> {
     let config: GeyserConfig = serde_yaml::from_value(fit(root, defaults, "")?)?;
     let level = config.advanced.bedrock.compression_level;
     if !(-1..=9).contains(&level) {
-        return Err(ConfigError::Invalid(format!("advanced.bedrock.compression-level: {level} is not between -1 and 9")));
+        return Err(ConfigError::Invalid(format!(
+            "advanced.bedrock.compression-level: {level} is not between -1 and 9"
+        )));
     }
     Ok(config)
 }
@@ -161,7 +163,8 @@ fn fit(value: &Value, defaults: &Value, path: &str) -> Result<Value, ConfigError
             if defaults.is_empty() {
                 // Names of the user's own
                 for (name, value) in section {
-                    let (name, value) = as_text(name).zip(as_text(value)).ok_or_else(|| wrong("a list of names and values"))?;
+                    let (name, value) =
+                        as_text(name).zip(as_text(value)).ok_or_else(|| wrong("a list of names and values"))?;
                     fitted.insert(name.into(), value.into());
                 }
             }

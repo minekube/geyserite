@@ -66,8 +66,14 @@ impl Body {
             return shapes.clone();
         }
         match state.block(at.0, at.1, at.2).unwrap_or("minecraft:air") {
-            "minecraft:air" | "minecraft:water" | "minecraft:flowing_water" | "minecraft:bubble_column"
-            | "minecraft:powder_snow" | "minecraft:short_grass" | "minecraft:fire" | "minecraft:golden_rail" => vec![],
+            "minecraft:air"
+            | "minecraft:water"
+            | "minecraft:flowing_water"
+            | "minecraft:bubble_column"
+            | "minecraft:powder_snow"
+            | "minecraft:short_grass"
+            | "minecraft:fire"
+            | "minecraft:golden_rail" => vec![],
             // The model of a ladder on the south side of a block
             "minecraft:ladder" => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 0.1875]],
             "minecraft:soul_sand" => vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]],
@@ -106,9 +112,9 @@ impl Body {
     /// Whether the player would be in a block
     pub fn fits(&self, state: &ClientState, feet: [f32; 3]) -> bool {
         let own = self.box_at(feet);
-        self.boxes(state, &own).iter().all(|other| {
-            (0..3).any(|i| own[i + 3] <= other[i] + TOLERANCE || own[i] >= other[i + 3] - TOLERANCE)
-        })
+        self.boxes(state, &own)
+            .iter()
+            .all(|other| (0..3).any(|i| own[i + 3] <= other[i] + TOLERANCE || own[i] >= other[i + 3] - TOLERANCE))
     }
 
     /// Moves as far as the blocks allow.
@@ -261,7 +267,9 @@ impl Body {
             self.glides = false;
             input.input_data.insert(Input::StopGliding);
         }
-        if state.block(end[0].floor() as i32, end[1].floor() as i32, end[2].floor() as i32) == Some("minecraft:bubble_column") {
+        if state.block(end[0].floor() as i32, end[1].floor() as i32, end[2].floor() as i32)
+            == Some("minecraft:bubble_column")
+        {
             velocity[1] = (velocity[1] + 0.06).min(0.7);
         }
 

@@ -5,8 +5,8 @@
 use std::sync::LazyLock;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag,
-    MoveEntityDeltaPacket, RemoveEntityPacket, SetEntityDataPacket,
+    AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag, MoveEntityDeltaPacket,
+    RemoveEntityPacket, SetEntityDataPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use geyserite_protocol_java::packets::serverbound::Hand;
@@ -82,7 +82,10 @@ pub fn spawn(cx: Cx) {
     // The level is off without the debug mode
     if *PRINT_ENTITY_SPAWN_DEBUG {
         let (java_type, java_id) = (cx.entity.java_entity_type(), base.entity_id());
-        tracing::debug!("Spawned entity {java_type:?} at location {:?} with id {geyser_id} (java id {java_id})", base.position());
+        tracing::debug!(
+            "Spawned entity {java_type:?} at location {:?} with id {geyser_id} (java id {java_id})",
+            base.position()
+        );
     }
 }
 

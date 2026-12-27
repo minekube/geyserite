@@ -6,15 +6,11 @@
 use super::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
 use super::geyser_custom_item_data::{bedrock_options, GeyserCustomItemData};
 use geyserite_api::item::custom::v2::add_component;
-use geyserite_api::item::custom::v2::component::geyser::{
-    self, GeyserBlockPlacer, GeyserChargeable,
-};
+use geyserite_api::item::custom::v2::component::geyser::{self, GeyserBlockPlacer, GeyserChargeable};
 use geyserite_api::item::custom::v2::component::java::{
     self, ConsumeAnimation, EquipmentSlot, JavaConsumable, JavaEquippable, JavaFoodProperties,
 };
-use geyserite_api::item::custom::{
-    CustomItemData, CustomItemOptions, CustomRenderOffsets, NonVanillaCustomItemData,
-};
+use geyserite_api::item::custom::{CustomItemData, CustomItemOptions, CustomRenderOffsets, NonVanillaCustomItemData};
 use geyserite_api::{
     CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier, IdentifierError,
     NonVanillaCustomItemDefinitionBuilder,
@@ -56,15 +52,13 @@ impl GeyserNonVanillaCustomItemData {
 pub fn to_definition(
     data: &(impl NonVanillaCustomItemData + ?Sized),
 ) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
-    let identifier = |identifier: &str| {
-        Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
-    };
+    let identifier =
+        |identifier: &str| Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string());
     let item = identifier(data.identifier())?;
     let mut options = bedrock_options(data)?;
     options.protection_value(data.protection_value())?;
 
-    let mut definition =
-        GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, data.java_id());
+    let mut definition = GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, data.java_id());
     definition.display_name(data.display_name().to_string());
     definition.bedrock_options(Box::new(options))?;
     definition.translation_string(data.translation_string().map(str::to_string));
@@ -93,8 +87,7 @@ pub fn to_definition(
     if let (true, Some(tool)) = (data.is_chargeable(), data.tool_type()) {
         let is_bow = tool == "bow";
         let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
-        let chargeable =
-            GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
+        let chargeable = GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
         add_component(&mut definition, &geyser::chargeable(), chargeable)?;
     }
     if let Some(block) = data.block() {

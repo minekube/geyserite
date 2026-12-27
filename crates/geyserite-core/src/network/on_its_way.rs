@@ -110,7 +110,8 @@ impl Pool {
                 return (level, least);
             }
         }
-        let needs = clients.all.iter().filter_map(Weak::upgrade).map(|client| client.needs.load(Ordering::Relaxed).max(least));
+        let needs =
+            clients.all.iter().filter_map(Weak::upgrade).map(|client| client.needs.load(Ordering::Relaxed).max(least));
         let level = level_of(needs.collect(), limit);
         clients.level = Some((level, now));
         (level, least)
@@ -281,7 +282,8 @@ mod tests {
     fn what_was_confirmed_long_ago_does_not_count() {
         let mut lately = Lately::default();
         let start = Instant::now();
-        let mut at = |milliseconds, confirmed| lately.in_a_second(confirmed, start + Duration::from_millis(milliseconds));
+        let mut at =
+            |milliseconds, confirmed| lately.in_a_second(confirmed, start + Duration::from_millis(milliseconds));
         assert_eq!(at(0, 0), 0);
         assert_eq!((1..=20).map(|step| at(step * 50, step * 5000)).last(), Some(100_000));
         // Two seconds without a processor, and nothing was confirmed

@@ -228,8 +228,8 @@ impl ConnectivityLog {
                     }
                 };
                 let target = check.target.or(candidates.first().map(|candidate| candidate.endpoint));
-                let port = target
-                    .map_or("the server's UDP port".to_owned(), |target| format!("UDP port {}", target.port()));
+                let port =
+                    target.map_or("the server's UDP port".to_owned(), |target| format!("UDP port {}", target.port()));
                 self.log(Level::WARN, format!("{message} {impact} Check {port} in your firewall."));
             } else {
                 let more = "Player addresses are unchanged. Checks will retry automatically.";
@@ -349,7 +349,10 @@ mod tests {
         ];
         log.checked(&snapshot(1, TARGET, TARGET, true), checks);
         for (level, message) in [
-            (Level::WARN, "IPv4 assisted connection check from lim1 failed. Some players may still be able to connect."),
+            (
+                Level::WARN,
+                "IPv4 assisted connection check from lim1 failed. Some players may still be able to connect.",
+            ),
             (Level::INFO, "IPv4 assisted connection check from vin1 passed."),
             (Level::INFO, "IPv6 assisted connection check from lim1 passed."),
             (Level::INFO, "IPv4 direct connection check from lim1 passed."),

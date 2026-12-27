@@ -276,8 +276,7 @@ mod tests {
         const ENOUGH: isize = 50;
         let _alone = ONE_AT_A_TIME.lock();
         let stop = AtomicBool::new(false);
-        let threads =
-            [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")];
+        let threads = [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")];
         let mut counts = [(0, 0); 2];
         std::thread::scope(|scope| {
             let _stop = StopAtTheEnd(&stop);

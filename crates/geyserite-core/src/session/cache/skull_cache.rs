@@ -110,9 +110,7 @@ impl SkullCache {
         if distance_squared >= self.render_distance_squared {
             return;
         }
-        let index = self
-            .in_range
-            .partition_point(|other| self.skulls[other].distance_squared < distance_squared);
+        let index = self.in_range.partition_point(|other| self.skulls[other].distance_squared < distance_squared);
         self.in_range.insert(index, position);
         if index < self.max_visible {
             // The farthest one gives its entity to this one
@@ -143,12 +141,7 @@ impl SkullCache {
     /// A head turned, for example. Returns the block to show, if it's a defined one.
     ///
     /// Ported from: `SkullCache.updateSkull`
-    pub fn update_skull(
-        &mut self,
-        session: &GeyserSession,
-        position: Position,
-        state: BlockState,
-    ) -> Option<u32> {
+    pub fn update_skull(&mut self, session: &GeyserSession, position: Position, state: BlockState) -> Option<u32> {
         self.skulls.get_mut(&position)?.state = state;
         self.show_skull(session, position);
         self.defined_block(position)
@@ -277,8 +270,8 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use bedrock_protocol_rs::packet::{
-        AddPlayerPacket, MoveMode, MovePlayerPacket, PlayerListAction, PlayerListPacket,
-        RemoveEntityPacket, SetEntityDataPacket,
+        AddPlayerPacket, MoveMode, MovePlayerPacket, PlayerListAction, PlayerListPacket, RemoveEntityPacket,
+        SetEntityDataPacket,
     };
     use bedrock_protocol_rs::types::{EntityDataValue, EntityFlag};
     use geyserite_protocol_java::data::component::ProfileProperty;
@@ -286,10 +279,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::entity::player::PLAYER_OFFSET;
     use crate::level::block::java_block::state;
-    use bedrock_protocol_rs::Connection;
     use crate::registry::custom_types::CustomSkull;
     use crate::registry::populator::block::mappings_with_blocks;
     use crate::skin::web::testing::{answer_skin, requests, textures_property};
+    use bedrock_protocol_rs::Connection;
 
     /// Versions that don't exist, so every test has its own mappings
     static NEXT_PROTOCOL: AtomicI32 = AtomicI32::new(9000);
@@ -336,11 +329,7 @@ pub(crate) mod tests {
         ResolvableProfile {
             name: Some("Alex".to_string()),
             uuid: Some(Uuid::nil()),
-            properties: vec![ProfileProperty {
-                name: "textures".to_string(),
-                value: textures,
-                signature: None,
-            }],
+            properties: vec![ProfileProperty { name: "textures".to_string(), value: textures, signature: None }],
             ..Default::default()
         }
     }

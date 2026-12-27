@@ -142,16 +142,7 @@ impl VersionedPacket for ResourcePackDataInfoPacket {
             (false, ResourcePackType::Invalid)
         };
 
-        Ok(Self {
-            pack_id,
-            pack_version,
-            max_chunk_size,
-            chunk_count,
-            compressed_pack_size,
-            hash,
-            premium,
-            pack_type,
-        })
+        Ok(Self { pack_id, pack_version, max_chunk_size, chunk_count, compressed_pack_size, hash, premium, pack_type })
     }
 }
 

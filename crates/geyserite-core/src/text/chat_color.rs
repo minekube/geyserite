@@ -40,7 +40,7 @@ pub const ANSI_RESET: &str = "\x1b[0m";
 /// Convert chat color codes to terminal ANSI colors
 pub fn to_ansi(input: &str) -> String {
     let mut result = input.to_string();
-    
+
     // Format codes first
     result = result.replace(BOLD, "\x1b[1m");
     result = result.replace(OBFUSCATED, "\x1b[5m");
@@ -48,7 +48,7 @@ pub fn to_ansi(input: &str) -> String {
     result = result.replace(UNDERLINE, "\x1b[4m");
     result = result.replace(STRIKETHROUGH, "\x1b[9m");
     result = result.replace(RESET, ANSI_RESET);
-    
+
     // Color codes
     result = result.replace(BLACK, "\x1b[0;30m");
     result = result.replace(DARK_BLUE, "\x1b[0;34m");
@@ -66,7 +66,7 @@ pub fn to_ansi(input: &str) -> String {
     result = result.replace(LIGHT_PURPLE, "\x1b[35;1m");
     result = result.replace(YELLOW, "\x1b[33;1m");
     result = result.replace(WHITE, "\x1b[37;1m");
-    
+
     result
 }
 
@@ -130,7 +130,7 @@ pub fn strip_color(input: &str) -> String {
             result.push(c);
         }
     }
-    
+
     result
 }
 

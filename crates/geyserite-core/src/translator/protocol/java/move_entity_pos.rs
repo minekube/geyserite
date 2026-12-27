@@ -29,15 +29,13 @@ pub(super) fn blocks(steps: [f64; 3]) -> Vec3f {
 mod tests {
     use geyserite_protocol_java::data::EntityType;
     use geyserite_protocol_java::packets::clientbound::{
-        ClientboundEntityPositionSyncPacket, ClientboundMoveEntityPosRotPacket, DeltaStep,
-        EntityDelta, PositionStep, SyncedPosition,
+        ClientboundEntityPositionSyncPacket, ClientboundMoveEntityPosRotPacket, DeltaStep, EntityDelta, PositionStep,
+        SyncedPosition,
     };
 
     use super::*;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
-    use crate::translator::protocol::java::{
-        JavaEntityPositionSyncTranslator, JavaMoveEntityPosRotTranslator,
-    };
+    use crate::translator::protocol::java::{JavaEntityPositionSyncTranslator, JavaMoveEntityPosRotTranslator};
 
     /// Each step goes on from the one before it. The client gets the end of the way.
     #[tokio::test]
@@ -53,18 +51,25 @@ mod tests {
         let packet = ClientboundMoveEntityPosPacket { entity_id: 5, delta: steps(), on_ground: true };
         JavaMoveEntityPosTranslator.translate(&session, packet);
         assert_eq!(tnt.position(), Vec3f::new(10.0, 64.0, 7.75));
-        let packet = ClientboundMoveEntityPosRotPacket {
-            entity_id: 5, delta: steps(), yaw: 90.0, pitch: 10.0, on_ground: true,
-        };
+        let packet =
+            ClientboundMoveEntityPosRotPacket { entity_id: 5, delta: steps(), yaw: 90.0, pitch: 10.0, on_ground: true };
         JavaMoveEntityPosRotTranslator.translate(&session, packet);
         assert_eq!(tnt.position(), Vec3f::new(11.5, 64.0, 7.0));
         assert_eq!((tnt.base().yaw(), tnt.base().pitch()), (90.0, 10.0));
 
         let step = |x| PositionStep { x, y: 65.0, z: 2.5, tick_offset: 1 };
         let steps = SyncedPosition::Steps { steps: vec![step(9.5), step(4.5)], start_immediately: true };
-        JavaEntityPositionSyncTranslator.translate(&session, ClientboundEntityPositionSyncPacket {
-            id: 5, position: steps, yaw: 0.0, pitch: 0.0, head_yaw: 0.0, on_ground: true,
-        });
+        JavaEntityPositionSyncTranslator.translate(
+            &session,
+            ClientboundEntityPositionSyncPacket {
+                id: 5,
+                position: steps,
+                yaw: 0.0,
+                pitch: 0.0,
+                head_yaw: 0.0,
+                on_ground: true,
+            },
+        );
         assert_eq!(tnt.position(), Vec3f::new(4.5, 65.0, 2.5));
     }
 }

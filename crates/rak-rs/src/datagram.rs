@@ -136,8 +136,14 @@ impl Datagram {
 /// What a peer with a session sends.
 #[derive(Debug)]
 pub(crate) enum Received {
-    Datagram { index: u32, frames: Vec<Frame> },
-    Acknowledge { nack: bool, ranges: Vec<Range> },
+    Datagram {
+        index: u32,
+        frames: Vec<Frame>,
+    },
+    Acknowledge {
+        nack: bool,
+        ranges: Vec<Range>,
+    },
     /// Not from a session, such as a late offline message
     Other,
 }
@@ -270,7 +276,8 @@ mod tests {
 
     #[test]
     fn a_range_ends_where_the_indices_start_over() {
-        let mut ranges = VecDeque::from([Range { start: 0xff_fffe, end: 0x100_0001 }, Range { start: 0x100_0003, end: 0x100_0003 }]);
+        let mut ranges =
+            VecDeque::from([Range { start: 0xff_fffe, end: 0x100_0001 }, Range { start: 0x100_0003, end: 0x100_0003 }]);
         match Received::decode(encode_ranges(false, &mut ranges, 64)).unwrap() {
             Received::Acknowledge { nack: false, ranges } => {
                 let expected = [(0xff_fffe, 0xff_ffff), (0, 1), (3, 3)].map(|(start, end)| Range { start, end });

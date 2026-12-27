@@ -30,18 +30,12 @@ pub struct DeathInfoPacket {
 impl DeathInfoPacket {
     /// Create a new death info packet with the given cause
     pub fn new(cause: impl Into<String>) -> Self {
-        Self {
-            cause_attack_name: cause.into(),
-            message_list: Vec::new(),
-        }
+        Self { cause_attack_name: cause.into(), message_list: Vec::new() }
     }
 
     /// Create a new death info packet with cause and message parameters
     pub fn with_messages(cause: impl Into<String>, messages: Vec<String>) -> Self {
-        Self {
-            cause_attack_name: cause.into(),
-            message_list: messages,
-        }
+        Self { cause_attack_name: cause.into(), message_list: messages }
     }
 }
 

@@ -74,9 +74,7 @@ fn layout(entity: &dyn Entity) -> (i32, MountTranslator, Vec<Value>) {
     /// The server doesn't count the slot for the armor since 1.20.5, but still uses it
     const EQUIPMENT_SLOTS: i32 = 2;
     let class = entity.class();
-    let size = |chest: i32| {
-        EQUIPMENT_SLOTS + if entity.base().get_flag(EntityFlag::Chested) { chest } else { 0 }
-    };
+    let size = |chest: i32| EQUIPMENT_SLOTS + if entity.base().get_flag(EntityFlag::Chested) { chest } else { 0 };
     if let Some(llama) = class.find::<LlamaEntity>() {
         let size = size(llama.strength() * 3);
         return (size, mount::llama(size), vec![slot(1, CARPET, &[CARPET])]);
@@ -103,10 +101,8 @@ fn slot(number: i32, icon: &str, accepted: &[&str]) -> Value {
             ("Name".to_string(), Value::String(name.to_string())),
         ]))
     };
-    let accepted = accepted
-        .iter()
-        .map(|name| Value::Compound(Compound::from([("slotItem".to_string(), item(name))])))
-        .collect();
+    let accepted =
+        accepted.iter().map(|name| Value::Compound(Compound::from([("slotItem".to_string(), item(name))]))).collect();
     Value::Compound(Compound::from([
         ("acceptedItems".to_string(), Value::List(accepted)),
         ("item".to_string(), item(icon)),

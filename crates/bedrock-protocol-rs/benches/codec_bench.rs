@@ -5,9 +5,7 @@
 #![expect(clippy::unwrap_used, reason = "it is a benchmark")]
 
 use bedrock_protocol_rs::network::PacketCodec;
-use bedrock_protocol_rs::packet::{
-    SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,
-};
+use bedrock_protocol_rs::packet::{SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket};
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
 use bytes::{BufMut, Bytes, BytesMut};
 use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};

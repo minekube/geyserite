@@ -44,8 +44,6 @@ impl VersionedPacket for SetDefaultGameTypePacket {
 
     // Version parameter unused: packet format is consistent across all protocol versions
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        Ok(Self {
-            game_type: buf.read_var_int()?,
-        })
+        Ok(Self { game_type: buf.read_var_int()? })
     }
 }

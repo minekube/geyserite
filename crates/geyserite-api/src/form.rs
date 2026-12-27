@@ -166,8 +166,7 @@ impl<C: 'static> FormFor<C> {
     pub fn step_slider<T: AsRef<str>>(self, text: &str, steps: &[T], default: usize) -> Self {
         let translated: Vec<_> = steps.iter().map(|step| self.text(step.as_ref())).collect();
         let default = if default < steps.len() { default } else { 0 };
-        let slider =
-            json!({ "type": "step_slider", "text": self.text(text), "steps": translated, "default": default });
+        let slider = json!({ "type": "step_slider", "text": self.text(text), "steps": translated, "default": default });
         self.add("content", slider)
     }
 
@@ -209,10 +208,7 @@ impl<C: 'static> FormFor<C> {
     }
 
     /// Gets the values of the fields of a custom form
-    pub fn on_values(
-        self,
-        handle: impl FnOnce(&C, Option<FormValues>) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_values(self, handle: impl FnOnce(&C, Option<FormValues>) + Send + Sync + 'static) -> Self {
         self.handler(move |context, form, response| handle(context, FormValues::read(form, response)))
     }
 
@@ -311,7 +307,8 @@ mod tests {
 
     #[test]
     fn a_form_is_written_like_cumulus_does() {
-        let simple = FormFor::<()>::simple("Title").content("Text").button("One").image_button("Two", "textures/items/apple");
+        let simple =
+            FormFor::<()>::simple("Title").content("Text").button("One").image_button("Two", "textures/items/apple");
         let expected = json!({
             "type": "form", "title": "Title", "content": "Text",
             "buttons": [
@@ -344,7 +341,8 @@ mod tests {
     #[test]
     fn texts_after_the_translator_and_the_title_are_translated() {
         let translate: Translate = |text, locale| format!("{text} in {locale}");
-        let form = FormFor::<()>::simple("Title").button("before").translated(translate, "en_US").button("after").button("");
+        let form =
+            FormFor::<()>::simple("Title").button("before").translated(translate, "en_US").button("after").button("");
         assert_eq!(form.json["title"], "Title in en_US");
         assert_eq!(form.json["buttons"], json!([{ "text": "before" }, { "text": "after in en_US" }, { "text": "" }]));
     }
@@ -364,14 +362,22 @@ mod tests {
     #[test]
     fn a_click_has_to_be_on_a_button_that_exists() {
         let click = |response| {
-            answer(|got| FormFor::simple("").button("a").button("b").on_button(move |(), button| *got.lock() = Some(button)), response)
+            answer(
+                |got| {
+                    FormFor::simple("").button("a").button("b").on_button(move |(), button| *got.lock() = Some(button))
+                },
+                response,
+            )
         };
         assert_eq!(click("1\n"), Some(1));
         for response in ["", "null", "2", "-1", "true"] {
             assert_eq!(click(response), None, "{response}");
         }
         let choose = |response| {
-            answer(|got| FormFor::modal("", "", "", "").on_choice(move |(), choice| *got.lock() = Some(choice)), response)
+            answer(
+                |got| FormFor::modal("", "", "", "").on_choice(move |(), choice| *got.lock() = Some(choice)),
+                response,
+            )
         };
         assert_eq!(choose("true\n"), Some(true));
         assert_eq!(choose("false"), Some(false));

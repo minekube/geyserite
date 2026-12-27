@@ -24,10 +24,7 @@ impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
 
         // Check if ping forwarding is enabled in config
         if session.forward_player_ping() {
-            tracing::debug!(
-                "Forwarding keep alive to Bedrock (id: {})",
-                java_id
-            );
+            tracing::debug!("Forwarding keep alive to Bedrock (id: {})", java_id);
 
             // ClientboundKeepAlivePackets are async, hence we won't add additional delay
             // ensuring it's sent in the event loop would add

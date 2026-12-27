@@ -27,9 +27,7 @@ mod tests {
     use bytes::{Bytes, BytesMut};
 
     use super::*;
-    use crate::data::{
-        read_data_component_patch, write_data_component_patch, DataComponentType, DataComponentValue,
-    };
+    use crate::data::{read_data_component_patch, write_data_component_patch, DataComponentType, DataComponentValue};
 
     fn read(damage: i32) -> DataComponents {
         let mut patch = DataComponents::new();

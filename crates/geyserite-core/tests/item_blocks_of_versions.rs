@@ -19,9 +19,8 @@ fn block(blocks: &BlockMappings, id: Option<i32>) -> Option<BedrockBlock> {
 #[test]
 fn items_place_the_same_blocks_in_newer_versions() {
     Registries::load();
-    let load = |version| {
-        (ItemRegistries::get_mappings(version).unwrap(), BlockRegistries::get_mappings(version).unwrap())
-    };
+    let load =
+        |version| (ItemRegistries::get_mappings(version).unwrap(), BlockRegistries::get_mappings(version).unwrap());
     let (mut compared, mut replaced, mut own_items) = (0, 0, BTreeSet::new());
     let (newest_items, newest_blocks) = load(VERSIONS[3]);
     for version in &VERSIONS[..3] {

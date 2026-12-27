@@ -25,10 +25,7 @@ pub struct PlayerStartItemCooldownPacket {
 impl PlayerStartItemCooldownPacket {
     /// Create a new PlayerStartItemCooldownPacket
     pub fn new(item_category: String, cooldown_duration: i32) -> Self {
-        Self {
-            item_category,
-            cooldown_duration,
-        }
+        Self { item_category, cooldown_duration }
     }
 }
 

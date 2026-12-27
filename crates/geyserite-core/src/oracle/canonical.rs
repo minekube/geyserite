@@ -86,11 +86,19 @@ impl<'a> Nbt<'a> {
     }
 
     fn int(&mut self) -> Option<i64> {
-        if self.is_network { self.signed() } else { self.number().map(|it| i32::from_le_bytes(it).into()) }
+        if self.is_network {
+            self.signed()
+        } else {
+            self.number().map(|it| i32::from_le_bytes(it).into())
+        }
     }
 
     fn long(&mut self) -> Option<i64> {
-        if self.is_network { self.signed() } else { self.number().map(i64::from_le_bytes) }
+        if self.is_network {
+            self.signed()
+        } else {
+            self.number().map(i64::from_le_bytes)
+        }
     }
 
     fn length(&mut self) -> Option<usize> {
@@ -99,7 +107,8 @@ impl<'a> Nbt<'a> {
     }
 
     fn text(&mut self) -> Option<String> {
-        let length = if self.is_network { self.unsigned()? as usize } else { u16::from_le_bytes(self.number()?).into() };
+        let length =
+            if self.is_network { self.unsigned()? as usize } else { u16::from_le_bytes(self.number()?).into() };
         Some(String::from_utf8_lossy(self.take(length)?).into_owned())
     }
 
@@ -205,7 +214,8 @@ impl<'a> Text<'a> {
     fn value(&mut self, field: &str) -> String {
         if self.rest.starts_with('"') {
             let text = self.quoted();
-            let is_form = ["ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&self.packet) && field == "form_data";
+            let is_form = ["ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&self.packet)
+                && field == "form_data";
             return if is_form { json(text) } else { text.to_string() };
         }
         if self.rest.starts_with("b\"") {
@@ -287,7 +297,9 @@ fn unescape(text: &str) -> Bytes {
 
 #[test]
 fn only_maps_have_no_order() {
-    let item = |nbt: &[u8]| canonical(&format!("Packet {{ items: [Item {{ nbt: {nbt:?}, name: \"a }} b\" }}], uuid: Some(1-2) }}"));
+    let item = |nbt: &[u8]| {
+        canonical(&format!("Packet {{ items: [Item {{ nbt: {nbt:?}, name: \"a }} b\" }}], uuid: Some(1-2) }}"))
+    };
     // {a: 1b, b: 2b} in both formats, and the same with the values swapped
     let ab = item(&[10, 0, 1, 1, b'a', 1, 1, 1, b'b', 2, 0]);
     assert_eq!(ab, item(&[10, 0, 1, 1, b'b', 2, 1, 1, b'a', 1, 0]));

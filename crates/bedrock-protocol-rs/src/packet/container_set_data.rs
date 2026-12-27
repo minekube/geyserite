@@ -7,9 +7,9 @@
 //!
 //! Sent by the server to update container properties like furnace progress or brewing stand fuel.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Container property IDs for furnaces
 pub mod furnace {
@@ -49,11 +49,7 @@ impl ContainerSetDataPacket {
 
     /// Create a new container set data packet
     pub fn new(window_id: i8, property: i32, value: i32) -> Self {
-        Self {
-            window_id,
-            property,
-            value,
-        }
+        Self { window_id, property, value }
     }
 
     /// Create a furnace tick count update
@@ -103,11 +99,7 @@ impl VersionedPacket for ContainerSetDataPacket {
         let window_id = buf.get_i8();
         let property = buf.read_var_int()?;
         let value = buf.read_var_int()?;
-        Ok(Self {
-            window_id,
-            property,
-            value,
-        })
+        Ok(Self { window_id, property, value })
     }
 }
 

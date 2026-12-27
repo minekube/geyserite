@@ -40,11 +40,7 @@ pub fn is_custom_bedrock_nether_id() -> bool {
 /// the Bedrock above the dimension. This workaround sets the Nether as
 /// the End dimension to ignore this limit.
 pub fn change_bedrock_nether_id(is_above_nether_bedrock_building: bool) {
-    let id = if is_above_nether_bedrock_building {
-        END_ID
-    } else {
-        DEFAULT_NETHER_ID
-    };
+    let id = if is_above_nether_bedrock_building { END_ID } else { DEFAULT_NETHER_ID };
     BEDROCK_NETHER_ID.store(id, Ordering::Release);
 }
 
@@ -64,12 +60,7 @@ pub struct BedrockDimension {
 impl BedrockDimension {
     /// Create a new BedrockDimension
     pub const fn new(min_y: i32, height: i32, do_upper_height_warn: bool, bedrock_id: i32) -> Self {
-        Self {
-            min_y,
-            height,
-            do_upper_height_warn,
-            bedrock_id,
-        }
+        Self { min_y, height, do_upper_height_warn, bedrock_id }
     }
 
     /// Get the maximum Y coordinate

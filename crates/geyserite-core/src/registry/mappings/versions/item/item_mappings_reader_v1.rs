@@ -5,17 +5,14 @@
 use std::sync::Arc;
 
 use geyserite_api::{
-    CustomItemDefinition, CustomItemDefinitionBuilder, CustomRenderOffsets, Hand, Identifier,
-    Offset, OffsetXYZ,
+    CustomItemDefinition, CustomItemDefinitionBuilder, CustomRenderOffsets, Hand, Identifier, Offset, OffsetXYZ,
 };
 use serde_json::{Map, Value};
 
 use crate::item::geyser_custom_item_data::to_definition;
 use crate::item::{GeyserCustomItemData, GeyserCustomItemOptions};
-use crate::registry::mappings::util::node_reader::{
-    float, is_primitive, string, ReadResult,
-};
 use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
+use crate::registry::mappings::util::node_reader::{float, is_primitive, string, ReadResult};
 
 pub struct ItemMappingsReaderV1;
 
@@ -116,9 +113,7 @@ fn read_hand(offsets: &Map<String, Value>, hand: &str) -> ReadResult<Option<Hand
         let xyz = |key: &str| {
             let Some(Value::Object(xyz)) = offset.get(key) else { return Ok(None) };
             match (xyz.get("x"), xyz.get("y"), xyz.get("z")) {
-                (Some(x), Some(y), Some(z)) => {
-                    Ok(Some(OffsetXYZ::new(float(x)?, float(y)?, float(z)?)))
-                }
+                (Some(x), Some(y), Some(z)) => Ok(Some(OffsetXYZ::new(float(x)?, float(y)?, float(z)?))),
                 _ => ReadResult::Ok(None),
             }
         };
@@ -142,10 +137,9 @@ fn optional<T>(
 /// Ported from: `JsonPrimitive.getAsInt`, which cuts off decimals
 fn old_int(value: &Value) -> ReadResult<i32> {
     match value {
-        Value::Number(number) => Ok(number
-            .as_i64()
-            .or_else(|| number.as_f64().map(|number| number as i64))
-            .unwrap_or_default() as i32),
+        Value::Number(number) => {
+            Ok(number.as_i64().or_else(|| number.as_f64().map(|number| number as i64)).unwrap_or_default() as i32)
+        }
         _ => {
             let text = string(value)?;
             text.parse().map_err(|_| format!("For input string: \"{text}\""))
@@ -160,9 +154,7 @@ fn old_boolean(value: &Value) -> ReadResult<bool> {
 
 #[cfg(test)]
 mod tests {
-    use geyserite_api::{
-        CreativeCategory, ItemConditionPredicate, OldCustomItem, RangeDispatchProperty,
-    };
+    use geyserite_api::{CreativeCategory, ItemConditionPredicate, OldCustomItem, RangeDispatchProperty};
     use serde_json::json;
 
     use super::*;
@@ -214,10 +206,8 @@ mod tests {
 
         let position = Some(OffsetXYZ::new(1.0, 2.5, -3.0));
         let hand = Hand::new(Some(Offset::new(position, None, None)), None);
-        let old_item = OldCustomItem {
-            render_offsets: Some(CustomRenderOffsets::new(Some(hand), None)),
-            texture_size: 32,
-        };
+        let old_item =
+            OldCustomItem { render_offsets: Some(CustomRenderOffsets::new(Some(hand), None)), texture_size: 32 };
         assert_eq!(definition.old_item(), Some(&old_item));
 
         let [data, damage, unbreakable] = definition.predicates() else { panic!("three") };

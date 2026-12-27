@@ -60,7 +60,10 @@ pub(super) async fn bind(
     debug!(
         "Setting the RakNet MTU to {}, the packet limit to {}, the global packet limit to {}, cookies to {:?} and the \
          connection limit to {:?}",
-        transport.max_mtu, transport.packet_limit, transport.global_packet_limit, transport.cookie_mode,
+        transport.max_mtu,
+        transport.packet_limit,
+        transport.global_packet_limit,
+        transport.cookie_mode,
         transport.throttle
     );
     let listener = Listener::bind(
@@ -140,7 +143,11 @@ fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> L
         max_mtu: bedrock.mtu.clamp(0, u16::MAX.into()) as u16,
         packet_limit: if throttle.is_none() { 0 } else { packet_limit },
         global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
-        cookie_mode: if is_true(property("GEYSER_RAK_SEND_COOKIE"), true) { CookieMode::Active } else { CookieMode::Invalid },
+        cookie_mode: if is_true(property("GEYSER_RAK_SEND_COOKIE"), true) {
+            CookieMode::Active
+        } else {
+            CookieMode::Invalid
+        },
         throttle,
         sockets: sockets(property("GEYSER_LISTEN_COUNT"), cfg!(target_os = "linux")),
         ..defaults

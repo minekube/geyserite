@@ -108,7 +108,14 @@ mod tests {
 
     #[test]
     fn a_chunk_with_its_sub_chunks() {
-        let packet = LevelChunkPacket { chunk_x: 1, chunk_z: -1, dimension_id: 2, sub_chunk_count: 3, data: vec![9, 8], ..Default::default() };
+        let packet = LevelChunkPacket {
+            chunk_x: 1,
+            chunk_z: -1,
+            dimension_id: 2,
+            sub_chunk_count: 3,
+            data: vec![9, 8],
+            ..Default::default()
+        };
         check(packet.clone(), 1001, &[2, 1, 4, 3, 0, 2, 9, 8]);
         check(packet.clone(), 2169, &[2, 1, 4, 3, 0, 0, 0, 2, 9, 8]);
         check(packet, 2225, &[2, 1, 4, 3, 0, 0, 0, 2, 9, 8, 0]);
@@ -116,7 +123,8 @@ mod tests {
 
     #[test]
     fn a_chunk_whose_sub_chunks_are_requested() {
-        let packet = |sub_chunk_limit| LevelChunkPacket { request_sub_chunks: true, sub_chunk_limit, ..Default::default() };
+        let packet =
+            |sub_chunk_limit| LevelChunkPacket { request_sub_chunks: true, sub_chunk_limit, ..Default::default() };
         check(packet(-1), 1001, &[0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xf, 0, 0]);
         check(packet(5), 1001, &[0, 0, 0, 0xfe, 0xff, 0xff, 0xff, 0xf, 5, 0, 0, 0]);
         check(packet(5), 2169, &[0, 0, 0, 0, 1, 10, 0, 0, 0]);
@@ -128,6 +136,10 @@ mod tests {
         check(packet.clone(), 1001, &[0, 0, 0, 0, 1, 1, 7, 0, 0, 0, 0, 0, 0, 0, 0]);
         check(packet, 2169, &[0, 0, 0, 0, 0, 1, 1, 7, 0, 0, 0, 0, 0, 0, 0, 0]);
         // More blobs than there are bytes
-        assert!(LevelChunkPacket::deserialize(&mut Bytes::from_static(&[0, 0, 0, 0, 1, 0xff, 0xff, 0xff, 0xff, 0xf]), 1001).is_err());
+        assert!(LevelChunkPacket::deserialize(
+            &mut Bytes::from_static(&[0, 0, 0, 0, 1, 0xff, 0xff, 0xff, 0xff, 0xf]),
+            1001
+        )
+        .is_err());
     }
 }

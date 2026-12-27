@@ -11,9 +11,9 @@
 //! - v748: Changed tick to unsigned var long
 //! - v898: Added ambient field (boolean)
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Effect event type
 ///
@@ -101,13 +101,7 @@ pub struct MobEffectPacket {
 
 impl MobEffectPacket {
     /// Create a new add effect packet
-    pub fn add(
-        runtime_entity_id: u64,
-        effect_id: i32,
-        amplifier: i32,
-        particles: bool,
-        duration: i32,
-    ) -> Self {
+    pub fn add(runtime_entity_id: u64, effect_id: i32, amplifier: i32, particles: bool, duration: i32) -> Self {
         Self {
             runtime_entity_id,
             event: MobEffectEvent::Add,
@@ -121,22 +115,11 @@ impl MobEffectPacket {
 
     /// Create a new remove effect packet
     pub fn remove(runtime_entity_id: u64, effect_id: i32) -> Self {
-        Self {
-            runtime_entity_id,
-            event: MobEffectEvent::Remove,
-            effect_id,
-            ..Default::default()
-        }
+        Self { runtime_entity_id, event: MobEffectEvent::Remove, effect_id, ..Default::default() }
     }
 
     /// Create a new modify effect packet
-    pub fn modify(
-        runtime_entity_id: u64,
-        effect_id: i32,
-        amplifier: i32,
-        particles: bool,
-        duration: i32,
-    ) -> Self {
+    pub fn modify(runtime_entity_id: u64, effect_id: i32, amplifier: i32, particles: bool, duration: i32) -> Self {
         Self {
             runtime_entity_id,
             event: MobEffectEvent::Modify,
@@ -228,16 +211,7 @@ impl VersionedPacket for MobEffectPacket {
             false
         };
 
-        Ok(Self {
-            runtime_entity_id,
-            event,
-            effect_id,
-            amplifier,
-            particles,
-            duration,
-            tick,
-            ambient,
-        })
+        Ok(Self { runtime_entity_id, event, effect_id, amplifier, particles, duration, tick, ambient })
     }
 }
 

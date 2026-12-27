@@ -112,21 +112,17 @@ impl MinecraftHash for Value {
             Value::Float(value) => value.hash_code(),
             Value::Double(value) => value.hash_code(),
             Value::String(value) => value.hash_code(),
-            Value::ByteArray(bytes) => {
-                HashCode::of(&[&[TAG_BYTE_ARRAY_START], bytes, &[TAG_BYTE_ARRAY_END]])
-            }
+            Value::ByteArray(bytes) => HashCode::of(&[&[TAG_BYTE_ARRAY_START], bytes, &[TAG_BYTE_ARRAY_END]]),
             Value::IntArray(ints) => int_array(ints),
             Value::LongArray(longs) => {
                 let bytes: Vec<u8> = longs.iter().flat_map(|long| long.to_le_bytes()).collect();
                 HashCode::of(&[&[TAG_LONG_ARRAY_START], &bytes, &[TAG_LONG_ARRAY_END]])
             }
-            Value::Compound(map) => {
-                hash_map(map.iter().map(|(key, value)| (key.hash_code(), value.hash_code())))
-            }
+            Value::Compound(map) => hash_map(map.iter().map(|(key, value)| (key.hash_code(), value.hash_code()))),
             Value::EmptyList(_) => hash_list(std::iter::empty()),
-            Value::List(values) => hash_list(
-                values.iter().map(|value| NbtComponentSerializer::unwrap_list_element(value).hash_code()),
-            ),
+            Value::List(values) => {
+                hash_list(values.iter().map(|value| NbtComponentSerializer::unwrap_list_element(value).hash_code()))
+            }
         }
     }
 }
@@ -159,8 +155,7 @@ pub fn hash_list(hashes: impl IntoIterator<Item = HashCode>) -> HashCode {
 pub fn hash_map(entries: impl IntoIterator<Item = (HashCode, HashCode)>) -> HashCode {
     let mut entries: Vec<_> = entries.into_iter().collect();
     entries.sort_unstable_by_key(|(key, value)| (key.0 as u32, value.0 as u32));
-    let bytes: Vec<u8> =
-        entries.into_iter().flat_map(|(key, value)| [key.bytes(), value.bytes()].concat()).collect();
+    let bytes: Vec<u8> = entries.into_iter().flat_map(|(key, value)| [key.bytes(), value.bytes()].concat()).collect();
     HashCode::of(&[&[TAG_MAP_START], &bytes, &[TAG_MAP_END]])
 }
 

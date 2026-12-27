@@ -54,9 +54,7 @@ pub(crate) async fn resolve_host(host: &str, port: u16) -> Result<Vec<SocketAddr
 pub(crate) async fn resolve_address(host: &str, port: u16) -> Result<SocketAddr, ConnectError> {
     let addresses = resolve_host(host, port).await?;
     let ipv4 = addresses.iter().find(|address| address.is_ipv4());
-    ipv4.or(addresses.first())
-        .copied()
-        .ok_or_else(|| ConnectError::UnknownHost(format!("{host} has no address")))
+    ipv4.or(addresses.first()).copied().ok_or_else(|| ConnectError::UnknownHost(format!("{host} has no address")))
 }
 
 /// The address of a Java server to join. The name may have an id in front and properties behind,
@@ -155,9 +153,7 @@ fn with_causes(error: &reqwest::Error) -> String {
 
 fn connect_error(error: &reqwest::Error) -> ConnectError {
     let message = with_causes(error);
-    let unknown = causes(error).any(|cause| {
-        matches!(cause.downcast_ref(), Some(ConnectError::UnknownHost(_)))
-    });
+    let unknown = causes(error).any(|cause| matches!(cause.downcast_ref(), Some(ConnectError::UnknownHost(_))));
     if unknown {
         ConnectError::UnknownHost(message)
     } else {
@@ -179,18 +175,11 @@ impl WebUtils {
         T: serde::de::DeserializeOwned,
     {
         let client = get_client();
-        let response = client
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| Self::map_reqwest_error(e, url))?;
+        let response = client.get(url).send().await.map_err(|e| Self::map_reqwest_error(e, url))?;
 
         Self::check_response(&response, url)?;
 
-        response
-            .json::<T>()
-            .await
-            .map_err(|e| WebError::Parse(format!("Failed to parse JSON from {url}: {e}")))
+        response.json::<T>().await.map_err(|e| WebError::Parse(format!("Failed to parse JSON from {url}: {e}")))
     }
 
     /// Download bytes from a URL
@@ -198,11 +187,7 @@ impl WebUtils {
     /// Based on Java's downloading functionality
     pub async fn download_bytes(url: &str) -> WebResult<Vec<u8>> {
         let client = get_client();
-        let response = client
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| Self::map_reqwest_error(e, url))?;
+        let response = client.get(url).send().await.map_err(|e| Self::map_reqwest_error(e, url))?;
 
         Self::check_response(&response, url)?;
 
@@ -226,11 +211,8 @@ impl WebUtils {
                 .build()
                 .expect("Failed to build HTTP client")
         });
-        let request = CLIENT
-            .post(url)
-            .header(CONTENT_TYPE, "application/json")
-            .header(ACCEPT, "application/json")
-            .body(json);
+        let request =
+            CLIENT.post(url).header(CONTENT_TYPE, "application/json").header(ACCEPT, "application/json").body(json);
         let response = request.send().await.map_err(|error| {
             if error.is_connect() {
                 PostError::Connect(connect_error(&error))
@@ -251,18 +233,11 @@ impl WebUtils {
     /// Based on Java's WebUtils.getBody()
     async fn get_body(url: &str) -> WebResult<String> {
         let client = get_client();
-        let response = client
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| Self::map_reqwest_error(e, url))?;
+        let response = client.get(url).send().await.map_err(|e| Self::map_reqwest_error(e, url))?;
 
         Self::check_response(&response, url)?;
 
-        response
-            .text()
-            .await
-            .map_err(|e| WebError::Connection(format!("Failed to read body from {url}: {e}")))
+        response.text().await.map_err(|e| WebError::Connection(format!("Failed to read body from {url}: {e}")))
     }
 
     /// Post string content to a URL
@@ -280,10 +255,7 @@ impl WebUtils {
 
         Self::check_response(&response, url)?;
 
-        response
-            .text()
-            .await
-            .map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
+        response.text().await.map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
     }
 
     /// Post form data to a URL
@@ -291,19 +263,11 @@ impl WebUtils {
     /// Based on Java's WebUtils.postForm()
     pub async fn post_form(url: &str, fields: &[(&str, &str)]) -> WebResult<String> {
         let client = get_client();
-        let response = client
-            .post(url)
-            .form(fields)
-            .send()
-            .await
-            .map_err(|e| Self::map_reqwest_error(e, url))?;
+        let response = client.post(url).form(fields).send().await.map_err(|e| Self::map_reqwest_error(e, url))?;
 
         Self::check_response(&response, url)?;
 
-        response
-            .text()
-            .await
-            .map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
+        response.text().await.map_err(|e| WebError::Connection(format!("Failed to read response from {url}: {e}")))
     }
 
     /// Get a stream of lines from a URL
@@ -337,24 +301,14 @@ impl WebUtils {
         force: bool,
     ) -> Result<RemotePack, String> {
         // Ensure cache directory exists
-        tokio::fs::create_dir_all(&cache_dir)
-            .await
-            .map_err(|e| format!("Failed to create cache directory: {e}"))?;
+        tokio::fs::create_dir_all(&cache_dir).await.map_err(|e| format!("Failed to create cache directory: {e}"))?;
 
         let client = get_client();
-        let mut response = client
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| format!("Failed to connect to {url}: {e}"))?;
+        let mut response = client.get(url).send().await.map_err(|e| format!("Failed to connect to {url}: {e}"))?;
 
         let status = response.status();
         if status.is_client_error() || status.is_server_error() {
-            return Err(format!(
-                "Invalid response code from remote pack at URL: {} (code: {})",
-                url,
-                status.as_u16()
-            ));
+            return Err(format!("Invalid response code from remote pack at URL: {} (code: {})", url, status.as_u16()));
         }
 
         // Get headers
@@ -365,17 +319,9 @@ impl WebUtils {
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(0);
 
-        let content_type = response
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .map(String::from);
+        let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).map(String::from);
 
-        let etag = response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .map(String::from);
+        let etag = response.headers().get("etag").and_then(|v| v.to_str().ok()).map(String::from);
 
         let last_modified = response
             .headers()
@@ -406,7 +352,9 @@ impl WebUtils {
         if !force {
             let (metadata_path, etag) = (metadata_path.clone(), etag.clone());
             let find = move || {
-                find_cached_pack(&metadata_path, |cached| cached.matches(content_length, etag.as_deref(), last_modified))
+                find_cached_pack(&metadata_path, |cached| {
+                    cached.matches(content_length, etag.as_deref(), last_modified)
+                })
             };
             if let Some(cached) = in_background(find).await.map_err(|e| e.to_string())? {
                 debug!("Using cached pack ({}) for {}.", cached.path().display(), url);
@@ -415,22 +363,17 @@ impl WebUtils {
         }
 
         // Download the pack
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
+        let timestamp =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
 
         let download_path = cache_dir.join(format!("{url_hash}_{timestamp}.zip"));
 
         // Never in memory as a whole, as a pack can be larger than what a small container has
         let download = RemotePackFile::temporary(download_path);
-        let mut file = tokio::fs::File::create(download.path())
-            .await
-            .map_err(|e| format!("Failed to create pack file: {e}"))?;
+        let mut file =
+            tokio::fs::File::create(download.path()).await.map_err(|e| format!("Failed to create pack file: {e}"))?;
         let mut size = 0;
-        while let Some(part) =
-            response.chunk().await.map_err(|e| format!("Failed to download pack from {url}: {e}"))?
-        {
+        while let Some(part) = response.chunk().await.map_err(|e| format!("Failed to download pack from {url}: {e}"))? {
             file.write_all(&part).await.map_err(|e| format!("Failed to write pack file: {e}"))?;
             size += part.len();
         }
@@ -456,11 +399,7 @@ impl WebUtils {
         };
         let pack = in_background(finish).await.map_err(|e| e.to_string())??;
 
-        debug!(
-            "Successfully downloaded remote pack! URL: {} (to: {})",
-            url,
-            pack.path().display()
-        );
+        debug!("Successfully downloaded remote pack! URL: {} (to: {})", url, pack.path().display());
 
         Ok(pack)
     }
@@ -482,10 +421,7 @@ impl WebUtils {
     fn check_response(response: &Response, url: &str) -> WebResult<()> {
         let status = response.status();
         if status.is_client_error() || status.is_server_error() {
-            return Err(WebError::HttpError(
-                status.as_u16(),
-                format!("HTTP {status} from {url}"),
-            ));
+            return Err(WebError::HttpError(status.as_u16(), format!("HTTP {status} from {url}")));
         }
         Ok(())
     }
@@ -493,10 +429,7 @@ impl WebUtils {
 
 /// Get the remote pack cache directory
 fn get_remote_pack_cache_dir() -> PathBuf {
-    GeyserImpl::instance()
-        .config_folder()
-        .join("cache")
-        .join("remote_packs")
+    GeyserImpl::instance().config_folder().join("cache").join("remote_packs")
 }
 
 /// Simple string hash for cache filenames
@@ -510,10 +443,7 @@ fn simple_hash(s: &str) -> i32 {
 
 /// Parse HTTP date format
 fn parse_http_date(s: &str) -> Option<u64> {
-    httpdate::parse_http_date(s)
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+    httpdate::parse_http_date(s).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs())
 }
 
 /// Touch a file to update its modification time
@@ -545,23 +475,13 @@ fn load_pack_metadata(path: &Path) -> std::io::Result<RemotePackMetadata> {
     let lines: Vec<String> = reader.lines().collect::<Result<_, _>>()?;
 
     if lines.len() < 4 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "Invalid metadata format",
-        ));
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid metadata format"));
     }
 
-    let size = lines[0]
-        .parse()
-        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid size"))?;
-    let etag = if lines[1].is_empty() {
-        None
-    } else {
-        Some(lines[1].clone())
-    };
-    let last_modified = lines[2]
-        .parse()
-        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid timestamp"))?;
+    let size = lines[0].parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid size"))?;
+    let etag = if lines[1].is_empty() { None } else { Some(lines[1].clone()) };
+    let last_modified =
+        lines[2].parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid timestamp"))?;
     let file_path = PathBuf::from(&lines[3]);
 
     Ok(RemotePackMetadata::new(size, etag, last_modified, file_path))
@@ -590,12 +510,8 @@ fn check_and_extract_nested_zip(
     let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read zip: {e}"))?;
 
     // Check if all entries are zips
-    let all_zips = (0..archive.len()).all(|i| {
-        archive
-            .by_index(i)
-            .and_then(|f| Ok(f.name()?.ends_with(".zip")))
-            .unwrap_or(false)
-    });
+    let all_zips =
+        (0..archive.len()).all(|i| archive.by_index(i).and_then(|f| Ok(f.name()?.ends_with(".zip"))).unwrap_or(false));
 
     if !all_zips || archive.is_empty() {
         return Ok(zip_file);
@@ -666,7 +582,11 @@ mod tests {
         }
 
         for address in ["127.0.0.1", "id@127.0.0.1", "127.0.0.1?a=b", "id@127.0.0.1?a=b"] {
-            assert_eq!(resolve_server(&server(address, 25565)).await.unwrap(), "127.0.0.1:25565".parse().unwrap(), "{address}");
+            assert_eq!(
+                resolve_server(&server(address, 25565)).await.unwrap(),
+                "127.0.0.1:25565".parse().unwrap(),
+                "{address}"
+            );
         }
         assert_eq!(resolve_server(&server("id@::1", 5)).await.unwrap(), "[::1]:5".parse().unwrap());
         let unknown = resolve_server(&server(&format!("id@{}", "a".repeat(64)), 5)).await;
@@ -686,12 +606,17 @@ mod tests {
             while let Ok((len, client)) = socket.recv_from(&mut buf).await {
                 let request = Message::from_vec(&buf[..len]).unwrap();
                 let query = request.queries[0].clone();
-                let known = query.query_type == RecordType::SRV && query.name.to_utf8() == "_minecraft._tcp.play.example.";
+                let known =
+                    query.query_type == RecordType::SRV && query.name.to_utf8() == "_minecraft._tcp.play.example.";
                 let code = if known { ResponseCode::NoError } else { ResponseCode::NXDomain };
                 let mut response = Message::error_msg(request.metadata.id, request.metadata.op_code, code);
                 if known {
                     let target = Name::from_ascii("127.0.0.1.").unwrap();
-                    response.add_answer(Record::from_rdata(query.name.clone(), 60, RData::SRV(SRV::new(0, 5, 25570, target))));
+                    response.add_answer(Record::from_rdata(
+                        query.name.clone(),
+                        60,
+                        RData::SRV(SRV::new(0, 5, 25570, target)),
+                    ));
                 }
                 response.add_query(query);
                 socket.send_to(&response.to_vec().unwrap(), client).await.unwrap();
@@ -703,7 +628,8 @@ mod tests {
     fn resolver(dns: SocketAddr) -> Result<TokioResolver, NetError> {
         let mut connection = ConnectionConfig::udp();
         connection.port = dns.port();
-        let config = ResolverConfig::from_parts(None, vec![], vec![NameServerConfig::new(dns.ip(), true, vec![connection])]);
+        let config =
+            ResolverConfig::from_parts(None, vec![], vec![NameServerConfig::new(dns.ip(), true, vec![connection])]);
         TokioResolver::builder_with_config(config, TokioRuntimeProvider::default()).build()
     }
 

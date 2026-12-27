@@ -105,7 +105,10 @@ async fn teams_dont_override_custom_name() {
     t.spawn_armor_stand(3);
     t.metadata(3, 3, EntityMetadataValue::Boolean(true));
     // We should be showing the generic type now, as no custom name is set
-    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1)), (SCALE, Float(1.0))]));
+    t.expect(data(
+        3,
+        &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1)), (SCALE, Float(1.0))],
+    ));
     // Now: Send custom name, it should show up too
     t.custom_name(3, "Custom Name");
     t.expect(data(3, &[(NAME, string("Custom Name")), (SCALE, Float(1.0))]));

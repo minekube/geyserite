@@ -280,7 +280,12 @@ mod tests {
         // Mixing a single dye with no current color should approximately return that dye's own
         // (alpha-stripped) diffuse color, since averaging one color against itself is a no-op.
         let mixed = mix_dyes(None, &[DyeColor::Red]);
-        let expected = argb_color(0, argb_red(DyeColor::Red.texture_diffuse_color()), argb_green(DyeColor::Red.texture_diffuse_color()), argb_blue(DyeColor::Red.texture_diffuse_color()));
+        let expected = argb_color(
+            0,
+            argb_red(DyeColor::Red.texture_diffuse_color()),
+            argb_green(DyeColor::Red.texture_diffuse_color()),
+            argb_blue(DyeColor::Red.texture_diffuse_color()),
+        );
         assert_eq!(mixed, expected);
     }
 

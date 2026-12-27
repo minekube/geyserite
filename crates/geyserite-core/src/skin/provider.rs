@@ -124,12 +124,9 @@ static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(|| {
     Loader::new(MAX_CAPES, |url, cape| url.len() + cape.texture_url.len() + cape.cape_data.compressed_size())
 });
 /// Those of the players who are connected. They are removed when a player leaves, and not before.
-static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> =
-    LazyLock::new(|| ExpiringCache::new(KEEP));
-static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> =
-    LazyLock::new(|| ExpiringCache::new(KEEP));
-static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, Interned<SkinGeometry>>>> =
-    LazyLock::new(Default::default);
+static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> = LazyLock::new(|| ExpiringCache::new(KEEP));
+static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> = LazyLock::new(|| ExpiringCache::new(KEEP));
+static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, Interned<SkinGeometry>>>> = LazyLock::new(Default::default);
 /// Most players have the same geometry, which has up to 512 KB
 static GEOMETRIES: LazyLock<Interner<SkinGeometry>> = LazyLock::new(Interner::default);
 
@@ -232,8 +229,7 @@ fn delete_unused_images(folder: &Path, unused_for: Duration) -> usize {
         .filter(|file| {
             let used = file.metadata().and_then(|metadata| metadata.modified());
             let unused = used.ok().and_then(|used| used.elapsed().ok());
-            unused.is_some_and(|unused| unused > unused_for)
-                && std::fs::remove_file(file.path()).is_ok()
+            unused.is_some_and(|unused| unused > unused_for) && std::fs::remove_file(file.path()).is_ok()
         })
         .count()
 }
@@ -258,17 +254,12 @@ pub(crate) fn connection_by_uuid(uuid: &Uuid) -> Option<Arc<GeyserSession>> {
 /// Ported from: `SkinProvider.determineFallbackSkinData`
 pub fn determine_fallback_skin_data(uuid: Uuid) -> SkinData {
     // On a server in online mode a Bedrock player shows up with the skin of their Java account
-    let online = Geyser::try_instance()
-        .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Online);
+    let online = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Online);
     fallback_skin_data(uuid, !online && connection_by_uuid(&uuid).is_some())
 }
 
 pub(crate) fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
-    let (skin, cape) = if is_bedrock {
-        (BEDROCK_SKINS.get(&uuid), BEDROCK_CAPES.get(&uuid))
-    } else {
-        (None, None)
-    };
+    let (skin, cape) = if is_bedrock { (BEDROCK_SKINS.get(&uuid), BEDROCK_CAPES.get(&uuid)) } else { (None, None) };
     let (skin, geometry) = match skin {
         Some(skin) => {
             let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).map(|geometry| SkinGeometry::clone(geometry));
@@ -295,10 +286,8 @@ pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) 
         return determine_fallback_skin_data(avatar.uuid);
     };
 
-    let (skin, mut cape) = tokio::join!(
-        request_skin(&data.skin_url),
-        request_cape(data.cape_url.as_deref().unwrap_or_default())
-    );
+    let (skin, mut cape) =
+        tokio::join!(request_skin(&data.skin_url), request_cape(data.cape_url.as_deref().unwrap_or_default()));
     // Not a Java player, so maybe one from Bedrock who brought a cape
     if cape.failed && avatar.uuid.get_version_num() != 4 {
         cape = cached_bedrock_cape(&avatar.uuid).unwrap_or_else(Cape::empty);
@@ -388,9 +377,7 @@ pub(super) fn store_bedrock_geometry(player: Uuid, name: &str, data: &str) {
 /// Ported from: `SkinProvider.requestImage`
 pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage, String> {
     let (folder, days) = match Geyser::try_instance() {
-        Some(geyser) => {
-            (Some(image_folder(geyser.config_folder())), geyser.config().advanced.cache_images)
-        }
+        Some(geyser) => (Some(image_folder(geyser.config_folder())), geyser.config().advanced.cache_images),
         None => (None, 0),
     };
     let image = load_image(url, folder.as_deref(), days > 0).await?;
@@ -428,8 +415,7 @@ async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<Rgba
 
 fn save_image(image: &RgbaImage, file: &Path) {
     let folder = file.parent().expect("it is in the folder for images");
-    let written =
-        std::fs::create_dir_all(folder).map_err(image::ImageError::from).and_then(|()| image.save(file));
+    let written = std::fs::create_dir_all(folder).map_err(image::ImageError::from).and_then(|()| image.save(file));
     if let Err(error) = written {
         tracing::error!("Failed to write a skin to {}: {error}", file.display());
     }
@@ -438,10 +424,7 @@ fn save_image(image: &RgbaImage, file: &Path) {
 fn read_cached_image(file: &Path) -> Option<RgbaImage> {
     let image = image::open(file).ok()?.to_rgba8();
     // The task that deletes images goes by when they were last used
-    let _ = std::fs::File::options()
-        .write(true)
-        .open(file)
-        .and_then(|file| file.set_modified(SystemTime::now()));
+    let _ = std::fs::File::options().write(true).open(file).and_then(|file| file.set_modified(SystemTime::now()));
     Some(image)
 }
 
@@ -485,8 +468,7 @@ fn halve(image: &RgbaImage) -> RgbaImage {
             return image::Rgba([0; 4]);
         }
         let color = |channel: usize| {
-            let sum: u32 =
-                covered.iter().map(|pixel| u32::from(pixel[channel]) * u32::from(pixel[3])).sum();
+            let sum: u32 = covered.iter().map(|pixel| u32::from(pixel[channel]) * u32::from(pixel[3])).sum();
             ((sum + alpha / 2) / alpha) as u8
         };
         image::Rgba([color(0), color(1), color(2), ((alpha + 2) / 4) as u8])
@@ -498,9 +480,7 @@ async fn get_json(url: &str) -> Option<serde_json::Value> {
         Ok(answer) => serde_json::from_slice(&answer).map_err(|error| error.to_string()),
         Err(error) => Err(error),
     };
-    answer
-        .inspect_err(|error| tracing::debug!("Mojang didn't tell about a profile: {error}"))
-        .ok()
+    answer.inspect_err(|error| tracing::debug!("Mojang didn't tell about a profile: {error}")).ok()
 }
 
 /// Ported from: `SkinProvider.requestUsernameFromUUID`
@@ -511,10 +491,7 @@ pub async fn request_username_from_uuid(uuid: Uuid) -> Option<String> {
 
 /// Ported from: `SkinProvider.requestUUIDFromUsername`
 pub async fn request_uuid_from_username(username: &str) -> Option<Uuid> {
-    let url = format!(
-        "https://api.mojang.com/users/profiles/minecraft/{}",
-        crate::util::web::url_encode(username)
-    );
+    let url = format!("https://api.mojang.com/users/profiles/minecraft/{}", crate::util::web::url_encode(username));
     get_json(&url).await?.get("id")?.as_str()?.parse().ok()
 }
 

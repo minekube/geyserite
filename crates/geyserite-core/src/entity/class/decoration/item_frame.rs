@@ -17,8 +17,8 @@ use super::HangingEntity;
 use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
-use crate::util::nbt_map::Compound;
 use crate::util::block_entity_utils::update_block_entity;
+use crate::util::nbt_map::Compound;
 use crate::util::InteractionResult;
 
 pub struct ItemFrameEntity {

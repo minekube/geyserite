@@ -123,7 +123,16 @@ telemetry: {{ {telemetry} }}
 }
 
 fn options(server: SocketAddr, transport: Transport) -> Options {
-    Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, is_original: false, answers_at_once: false, downloads_packs: false }
+    Options {
+        server,
+        transport,
+        version: NEWEST,
+        keeps: Keeps::Nothing,
+        keeps_blocks: false,
+        is_original: false,
+        answers_at_once: false,
+        downloads_packs: false,
+    }
 }
 
 /// Everything that the program said
@@ -163,11 +172,7 @@ async fn a_collector_hears_what_a_player_used() {
     let player = Player::new("Steve");
     let xuid = player.xuid.clone();
     let client = Client::join(player, &options(bedrock, Transport::RakNet)).await.unwrap();
-    let labels = [
-        ("geyserite.client.version", NEWEST.name),
-        ("geyserite.client.platform", "Android"),
-        RAKNET,
-    ];
+    let labels = [("geyserite.client.version", NEWEST.name), ("geyserite.client.platform", "Android"), RAKNET];
     collector
         .until("the player", |it| {
             assert!(it.value("geyserite.joins", &labels).is_none_or(|joins| joins == 1.0));
@@ -206,20 +211,22 @@ async fn a_collector_hears_what_a_player_used() {
     assert_eq!(number("geyserite.chunks.translated"), 81);
     assert_eq!(number("geyserite.server.switches"), 0);
     let text = |name: &str| end.attributes[name].as_str().unwrap().to_owned();
-    assert_eq!((text("geyserite.disconnect.reason"), text("server.address")), ("client_left".into(), "localhost".into()));
+    assert_eq!(
+        (text("geyserite.disconnect.reason"), text("server.address")),
+        ("client_left".into(), "localhost".into())
+    );
     assert_eq!((number("server.port"), text("geyserite.client.version")), (java.port().into(), NEWEST.name.into()));
     assert_eq!(end.attributes["geyserite.session.joined"], true);
 
     // The sums of all sessions are the same, as nobody else was here
     let reason = [("geyserite.disconnect.reason", "client_left")];
-    collector
-        .until("the sums", |it| (it.value("geyserite.disconnects", &reason)? == 1.0).then_some(()))
-        .await
-        .unwrap();
+    collector.until("the sums", |it| (it.value("geyserite.disconnects", &reason)? == 1.0).then_some(())).await.unwrap();
     {
         let collected = collector.collected();
         let sum = |name: &str, labels: &[(&str, &str)]| collected.value(name, labels).unwrap() as u64;
-        for (metric, attribute) in [("java.io", "java"), ("bedrock.io", "bedrock"), ("bedrock.network.io", "bedrock.network")] {
+        for (metric, attribute) in
+            [("java.io", "java"), ("bedrock.io", "bedrock"), ("bedrock.network.io", "bedrock.network")]
+        {
             let metric = format!("geyserite.{metric}");
             assert_eq!(sum(&metric, &RECEIVE), number(&format!("geyserite.{attribute}.received")), "{metric}");
             assert_eq!(sum(&metric, &TRANSMIT), number(&format!("geyserite.{attribute}.sent")), "{metric}");
@@ -240,8 +247,14 @@ async fn a_collector_hears_what_a_player_used() {
         assert_eq!(
             names,
             [
-                "bedrock_handshake", "resource_packs", "authentication", "java_connect", "java_login",
-                "configuration", "first_chunk", "client_ready"
+                "bedrock_handshake",
+                "resource_packs",
+                "authentication",
+                "java_connect",
+                "java_login",
+                "configuration",
+                "first_chunk",
+                "client_ready"
             ]
         );
         assert!(steps.iter().all(|step| step.trace == login.trace && step.parent == login.id && !step.failed));
@@ -274,7 +287,10 @@ async fn who_is_there_at_the_end_and_who_never_got_in_count_too() {
     let kicked = Client::join(Player::new("KickLogin"), &options(geyserite.address, Transport::RakNet)).await;
     assert!(kicked.is_err());
     let failed = [("error.type", "kicked_by_server"), ("geyserite.login.step", "java_login")];
-    collector.until("who failed", |it| (it.value("geyserite.joins.failed", &failed)? == 1.0).then_some(())).await.unwrap();
+    collector
+        .until("who failed", |it| (it.value("geyserite.joins.failed", &failed)? == 1.0).then_some(()))
+        .await
+        .unwrap();
     let login = collector.collected().spans.first().cloned().unwrap();
     assert!(login.failed && login.attributes["error.type"] == "kicked_by_server", "{login:?}");
 
@@ -311,7 +327,10 @@ async fn a_collector_that_never_answers_holds_nobody_up() {
     collector.answer_with(200);
     until_logged(&geyserite, "The telemetry collector gets the traces again").await;
     let failed = [("signal", "traces")];
-    collector.until("what failed", |it| (it.value("geyserite.telemetry.failed", &failed)? >= 1.0).then_some(())).await.unwrap();
+    collector
+        .until("what failed", |it| (it.value("geyserite.telemetry.failed", &failed)? >= 1.0).then_some(()))
+        .await
+        .unwrap();
     assert_eq!(collector.collected().spans.first().unwrap().name, "login");
 
     // It doesn't hold up the end either

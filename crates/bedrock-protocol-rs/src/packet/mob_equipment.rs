@@ -1,8 +1,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/MobEquipmentPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MobEquipmentPacket.java
 
-use crate::wire::prelude::*;
 use crate::types::ItemData;
+use crate::wire::prelude::*;
 
 /// The item that an entity holds
 #[derive(BedrockPacket, Debug, Clone, Default)]

@@ -3,13 +3,11 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/sound/
 //! Link: https://github.com/GeyserMC/MCProtocolLib/tree/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/level/sound
 
-use bytes::{Buf, Bytes, BytesMut, BufMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::error::{JavaProtocolError, Result};
 use crate::data::builtin_sound_name;
-use crate::packet::{
-    read_enum, read_nullable, read_string, read_varint, write_nullable, write_string, write_varint,
-};
+use crate::error::{JavaProtocolError, Result};
+use crate::packet::{read_enum, read_nullable, read_string, read_varint, write_nullable, write_string, write_varint};
 
 /// Sound category for volume control
 ///
@@ -65,10 +63,7 @@ pub enum Sound {
     /// Builtin sound referenced by ID
     Builtin(i32),
     /// Custom sound with name and properties
-    Custom {
-        name: String,
-        range: Option<f32>,
-    },
+    Custom { name: String, range: Option<f32> },
 }
 
 impl Sound {
@@ -106,10 +101,9 @@ impl Sound {
     /// - If id > 0: Builtin sound with id-1 as the sound ID
     pub fn read(buf: &mut Bytes) -> Result<Self> {
         match read_varint(buf)? {
-            0 => Ok(Sound::Custom {
-                name: read_string(buf)?,
-                range: read_nullable(buf, |buf| Ok(buf.try_get_f32()?))?,
-            }),
+            0 => {
+                Ok(Sound::Custom { name: read_string(buf)?, range: read_nullable(buf, |buf| Ok(buf.try_get_f32()?))? })
+            }
             id if builtin_sound_name(id - 1).is_some() => Ok(Sound::Builtin(id - 1)),
             id => Err(JavaProtocolError::Decoding(format!("Unknown sound {}", id - 1))),
         }
@@ -156,10 +150,7 @@ mod tests {
 
     #[test]
     fn custom_sounds_preserve_their_server_provided_key() {
-        let sound = Sound::Custom {
-            name: "example:custom_horn".to_string(),
-            range: Some(48.0),
-        };
+        let sound = Sound::Custom { name: "example:custom_horn".to_string(), range: Some(48.0) };
         assert_eq!(sound.name(), "example:custom_horn");
         assert_eq!(sound.builtin_name(), None);
     }

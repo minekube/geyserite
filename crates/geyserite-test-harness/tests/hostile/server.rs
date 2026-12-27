@@ -12,9 +12,9 @@ use anyhow::{bail, Context, Result};
 use bytes::BytesMut;
 use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::data::LightUpdateData;
+use geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
-use geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION;
 use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
 use geyserite_protocol_java::packets::login::*;
 use geyserite_protocol_java::packets::status::ClientboundStatusResponsePacket;
@@ -52,7 +52,8 @@ impl Server {
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let count = count.clone();
-                let player = Player { stream, codec: PacketCodec::new(), received: BytesMut::new(), name: String::new(), count };
+                let player =
+                    Player { stream, codec: PacketCodec::new(), received: BytesMut::new(), name: String::new(), count };
                 // Ends with an error if the player leaves
                 tokio::spawn(game(player));
             }

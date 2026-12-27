@@ -48,20 +48,14 @@ impl VersionedPacket for AgentAnimationPacket {
         let animation = buf.get_u8();
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
-        Ok(Self {
-            animation,
-            runtime_entity_id,
-        })
+        Ok(Self { animation, runtime_entity_id })
     }
 }
 
 impl AgentAnimationPacket {
     /// Create a new agent animation packet
     pub fn new(animation: u8, runtime_entity_id: u64) -> Self {
-        Self {
-            animation,
-            runtime_entity_id,
-        }
+        Self { animation, runtime_entity_id }
     }
 }
 

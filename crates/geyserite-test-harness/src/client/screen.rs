@@ -54,7 +54,9 @@ impl Screen {
         } else if let Some(p) = any.downcast_ref::<SetScorePacket>() {
             for info in &p.infos {
                 match p.action {
-                    ScoreAction::Set => self.scores.insert(info.scoreboard_id, (info.objective_id.clone(), info.name.clone(), info.score)),
+                    ScoreAction::Set => self
+                        .scores
+                        .insert(info.scoreboard_id, (info.objective_id.clone(), info.name.clone(), info.score)),
                     ScoreAction::Remove => self.scores.remove(&info.scoreboard_id),
                 };
             }

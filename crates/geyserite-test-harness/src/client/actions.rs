@@ -163,7 +163,8 @@ impl Client {
     pub async fn run(&self, command: &str) -> Result<()> {
         let uuid = self.state().players.values().find(|it| it.name == self.name()).map(|it| it.uuid);
         let command_origin_data = CommandOriginData { uuid: uuid.unwrap_or_default(), ..Default::default() };
-        self.send(&CommandRequestPacket { command: command.to_owned(), command_origin_data, ..Default::default() }).await
+        self.send(&CommandRequestPacket { command: command.to_owned(), command_origin_data, ..Default::default() })
+            .await
     }
 }
 

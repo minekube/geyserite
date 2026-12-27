@@ -94,7 +94,8 @@ pub(super) fn open(folders: &[PathBuf]) -> io::Result<(File, String)> {
     for folder in folders {
         match open_in(folder) {
             Ok(file) => {
-                let skipped = if errors.is_empty() { String::new() } else { format!(" (not in {})", errors.join(", ")) };
+                let skipped =
+                    if errors.is_empty() { String::new() } else { format!(" (not in {})", errors.join(", ")) };
                 return Ok((file, format!("{}{skipped}", folder.display())));
             }
             Err(error) => errors.push(format!("{}: {error}", folder.display())),

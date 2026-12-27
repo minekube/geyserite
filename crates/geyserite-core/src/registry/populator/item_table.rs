@@ -26,7 +26,7 @@ use crate::level::FireworkColor;
 use crate::registry::bedrock_items::{BLOCK_OF_STATE, COMPONENT_BASED, IS_BLOCK, IS_ENTITY_PLACER};
 use crate::registry::custom_types::CustomSkull;
 use crate::registry::{
-    BedrockBlock, BedrockBlockStates, BedrockBlockStateValue, BlockMappings, CustomBlockStates, ItemMapping,
+    BedrockBlock, BedrockBlockStateValue, BedrockBlockStates, BlockMappings, CustomBlockStates, ItemMapping,
     ItemMappings,
 };
 use crate::tables::making::{self, Distinct};
@@ -275,11 +275,7 @@ impl ItemMappingsBuilder {
 
             blocks.push(block);
             item_identifiers.push(item_json.id.clone());
-            items.push(CreativeItemData::with_group(
-                item_data,
-                net_id,
-                item_json.group_id,
-            ));
+            items.push(CreativeItemData::with_group(item_data, net_id, item_json.group_id));
         }
 
         let mut groups: Vec<CreativeItemGroup> = Vec::with_capacity(file.groups.len());
@@ -322,11 +318,7 @@ impl ItemMappingsBuilder {
     /// The Bedrock block that belongs to an item, and the creative entry that has to use it too
     ///
     /// Ported from: the `firstBlockRuntimeId` part of `ItemRegistryPopulator.populate`.
-    fn item_block(
-        &self,
-        java_identifier: &str,
-        bedrock_identifier: &str,
-    ) -> (Block, Option<usize>) {
+    fn item_block(&self, java_identifier: &str, bedrock_identifier: &str) -> (Block, Option<usize>) {
         let blocks = &self.blocks;
         let entry = &self.java_items[java_identifier];
         let first = entry.first_block_runtime_id;
@@ -357,20 +349,15 @@ impl ItemMappingsBuilder {
             }
             match &mut required {
                 None => required = Some(block.states.iter().collect()),
-                Some(required) => required.retain(|(key, value)| {
-                    block.state(key).is_none_or(|other| other == *value)
-                }),
+                Some(required) => required.retain(|(key, value)| block.state(key).is_none_or(|other| other == *value)),
             }
         }
         let required = required.unwrap_or_default();
         let fits = |block: &BedrockBlock| {
-            block.identifier == name
-                && required.iter().all(|(key, value)| block.state(key).as_ref() == Some(value))
+            block.identifier == name && required.iter().all(|(key, value)| block.state(key).as_ref() == Some(value))
         };
-        let block = blocks
-            .blocks()
-            .find(fits)
-            .unwrap_or_else(|| panic!("Could not find a block match for {java_identifier}"));
+        let block =
+            blocks.blocks().find(fits).unwrap_or_else(|| panic!("Could not find a block match for {java_identifier}"));
         // Java stops at the first entry with a damage value
         let runtime_id = self.bedrock_name_to_id.get(bedrock_identifier);
         let creative = self
@@ -389,7 +376,10 @@ impl ItemMappingsBuilder {
     /// Ported from: the loop over the items in `ItemRegistryPopulator.populate`
     fn build(&self, helper: Option<&ConversionHelper>, java_only: &[&str]) -> Items {
         for java_identifier in self.java_items.keys() {
-            assert!(JAVA_ITEM_ID_ORDER.contains(&java_identifier.as_str()), "Extra item in mappings? {java_identifier}");
+            assert!(
+                JAVA_ITEM_ID_ORDER.contains(&java_identifier.as_str()),
+                "Extra item in mappings? {java_identifier}"
+            );
         }
         let mut items = Items {
             mappings: Vec::new(),
@@ -518,20 +508,14 @@ fn data_driven_components(
     let mut components = Compound::new();
     if let Some(texture) = texture {
         properties.insert("minecraft:icon", compound! { "textures" => compound! { "default" => texture } });
-        components.insert(
-            "minecraft:display_name",
-            compound! { "value" => format!("item.{texture}.name") },
-        );
+        components.insert("minecraft:display_name", compound! { "value" => format!("item.{texture}.name") });
     }
     properties.insert("allow_off_hand", true);
     properties.insert("max_stack_size", max_stack_size);
     components.insert("item_properties", properties);
     if swing {
         components.insert("minecraft:throwable", compound! { "do_swing_animation" => true });
-        components.insert(
-            "minecraft:projectile",
-            compound! { "projectile_entity" => "minecraft:snowball" },
-        );
+        components.insert("minecraft:projectile", compound! { "projectile_entity" => "minecraft:snowball" });
     }
     to_network_nbt(&compound! {
         "name" => state.name.clone(),
@@ -702,7 +686,13 @@ fn mapping_of(
         return by_identifier("minecraft:light");
     }
     const VARYING_DAMAGE: [&str; 8] = [
-        "arrow", "firework_star", "goat_horn", "ominous_bottle", "potion", "splash_potion", "lingering_potion",
+        "arrow",
+        "firework_star",
+        "goat_horn",
+        "ominous_bottle",
+        "potion",
+        "splash_potion",
+        "lingering_potion",
         "suspicious_stew",
     ];
     let candidates = || mappings.iter().filter(|mapping| mapping.bedrock_runtime_id == data.runtime_id);

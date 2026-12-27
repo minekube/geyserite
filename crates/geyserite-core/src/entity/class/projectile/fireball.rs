@@ -37,7 +37,15 @@ impl EntityClass for FireballEntity {
 
 impl FireballEntity {
     /// Sends the position that the fireball will have in some ticks.
-    pub fn move_ahead(&self, cx: Cx, ticks: u32, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
+    pub fn move_ahead(
+        &self,
+        cx: Cx,
+        ticks: u32,
+        position: Vec3f,
+        rotation: Rotation,
+        on_ground: bool,
+        teleported: bool,
+    ) {
         let motion = cx.base().motion();
         let future_position = (0..ticks).fold(position, |position, _| fly(cx, position));
         self.parent.move_absolute_immediate(cx, future_position, rotation, on_ground, teleported);

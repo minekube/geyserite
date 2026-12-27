@@ -38,18 +38,12 @@ impl EmoteListPacket {
 
     /// Create a new EmoteListPacket
     pub fn new(runtime_entity_id: u64) -> Self {
-        Self {
-            runtime_entity_id,
-            piece_ids: Vec::new(),
-        }
+        Self { runtime_entity_id, piece_ids: Vec::new() }
     }
 
     /// Create an EmoteListPacket with emote IDs
     pub fn with_emotes(runtime_entity_id: u64, piece_ids: Vec<Uuid>) -> Self {
-        Self {
-            runtime_entity_id,
-            piece_ids,
-        }
+        Self { runtime_entity_id, piece_ids }
     }
 }
 
@@ -84,10 +78,7 @@ impl VersionedPacket for EmoteListPacket {
             piece_ids.push(buf.read_uuid()?);
         }
 
-        Ok(Self {
-            runtime_entity_id,
-            piece_ids,
-        })
+        Ok(Self { runtime_entity_id, piece_ids })
     }
 }
 

@@ -30,24 +30,14 @@ pub struct ServerboundToggleCrafterSlotRequestPacket {
 /// This controls which slots participate in crafting.
 pub struct BedrockToggleCrafterSlotRequestTranslator;
 
-impl PacketTranslator<ServerboundToggleCrafterSlotRequestPacket>
-    for BedrockToggleCrafterSlotRequestTranslator
-{
-    fn translate(
-        &self,
-        session: &GeyserSession,
-        packet: ServerboundToggleCrafterSlotRequestPacket,
-    ) {
-        let crafter = session.open_inventory().filter(|open| {
-            open.inventory().container_type() == Some(ContainerType::Crafter3x3)
-        });
+impl PacketTranslator<ServerboundToggleCrafterSlotRequestPacket> for BedrockToggleCrafterSlotRequestTranslator {
+    fn translate(&self, session: &GeyserSession, packet: ServerboundToggleCrafterSlotRequestPacket) {
+        let crafter = session
+            .open_inventory()
+            .filter(|open| open.inventory().container_type() == Some(ContainerType::Crafter3x3));
         if let Some(crafter) = crafter {
             // Note that the Bedrock packet uses disabled, whereas the java packet used enabled.
-            session.send_container_slot_state_changed(
-                i32::from(packet.slot),
-                crafter.java_id(),
-                !packet.disabled,
-            );
+            session.send_container_slot_state_changed(i32::from(packet.slot), crafter.java_id(), !packet.disabled);
         }
     }
 }
@@ -70,13 +60,7 @@ mod tests {
 
     #[test]
     fn test_toggle_slot() {
-        let packet = ServerboundToggleCrafterSlotRequestPacket {
-            x: 0,
-            y: 64,
-            z: 0,
-            slot: 4,
-            disabled: true,
-        };
+        let packet = ServerboundToggleCrafterSlotRequestPacket { x: 0, y: 64, z: 0, slot: 4, disabled: true };
         assert!(packet.disabled);
         assert_eq!(packet.slot, 4);
     }
@@ -84,24 +68,12 @@ mod tests {
     #[test]
     fn test_state_inversion() {
         // Bedrock disabled=true means Java enabled=false
-        let packet = ServerboundToggleCrafterSlotRequestPacket {
-            x: 0,
-            y: 64,
-            z: 0,
-            slot: 0,
-            disabled: true,
-        };
+        let packet = ServerboundToggleCrafterSlotRequestPacket { x: 0, y: 64, z: 0, slot: 0, disabled: true };
         let java_enabled = !packet.disabled;
         assert!(!java_enabled);
 
         // Bedrock disabled=false means Java enabled=true
-        let packet2 = ServerboundToggleCrafterSlotRequestPacket {
-            x: 0,
-            y: 64,
-            z: 0,
-            slot: 0,
-            disabled: false,
-        };
+        let packet2 = ServerboundToggleCrafterSlotRequestPacket { x: 0, y: 64, z: 0, slot: 0, disabled: false };
         let java_enabled2 = !packet2.disabled;
         assert!(java_enabled2);
     }

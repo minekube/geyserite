@@ -8,9 +8,9 @@
 //! Updates adventure mode settings for the player. Introduced in v534 as a
 //! replacement for some functionality in AdventureSettingsPacket.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::ProtocolError;
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Packet ID: 188
 ///
@@ -152,9 +152,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_mixed() {
-        let original = UpdateAdventureSettingsPacket::new()
-            .with_no_pvm(true)
-            .with_show_name_tags(true);
+        let original = UpdateAdventureSettingsPacket::new().with_no_pvm(true).with_show_name_tags(true);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 534).unwrap();

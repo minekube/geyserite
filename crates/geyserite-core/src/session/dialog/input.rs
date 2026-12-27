@@ -33,11 +33,20 @@ pub struct DialogInput {
 
 #[derive(Debug)]
 enum Kind {
-    Boolean { on_true: String, on_false: String },
-    NumberRange { start: f32, end: f32, step: f32 },
+    Boolean {
+        on_true: String,
+        on_false: String,
+    },
+    NumberRange {
+        start: f32,
+        end: f32,
+        step: f32,
+    },
     /// The IDs and labels of the options, which are components in JSON
     SingleOption(Vec<(String, Option<String>)>),
-    Text { max_length: usize },
+    Text {
+        max_length: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

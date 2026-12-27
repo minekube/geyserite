@@ -118,22 +118,14 @@ impl VersionedPacket for NetworkChunkPublisherUpdatePacket {
             Vec::new()
         };
 
-        Ok(Self {
-            position,
-            radius,
-            saved_chunks,
-        })
+        Ok(Self { position, radius, saved_chunks })
     }
 }
 
 impl NetworkChunkPublisherUpdatePacket {
     /// Create a new chunk publisher update
     pub fn new(position: BlockPos, radius: u32) -> Self {
-        Self {
-            position,
-            radius,
-            saved_chunks: Vec::new(),
-        }
+        Self { position, radius, saved_chunks: Vec::new() }
     }
 
     /// Create with position coordinates

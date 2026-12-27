@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/item/hashing/RegistryHasher.java
 //! Ported from: org/geysermc/geyser/item/hashing/data/ConsumeEffectType.java
 
-use geyserite_protocol_java::data::level::BlockEntityType;
 use geyserite_protocol_java::data::component::*;
+use geyserite_protocol_java::data::level::BlockEntityType;
 use geyserite_protocol_java::data::{AttributeType, Effect, Sound};
 use nbtx::Value;
 
@@ -263,9 +263,7 @@ impl RegistryHasher<'_> {
     pub fn enchantments(&self, enchantments: &ItemEnchantments) -> Option<HashCode> {
         let entries = enchantments.enchantments.iter();
         let entries: Option<Vec<_>> = entries
-            .map(|Enchantment { id, level }| {
-                Some((self.entry(JavaRegistries::ENCHANTMENT, *id)?, level.hash_code()))
-            })
+            .map(|Enchantment { id, level }| Some((self.entry(JavaRegistries::ENCHANTMENT, *id)?, level.hash_code())))
             .collect();
         entries.map(hash_map)
     }
@@ -279,12 +277,7 @@ impl RegistryHasher<'_> {
             .map(|predicate| {
                 let blocks = self.optional_holder_set(JavaRegistries::BLOCK, &predicate.blocks)?;
                 let nbt = predicate.nbt.as_ref().map(RawNbt::values).transpose().ok()?;
-                Some(
-                    MapHasher::new()
-                        .nullable("blocks", blocks)
-                        .nullable("nbt", nbt.as_ref().map(nbt_string))
-                        .build(),
-                )
+                Some(MapHasher::new().nullable("blocks", blocks).nullable("nbt", nbt.as_ref().map(nbt_string)).build())
             })
             .collect();
         Some(match predicates?.as_slice() {
@@ -316,15 +309,13 @@ impl RegistryHasher<'_> {
     }
 
     pub fn armor_trim(&self, trim: &ArmorTrim) -> Option<HashCode> {
-        let material =
-            self.holder(JavaRegistries::TRIM_MATERIAL, &trim.material, direct_trim_material)?;
+        let material = self.holder(JavaRegistries::TRIM_MATERIAL, &trim.material, direct_trim_material)?;
         let pattern = self.holder(JavaRegistries::TRIM_PATTERN, &trim.pattern, direct_trim_pattern)?;
         Some(MapHasher::new().accept("material", material).accept("pattern", pattern).build())
     }
 
     pub fn banner_layer(&self, layer: &BannerPatternLayer) -> Option<HashCode> {
-        let pattern =
-            self.holder(JavaRegistries::BANNER_PATTERN, &layer.pattern, direct_banner_pattern)?;
+        let pattern = self.holder(JavaRegistries::BANNER_PATTERN, &layer.pattern, direct_banner_pattern)?;
         Some(MapHasher::new().accept("pattern", pattern).accept("color", dye_color(layer.color_id)?).build())
     }
 
@@ -369,9 +360,7 @@ pub fn consume_effect(consume_effect: &ConsumeEffect) -> Option<HashCode> {
             .accept("type", key("teleport_randomly"))
             .optional("diameter", *diameter, 16.0)
             .optional("directional_particles", *directional_particles, true),
-        ConsumeEffect::PlaySound(played) => {
-            map.accept("type", key("play_sound")).accept("sound", sound(played)?)
-        }
+        ConsumeEffect::PlaySound(played) => map.accept("type", key("play_sound")).accept("sound", sound(played)?),
     };
     Some(map.build())
 }

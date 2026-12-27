@@ -80,7 +80,8 @@ impl ItemData {
         for blocks in blocks {
             buf.put_i32_le(blocks.len() as i32);
             for block in blocks {
-                let len = u16::try_from(block.len()).map_err(|_| ProtocolError::SerializeError(format!("Block name of {} bytes", block.len())))?;
+                let len = u16::try_from(block.len())
+                    .map_err(|_| ProtocolError::SerializeError(format!("Block name of {} bytes", block.len())))?;
                 buf.put_u16_le(len);
                 buf.extend_from_slice(block.as_bytes());
             }
@@ -228,11 +229,19 @@ impl Codec<ItemData> for NetworkItemStack {
 pub struct StackSince<const SINCE: i32>;
 impl<const SINCE: i32> Codec<ItemData> for StackSince<SINCE> {
     fn write(item: &ItemData, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= SINCE { NetworkItemStack::write(item, buf, version) } else { item.write(buf, version) }
+        if version >= SINCE {
+            NetworkItemStack::write(item, buf, version)
+        } else {
+            item.write(buf, version)
+        }
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<ItemData> {
-        if version >= SINCE { NetworkItemStack::read(buf, version) } else { ItemData::read(buf, version) }
+        if version >= SINCE {
+            NetworkItemStack::read(buf, version)
+        } else {
+            ItemData::read(buf, version)
+        }
     }
 }
 

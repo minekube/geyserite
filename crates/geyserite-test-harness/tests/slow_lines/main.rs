@@ -146,7 +146,8 @@ async fn slow_lines() -> Result<()> {
     let server = Server::start().await?;
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("slow-lines");
     let port = PROFILES.to_string();
-    let variables = [("GEYSER_MEMORY_LIMIT", &memory[..]), ("GEYSER_OOM_SCORE_ADJ", "1000"), ("GEYSER_PROFILING_PORT", &port)];
+    let variables =
+        [("GEYSER_MEMORY_LIMIT", &memory[..]), ("GEYSER_OOM_SCORE_ADJ", "1000"), ("GEYSER_PROFILING_PORT", &port)];
     let mut proxy = Geyserite::start_with(&proxy_binary()?, &directory, server.address.port(), &variables).await?;
 
     let slow = setting("SPEED", 100_000);
@@ -209,7 +210,10 @@ async fn slow_lines() -> Result<()> {
         most = 0.0;
         if second.is_multiple_of(15) {
             let statistics = profile("/stats").await?;
-            for line in statistics.lines().filter(|line| ["chunks", "aiting", "llocated", "limit"].iter().any(|word| line.contains(word))) {
+            for line in statistics
+                .lines()
+                .filter(|line| ["chunks", "aiting", "llocated", "limit"].iter().any(|word| line.contains(word)))
+            {
                 println!("    {}", line.trim());
             }
         }
@@ -223,7 +227,8 @@ async fn slow_lines() -> Result<()> {
     let full = proxy.log_since(0).iter().any(|line| line.contains("full, so more of it stays in memory"));
     let gone = clients.iter().filter(|client| client.has_ended()).count();
     // Whoever still has only what they got before the line became slow
-    let without = clients.iter().filter(|client| !client.has_ended() && teleports == 0 && chunks(client) <= near).count();
+    let without =
+        clients.iter().filter(|client| !client.has_ended() && teleports == 0 && chunks(client) <= near).count();
     let reasons: Vec<_> = clients.iter().filter_map(|client| client.state().ended.clone()).take(3).collect();
     println!(
         "| {kind} | {players} | {:.0} MiB | {gone} | {without} | {waited} ms | {} |",

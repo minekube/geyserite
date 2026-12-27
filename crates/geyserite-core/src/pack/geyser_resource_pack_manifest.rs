@@ -3,12 +3,12 @@
 //! Ported from: org/geysermc/geyser/pack/GeyserResourcePackManifest.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java
 
+use geyserite_api::pack::{ResourcePackHeader, ResourcePackManifest};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::fmt;
 use uuid::Uuid;
-use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
 
 use crate::util::lenient_json;
 
@@ -151,7 +151,9 @@ impl Version {
         let text = match json {
             Value::Array(numbers) => {
                 let number = |index| match numbers.get(index)? {
-                    Value::Number(number) => number.as_i64().or(number.as_f64().map(|it| it as i64)).map(|it| it as i32),
+                    Value::Number(number) => {
+                        number.as_i64().or(number.as_f64().map(|it| it as i64)).map(|it| it as i32)
+                    }
                     Value::String(text) => text.parse().ok(),
                     _ => None,
                 };
@@ -168,11 +170,7 @@ impl Version {
 
     /// Create a new version
     pub fn new(major: i32, minor: i32, patch: i32) -> Self {
-        Self {
-            major,
-            minor,
-            patch,
-        }
+        Self { major, minor, patch }
     }
 }
 
@@ -304,8 +302,13 @@ mod tests {
     fn versions_need_numbers() {
         let read = |json: &str| serde_json::from_str::<Version>(json).ok().map(|it| it.to_string());
         for (json, version) in [
-            ("[1, 2, 3]", "1.2.3"), ("[1, 2, 3, 4]", "1.2.3"), (r#"["1", 2.7, 3]"#, "1.2.3"),
-            (r#""1.2.3.x""#, "1.2.3"), (r#""1.2""#, "1.2.0"), (r#""1.2.""#, "1.2.0"), ("1.2", "1.2.0"),
+            ("[1, 2, 3]", "1.2.3"),
+            ("[1, 2, 3, 4]", "1.2.3"),
+            (r#"["1", 2.7, 3]"#, "1.2.3"),
+            (r#""1.2.3.x""#, "1.2.3"),
+            (r#""1.2""#, "1.2.0"),
+            (r#""1.2.""#, "1.2.0"),
+            ("1.2", "1.2.0"),
         ] {
             assert_eq!(read(json).as_deref(), Some(version), "{json}");
         }

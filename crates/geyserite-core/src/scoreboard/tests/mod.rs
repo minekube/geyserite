@@ -76,7 +76,12 @@ fn string(text: &str) -> EntityDataValue {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Sent {
-    Show { slot: String, id: String, name: String, sort_order: i32 },
+    Show {
+        slot: String,
+        id: String,
+        name: String,
+        sort_order: i32,
+    },
     Hide(String),
     /// Score id, objective, score and line
     Lines(Vec<(i64, String, i32, String)>),
@@ -284,7 +289,10 @@ impl Test {
     }
 
     fn unlist_player(&self, id: i32) {
-        self.translate(JavaPlayerInfoRemoveTranslator, ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid(id)] });
+        self.translate(
+            JavaPlayerInfoRemoveTranslator,
+            ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid(id)] },
+        );
     }
 
     /// Spawns a player that is in the player list

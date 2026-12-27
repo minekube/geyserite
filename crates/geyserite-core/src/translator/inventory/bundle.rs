@@ -17,10 +17,7 @@ pub fn is_bundle_slot(slot: &ItemStackRequestSlotData) -> bool {
 }
 
 fn bundle_id(slot: &ItemStackRequestSlotData) -> i32 {
-    slot.container_name
-        .as_ref()
-        .and_then(|name| name.dynamic_id)
-        .map_or(-1, |id| id as i32)
+    slot.container_name.as_ref().and_then(|name| name.dynamic_id).map_or(-1, |id| id as i32)
 }
 
 /// The one action of a request that moves an item into or out of a bundle, `None` if the
@@ -38,9 +35,7 @@ fn bundle_action(
                 continue
             }
             ItemStackRequestAction::Take { count, source, destination }
-            | ItemStackRequestAction::Place { count, source, destination } => {
-                (i32::from(*count), source, destination)
-            }
+            | ItemStackRequestAction::Place { count, source, destination } => (i32::from(*count), source, destination),
             _ => return None,
         };
         match (is_bundle_slot(source), is_bundle_slot(destination)) {
@@ -78,9 +73,7 @@ fn contents(bundle: &GeyserItemStack) -> &[GeyserItemStack] {
 }
 
 fn find_bundle(window: &WindowView, id: i32) -> Option<(i32, GeyserItemStack)> {
-    (0..window.total_size())
-        .map(|slot| (slot, window.item(slot)))
-        .find(|(_, item)| id != -1 && item.bundle_id() == id)
+    (0..window.total_size()).map(|slot| (slot, window.item(slot))).find(|(_, item)| id != -1 && item.bundle_id() == id)
 }
 
 fn place_into_bundle<'a>(
@@ -185,9 +178,9 @@ type MaxStackSize<'a> = dyn Fn(&GeyserItemStack) -> i32 + 'a;
 
 /// How full a bundle is, 1 being full.
 pub fn calculate_bundle_weight(contents: &[GeyserItemStack], max_stack_size: &MaxStackSize) -> Fraction {
-    contents.iter().fold(Fraction::ZERO, |weight, item| {
-        weight + item_weight(item, max_stack_size) * Fraction::from(item.amount())
-    })
+    contents
+        .iter()
+        .fold(Fraction::ZERO, |weight, item| weight + item_weight(item, max_stack_size) * Fraction::from(item.amount()))
 }
 
 fn item_weight(item: &GeyserItemStack, max_stack_size: &MaxStackSize) -> Fraction {
@@ -210,10 +203,6 @@ fn has_bees(item: &GeyserItemStack) -> bool {
 }
 
 /// How many of the item fit into a bundle that is as full as given.
-pub fn capacity_for_item_stack(
-    bundle_weight: Fraction,
-    item: &GeyserItemStack,
-    max_stack_size: &MaxStackSize,
-) -> i32 {
+pub fn capacity_for_item_stack(bundle_weight: Fraction, item: &GeyserItemStack, max_stack_size: &MaxStackSize) -> i32 {
     ((Fraction::ONE - bundle_weight) / item_weight(item, max_stack_size)).to_int().max(0)
 }

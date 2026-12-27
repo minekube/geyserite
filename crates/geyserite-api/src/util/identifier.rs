@@ -27,7 +27,7 @@ impl Identifier {
     pub fn new(namespace: impl Into<String>, path: impl Into<String>) -> Result<Self, IdentifierError> {
         let namespace = namespace.into();
         let path = path.into();
-        
+
         if namespace.is_empty() {
             return Err(IdentifierError::EmptyNamespace);
         }

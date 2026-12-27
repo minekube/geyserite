@@ -51,9 +51,9 @@ impl Refusal {
                 && code.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         };
         // Only the form in seconds means something here
-        let retry_after = retry_after.map(str::trim).filter(|wait| {
-            (1..=18).contains(&wait.len()) && wait.bytes().all(|digit| digit.is_ascii_digit())
-        });
+        let retry_after = retry_after
+            .map(str::trim)
+            .filter(|wait| (1..=18).contains(&wait.len()) && wait.bytes().all(|digit| digit.is_ascii_digit()));
         Self {
             status,
             code: error["code"].as_str().filter(is_code).unwrap_or("request_rejected").to_owned(),

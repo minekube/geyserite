@@ -23,13 +23,27 @@ pub enum ItemDescriptor {
     Invalid,
     /// One item. It has its runtime id before 2168 and its identifier since then, so a recipe for
     /// all versions needs both.
-    Default { item_id: i32, aux_value: i32, identifier: Option<String> },
-    Molang { tag_expression: String, molang_version: i16 },
-    ItemTag { item_tag: String },
+    Default {
+        item_id: i32,
+        aux_value: i32,
+        identifier: Option<String>,
+    },
+    Molang {
+        tag_expression: String,
+        molang_version: i16,
+    },
+    ItemTag {
+        item_tag: String,
+    },
     /// Before 2168
-    Deferred { full_name: String, aux_value: i32 },
+    Deferred {
+        full_name: String,
+        aux_value: i32,
+    },
     /// Before 2168
-    ComplexAlias { name: String },
+    ComplexAlias {
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -47,7 +61,12 @@ impl ItemDescriptorWithCount {
         Self { descriptor: ItemDescriptor::Default { item_id, aux_value, identifier: None }, count }
     }
 
-    pub fn default_item_with_identifier(item_id: i32, aux_value: i32, identifier: impl Into<String>, count: i32) -> Self {
+    pub fn default_item_with_identifier(
+        item_id: i32,
+        aux_value: i32,
+        identifier: impl Into<String>,
+        count: i32,
+    ) -> Self {
         Self { descriptor: ItemDescriptor::Default { item_id, aux_value, identifier: Some(identifier.into()) }, count }
     }
 
@@ -117,7 +136,9 @@ impl ItemDescriptor {
         match self {
             Self::Invalid => {}
             Self::Default { aux_value, identifier, .. } => {
-                let identifier = identifier.as_deref().ok_or_else(|| ProtocolError::SerializeError("Ingredients need an identifier since 2168".into()))?;
+                let identifier = identifier
+                    .as_deref()
+                    .ok_or_else(|| ProtocolError::SerializeError("Ingredients need an identifier since 2168".into()))?;
                 buf.write_string(identifier);
                 buf.write_var_int(*aux_value);
             }
@@ -126,7 +147,9 @@ impl ItemDescriptor {
                 buf.put_i16_le(*molang_version);
             }
             Self::ItemTag { item_tag } => buf.write_string(item_tag),
-            Self::Deferred { .. } | Self::ComplexAlias { .. } => return Err(ProtocolError::SerializeError(format!("{self:?} can't be written since 2168"))),
+            Self::Deferred { .. } | Self::ComplexAlias { .. } => {
+                return Err(ProtocolError::SerializeError(format!("{self:?} can't be written since 2168")))
+            }
         }
         Ok(())
     }
@@ -229,7 +252,10 @@ mod tests {
     fn an_item_has_a_number_before_2168_and_a_name_since() {
         let stick = ItemDescriptorWithCount::default_item_with_identifier(300, 32767, "a:b", 2);
         assert_eq!(bytes::<crate::wire::Own>(&stick, 2167), [1, 44, 1, 255, 127, 4]);
-        assert_eq!(bytes::<crate::wire::Own>(&stick, 2168), [&[1, 4][..], b"name", &[3], b"a:b", &[254, 255, 3, 4]].concat());
+        assert_eq!(
+            bytes::<crate::wire::Own>(&stick, 2168),
+            [&[1, 4][..], b"name", &[3], b"a:b", &[254, 255, 3, 4]].concat()
+        );
         assert_eq!(bytes::<RequestIngredient>(&stick, 2168), [&[1, 1, 3][..], b"a:b", &[254, 255, 3, 2, 0]].concat());
     }
 
@@ -241,13 +267,19 @@ mod tests {
         assert_eq!(bytes::<RequestIngredient>(&empty, 2168), [0, 0, 0, 0]);
         let tag = ItemDescriptorWithCount::item_tag("t", 1);
         assert_eq!(bytes::<crate::wire::Own>(&tag, 924), [3, 1, b't', 2]);
-        assert_eq!(bytes::<crate::wire::Own>(&tag, 2168), [&[1, 8][..], b"item_tag", &[1, b't', 254, 255, 3, 2]].concat());
+        assert_eq!(
+            bytes::<crate::wire::Own>(&tag, 2168),
+            [&[1, 8][..], b"item_tag", &[1, b't', 254, 255, 3, 2]].concat()
+        );
         assert_eq!(bytes::<RequestIngredient>(&tag, 2168), [3, 3, 1, b't', 1, 0]);
     }
 
     #[test]
     fn the_deprecated_descriptors_end_with_2168() {
-        for descriptor in [ItemDescriptor::Deferred { full_name: "a".into(), aux_value: 1 }, ItemDescriptor::ComplexAlias { name: "a".into() }] {
+        for descriptor in [
+            ItemDescriptor::Deferred { full_name: "a".into(), aux_value: 1 },
+            ItemDescriptor::ComplexAlias { name: "a".into() },
+        ] {
             let ingredient = ItemDescriptorWithCount { descriptor, count: 1 };
             bytes::<crate::wire::Own>(&ingredient, 1001);
             assert!(ingredient.write(&mut BytesMut::new(), 2168).is_err());

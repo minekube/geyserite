@@ -19,9 +19,7 @@ use crate::util::java_to_bedrock;
 /// to the Bedrock client so compasses point correctly and respawning works.
 pub struct JavaSetDefaultSpawnPositionTranslator;
 
-impl PacketTranslator<ClientboundSetDefaultSpawnPositionPacket>
-    for JavaSetDefaultSpawnPositionTranslator
-{
+impl PacketTranslator<ClientboundSetDefaultSpawnPositionPacket> for JavaSetDefaultSpawnPositionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetDefaultSpawnPositionPacket) {
         let position = &packet.global_pos.position;
         let dimension_id = java_to_bedrock(&packet.global_pos.dimension);

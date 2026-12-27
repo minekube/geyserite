@@ -47,10 +47,7 @@ pub struct TranslatorRegistry<P> {
 
 impl<P> TranslatorRegistry<P> {
     pub fn new() -> Self {
-        Self {
-            translators: HashMap::new(),
-            _phantom: std::marker::PhantomData,
-        }
+        Self { translators: HashMap::new(), _phantom: std::marker::PhantomData }
     }
 
     /// Register a translator

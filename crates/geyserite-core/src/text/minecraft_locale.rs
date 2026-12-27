@@ -196,9 +196,8 @@ impl MinecraftLocale {
     ///
     /// `util::asset_utils` downloads the file.
     pub fn load_deprecations_from_str(json: &str) -> io::Result<()> {
-        let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {e}"))
-        })?;
+        let parsed: serde_json::Value = serde_json::from_str(json)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {e}")))?;
 
         if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {
             let mut removed_keys = REMOVED_KEYS.write();
@@ -289,9 +288,7 @@ impl MinecraftLocale {
 
     /// Get the path to a locale override file
     pub fn get_locale_override_path(config_folder: &Path, locale: &str) -> PathBuf {
-        Self::get_locale_folder(config_folder)
-            .join("overrides")
-            .join(format!("{}.json", locale.to_lowercase()))
+        Self::get_locale_folder(config_folder).join("overrides").join(format!("{}.json", locale.to_lowercase()))
     }
 
     /// Load locale from config folder (both main file and override). Returns whether there is one.
@@ -319,7 +316,10 @@ impl MinecraftLocale {
         let deprecated = Self::get_locale_path(config_folder, "deprecated");
         if let Err(error) = Self::load_deprecations_from_path(&deprecated) {
             let file = deprecated.to_string_lossy();
-            tracing::error!("{}: {error}", GeyserLocale::get_locale_string_log_args("geyser.locale.fail.json", &[&file]));
+            tracing::error!(
+                "{}: {error}",
+                GeyserLocale::get_locale_string_log_args("geyser.locale.fail.json", &[&file])
+            );
         }
         Self::load_locale_from_folder(config_folder, DEFAULT_LOCALE)
     }
@@ -348,20 +348,11 @@ mod tests {
         MinecraftLocale::load_locale_from_string("en_us", json).unwrap();
 
         assert!(MinecraftLocale::is_locale_loaded("en_us"));
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.block.stone", "en_us"),
-            "Stone"
-        );
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.item.diamond_sword", "en_us"),
-            "Diamond Sword"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string("test.block.stone", "en_us"), "Stone");
+        assert_eq!(MinecraftLocale::get_locale_string("test.item.diamond_sword", "en_us"), "Diamond Sword");
 
         // Unknown key returns the key itself
-        assert_eq!(
-            MinecraftLocale::get_locale_string("unknown.key", "en_us"),
-            "unknown.key"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string("unknown.key", "en_us"), "unknown.key");
     }
 
     #[test]
@@ -376,16 +367,10 @@ mod tests {
         MinecraftLocale::load_locale_from_string("fr_fr", fr_fr).unwrap();
 
         // fr_fr should use its own translation
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.block.stone", "fr_fr"),
-            "Pierre"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string("test.block.stone", "fr_fr"), "Pierre");
 
         // fr_fr should fall back to en_us for missing keys
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.block.dirt", "fr_fr"),
-            "Dirt"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string("test.block.dirt", "fr_fr"), "Dirt");
     }
 
     #[test]
@@ -405,28 +390,17 @@ mod tests {
             MinecraftLocale::get_locale_string_if_present("test.block.stone", "en_us"),
             Some("Stone".to_string())
         );
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("unknown.key", "en_us"),
-            None
-        );
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("unknown.key", "en_us"), None);
     }
 
     #[test]
     #[serial]
     fn test_get_locale_string_if_present_falls_back_to_en_us() {
-        MinecraftLocale::load_locale_from_string("en_us", r#"{"key.fallback":"English"}"#)
-            .unwrap();
-        MinecraftLocale::load_locale_from_string("fr_fr", r#"{"key.local":"Français"}"#)
-            .unwrap();
+        MinecraftLocale::load_locale_from_string("en_us", r#"{"key.fallback":"English"}"#).unwrap();
+        MinecraftLocale::load_locale_from_string("fr_fr", r#"{"key.local":"Français"}"#).unwrap();
 
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"),
-            Some("English".to_string())
-        );
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("key.missing", "fr_fr"),
-            None
-        );
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"), Some("English".to_string()));
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("key.missing", "fr_fr"), None);
     }
 
     #[test]
@@ -438,10 +412,7 @@ mod tests {
         fs::write(locales.join("en_us.json"), r#"{"key.fallback":"English"}"#).unwrap();
 
         assert!(MinecraftLocale::ensure_en_us(directory.path()).unwrap());
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"),
-            Some("English".to_string())
-        );
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"), Some("English".to_string()));
     }
 
     #[test]
@@ -455,13 +426,8 @@ mod tests {
         }"#;
         MinecraftLocale::load_deprecations_from_str(deprecated).unwrap();
 
-        assert!(REMOVED_KEYS
-            .read()
-            .contains("test.block.old_removed_key"));
-        assert_eq!(
-            REPLACED_KEYS.read().get("test.block.old_renamed_key"),
-            Some(&"test.block.new_key".to_string())
-        );
+        assert!(REMOVED_KEYS.read().contains("test.block.old_removed_key"));
+        assert_eq!(REPLACED_KEYS.read().get("test.block.old_renamed_key"), Some(&"test.block.new_key".to_string()));
 
         MinecraftLocale::clear_deprecations();
     }
@@ -480,14 +446,8 @@ mod tests {
         }"#;
         MinecraftLocale::load_locale_from_string("en_us", json).unwrap();
 
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("test.block.old_removed_key", "en_us"),
-            None
-        );
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.block.stone", "en_us"),
-            "Stone"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("test.block.old_removed_key", "en_us"), None);
+        assert_eq!(MinecraftLocale::get_locale_string("test.block.stone", "en_us"), "Stone");
 
         MinecraftLocale::clear_deprecations();
     }
@@ -504,15 +464,9 @@ mod tests {
         MinecraftLocale::load_locale_from_string("en_us", json).unwrap();
 
         // The old key must not be present under its old name...
-        assert_eq!(
-            MinecraftLocale::get_locale_string_if_present("test.block.old_renamed_key", "en_us"),
-            None
-        );
+        assert_eq!(MinecraftLocale::get_locale_string_if_present("test.block.old_renamed_key", "en_us"), None);
         // ...only under the new, renamed key.
-        assert_eq!(
-            MinecraftLocale::get_locale_string("test.block.new_key", "en_us"),
-            "Renamed value"
-        );
+        assert_eq!(MinecraftLocale::get_locale_string("test.block.new_key", "en_us"), "Renamed value");
 
         MinecraftLocale::clear_deprecations();
     }
@@ -524,7 +478,9 @@ mod tests {
         MinecraftLocale::clear_deprecations();
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir_all(MinecraftLocale::get_locale_folder(folder.path())).unwrap();
-        for (name, content) in [("en_us", r#"{"old": "Stone"}"#), ("deprecated", r#"{"removed": [], "renamed": {"old": "new"}}"#)] {
+        for (name, content) in
+            [("en_us", r#"{"old": "Stone"}"#), ("deprecated", r#"{"removed": [], "renamed": {"old": "new"}}"#)]
+        {
             fs::write(MinecraftLocale::get_locale_path(folder.path(), name), content).unwrap();
         }
         assert!(MinecraftLocale::ensure_en_us(folder.path()).unwrap());
@@ -609,8 +565,9 @@ mod tests {
     fn only_the_place_of_the_texts_is_in_memory() {
         let directory = tempfile::tempdir().unwrap();
         fs::create_dir_all(MinecraftLocale::get_locale_folder(directory.path())).unwrap();
-        let texts: std::collections::BTreeMap<_, _> =
-            (0..8800).map(|number| (format!("block.minecraft.number_{number}"), format!("Block {number} \u{e4}\n"))).collect();
+        let texts: std::collections::BTreeMap<_, _> = (0..8800)
+            .map(|number| (format!("block.minecraft.number_{number}"), format!("Block {number} \u{e4}\n")))
+            .collect();
         let json = serde_json::to_string_pretty(&texts).unwrap();
         fs::write(MinecraftLocale::get_locale_path(directory.path(), "xx_large"), json).unwrap();
 

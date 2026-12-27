@@ -177,10 +177,7 @@ pub struct CustomBlockComponentsBuilder {
 
 impl CustomBlockComponentsBuilder {
     /// Validates a box component
-    fn validate_box(
-        r#box: &BoxComponent,
-        collision: bool,
-    ) -> Result<(), String> {
+    fn validate_box(r#box: &BoxComponent, collision: bool) -> Result<(), String> {
         if r#box.size_x < 0.0 || r#box.size_y < 0.0 || r#box.size_z < 0.0 {
             return Err("Box size must be non-negative.".to_string());
         }

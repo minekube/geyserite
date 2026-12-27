@@ -3,7 +3,6 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkDataPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkDataPacket.java
 
-
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
@@ -26,13 +25,7 @@ pub struct ResourcePackChunkDataPacket {
 
 impl Default for ResourcePackChunkDataPacket {
     fn default() -> Self {
-        Self {
-            pack_id: Uuid::nil(),
-            pack_version: None,
-            chunk_index: 0,
-            progress: 0,
-            data: Vec::new(),
-        }
+        Self { pack_id: Uuid::nil(), pack_version: None, chunk_index: 0, progress: 0, data: Vec::new() }
     }
 }
 
@@ -46,11 +39,8 @@ impl VersionedPacket for ResourcePackChunkDataPacket {
         buf.put_i32_le(self.chunk_index);
         buf.put_i64_le(self.progress);
         if version < 388 {
-            let length = i32::try_from(self.data.len()).map_err(|_| {
-                ProtocolError::SerializeError(
-                    "Resource pack chunk is too large for v291".to_string(),
-                )
-            })?;
+            let length = i32::try_from(self.data.len())
+                .map_err(|_| ProtocolError::SerializeError("Resource pack chunk is too large for v291".to_string()))?;
             buf.put_i32_le(length);
         } else {
             buf.write_unsigned_var_int(self.data.len() as u32);
@@ -71,11 +61,8 @@ impl VersionedPacket for ResourcePackChunkDataPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let length = buf.get_i32_le();
-            usize::try_from(length).map_err(|_| {
-                ProtocolError::DeserializeError(
-                    "Negative v291 resource pack chunk length".to_string(),
-                )
-            })?
+            usize::try_from(length)
+                .map_err(|_| ProtocolError::DeserializeError("Negative v291 resource pack chunk length".to_string()))?
         } else {
             buf.read_unsigned_var_int()? as usize
         };
@@ -83,13 +70,7 @@ impl VersionedPacket for ResourcePackChunkDataPacket {
             return Err(ProtocolError::BufferUnderflow);
         }
 
-        Ok(Self {
-            pack_id,
-            pack_version,
-            chunk_index,
-            progress,
-            data: buf.copy_to_bytes(length).to_vec(),
-        })
+        Ok(Self { pack_id, pack_version, chunk_index, progress, data: buf.copy_to_bytes(length).to_vec() })
     }
 }
 
@@ -113,11 +94,7 @@ mod tests {
         let mut encoded = BytesMut::new();
         original.serialize(&mut encoded, 291).unwrap();
         let mut expected_prefix = BytesMut::new();
-        write_pack_info(
-            &mut expected_prefix,
-            original.pack_id,
-            original.pack_version.as_deref(),
-        );
+        write_pack_info(&mut expected_prefix, original.pack_id, original.pack_version.as_deref());
         expected_prefix.put_i32_le(original.chunk_index);
         expected_prefix.put_i64_le(original.progress);
         expected_prefix.put_i32_le(original.data.len() as i32);
@@ -136,11 +113,7 @@ mod tests {
         let mut encoded = BytesMut::new();
         original.serialize(&mut encoded, 388).unwrap();
         let mut expected_prefix = BytesMut::new();
-        write_pack_info(
-            &mut expected_prefix,
-            original.pack_id,
-            original.pack_version.as_deref(),
-        );
+        write_pack_info(&mut expected_prefix, original.pack_id, original.pack_version.as_deref());
         expected_prefix.put_i32_le(original.chunk_index);
         expected_prefix.put_i64_le(original.progress);
         expected_prefix.write_unsigned_var_int(original.data.len() as u32);
@@ -156,8 +129,7 @@ mod tests {
         encoded.put_i32_le(0);
         encoded.put_i64_le(0);
         encoded.put_i32_le(-1);
-        let error =
-            ResourcePackChunkDataPacket::deserialize(&mut encoded.freeze(), 291).unwrap_err();
+        let error = ResourcePackChunkDataPacket::deserialize(&mut encoded.freeze(), 291).unwrap_err();
         assert!(matches!(error, ProtocolError::DeserializeError(_)));
     }
 }

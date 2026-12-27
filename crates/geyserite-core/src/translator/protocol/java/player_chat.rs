@@ -14,9 +14,7 @@ pub struct JavaPlayerChatTranslator;
 impl PacketTranslator<ClientboundPlayerChatPacket> for JavaPlayerChatTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerChatPacket) {
         // The signed content is plain text
-        let message = packet
-            .unsigned_content
-            .unwrap_or_else(|| serde_json::Value::String(packet.content).to_string());
+        let message = packet.unsigned_content.unwrap_or_else(|| serde_json::Value::String(packet.content).to_string());
         handle_chat_packet(
             session,
             &message,

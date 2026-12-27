@@ -11,23 +11,24 @@ use std::collections::HashMap;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
-use crate::data::{
-    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, Sound, SwingAnimation,
-};
-use crate::data::level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
-use crate::error::{JavaProtocolError, Result};
-use crate::memory;
-use crate::packet::{
-    by_ordinal, known, read_bool, read_byte_array, read_byte_array_max, read_count, read_enum, read_key, read_list, read_list_max, read_nullable, read_string,
-    read_string_max, read_uuid, read_varint, read_varlong, write_bool, write_byte_array,
-    write_list, write_nullable, write_string, write_uuid, write_varint, write_varlong,
-};
-use crate::registry::MinecraftPacket;
 use super::serverbound::Hand;
 use super::wire::{
     angle_to_byte, fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt,
     Weighted, Wire,
 };
+use crate::data::level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
+use crate::data::{
+    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, Sound,
+    SwingAnimation,
+};
+use crate::error::{JavaProtocolError, Result};
+use crate::memory;
+use crate::packet::{
+    by_ordinal, known, read_bool, read_byte_array, read_byte_array_max, read_count, read_enum, read_key, read_list,
+    read_list_max, read_nullable, read_string, read_string_max, read_uuid, read_varint, read_varlong, write_bool,
+    write_byte_array, write_list, write_nullable, write_string, write_uuid, write_varint, write_varlong,
+};
+use crate::registry::MinecraftPacket;
 
 /// Read a text component as its JSON text.
 ///
@@ -42,8 +43,8 @@ pub(crate) fn write_component(buf: &mut BytesMut, json: &str) {
 }
 
 // Re-export common types for backward compatibility
-pub use crate::data::recipe::{RecipeDisplayData, SlotDisplayData};
 pub use crate::data::component::{TrimPattern, TrimPatternHolder};
+pub use crate::data::recipe::{RecipeDisplayData, SlotDisplayData};
 pub use crate::data::HolderSet;
 pub use crate::packets::common::{Direction, GameMode};
 
@@ -102,11 +103,7 @@ pub(crate) fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
 
     let scale = max_val.ceil() as u64;
     let scale_too_large_for_bits = (scale & 3) != scale;
-    let scale_bits = if scale_too_large_for_bits {
-        (scale & 3) | 4
-    } else {
-        scale
-    };
+    let scale_bits = if scale_too_large_for_bits { (scale & 3) | 4 } else { scale };
 
     let scale_f = scale as f64;
     let encoded_x = pack_lp_vec3_component(sanitized_x / scale_f) << 3;
@@ -159,9 +156,7 @@ impl MinecraftPacket for ClientboundKeepAlivePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "KeepAlive packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("KeepAlive packet too short".to_string()));
         }
         Ok(Self { id: buf.try_get_i64()? })
     }
@@ -183,9 +178,7 @@ impl MinecraftPacket for ClientboundPingPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "Ping packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Ping packet too short".to_string()));
         }
         Ok(Self { id: buf.try_get_i32()? })
     }
@@ -229,10 +222,7 @@ impl MinecraftPacket for ClientboundChangeDifficultyPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            difficulty: read_varint(buf)?.rem_euclid(4),
-            locked: read_bool(buf)?,
-        })
+        Ok(Self { difficulty: read_varint(buf)?.rem_euclid(4), locked: read_bool(buf)? })
     }
 }
 
@@ -336,8 +326,7 @@ mod game_rule_values_and_low_disk_space_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen)
-            .expect("should decode");
+        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.values.len(), 2);
         assert_eq!(
             decoded.values.get(&crate::data::ResourceKey::minecraft("do_daylight_cycle")),
@@ -355,8 +344,7 @@ mod game_rule_values_and_low_disk_space_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen: Bytes = buf.freeze();
-        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen)
-            .expect("should decode empty map");
+        let decoded = ClientboundGameRuleValuesPacket::deserialize(&mut frozen).expect("should decode empty map");
         assert!(decoded.values.is_empty());
     }
 
@@ -367,8 +355,7 @@ mod game_rule_values_and_low_disk_space_tests {
         packet.serialize(&mut buf);
         assert_eq!(buf.len(), 0);
         let mut frozen: Bytes = buf.freeze();
-        ClientboundLowDiskSpaceWarningPacket::deserialize(&mut frozen)
-            .expect("should decode empty marker packet");
+        ClientboundLowDiskSpaceWarningPacket::deserialize(&mut frozen).expect("should decode empty marker packet");
     }
 }
 
@@ -391,14 +378,9 @@ impl MinecraftPacket for ClientboundTickingStatePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 5 {
-            return Err(JavaProtocolError::Decoding(
-                "TickingState packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("TickingState packet too short".to_string()));
         }
-        Ok(Self {
-            tick_rate: buf.try_get_f32()?,
-            is_frozen: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { tick_rate: buf.try_get_f32()?, is_frozen: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -461,9 +443,7 @@ impl MinecraftPacket for ClientboundPlayerRotationPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 10 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerRotation packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerRotation packet too short".to_string()));
         }
         Ok(Self {
             y_rot: buf.try_get_f32()?,
@@ -506,9 +486,7 @@ impl MinecraftPacket for ClientboundSetTimePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "SetTime packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetTime packet too short".to_string()));
         }
         let game_time = buf.try_get_i64()?;
 
@@ -518,9 +496,7 @@ impl MinecraftPacket for ClientboundSetTimePacket {
             let clock_id = read_varint(buf)?;
             let total_ticks = read_varlong(buf)?;
             if buf.remaining() < 8 {
-                return Err(JavaProtocolError::Decoding(
-                    "SetTime packet too short for clock state".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("SetTime packet too short for clock state".to_string()));
             }
             let partial_tick = buf.try_get_f32()?;
             let rate = buf.try_get_f32()?;
@@ -601,9 +577,7 @@ impl MinecraftPacket for ClientboundSystemChatPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let content = read_component(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "SystemChat packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SystemChat packet too short".to_string()));
         }
         let overlay = buf.try_get_u8()? != 0;
         Ok(Self { content, overlay })
@@ -658,9 +632,7 @@ impl MinecraftPacket for ClientboundPlayerAbilitiesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 9 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerAbilities packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerAbilities packet too short".to_string()));
         }
         let flags = buf.try_get_u8()?;
         Ok(Self {
@@ -721,9 +693,7 @@ impl EntityDelta {
         let start_immediately = read_bool(buf)?;
         let max = buf.remaining() / 7;
         if count > max {
-            return Err(JavaProtocolError::Decoding(format!(
-                "Number of steps {count} is larger than allowed {max}"
-            )));
+            return Err(JavaProtocolError::Decoding(format!("Number of steps {count} is larger than allowed {max}")));
         }
         let steps = (0..count)
             .map(|_| Ok(DeltaStep { ticks: read_varint(buf)?, delta: read_delta(buf)? }))
@@ -798,13 +768,7 @@ impl MinecraftPacket for ClientboundMoveEntityPosRotPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         let (delta, on_ground) = EntityDelta::read(buf)?;
-        Ok(Self {
-            entity_id,
-            delta,
-            yaw: Angle::read(buf)?,
-            pitch: Angle::read(buf)?,
-            on_ground,
-        })
+        Ok(Self { entity_id, delta, yaw: Angle::read(buf)?, pitch: Angle::read(buf)?, on_ground })
     }
 }
 
@@ -849,9 +813,7 @@ impl MinecraftPacket for ClientboundMoveVehiclePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 32 {
-            return Err(JavaProtocolError::Decoding(
-                "Not enough bytes for MoveVehicle packet".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Not enough bytes for MoveVehicle packet".to_string()));
         }
         let x = buf.try_get_f64()?;
         let y = buf.try_get_f64()?;
@@ -859,13 +821,7 @@ impl MinecraftPacket for ClientboundMoveVehiclePacket {
         let y_rot = buf.try_get_f32()?;
         let x_rot = buf.try_get_f32()?;
 
-        Ok(Self {
-            x,
-            y,
-            z,
-            y_rot,
-            x_rot,
-        })
+        Ok(Self { x, y, z, y_rot, x_rot })
     }
 }
 
@@ -916,11 +872,8 @@ impl MinecraftPacket for ClientboundRemoveMobEffectPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         let effect_id = read_varint(buf)?;
-        let effect = crate::data::Effect::from_id(effect_id).ok_or_else(|| {
-            JavaProtocolError::Decoding(format!(
-                "Unknown effect ID: {effect_id}"
-            ))
-        })?;
+        let effect = crate::data::Effect::from_id(effect_id)
+            .ok_or_else(|| JavaProtocolError::Decoding(format!("Unknown effect ID: {effect_id}")))?;
         Ok(Self { entity_id, effect })
     }
 }
@@ -951,12 +904,7 @@ impl MinecraftPacket for ClientboundSetEntityMotionPacket {
         let entity_id = read_varint(buf)?;
         // LP Vec3 (low precision velocity) - compact variable-length encoding
         let (velocity_x, velocity_y, velocity_z) = read_lp_vec3(buf)?;
-        Ok(Self {
-            entity_id,
-            velocity_x,
-            velocity_y,
-            velocity_z,
-        })
+        Ok(Self { entity_id, velocity_x, velocity_y, velocity_z })
     }
 }
 
@@ -1017,9 +965,7 @@ impl MinecraftPacket for ClientboundSetTitleTextPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            text: read_component(buf)?,
-        })
+        Ok(Self { text: read_component(buf)? })
     }
 }
 
@@ -1036,9 +982,7 @@ impl MinecraftPacket for ClientboundSetSubtitleTextPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            text: read_component(buf)?,
-        })
+        Ok(Self { text: read_component(buf)? })
     }
 }
 
@@ -1055,9 +999,7 @@ impl MinecraftPacket for ClientboundSetActionBarTextPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            text: read_component(buf)?,
-        })
+        Ok(Self { text: read_component(buf)? })
     }
 }
 
@@ -1081,15 +1023,9 @@ impl MinecraftPacket for ClientboundSetTitlesAnimationPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 12 {
-            return Err(JavaProtocolError::Decoding(
-                "SetTitlesAnimation packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetTitlesAnimation packet too short".to_string()));
         }
-        Ok(Self {
-            fade_in: buf.try_get_i32()?,
-            stay: buf.try_get_i32()?,
-            fade_out: buf.try_get_i32()?,
-        })
+        Ok(Self { fade_in: buf.try_get_i32()?, stay: buf.try_get_i32()?, fade_out: buf.try_get_i32()? })
     }
 }
 
@@ -1107,13 +1043,9 @@ impl MinecraftPacket for ClientboundClearTitlesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "ClearTitles packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ClearTitles packet too short".to_string()));
         }
-        Ok(Self {
-            reset: buf.try_get_u8()? != 0,
-        })
+        Ok(Self { reset: buf.try_get_u8()? != 0 })
     }
 }
 
@@ -1158,13 +1090,20 @@ pub enum ObjectData {
     Generic(i32),
     Minecart(MinecartType),
     /// Falling block data (block state ID)
-    FallingBlock { block_state: i32, metadata: i32 },
+    FallingBlock {
+        block_state: i32,
+        metadata: i32,
+    },
     /// Projectile owner entity ID
-    Projectile { owner_id: i32 },
+    Projectile {
+        owner_id: i32,
+    },
     /// Direction for hanging entities (item frames, paintings)
     Direction(Direction),
     /// Warden emergence state
-    Warden { emerging: bool },
+    Warden {
+        emerging: bool,
+    },
 }
 
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/object/MinecartType.java
@@ -1180,15 +1119,8 @@ pub enum MinecartType {
 }
 
 impl MinecartType {
-    const VALUES: [Self; 7] = [
-        Self::Normal,
-        Self::Chest,
-        Self::Powered,
-        Self::Tnt,
-        Self::MobSpawner,
-        Self::Hopper,
-        Self::CommandBlock,
-    ];
+    const VALUES: [Self; 7] =
+        [Self::Normal, Self::Chest, Self::Powered, Self::Tnt, Self::MobSpawner, Self::Hopper, Self::CommandBlock];
 }
 
 impl ObjectData {
@@ -1201,9 +1133,7 @@ impl ObjectData {
             EntityType::ItemFrame | EntityType::GlowItemFrame | EntityType::Painting => {
                 Self::Direction(known(value, "direction", |id| (0..6).contains(&id).then(|| Direction::from_id(id)))?)
             }
-            EntityType::FallingBlock => {
-                Self::FallingBlock { block_state: value & 0xFFFF, metadata: value >> 16 }
-            }
+            EntityType::FallingBlock => Self::FallingBlock { block_state: value & 0xFFFF, metadata: value >> 16 },
             _ if entity_type.is_projectile() => Self::Projectile { owner_id: value },
             EntityType::Warden => Self::Warden { emerging: value == 1 },
             _ if value == 0 => Self::None,
@@ -1278,9 +1208,7 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
 
         let uuid = read_uuid(buf)?;
         let entity_type = read_varint(buf)?;
-        let known_type = known(entity_type, "entity type", |id| {
-            EntityType::from_id(u32::try_from(id).ok()?)
-        })?;
+        let known_type = known(entity_type, "entity type", |id| EntityType::from_id(u32::try_from(id).ok()?))?;
 
         let x = buf.try_get_f64()?;
         let y = buf.try_get_f64()?;
@@ -1375,9 +1303,7 @@ impl BlockPos {
 
     /// Encode to packed long format
     pub fn to_packed(&self) -> i64 {
-        ((self.x as i64 & 0x3FFFFFF) << 38)
-            | ((self.z as i64 & 0x3FFFFFF) << 12)
-            | (self.y as i64 & 0xFFF)
+        ((self.x as i64 & 0x3FFFFFF) << 38) | ((self.z as i64 & 0x3FFFFFF) << 12) | (self.y as i64 & 0xFFF)
     }
 }
 
@@ -1488,9 +1414,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 5 {
-            return Err(JavaProtocolError::Decoding(
-                "Login packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Login packet too short".to_string()));
         }
 
         let entity_id = buf.try_get_i32()?;
@@ -1508,9 +1432,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
         let simulation_distance = read_varint(buf)?;
 
         if buf.remaining() < 3 {
-            return Err(JavaProtocolError::Decoding(
-                "Login packet too short for flags".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Login packet too short for flags".to_string()));
         }
         let reduced_debug_info = buf.try_get_u8()? != 0;
         let enable_respawn_screen = buf.try_get_u8()? != 0;
@@ -1520,9 +1442,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
         let spawn_info = PlayerSpawnInfo::deserialize(buf)?;
 
         if buf.remaining() < 2 {
-            return Err(JavaProtocolError::Decoding(
-                "Login packet too short for online_mode/secure_chat".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Login packet too short for online_mode/secure_chat".to_string()));
         }
         // New in protocol 776 (26.2): online_mode was inserted between spawn_info and
         // enforces_secure_chat.
@@ -1582,8 +1502,7 @@ mod login_online_mode_tests {
         buf.put_u8(0); // enforces_secure_chat = false
 
         let mut frozen: Bytes = buf.freeze();
-        let packet =
-            ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
+        let packet = ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
 
         assert_eq!(packet.entity_id, 42);
         assert!(packet.online_mode);
@@ -1608,8 +1527,7 @@ mod login_online_mode_tests {
         buf.put_u8(1); // enforces_secure_chat = true
 
         let mut frozen: Bytes = buf.freeze();
-        let packet =
-            ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
+        let packet = ClientboundLoginPacket::deserialize(&mut frozen).expect("should decode Login packet");
 
         assert!(!packet.online_mode);
         assert!(packet.enforces_secure_chat);
@@ -1718,11 +1636,7 @@ impl Vec3d {
     }
 
     pub fn add(&self, x: f64, y: f64, z: f64) -> Self {
-        Self {
-            x: self.x + x,
-            y: self.y + y,
-            z: self.z + z,
-        }
+        Self { x: self.x + x, y: self.y + y, z: self.z + z }
     }
 
     pub fn to_f32(&self) -> (f32, f32, f32) {
@@ -1782,14 +1696,7 @@ impl MinecraftPacket for ClientboundPlayerPositionPacket {
         let flags = buf.try_get_i32()? as u32;
         let relatives = PositionFlags::new(flags);
 
-        Ok(Self {
-            id,
-            position,
-            delta_movement,
-            y_rot,
-            x_rot,
-            relatives,
-        })
+        Ok(Self { id, position, delta_movement, y_rot, x_rot, relatives })
     }
 }
 
@@ -1870,9 +1777,7 @@ impl MinecraftPacket for ClientboundForgetLevelChunkPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "ForgetLevelChunk packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ForgetLevelChunk packet too short".to_string()));
         }
         let chunk_pos = buf.try_get_i64()?;
         let x = chunk_pos as i32;
@@ -1953,20 +1858,14 @@ impl MinecraftPacket for ClientboundSetDefaultSpawnPositionPacket {
         let dimension = read_key(buf)?;
         // Read position as packed long
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "SetDefaultSpawnPosition packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetDefaultSpawnPosition packet too short".to_string()));
         }
         let packed_pos = buf.try_get_i64()?;
         let position = BlockPos::from_packed(packed_pos);
         let yaw = buf.try_get_f32()?;
         let pitch = buf.try_get_f32()?;
 
-        Ok(Self {
-            global_pos: GlobalPos { dimension, position },
-            yaw,
-            pitch,
-        })
+        Ok(Self { global_pos: GlobalPos { dimension, position }, yaw, pitch })
     }
 }
 
@@ -2170,9 +2069,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerInfoUpdate packet too short for actions".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerInfoUpdate packet too short for actions".to_string()));
         }
         let actions = PlayerListEntryAction::new(buf.try_get_u8()?);
 
@@ -2181,9 +2078,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
 
         for _ in 0..entry_count {
             if buf.remaining() < 16 {
-                return Err(JavaProtocolError::Decoding(
-                    "PlayerInfoUpdate packet too short for UUID".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("PlayerInfoUpdate packet too short for UUID".to_string()));
             }
             let profile_id = uuid::Uuid::from_u128(buf.try_get_u128()?);
             let mut entry = PlayerListEntry::new(profile_id);
@@ -2198,21 +2093,12 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
                     let prop_value = read_string(buf)?;
                     if buf.remaining() < 1 {
                         return Err(JavaProtocolError::Decoding(
-                            "PlayerInfoUpdate packet too short for property signature flag"
-                                .to_string(),
+                            "PlayerInfoUpdate packet too short for property signature flag".to_string(),
                         ));
                     }
                     let has_signature = buf.try_get_u8()? != 0;
-                    let signature = if has_signature {
-                        Some(read_string(buf)?)
-                    } else {
-                        None
-                    };
-                    entry.properties.push(GameProfileProperty {
-                        name: prop_name,
-                        value: prop_value,
-                        signature,
-                    });
+                    let signature = if has_signature { Some(read_string(buf)?) } else { None };
+                    entry.properties.push(GameProfileProperty { name: prop_name, value: prop_value, signature });
                 }
             }
 
@@ -2291,9 +2177,7 @@ impl MinecraftPacket for ClientboundPlayerInfoRemovePacket {
         let mut profile_ids = memory::list(count)?;
         for _ in 0..count {
             if buf.remaining() < 16 {
-                return Err(JavaProtocolError::Decoding(
-                    "PlayerInfoRemove packet too short for UUID".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("PlayerInfoRemove packet too short for UUID".to_string()));
             }
             profile_ids.push(uuid::Uuid::from_u128(buf.try_get_u128()?));
         }
@@ -2325,9 +2209,7 @@ impl MinecraftPacket for ClientboundRotateHeadPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "RotateHead packet too short for head_yaw".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("RotateHead packet too short for head_yaw".to_string()));
         }
         let head_yaw = buf.try_get_i8()?;
         Ok(Self { entity_id, head_yaw })
@@ -2369,9 +2251,7 @@ impl MinecraftPacket for ClientboundDisguisedChatPacket {
         let chat_type = read_chat_type_holder(buf)?;
         let sender_name = read_component(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "DisguisedChat packet too short for target_name flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("DisguisedChat packet too short for target_name flag".to_string()));
         }
         let target_name = if buf.try_get_u8()? != 0 { Some(read_component(buf)?) } else { None };
         Ok(Self { message, chat_type, sender_name, target_name })
@@ -2426,9 +2306,7 @@ impl MinecraftPacket for ClientboundHurtAnimationPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "HurtAnimation packet too short for yaw".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("HurtAnimation packet too short for yaw".to_string()));
         }
         let yaw = buf.try_get_f32()?;
         Ok(Self { entity_id, yaw })
@@ -2455,10 +2333,7 @@ impl Wire for OptionalAnimation {
 
     fn read(buf: &mut Bytes) -> Result<Option<Animation>> {
         let id = buf.try_get_u8()?;
-        Ok(by_ordinal(
-            id.into(),
-            &[Animation::WakeUp, Animation::CriticalHit, Animation::MagicCriticalHit],
-        ))
+        Ok(by_ordinal(id.into(), &[Animation::WakeUp, Animation::CriticalHit, Animation::MagicCriticalHit]))
     }
 
     fn write(buf: &mut BytesMut, value: &Option<Animation>) {
@@ -2536,28 +2411,18 @@ impl MinecraftPacket for ClientboundDamageEventPacket {
         let source_cause_id = read_varint(buf)? - 1;
         let source_direct_id = read_varint(buf)? - 1;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "DamageEvent packet too short for position flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("DamageEvent packet too short for position flag".to_string()));
         }
         let has_position = buf.try_get_u8()? != 0;
         let source_position = if has_position {
             if buf.remaining() < 24 {
-                return Err(JavaProtocolError::Decoding(
-                    "DamageEvent packet too short for position".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("DamageEvent packet too short for position".to_string()));
             }
             Some((buf.try_get_f64()?, buf.try_get_f64()?, buf.try_get_f64()?))
         } else {
             None
         };
-        Ok(Self {
-            entity_id,
-            source_type_id,
-            source_cause_id,
-            source_direct_id,
-            source_position,
-        })
+        Ok(Self { entity_id, source_type_id, source_cause_id, source_direct_id, source_position })
     }
 }
 
@@ -2583,23 +2448,15 @@ impl MinecraftPacket for ClientboundSetHealthPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "SetHealth packet too short for health".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetHealth packet too short for health".to_string()));
         }
         let health = buf.try_get_f32()?;
         let food = read_varint(buf)?;
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "SetHealth packet too short for saturation".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetHealth packet too short for saturation".to_string()));
         }
         let saturation = buf.try_get_f32()?;
-        Ok(Self {
-            health,
-            food,
-            saturation,
-        })
+        Ok(Self { health, food, saturation })
     }
 }
 
@@ -2625,18 +2482,12 @@ impl MinecraftPacket for ClientboundSetExperiencePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "SetExperience packet too short for experience_bar".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetExperience packet too short for experience_bar".to_string()));
         }
         let experience_bar = buf.try_get_f32()?;
         let experience_level = read_varint(buf)?;
         let total_experience = read_varint(buf)?;
-        Ok(Self {
-            experience_bar,
-            experience_level,
-            total_experience,
-        })
+        Ok(Self { experience_bar, experience_level, total_experience })
     }
 }
 
@@ -2734,15 +2585,12 @@ impl MinecraftPacket for ClientboundUpdateMobEffectPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         let effect_id = read_varint(buf)?;
-        let effect = crate::data::Effect::from_id(effect_id).ok_or_else(|| {
-            JavaProtocolError::Decoding(format!("Unknown effect ID: {effect_id}"))
-        })?;
+        let effect = crate::data::Effect::from_id(effect_id)
+            .ok_or_else(|| JavaProtocolError::Decoding(format!("Unknown effect ID: {effect_id}")))?;
         let amplifier = read_varint(buf)?;
         let duration = read_varint(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "UpdateMobEffect packet too short for flags".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("UpdateMobEffect packet too short for flags".to_string()));
         }
         let flags = buf.try_get_u8()?;
         Ok(Self {
@@ -2799,9 +2647,7 @@ impl MinecraftPacket for ClientboundInitializeBorderPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 32 {
-            return Err(JavaProtocolError::Decoding(
-                "InitializeBorder packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("InitializeBorder packet too short".to_string()));
         }
         let new_center_x = buf.try_get_f64()?;
         let new_center_z = buf.try_get_f64()?;
@@ -2843,14 +2689,9 @@ impl MinecraftPacket for ClientboundSetBorderCenterPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "SetBorderCenter packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetBorderCenter packet too short".to_string()));
         }
-        Ok(Self {
-            new_center_x: buf.try_get_f64()?,
-            new_center_z: buf.try_get_f64()?,
-        })
+        Ok(Self { new_center_x: buf.try_get_f64()?, new_center_z: buf.try_get_f64()? })
     }
 }
 
@@ -2876,18 +2717,12 @@ impl MinecraftPacket for ClientboundSetBorderLerpSizePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "SetBorderLerpSize packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetBorderLerpSize packet too short".to_string()));
         }
         let old_size = buf.try_get_f64()?;
         let new_size = buf.try_get_f64()?;
         let lerp_time = read_varlong(buf)?;
-        Ok(Self {
-            old_size,
-            new_size,
-            lerp_time,
-        })
+        Ok(Self { old_size, new_size, lerp_time })
     }
 }
 
@@ -2907,13 +2742,9 @@ impl MinecraftPacket for ClientboundSetBorderSizePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "SetBorderSize packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetBorderSize packet too short".to_string()));
         }
-        Ok(Self {
-            size: buf.try_get_f64()?,
-        })
+        Ok(Self { size: buf.try_get_f64()? })
     }
 }
 
@@ -3059,14 +2890,7 @@ impl MinecraftPacket for ClientboundSoundEntityPacket {
         let pitch = buf.try_get_f32()?;
         let seed = buf.try_get_i64()?;
 
-        Ok(Self {
-            sound,
-            category,
-            entity_id,
-            volume,
-            pitch,
-            seed,
-        })
+        Ok(Self { sound, category, entity_id, volume, pitch, seed })
     }
 }
 
@@ -3110,9 +2934,7 @@ impl MinecraftPacket for ClientboundSoundPacket {
         let category = crate::data::SoundCategory::read(buf)?;
 
         if buf.remaining() < 20 {
-            return Err(JavaProtocolError::Decoding(
-                "Sound packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Sound packet too short".to_string()));
         }
 
         let x = buf.try_get_i32()? as f64 / 8.0;
@@ -3122,16 +2944,7 @@ impl MinecraftPacket for ClientboundSoundPacket {
         let pitch = buf.try_get_f32()?;
         let seed = buf.try_get_i64()?;
 
-        Ok(Self {
-            sound,
-            category,
-            x,
-            y,
-            z,
-            volume,
-            pitch,
-            seed,
-        })
+        Ok(Self { sound, category, x, y, z, volume, pitch, seed })
     }
 }
 
@@ -3172,24 +2985,15 @@ impl MinecraftPacket for ClientboundStopSoundPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "StopSound packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("StopSound packet too short".to_string()));
         }
 
         let flags = buf.try_get_u8()?;
 
-        let category = if flags & Self::FLAG_CATEGORY != 0 {
-            Some(crate::data::SoundCategory::read(buf)?)
-        } else {
-            None
-        };
+        let category =
+            if flags & Self::FLAG_CATEGORY != 0 { Some(crate::data::SoundCategory::read(buf)?) } else { None };
 
-        let sound = if flags & Self::FLAG_SOUND != 0 {
-            Some(crate::data::ResourceKey::read(buf)?)
-        } else {
-            None
-        };
+        let sound = if flags & Self::FLAG_SOUND != 0 { Some(crate::data::ResourceKey::read(buf)?) } else { None };
 
         Ok(Self { category, sound })
     }
@@ -3254,18 +3058,14 @@ impl MinecraftPacket for ClientboundPlayerLookAtPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let origin = read_enum(buf, "rotation origin", RotationOrigin::from_id)?;
         if buf.remaining() < 24 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerLookAt packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerLookAt packet too short".to_string()));
         }
         let x = buf.try_get_f64()?;
         let y = buf.try_get_f64()?;
         let z = buf.try_get_f64()?;
 
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerLookAt packet missing entity flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerLookAt packet missing entity flag".to_string()));
         }
 
         let (target_entity_id, target_entity_origin) = if buf.try_get_u8()? != 0 {
@@ -3276,14 +3076,7 @@ impl MinecraftPacket for ClientboundPlayerLookAtPacket {
             (None, None)
         };
 
-        Ok(Self {
-            origin,
-            x,
-            y,
-            z,
-            target_entity_id,
-            target_entity_origin,
-        })
+        Ok(Self { origin, x, y, z, target_entity_id, target_entity_origin })
     }
 }
 
@@ -3310,14 +3103,9 @@ impl MinecraftPacket for ClientboundSetEntityLinkPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "SetEntityLink packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetEntityLink packet too short".to_string()));
         }
-        Ok(Self {
-            entity_id: buf.try_get_i32()?,
-            attached_to_id: buf.try_get_i32()?,
-        })
+        Ok(Self { entity_id: buf.try_get_i32()?, attached_to_id: buf.try_get_i32()? })
     }
 }
 
@@ -3372,9 +3160,7 @@ impl MinecraftPacket for ClientboundTeleportEntityPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let id = read_varint(buf)?;
         if buf.remaining() < 57 {
-            return Err(JavaProtocolError::Decoding(
-                "TeleportEntity packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("TeleportEntity packet too short".to_string()));
         }
         let x = buf.try_get_f64()?;
         let y = buf.try_get_f64()?;
@@ -3387,19 +3173,7 @@ impl MinecraftPacket for ClientboundTeleportEntityPacket {
         let relatives = buf.try_get_i32()?;
         let on_ground = buf.try_get_u8()? != 0;
 
-        Ok(Self {
-            id,
-            x,
-            y,
-            z,
-            delta_x,
-            delta_y,
-            delta_z,
-            y_rot,
-            x_rot,
-            relatives,
-            on_ground,
-        })
+        Ok(Self { id, x, y, z, delta_x, delta_y, delta_z, y_rot, x_rot, relatives, on_ground })
     }
 }
 
@@ -3486,14 +3260,11 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "LevelChunkWithLight packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("LevelChunkWithLight packet too short".to_string()));
         }
 
         let x = buf.try_get_i32()?;
         let z = buf.try_get_i32()?;
-
 
         let heightmaps = read_list(buf, |buf| {
             let heightmap_type = read_enum(buf, "heightmap type", HeightmapTypes::from_id)?;
@@ -3509,9 +3280,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
         let mut block_entities = memory::list(entity_count)?;
         for _ in 0..entity_count {
             if buf.remaining() < 3 {
-                return Err(JavaProtocolError::Decoding(
-                    "LevelChunkWithLight block entity too short".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("LevelChunkWithLight block entity too short".to_string()));
             }
             let xz = buf.try_get_u8()?;
             let block_entity_x = (xz >> 4) & 0xF;
@@ -3533,25 +3302,15 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 
         let light_data = LightUpdateData::read(buf)?;
 
-        Ok(Self {
-            x,
-            z,
-            chunk_data,
-            heightmaps,
-            block_entities,
-            light_data,
-        })
+        Ok(Self { x, z, chunk_data, heightmaps, block_entities, light_data })
     }
 }
-
 
 // ============================================================================
 // Commands packet - Brigadier command tree
 // ============================================================================
 
-use crate::data::command::{
-    CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType,
-};
+use crate::data::command::{CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType};
 
 // ============================================================================
 // Block Update Packets
@@ -3581,16 +3340,12 @@ impl MinecraftPacket for ClientboundBlockUpdatePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "BlockUpdate packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("BlockUpdate packet too short".to_string()));
         }
         let position = BlockPos::from_packed(buf.try_get_i64()?);
         let block = read_varint(buf)?;
 
-        Ok(Self {
-            entry: BlockChangeEntry { position, block },
-        })
+        Ok(Self { entry: BlockChangeEntry { position, block } })
     }
 }
 
@@ -3677,22 +3432,14 @@ impl MinecraftPacket for ClientboundBlockDestructionPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "BlockDestruction packet too short for position".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("BlockDestruction packet too short for position".to_string()));
         }
         let position = BlockPos::from_packed(buf.try_get_i64()?);
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "BlockDestruction packet too short for stage".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("BlockDestruction packet too short for stage".to_string()));
         }
         let stage = BlockBreakStage::from_id(buf.try_get_u8()?);
-        Ok(Self {
-            entity_id,
-            position,
-            stage,
-        })
+        Ok(Self { entity_id, position, stage })
     }
 }
 
@@ -3733,9 +3480,7 @@ impl MinecraftPacket for ClientboundSectionBlocksUpdatePacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         // Read section position
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "SectionBlocksUpdate requires section position".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SectionBlocksUpdate requires section position".to_string()));
         }
         let packed = buf.try_get_i64()?;
         let section_x = ((packed >> 42) as i32) << 10 >> 10; // Sign extend 22 bits
@@ -3761,12 +3506,7 @@ impl MinecraftPacket for ClientboundSectionBlocksUpdatePacket {
             entries.push(BlockChangeEntry { position, block });
         }
 
-        Ok(Self {
-            section_x,
-            section_y,
-            section_z,
-            entries,
-        })
+        Ok(Self { section_x, section_y, section_z, entries })
     }
 }
 
@@ -3818,10 +3558,7 @@ impl MinecraftPacket for ClientboundCommandsPacket {
 
         let first_node_index = read_varint(buf)?;
 
-        Ok(Self {
-            nodes,
-            first_node_index,
-        })
+        Ok(Self { nodes, first_node_index })
     }
 }
 
@@ -3926,14 +3663,11 @@ impl ClientboundCommandsPacket {
 
     fn read_node(buf: &mut Bytes) -> Result<CommandNode> {
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "Command node too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Command node too short".to_string()));
         }
 
         let flags = buf.try_get_u8()?;
-        let node_type =
-            CommandType::from_id(i32::from(flags & FLAG_TYPE_MASK)).unwrap_or(CommandType::Root);
+        let node_type = CommandType::from_id(i32::from(flags & FLAG_TYPE_MASK)).unwrap_or(CommandType::Root);
         let executable = (flags & FLAG_EXECUTABLE) != 0;
         let allows_restricted = (flags & FLAG_RESTRICTED) != 0;
         let has_redirect = (flags & FLAG_REDIRECT) != 0;
@@ -3947,11 +3681,7 @@ impl ClientboundCommandsPacket {
         }
 
         // Read redirect index
-        let redirect_index = if has_redirect {
-            Some(read_varint(buf)?)
-        } else {
-            None
-        };
+        let redirect_index = if has_redirect { Some(read_varint(buf)?) } else { None };
 
         // Read name for LITERAL and ARGUMENT
         let name = if node_type == CommandType::Literal || node_type == CommandType::Argument {
@@ -3965,11 +3695,7 @@ impl ClientboundCommandsPacket {
             let parser = read_enum(buf, "command parser", CommandParser::from_id)?;
             let properties = Self::read_properties(buf, parser)?;
 
-            let suggestion_type = if has_suggestion_type {
-                Some(Self::read_suggestion_type(buf)?)
-            } else {
-                None
-            };
+            let suggestion_type = if has_suggestion_type { Some(Self::read_suggestion_type(buf)?) } else { None };
 
             (Some(parser), properties, suggestion_type)
         } else {
@@ -3996,9 +3722,7 @@ impl ClientboundCommandsPacket {
             | CommandParser::LootModifier
             | CommandParser::LootPredicate
             | CommandParser::LootTable
-            | CommandParser::SlotSource => CommandProperties::Validatable {
-                loot_context_param_id: read_varint(buf)?,
-            },
+            | CommandParser::SlotSource => CommandProperties::Validatable { loot_context_param_id: read_varint(buf)? },
             CommandParser::Double => {
                 let (min, max) = read_range(buf, (-f64::MAX, f64::MAX), Bytes::try_get_f64)?;
                 CommandProperties::Double { min, max }
@@ -4026,17 +3750,11 @@ impl ClientboundCommandsPacket {
                 pattern: read_string(buf)?,
                 error_message: read_nullable(buf, read_component)?,
             },
-            CommandParser::Resource
-            | CommandParser::ResourceOrTag
-            | CommandParser::ResourceSelector => CommandProperties::Resource {
-                registry_key: read_key(buf)?,
-            },
-            CommandParser::ScoreHolder => CommandProperties::ScoreHolder {
-                allow_multiple: read_bool(buf)?,
-            },
-            CommandParser::Vec2 | CommandParser::Vec3 => CommandProperties::Vector {
-                center_correct: read_bool(buf)?,
-            },
+            CommandParser::Resource | CommandParser::ResourceOrTag | CommandParser::ResourceSelector => {
+                CommandProperties::Resource { registry_key: read_key(buf)? }
+            }
+            CommandParser::ScoreHolder => CommandProperties::ScoreHolder { allow_multiple: read_bool(buf)? },
+            CommandParser::Vec2 | CommandParser::Vec3 => CommandProperties::Vector { center_correct: read_bool(buf)? },
             _ => CommandProperties::None,
         })
     }
@@ -4048,11 +3766,7 @@ impl ClientboundCommandsPacket {
             2 => SuggestionType::SummonableEntities,
             3 => SuggestionType::PostEffects,
             4 => SuggestionType::Literal(read_list_max(buf, usize::MAX, read_string)?),
-            id => {
-                return Err(JavaProtocolError::Decoding(format!(
-                    "Unknown suggestion type {id}"
-                )))
-            }
+            id => return Err(JavaProtocolError::Decoding(format!("Unknown suggestion type {id}"))),
         })
     }
 }
@@ -4066,10 +3780,7 @@ fn write_range<T: Copy + PartialEq>(
 ) {
     let has_min = min != default.0;
     let has_max = max != default.1;
-    buf.put_u8(
-        if has_min { NUMBER_FLAG_MIN_DEFINED } else { 0 }
-            | if has_max { NUMBER_FLAG_MAX_DEFINED } else { 0 },
-    );
+    buf.put_u8(if has_min { NUMBER_FLAG_MIN_DEFINED } else { 0 } | if has_max { NUMBER_FLAG_MAX_DEFINED } else { 0 });
     if has_min {
         write(buf, min);
     }
@@ -4112,7 +3823,11 @@ pub enum EntityMetadataValue {
     OptionalComponent(Option<String>),
     ItemStack(ItemStackJava),
     Boolean(bool),
-    Rotations { x: f32, y: f32, z: f32 },
+    Rotations {
+        x: f32,
+        y: f32,
+        z: f32,
+    },
     BlockPos(BlockPos),
     OptionalBlockPos(Option<BlockPos>),
     Direction(Direction),
@@ -4121,19 +3836,35 @@ pub enum EntityMetadataValue {
     OptionalBlockState(Option<i32>),
     Particle(Box<Particle>),
     Particles(Vec<Particle>),
-    VillagerData { villager_type: i32, profession: i32, level: i32 },
+    VillagerData {
+        villager_type: i32,
+        profession: i32,
+        level: i32,
+    },
     OptionalUnsignedInt(Option<i32>),
     Pose(i32),
     /// The registry id of an animal variant. Each kind of animal has its own metadata type.
-    Variant { type_id: i32, variant: i32 },
+    Variant {
+        type_id: i32,
+        variant: i32,
+    },
     OptionalGlobalPos(Option<GlobalPos>),
     PaintingVariant(Box<PaintingVariantHolder>),
     SnifferState(i32),
     ArmadilloState(i32),
     CopperGolemState(i32),
     WeatheringCopperState(i32),
-    Vector3 { x: f32, y: f32, z: f32 },
-    Quaternion { x: f32, y: f32, z: f32, w: f32 },
+    Vector3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    },
+    Quaternion {
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
+    },
     ResolvableProfile(Box<ResolvableProfile>),
     HumanoidArm(i32),
     DyeColor(i32),
@@ -4145,13 +3876,7 @@ pub enum EntityMetadataValue {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PaintingVariantHolder {
     Id(i32),
-    Custom {
-        width: i32,
-        height: i32,
-        asset_id: String,
-        title: Option<String>,
-        author: Option<String>,
-    },
+    Custom { width: i32, height: i32, asset_id: String, title: Option<String>, author: Option<String> },
 }
 
 impl PaintingVariantHolder {
@@ -4252,11 +3977,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         6 => Value::OptionalComponent(read_nullable(buf, read_component)?),
         7 => Value::ItemStack(read_optional_item_stack(buf)?),
         8 => Value::Boolean(read_bool(buf)?),
-        9 => Value::Rotations {
-            x: buf.try_get_f32()?,
-            y: buf.try_get_f32()?,
-            z: buf.try_get_f32()?,
-        },
+        9 => Value::Rotations { x: buf.try_get_f32()?, y: buf.try_get_f32()?, z: buf.try_get_f32()? },
         10 => Value::BlockPos(BlockPos::read(buf)?),
         11 => Value::OptionalBlockPos(read_nullable(buf, BlockPos::read)?),
         12 => Value::Direction(Direction::from_id(read_varint(buf)?)),
@@ -4282,11 +4003,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         36 => Value::ArmadilloState(read_ordinal(buf, "armadillo state", 4)?),
         37 => Value::CopperGolemState(read_ordinal(buf, "copper golem state", 5)?),
         38 => Value::WeatheringCopperState(read_ordinal(buf, "weathering copper state", 4)?),
-        39 => Value::Vector3 {
-            x: buf.try_get_f32()?,
-            y: buf.try_get_f32()?,
-            z: buf.try_get_f32()?,
-        },
+        39 => Value::Vector3 { x: buf.try_get_f32()?, y: buf.try_get_f32()?, z: buf.try_get_f32()? },
         40 => Value::Quaternion {
             x: buf.try_get_f32()?,
             y: buf.try_get_f32()?,
@@ -4520,9 +4237,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         let global_index = read_varint(buf)?;
 
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerChat: not enough bytes for sender UUID".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerChat: not enough bytes for sender UUID".to_string()));
         }
         let sender = uuid::Uuid::from_u128(buf.try_get_u128()?);
 
@@ -4530,16 +4245,12 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
 
         // Optional signature
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerChat: not enough bytes for signature flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerChat: not enough bytes for signature flag".to_string()));
         }
         let has_signature = buf.try_get_u8()? != 0;
         let message_signature = if has_signature {
             if buf.remaining() < 256 {
-                return Err(JavaProtocolError::Decoding(
-                    "PlayerChat: not enough bytes for signature".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("PlayerChat: not enough bytes for signature".to_string()));
             }
             let mut sig = [0u8; 256];
             buf.try_copy_to_slice(&mut sig)?;
@@ -4551,9 +4262,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         let content = read_string_max(buf, 256)?;
 
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerChat: not enough bytes for timestamp/salt".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerChat: not enough bytes for timestamp/salt".to_string()));
         }
         let timestamp = buf.try_get_i64()?;
         let salt = buf.try_get_i64()?;
@@ -4567,11 +4276,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
             ));
         }
         let has_unsigned = buf.try_get_u8()? != 0;
-        let unsigned_content = if has_unsigned {
-            Some(read_component(buf)?)
-        } else {
-            None
-        };
+        let unsigned_content = if has_unsigned { Some(read_component(buf)?) } else { None };
 
         let filter_mask = read_enum(buf, "chat filter", ChatFilterType::from_id)?;
 
@@ -4582,16 +4287,10 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
 
         // Optional target name
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "PlayerChat: not enough bytes for target name flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("PlayerChat: not enough bytes for target name flag".to_string()));
         }
         let has_target = buf.try_get_u8()? != 0;
-        let target_name = if has_target {
-            Some(read_component(buf)?)
-        } else {
-            None
-        };
+        let target_name = if has_target { Some(read_component(buf)?) } else { None };
 
         Ok(Self {
             global_index,
@@ -4639,9 +4338,7 @@ const CHAT_TYPE_PARAMETERS: [&str; 3] = ["content", "sender", "target"];
 
 /// Ported from: `MinecraftTypes.readChatTypeDecoration`
 fn read_chat_type_decoration(buf: &mut Bytes) -> Result<ChatTypeDecoration> {
-    let invalid = |error: String| {
-        JavaProtocolError::Decoding(format!("ChatTypeDecoration: {error}"))
-    };
+    let invalid = |error: String| JavaProtocolError::Decoding(format!("ChatTypeDecoration: {error}"));
     let translation_key = read_string(buf)?;
     let parameters = read_list(buf, |buf| {
         let id = read_varint(buf)?;
@@ -4817,11 +4514,7 @@ pub struct ItemStackJava {
 impl ItemStackJava {
     /// Empty/null item stack
     pub fn empty() -> Self {
-        Self {
-            item_id: 0,
-            count: 0,
-            data_components: DataComponents::new(),
-        }
+        Self { item_id: 0, count: 0, data_components: DataComponents::new() }
     }
 
     /// Check if this is an empty stack
@@ -4871,9 +4564,7 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
         let mut equipment = Vec::new();
         loop {
             if buf.remaining() < 1 {
-                return Err(JavaProtocolError::Decoding(
-                    "SetEquipment: not enough bytes for slot".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("SetEquipment: not enough bytes for slot".to_string()));
             }
             let raw_slot = buf.try_get_u8()?;
             let slot_ordinal = (raw_slot & 0x7F) as i32;
@@ -4890,10 +4581,7 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
             }
         }
 
-        Ok(Self {
-            entity_id,
-            equipment,
-        })
+        Ok(Self { entity_id, equipment })
     }
 }
 
@@ -4917,9 +4605,7 @@ pub(crate) fn read_untrusted_item_stack(buf: &mut Bytes) -> Result<ItemStackJava
 
 fn read_item_stack(
     buf: &mut Bytes,
-    read_patch: fn(
-        &mut Bytes,
-    ) -> std::result::Result<DataComponents, crate::data::component::ComponentReadError>,
+    read_patch: fn(&mut Bytes) -> std::result::Result<DataComponents, crate::data::component::ComponentReadError>,
 ) -> Result<ItemStackJava> {
     let count = read_varint(buf)?;
     if count <= 0 {
@@ -4929,16 +4615,10 @@ fn read_item_stack(
     let item_id = read_varint(buf)?;
 
     let data_components = read_patch(buf).map_err(|e| {
-        JavaProtocolError::Decoding(format!(
-            "Failed to read data component patch for item {item_id}: {e}"
-        ))
+        JavaProtocolError::Decoding(format!("Failed to read data component patch for item {item_id}: {e}"))
     })?;
 
-    Ok(ItemStackJava {
-        item_id,
-        count,
-        data_components,
-    })
+    Ok(ItemStackJava { item_id, count, data_components })
 }
 
 /// Write an optional item stack to a buffer
@@ -4996,10 +4676,7 @@ impl MinecraftPacket for ClientboundSetPassengersPacket {
         for _ in 0..count {
             passenger_ids.push(read_varint(buf)?);
         }
-        Ok(Self {
-            entity_id,
-            passenger_ids,
-        })
+        Ok(Self { entity_id, passenger_ids })
     }
 }
 
@@ -5064,12 +4741,7 @@ impl MinecraftPacket for ClientboundContainerSetContentPacket {
             items.push(read_optional_item_stack(buf)?);
         }
         let carried_item = read_optional_item_stack(buf)?;
-        Ok(Self {
-            container_id,
-            state_id,
-            items,
-            carried_item,
-        })
+        Ok(Self { container_id, state_id, items, carried_item })
     }
 }
 
@@ -5101,18 +4773,11 @@ impl MinecraftPacket for ClientboundContainerSetSlotPacket {
         let container_id = read_varint(buf)?;
         let state_id = read_varint(buf)?;
         if buf.remaining() < 2 {
-            return Err(JavaProtocolError::Decoding(
-                "ContainerSetSlot packet too short for slot".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ContainerSetSlot packet too short for slot".to_string()));
         }
         let slot = buf.try_get_i16()?;
         let item = read_optional_item_stack(buf)?;
-        Ok(Self {
-            container_id,
-            state_id,
-            slot,
-            item,
-        })
+        Ok(Self { container_id, state_id, slot, item })
     }
 }
 
@@ -5144,10 +4809,7 @@ impl MinecraftPacket for ClientboundOpenSignEditorPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            position: BlockPos::read(buf)?,
-            is_front_text: read_varint(buf)? == 1,
-        })
+        Ok(Self { position: BlockPos::read(buf)?, is_front_text: read_varint(buf)? == 1 })
     }
 }
 
@@ -5183,11 +4845,7 @@ impl MinecraftPacket for ClientboundOpenScreenPacket {
         let container_id = read_varint(buf)?;
         let container_type = read_enum(buf, "container type", ContainerType::from_id)? as i32;
         let title = read_component(buf)?;
-        Ok(Self {
-            container_id,
-            container_type,
-            title,
-        })
+        Ok(Self { container_id, container_type, title })
     }
 }
 
@@ -5221,20 +4879,14 @@ impl MinecraftPacket for ClientboundBlockEntityDataPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "BlockEntityData packet too short for position".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("BlockEntityData packet too short for position".to_string()));
         }
         let position = BlockPos::from_packed(buf.try_get_i64()?);
         let block_entity_type = read_varint(buf)?;
 
         let nbt = read_compound_tag(buf)?;
 
-        Ok(Self {
-            position,
-            block_entity_type,
-            nbt,
-        })
+        Ok(Self { position, block_entity_type, nbt })
     }
 }
 
@@ -5284,15 +4936,7 @@ pub enum BossBarColor {
 
 impl BossBarColor {
     pub fn from_ordinal(ordinal: i32) -> Option<Self> {
-        by_ordinal(ordinal, &[
-                Self::Pink,
-                Self::Cyan,
-                Self::Red,
-                Self::Lime,
-                Self::Yellow,
-                Self::Purple,
-                Self::White,
-            ])
+        by_ordinal(ordinal, &[Self::Pink, Self::Cyan, Self::Red, Self::Lime, Self::Yellow, Self::Purple, Self::White])
     }
 }
 
@@ -5309,13 +4953,7 @@ pub enum BossBarDivision {
 
 impl BossBarDivision {
     pub fn from_ordinal(ordinal: i32) -> Option<Self> {
-        by_ordinal(ordinal, &[
-                Self::None,
-                Self::Notches6,
-                Self::Notches10,
-                Self::Notches12,
-                Self::Notches20,
-            ])
+        by_ordinal(ordinal, &[Self::None, Self::Notches6, Self::Notches10, Self::Notches12, Self::Notches20])
     }
 }
 
@@ -5345,21 +4983,14 @@ impl MinecraftPacket for ClientboundBlockEventPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 10 {
-            return Err(JavaProtocolError::Decoding(
-                "Not enough bytes for BlockEvent packet".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Not enough bytes for BlockEvent packet".to_string()));
         }
         let position = BlockPos::from_packed(buf.try_get_i64()?);
         let raw_type = buf.try_get_u8()?;
         let raw_value = buf.try_get_u8()?;
         let block_id = read_varint(buf)?;
 
-        Ok(Self {
-            position,
-            raw_type,
-            raw_value,
-            block_id,
-        })
+        Ok(Self { position, raw_type, raw_value, block_id })
     }
 }
 
@@ -5410,17 +5041,12 @@ impl MinecraftPacket for ClientboundBossEventPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "BossEvent packet too short for UUID".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("BossEvent packet too short for UUID".to_string()));
         }
         let uuid = uuid::Uuid::from_u128(buf.try_get_u128()?);
         let action_id = read_varint(buf)?;
-        let action = BossEventAction::from_ordinal(action_id).ok_or_else(|| {
-            JavaProtocolError::Decoding(format!(
-                "Unknown boss event action: {action_id}"
-            ))
-        })?;
+        let action = BossEventAction::from_ordinal(action_id)
+            .ok_or_else(|| JavaProtocolError::Decoding(format!("Unknown boss event action: {action_id}")))?;
 
         let title = if matches!(action, BossEventAction::Add | BossEventAction::UpdateTitle) {
             Some(read_component(buf)?)
@@ -5430,9 +5056,7 @@ impl MinecraftPacket for ClientboundBossEventPacket {
 
         let health = if matches!(action, BossEventAction::Add | BossEventAction::UpdateHealth) {
             if buf.remaining() < 4 {
-                return Err(JavaProtocolError::Decoding(
-                    "BossEvent packet too short for health".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("BossEvent packet too short for health".to_string()));
             }
             Some(buf.try_get_f32()?)
         } else {
@@ -5449,24 +5073,14 @@ impl MinecraftPacket for ClientboundBossEventPacket {
 
         let flags = if matches!(action, BossEventAction::Add | BossEventAction::UpdateFlags) {
             if buf.remaining() < 1 {
-                return Err(JavaProtocolError::Decoding(
-                    "BossEvent packet too short for flags".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("BossEvent packet too short for flags".to_string()));
             }
             Some(buf.try_get_u8()?)
         } else {
             None
         };
 
-        Ok(Self {
-            uuid,
-            action,
-            title,
-            health,
-            color,
-            overlay,
-            flags,
-        })
+        Ok(Self { uuid, action, title, health, color, overlay, flags })
     }
 }
 
@@ -5498,9 +5112,8 @@ impl MinecraftPacket for ClientboundLevelEventPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         buf.put_i32(self.event_id);
         // Position is packed as a long (like BlockPos)
-        let packed = ((self.x as i64 & 0x3FFFFFF) << 38)
-            | ((self.z as i64 & 0x3FFFFFF) << 12)
-            | (self.y as i64 & 0xFFF);
+        let packed =
+            ((self.x as i64 & 0x3FFFFFF) << 38) | ((self.z as i64 & 0x3FFFFFF) << 12) | (self.y as i64 & 0xFFF);
         buf.put_i64(packed);
         buf.put_i32(self.data);
         buf.put_u8(if self.broadcast { 1 } else { 0 });
@@ -5510,16 +5123,12 @@ impl MinecraftPacket for ClientboundLevelEventPacket {
         // event_id is a fixed-width int, NOT a varint
         // Ported from: MCProtocolLib MinecraftTypes.readLevelEvent() uses buf.readInt()
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "LevelEvent packet too short for event_id".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("LevelEvent packet too short for event_id".to_string()));
         }
         let event_id = buf.try_get_i32()?;
 
         if buf.remaining() < 8 {
-            return Err(JavaProtocolError::Decoding(
-                "LevelEvent packet too short for position".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("LevelEvent packet too short for position".to_string()));
         }
         let packed = buf.try_get_i64()?;
         let x = (packed >> 38) as i32;
@@ -5527,21 +5136,12 @@ impl MinecraftPacket for ClientboundLevelEventPacket {
         let z = ((packed << 26) >> 38) as i32;
 
         if buf.remaining() < 5 {
-            return Err(JavaProtocolError::Decoding(
-                "LevelEvent packet too short for data/broadcast".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("LevelEvent packet too short for data/broadcast".to_string()));
         }
         let data = buf.try_get_i32()?;
         let broadcast = buf.try_get_u8()? != 0;
 
-        Ok(Self {
-            event_id,
-            x,
-            y,
-            z,
-            data,
-            broadcast,
-        })
+        Ok(Self { event_id, x, y, z, data, broadcast })
     }
 }
 
@@ -5599,10 +5199,7 @@ impl MinecraftPacket for ClientboundCooldownPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let cooldown_group = read_key(buf)?;
         let cooldown_ticks = read_varint(buf)?;
-        Ok(Self {
-            cooldown_group,
-            cooldown_ticks,
-        })
+        Ok(Self { cooldown_group, cooldown_ticks })
     }
 }
 
@@ -5755,9 +5352,7 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
         // `ClientboundUpdateAttributesPacket`'s max-size guard against oversized/malicious
         // payloads (`length > 128` throws `IllegalArgumentException` in Java).
         if attr_count > 128 {
-            return Err(JavaProtocolError::Decoding(format!(
-                "{attr_count} attributes exceeds max size of: 128"
-            )));
+            return Err(JavaProtocolError::Decoding(format!("{attr_count} attributes exceeds max size of: 128")));
         }
 
         let mut attributes = Vec::new();
@@ -5767,9 +5362,7 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
             })?;
 
             if buf.remaining() < 8 {
-                return Err(JavaProtocolError::Decoding(
-                    "UpdateAttributes packet too short for value".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("UpdateAttributes packet too short for value".to_string()));
             }
             let value = buf.try_get_f64()?;
 
@@ -5787,24 +5380,13 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
                 let amount = buf.try_get_f64()?;
                 let operation = known(i32::from(buf.try_get_i8()?), "modifier operation", ModifierOperation::from_id)?;
 
-                modifiers.push(AttributeModifierJava {
-                    id,
-                    amount,
-                    operation,
-                });
+                modifiers.push(AttributeModifierJava { id, amount, operation });
             }
 
-            attributes.push(EntityAttribute {
-                attribute_id,
-                value,
-                modifiers,
-            });
+            attributes.push(EntityAttribute { attribute_id, value, modifiers });
         }
 
-        Ok(Self {
-            entity_id,
-            attributes,
-        })
+        Ok(Self { entity_id, attributes })
     }
 }
 
@@ -5834,8 +5416,7 @@ mod update_attributes_tests {
         write_varint(&mut buf, 0); // 0 modifiers
 
         let mut frozen: Bytes = buf.freeze();
-        let packet = ClientboundUpdateAttributesPacket::deserialize(&mut frozen)
-            .expect("should decode");
+        let packet = ClientboundUpdateAttributesPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(packet.entity_id, 7);
         assert_eq!(packet.attributes.len(), 1);
         assert_eq!(packet.attributes[0].attribute_id, 5);
@@ -5856,8 +5437,8 @@ mod update_attributes_tests {
     fn accepts_exactly_128_attributes() {
         let buf = encode_attributes_packet(1, 128);
         let mut frozen: Bytes = buf.freeze();
-        let packet = ClientboundUpdateAttributesPacket::deserialize(&mut frozen)
-            .expect("128 attributes should be accepted");
+        let packet =
+            ClientboundUpdateAttributesPacket::deserialize(&mut frozen).expect("128 attributes should be accepted");
         assert_eq!(packet.attributes.len(), 128);
     }
 }
@@ -5960,24 +5541,20 @@ pub enum NumberFormat {
     Fixed(String),
 }
 
-
 fn read_number_format(buf: &mut Bytes) -> Result<NumberFormat> {
     let format_type = read_varint(buf)?;
     match format_type {
         0 => Ok(NumberFormat::Blank),
         1 => {
-            let nbt = crate::data::read_nbt(buf).map_err(|e| {
-                JavaProtocolError::Decoding(format!("Failed to read number style: {e}"))
-            })?;
+            let nbt = crate::data::read_nbt(buf)
+                .map_err(|e| JavaProtocolError::Decoding(format!("Failed to read number style: {e}")))?;
             Ok(NumberFormat::Styled(nbt))
         }
         2 => {
             // Read component for fixed format
             Ok(NumberFormat::Fixed(read_component(buf)?))
         }
-        _ => Err(JavaProtocolError::Decoding(format!(
-            "Unknown number format type: {format_type}"
-        ))),
+        _ => Err(JavaProtocolError::Decoding(format!("Unknown number format type: {format_type}"))),
     }
 }
 
@@ -6062,9 +5639,7 @@ impl MinecraftPacket for ClientboundSetObjectivePacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let name = read_string(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "SetObjective packet too short for action".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetObjective packet too short for action".to_string()));
         }
         let action = known(i32::from(buf.try_get_i8()?), "objective action", ObjectiveAction::from_id)?;
 
@@ -6079,23 +5654,13 @@ impl MinecraftPacket for ClientboundSetObjectivePacket {
                     ));
                 }
                 let has_number_format = buf.try_get_u8()? != 0;
-                let number_format = if has_number_format {
-                    Some(read_number_format(buf)?)
-                } else {
-                    None
-                };
+                let number_format = if has_number_format { Some(read_number_format(buf)?) } else { None };
                 (display_name, score_type, number_format)
             } else {
                 (None, None, None)
             };
 
-        Ok(Self {
-            name,
-            action,
-            display_name,
-            score_type,
-            number_format,
-        })
+        Ok(Self { name, action, display_name, score_type, number_format })
     }
 }
 
@@ -6144,37 +5709,19 @@ impl MinecraftPacket for ClientboundSetScorePacket {
 
         // Read optional display
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "SetScore packet too short for display flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetScore packet too short for display flag".to_string()));
         }
         let has_display = buf.try_get_u8()? != 0;
-        let display = if has_display {
-            Some(read_component(buf)?)
-        } else {
-            None
-        };
+        let display = if has_display { Some(read_component(buf)?) } else { None };
 
         // Read optional number format
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "SetScore packet too short for number format flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("SetScore packet too short for number format flag".to_string()));
         }
         let has_number_format = buf.try_get_u8()? != 0;
-        let number_format = if has_number_format {
-            Some(read_number_format(buf)?)
-        } else {
-            None
-        };
+        let number_format = if has_number_format { Some(read_number_format(buf)?) } else { None };
 
-        Ok(Self {
-            owner,
-            objective,
-            value,
-            display,
-            number_format,
-        })
+        Ok(Self { owner, objective, value, display, number_format })
     }
 }
 
@@ -6203,16 +5750,10 @@ impl MinecraftPacket for ClientboundResetScorePacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let owner = read_string(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "ResetScore packet too short for objective flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ResetScore packet too short for objective flag".to_string()));
         }
         let has_objective = buf.try_get_u8()? != 0;
-        let objective = if has_objective {
-            Some(read_string(buf)?)
-        } else {
-            None
-        };
+        let objective = if has_objective { Some(read_string(buf)?) } else { None };
         Ok(Self { owner, objective })
     }
 }
@@ -6234,13 +5775,7 @@ pub enum TeamAction {
 
 impl TeamAction {
     pub fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[
-                Self::Create,
-                Self::Remove,
-                Self::Update,
-                Self::AddPlayer,
-                Self::RemovePlayer,
-            ])
+        by_ordinal(id, &[Self::Create, Self::Remove, Self::Update, Self::AddPlayer, Self::RemovePlayer])
     }
 }
 
@@ -6472,8 +6007,7 @@ mod set_player_team_tests {
         write_string(&mut buf, "Player2");
 
         let mut frozen: Bytes = buf.freeze();
-        let packet =
-            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+        let packet = ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
 
         assert_eq!(packet.team_name, "red");
         assert_eq!(packet.action, TeamAction::Create);
@@ -6485,10 +6019,7 @@ mod set_player_team_tests {
         assert_eq!(packet.color, Some(TeamColor::Red));
         assert!(packet.friendly_fire);
         assert!(packet.see_friendly_invisibles);
-        assert_eq!(
-            packet.players,
-            vec!["Player1".to_string(), "Player2".to_string()]
-        );
+        assert_eq!(packet.players, vec!["Player1".to_string(), "Player2".to_string()]);
         assert_eq!(frozen.remaining(), 0);
     }
 
@@ -6508,8 +6039,7 @@ mod set_player_team_tests {
         buf.put_u8(0x00);
 
         let mut frozen: Bytes = buf.freeze();
-        let packet =
-            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+        let packet = ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
 
         assert_eq!(packet.action, TeamAction::Update);
         assert_eq!(packet.color, None);
@@ -6525,8 +6055,7 @@ mod set_player_team_tests {
         buf.put_u8(TeamAction::Remove as u8);
 
         let mut frozen: Bytes = buf.freeze();
-        let packet =
-            ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
+        let packet = ClientboundSetPlayerTeamPacket::deserialize(&mut frozen).expect("should decode");
 
         assert_eq!(packet.action, TeamAction::Remove);
         assert_eq!(packet.display_name, None);
@@ -6669,17 +6198,13 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let map_id = read_varint(buf)?;
         if buf.remaining() < 2 {
-            return Err(JavaProtocolError::Decoding(
-                "MapItemData packet too short".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("MapItemData packet too short".to_string()));
         }
         let scale = buf.try_get_i8()?;
         let locked = buf.try_get_u8()? != 0;
 
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "MapItemData packet too short for icons flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("MapItemData packet too short for icons flag".to_string()));
         }
         let has_icons = buf.try_get_u8()? != 0;
 
@@ -6702,18 +6227,8 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
                     ));
                 }
                 let has_name = buf.try_get_u8()? != 0;
-                let display_name = if has_name {
-                    Some(read_component(buf)?)
-                } else {
-                    None
-                };
-                icons.push(MapIcon {
-                    x,
-                    z,
-                    icon_type,
-                    rotation,
-                    display_name,
-                });
+                let display_name = if has_name { Some(read_component(buf)?) } else { None };
+                icons.push(MapIcon { x, z, icon_type, rotation, display_name });
             }
             icons
         } else {
@@ -6721,9 +6236,7 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
         };
 
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "MapItemData packet too short for data columns".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("MapItemData packet too short for data columns".to_string()));
         }
         let columns = buf.try_get_u8()?;
         let data = if columns > 0 {
@@ -6737,30 +6250,16 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
             let y = buf.try_get_u8()?;
             let data_len = read_count(buf)?;
             if buf.remaining() < data_len {
-                return Err(JavaProtocolError::Decoding(
-                    "MapItemData packet too short for color data".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("MapItemData packet too short for color data".to_string()));
             }
             let data = buf.slice(..data_len).to_vec();
             buf.advance(data_len);
-            Some(MapData {
-                columns,
-                rows,
-                x,
-                y,
-                data,
-            })
+            Some(MapData { columns, rows, x, y, data })
         } else {
             None
         };
 
-        Ok(Self {
-            map_id,
-            scale,
-            locked,
-            icons,
-            data,
-        })
+        Ok(Self { map_id, scale, locked, icons, data })
     }
 }
 
@@ -6827,9 +6326,7 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
         let mut lerp_steps = memory::list(step_count)?;
         for _ in 0..step_count {
             if buf.remaining() < 54 {
-                return Err(JavaProtocolError::Decoding(
-                    "MoveMinecart packet too short for step".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("MoveMinecart packet too short for step".to_string()));
             }
             let x = buf.try_get_f64()?;
             let y = buf.try_get_f64()?;
@@ -6840,17 +6337,7 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
             let y_rot = buf.try_get_i8()? as f32 * 360.0 / 256.0;
             let x_rot = buf.try_get_i8()? as f32 * 360.0 / 256.0;
             let weight = buf.try_get_f32()?;
-            lerp_steps.push(MinecartStep {
-                x,
-                y,
-                z,
-                mov_x,
-                mov_y,
-                mov_z,
-                y_rot,
-                x_rot,
-                weight,
-            });
+            lerp_steps.push(MinecartStep { x, y, z, mov_x, mov_y, mov_z, y_rot, x_rot, weight });
         }
         Ok(Self { entity_id, lerp_steps })
     }
@@ -6893,37 +6380,21 @@ impl MinecraftPacket for ClientboundResourcePackPushPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         if buf.remaining() < 16 {
-            return Err(JavaProtocolError::Decoding(
-                "ResourcePackPush packet too short for UUID".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ResourcePackPush packet too short for UUID".to_string()));
         }
         let id = uuid::Uuid::from_u128(buf.try_get_u128()?);
         let url = read_string(buf)?;
         let hash = read_string(buf)?;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "ResourcePackPush packet too short for required flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ResourcePackPush packet too short for required flag".to_string()));
         }
         let required = buf.try_get_u8()? != 0;
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "ResourcePackPush packet too short for prompt flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ResourcePackPush packet too short for prompt flag".to_string()));
         }
         let has_prompt = buf.try_get_u8()? != 0;
-        let prompt = if has_prompt {
-            Some(read_component(buf)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            id,
-            url,
-            hash,
-            required,
-            prompt,
-        })
+        let prompt = if has_prompt { Some(read_component(buf)?) } else { None };
+        Ok(Self { id, url, hash, required, prompt })
     }
 }
 
@@ -7005,11 +6476,8 @@ impl MinecraftPacket for ClientboundAwardStatsPacket {
         let mut statistics = memory::map(count)?;
         for _ in 0..count {
             let category_id = read_varint(buf)?;
-            let category = StatisticCategory::from_id(category_id).ok_or_else(|| {
-                JavaProtocolError::Decoding(format!(
-                    "Invalid statistic category: {category_id}"
-                ))
-            })?;
+            let category = StatisticCategory::from_id(category_id)
+                .ok_or_else(|| JavaProtocolError::Decoding(format!("Invalid statistic category: {category_id}")))?;
             let stat_id = read_varint(buf)?;
             let value = read_varint(buf)?;
             statistics.insert(Statistic { category, stat_id }, value);
@@ -7064,11 +6532,7 @@ impl MinecraftPacket for ClientboundSelectAdvancementsTabPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let has_tab = buf.try_get_u8()? != 0;
-        let tab_id = if has_tab {
-            Some(read_string(buf)?)
-        } else {
-            None
-        };
+        let tab_id = if has_tab { Some(read_string(buf)?) } else { None };
         Ok(Self { tab_id })
     }
 }
@@ -7097,17 +6561,11 @@ impl MinecraftPacket for ClientboundContainerSetDataPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let container_id = read_varint(buf)?;
         if buf.remaining() < 4 {
-            return Err(JavaProtocolError::Decoding(
-                "ContainerSetData: insufficient data".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("ContainerSetData: insufficient data".to_string()));
         }
         let property = buf.try_get_i16()? as i32;
         let value = buf.try_get_i16()? as i32;
-        Ok(Self {
-            container_id,
-            property,
-            value,
-        })
+        Ok(Self { container_id, property, value })
     }
 }
 
@@ -7472,16 +6930,12 @@ impl MinecraftPacket for ClientboundTrackedWaypointPacket {
         let operation = WaypointOperation::from_ordinal(read_varint(buf)?);
 
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "TrackedWaypoint: missing identity flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("TrackedWaypoint: missing identity flag".to_string()));
         }
         let has_uuid = buf.try_get_u8()? != 0;
         let (uuid, id) = if has_uuid {
             if buf.remaining() < 16 {
-                return Err(JavaProtocolError::Decoding(
-                    "TrackedWaypoint: incomplete UUID".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("TrackedWaypoint: incomplete UUID".to_string()));
             }
             (Some(uuid::Uuid::from_u128(buf.try_get_u128()?)), None)
         } else {
@@ -7491,16 +6945,12 @@ impl MinecraftPacket for ClientboundTrackedWaypointPacket {
         let style = read_key(buf)?;
 
         if buf.remaining() < 1 {
-            return Err(JavaProtocolError::Decoding(
-                "TrackedWaypoint: missing color flag".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("TrackedWaypoint: missing color flag".to_string()));
         }
         let has_color = buf.try_get_u8()? != 0;
         let color = if has_color {
             if buf.remaining() < 3 {
-                return Err(JavaProtocolError::Decoding(
-                    "TrackedWaypoint: incomplete color".to_string(),
-                ));
+                return Err(JavaProtocolError::Decoding("TrackedWaypoint: incomplete color".to_string()));
             }
             let r = buf.try_get_u8()? as u32;
             let g = buf.try_get_u8()? as u32;
@@ -7513,37 +6963,20 @@ impl MinecraftPacket for ClientboundTrackedWaypointPacket {
         let type_id = read_varint(buf)?;
         let data = match type_id {
             0 => WaypointData::Empty,
-            1 => WaypointData::Vec3i {
-                x: read_varint(buf)?,
-                y: read_varint(buf)?,
-                z: read_varint(buf)?,
-            },
-            2 => WaypointData::Chunk {
-                chunk_x: read_varint(buf)?,
-                chunk_z: read_varint(buf)?,
-            },
+            1 => WaypointData::Vec3i { x: read_varint(buf)?, y: read_varint(buf)?, z: read_varint(buf)? },
+            2 => WaypointData::Chunk { chunk_x: read_varint(buf)?, chunk_z: read_varint(buf)? },
             3 => {
                 if buf.remaining() < 4 {
-                    return Err(JavaProtocolError::Decoding(
-                        "TrackedWaypoint: incomplete azimuth angle".to_string(),
-                    ));
+                    return Err(JavaProtocolError::Decoding("TrackedWaypoint: incomplete azimuth angle".to_string()));
                 }
                 WaypointData::Azimuth { angle: buf.try_get_f32()? }
             }
             other => {
-                return Err(JavaProtocolError::Decoding(format!(
-                    "TrackedWaypoint: unknown waypoint type {other}"
-                )));
+                return Err(JavaProtocolError::Decoding(format!("TrackedWaypoint: unknown waypoint type {other}")));
             }
         };
 
-        Ok(Self {
-            operation,
-            uuid,
-            id,
-            icon: WaypointIcon { style, color },
-            data,
-        })
+        Ok(Self { operation, uuid, id, icon: WaypointIcon { style, color }, data })
     }
 }
 
@@ -7811,9 +7244,7 @@ impl MinecraftPacket for ClientboundStoreCookiePacket {
         let key = read_key(buf)?;
         let len = read_count(buf)?;
         if buf.remaining() < len {
-            return Err(JavaProtocolError::Decoding(
-                "StoreCookie: insufficient data for value".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("StoreCookie: insufficient data for value".to_string()));
         }
         let value = buf.copy_to_bytes(len).to_vec();
         Ok(Self { key, value })
@@ -8210,12 +7641,7 @@ mod update_advancements_tests {
         let mut buf = BytesMut::new();
         buf.put_u8(0); // reset: false
         write_varint(&mut buf, 1); // 1 advancement
-        write_advancement_with_display(
-            &mut buf,
-            "minecraft:test",
-            &text_component("Hello"),
-            &text_component("World"),
-        );
+        write_advancement_with_display(&mut buf, "minecraft:test", &text_component("Hello"), &text_component("World"));
         write_varint(&mut buf, 0); // 0 removed
         write_varint(&mut buf, 0); // 0 progress entries
         buf.put_u8(1); // show_advancements
@@ -8224,10 +7650,7 @@ mod update_advancements_tests {
         let packet = ClientboundUpdateAdvancementsPacket::deserialize(&mut frozen)
             .expect("should decode advancement with display data");
 
-        let display = packet.advancements[0]
-            .display
-            .as_ref()
-            .expect("display data should be present");
+        let display = packet.advancements[0].display.as_ref().expect("display data should be present");
 
         // Before the fix, both of these were `String::new()` regardless of the wire content.
         assert_ne!(display.title, "", "title must not be blanked to an empty placeholder");
@@ -8320,10 +7743,7 @@ impl MinecraftPacket for ClientboundUpdateRecipesPacket {
         Ok(Self {
             item_sets: read_list(buf, |buf| Ok((read_key(buf)?, read_list(buf, read_varint)?)))?,
             stonecutter_recipes: read_list(buf, |buf| {
-                Ok(StonecutterRecipeEntry {
-                    input: HolderSet::read(buf)?,
-                    result: SlotDisplayData::read(buf)?,
-                })
+                Ok(StonecutterRecipeEntry { input: HolderSet::read(buf)?, result: SlotDisplayData::read(buf)? })
             })?,
         })
     }
@@ -8345,10 +7765,7 @@ mod lp_vec3_tests {
     // roughly scale / 32766, so tolerance scales with the input magnitude.
     fn assert_close(expected: f64, actual: f64, scale_hint: f64) {
         let tolerance = (scale_hint.abs().max(1.0) / 32766.0) * 2.0;
-        assert!(
-            (expected - actual).abs() <= tolerance,
-            "expected {expected}, got {actual}, tolerance {tolerance}"
-        );
+        assert!((expected - actual).abs() <= tolerance, "expected {expected}, got {actual}, tolerance {tolerance}");
     }
 
     #[test]
@@ -8400,9 +7817,7 @@ mod lp_vec3_tests {
 
 #[cfg(test)]
 mod tracked_waypoint_tests {
-    use super::{
-        ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointOperation,
-    };
+    use super::{ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointOperation};
     use crate::registry::MinecraftPacket;
     use bytes::BytesMut;
 
@@ -8410,8 +7825,7 @@ mod tracked_waypoint_tests {
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         let mut frozen = buf.freeze();
-        ClientboundTrackedWaypointPacket::deserialize(&mut frozen)
-            .expect("round-trip decode should succeed")
+        ClientboundTrackedWaypointPacket::deserialize(&mut frozen).expect("round-trip decode should succeed")
     }
 
     #[test]
@@ -8420,10 +7834,7 @@ mod tracked_waypoint_tests {
             operation: WaypointOperation::Track,
             uuid: Some(uuid::Uuid::from_u128(0x1234_5678_9abc_def0_1122_3344_5566_7788)),
             id: None,
-            icon: WaypointIcon {
-                style: "minecraft:default".to_string(),
-                color: Some(0xFF00_2244),
-            },
+            icon: WaypointIcon { style: "minecraft:default".to_string(), color: Some(0xFF00_2244) },
             data: WaypointData::Vec3i { x: 100, y: -64, z: -12345 },
         };
 
@@ -8589,10 +8000,7 @@ mod recipe_book_add_tests {
         let decoration = |key: &str| ChatTypeDecoration {
             translation_key: key.to_string(),
             parameters: vec!["target", "content"],
-            style: NbtValue::Compound(HashMap::from([(
-                "color".to_string(),
-                NbtValue::String("gray".to_string()),
-            )])),
+            style: NbtValue::Compound(HashMap::from([("color".to_string(), NbtValue::String("gray".to_string()))])),
         };
         let packet = ClientboundDisguisedChatPacket {
             message: r#""hi""#.to_string(),
@@ -8650,12 +8058,9 @@ mod recipe_book_add_tests {
         buf.extend_from_slice(&[0]); // replace
 
         let mut frozen: Bytes = buf.freeze();
-        let packet = ClientboundRecipeBookAddPacket::deserialize(&mut frozen)
-            .expect("should decode craftingRequirements");
-        let reqs = packet.entries[0]
-            .crafting_requirements
-            .as_ref()
-            .expect("craftingRequirements should be Some");
+        let packet =
+            ClientboundRecipeBookAddPacket::deserialize(&mut frozen).expect("should decode craftingRequirements");
+        let reqs = packet.entries[0].crafting_requirements.as_ref().expect("craftingRequirements should be Some");
         assert_eq!(reqs.len(), 1);
         match &reqs[0] {
             super::HolderSet::Tag(tag) => assert_eq!(tag, "minecraft:planks"),

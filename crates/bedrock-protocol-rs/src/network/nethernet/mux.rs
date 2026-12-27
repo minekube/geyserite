@@ -181,9 +181,7 @@ impl UdpMux {
     fn gathers(&self, address: &IpAddr) -> bool {
         match address {
             IpAddr::V4(address) => !address.is_loopback() && !address.is_link_local(),
-            IpAddr::V6(address) => {
-                self.ipv6 && !address.is_loopback() && !address.is_unicast_link_local()
-            }
+            IpAddr::V6(address) => self.ipv6 && !address.is_loopback() && !address.is_unicast_link_local(),
         }
     }
 
@@ -296,9 +294,7 @@ impl UdpMux {
     /// Sends one datagram. A failure is a lost packet, which the layers above repeat.
     pub async fn send(&self, contents: &[u8], destination: SocketAddr) {
         let destination = match destination {
-            SocketAddr::V4(v4) if self.ipv6 => {
-                SocketAddrV6::new(v4.ip().to_ipv6_mapped(), v4.port(), 0, 0).into()
-            }
+            SocketAddr::V4(v4) if self.ipv6 => SocketAddrV6::new(v4.ip().to_ipv6_mapped(), v4.port(), 0, 0).into(),
             _ => destination,
         };
         if let Err(error) = self.socket.send_to(contents, destination).await {
@@ -311,12 +307,7 @@ impl UdpMux {
         let ufrag: Arc<str> = ufrag.into();
         let (sender, receiver) = small_queue::bounded(DATAGRAM_QUEUE);
         self.routes().peers.insert(ufrag.clone(), sender);
-        let route = Route {
-            mux: self.clone(),
-            ufrag,
-            authenticated: HashMap::new(),
-            checked: HashSet::new(),
-        };
+        let route = Route { mux: self.clone(), ufrag, authenticated: HashMap::new(), checked: HashSet::new() };
         (route, receiver)
     }
 

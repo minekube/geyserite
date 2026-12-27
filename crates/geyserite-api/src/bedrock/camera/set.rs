@@ -247,11 +247,7 @@ impl FreeCameraSet {
     }
 
     /// Keeps looking at a point next to the center of an entity
-    pub fn with_look_at_offset(
-        mut self,
-        entity: Arc<dyn GeyserEntity>,
-        offset: Vector3f,
-    ) -> Result<Self, CameraError> {
+    pub fn with_look_at_offset(mut self, entity: Arc<dyn GeyserEntity>, offset: Vector3f) -> Result<Self, CameraError> {
         self.0.look_at_offset = Some(finite3(offset, "look at offset")?);
         self.0.look_at = Some(entity);
         Ok(self)

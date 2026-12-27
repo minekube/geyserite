@@ -7,9 +7,9 @@
 
 use crate::entity::class::item_frame_at;
 use crate::level::block::BlockState;
-use crate::util::block_utils::JAVA_AIR_STATE_ID;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::block_utils::JAVA_AIR_STATE_ID;
 
 /// Bedrock block pick request packet
 #[derive(Debug, Clone)]
@@ -63,13 +63,7 @@ mod tests {
 
     #[test]
     fn test_packet_creation() {
-        let packet = ServerboundBlockPickRequestPacket {
-            x: 0,
-            y: 64,
-            z: 0,
-            include_data: true,
-            hotbar_slot: 0,
-        };
+        let packet = ServerboundBlockPickRequestPacket { x: 0, y: 64, z: 0, include_data: true, hotbar_slot: 0 };
         assert!(packet.include_data);
     }
 }

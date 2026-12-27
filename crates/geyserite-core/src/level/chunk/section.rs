@@ -25,21 +25,12 @@ pub struct GeyserChunkSection {
 impl GeyserChunkSection {
     /// Create a new chunk section with air
     pub fn new(air_block_id: i32, sub_chunk_index: u8) -> Self {
-        Self::with_storage(
-            vec![
-                BlockStorage::new(air_block_id),
-                BlockStorage::new(air_block_id),
-            ],
-            sub_chunk_index,
-        )
+        Self::with_storage(vec![BlockStorage::new(air_block_id), BlockStorage::new(air_block_id)], sub_chunk_index)
     }
 
     /// Create from existing storage
     pub fn with_storage(storage: Vec<BlockStorage>, sub_chunk_index: u8) -> Self {
-        Self {
-            storage,
-            sub_chunk_index,
-        }
+        Self { storage, sub_chunk_index }
     }
 
     /// Get the full block runtime ID at the given position and layer
@@ -94,10 +85,7 @@ impl GeyserChunkSection {
 
     /// Copy this section with a new sub-chunk index
     pub fn copy(&self, sub_chunk_index: u8) -> Self {
-        Self {
-            storage: self.storage.iter().map(BlockStorage::copy).collect(),
-            sub_chunk_index,
-        }
+        Self { storage: self.storage.iter().map(BlockStorage::copy).collect(), sub_chunk_index }
     }
 
     /// Get the sub-chunk index

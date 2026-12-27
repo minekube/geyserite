@@ -48,8 +48,16 @@ mod tests {
     #[test]
     fn newer_versions_add_to_the_end() {
         let mut packet = TransferPacket::new("a", 0xff01);
-        packet.ui_options = Some(TransferPlayerUIOptions { title_text: Some("t".into()), body_visible: Some(true), ..Default::default() });
-        for (version, bytes) in [(1001, &b"\x01a\x01\xff\0"[..]), (2168, b"\x01a\x01\xff\0\0"), (2259, b"\x01a\x01\xff\0\0\x01\x01\x01t\0\0\x01\x01\0\0\0")] {
+        packet.ui_options = Some(TransferPlayerUIOptions {
+            title_text: Some("t".into()),
+            body_visible: Some(true),
+            ..Default::default()
+        });
+        for (version, bytes) in [
+            (1001, &b"\x01a\x01\xff\0"[..]),
+            (2168, b"\x01a\x01\xff\0\0"),
+            (2259, b"\x01a\x01\xff\0\0\x01\x01\x01t\0\0\x01\x01\0\0\0"),
+        ] {
             let mut buf = BytesMut::new();
             packet.serialize(&mut buf, version).unwrap();
             assert_eq!(buf, bytes, "{version}");

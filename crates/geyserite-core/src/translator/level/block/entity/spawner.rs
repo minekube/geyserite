@@ -34,13 +34,7 @@ impl BlockEntityTranslator for SpawnerBlockEntityTranslator {
         tag
     }
 
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         for key in [
             "MaxNearbyEntities",

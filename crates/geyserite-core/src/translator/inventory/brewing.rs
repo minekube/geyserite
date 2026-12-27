@@ -29,13 +29,8 @@ pub fn translator() -> BlockTranslator {
         &["minecraft:brewing_stand"],
     );
     // The bottles, the ingredient and the fuel
-    let slots = named_slots([
-        (BrewingResult, 1),
-        (BrewingResult, 2),
-        (BrewingResult, 3),
-        (BrewingInput, 0),
-        (BrewingFuel, 4),
-    ]);
+    let slots =
+        named_slots([(BrewingResult, 1), (BrewingResult, 2), (BrewingResult, 3), (BrewingInput, 0), (BrewingFuel, 4)]);
     BlockTranslator {
         closes_with_packet: true,
         numbered_slots: &[BrewingFuel],

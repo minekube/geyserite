@@ -199,7 +199,11 @@ mod tests {
         (handler, reader, sent)
     }
 
-    async fn receive<P: MinecraftPacket + 'static>(handler: &mut JavaLoginHandler, reader: &mut DownstreamReader, packet: P) {
+    async fn receive<P: MinecraftPacket + 'static>(
+        handler: &mut JavaLoginHandler,
+        reader: &mut DownstreamReader,
+        packet: P,
+    ) {
         let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Login).unwrap();
         let mut data = BytesMut::new();
         packet.serialize(&mut data);
@@ -261,7 +265,10 @@ mod tests {
         assert!(handler.session.is_closed() && sent().is_empty());
         let kicks = handler.session.take_sent::<DisconnectPacket>();
         let message = &kicks[0].kick_message;
-        assert!(message.contains("You can't join, because the server sent something invalid during the login: "), "{message}");
+        assert!(
+            message.contains("You can't join, because the server sent something invalid during the login: "),
+            "{message}"
+        );
     }
 
     /// It is only for others, who get it from the skin cache
@@ -273,10 +280,14 @@ mod tests {
         data.skin.skin_id = "own skin of the login".into();
         data.skin.skin_data = vec![7; 64 * 64 * 4];
         session.set_client_data(data);
-        assert!(session.client_data().unwrap().skin.skin_data.is_empty(), "everybody who asks for a version would copy it");
+        assert!(
+            session.client_data().unwrap().skin.skin_data.is_empty(),
+            "everybody who asks for a version would copy it"
+        );
 
         let id = Uuid::from_u128(0x5C1);
-        let finished = ClientboundLoginFinishedPacket::new(id, "Skin".into(), Vec::new(), Uuid::new_v4(), Default::default());
+        let finished =
+            ClientboundLoginFinishedPacket::new(id, "Skin".into(), Vec::new(), Uuid::new_v4(), Default::default());
         receive(&mut handler, &mut reader, finished).await;
         assert!(session.take_login_skin().is_none());
         assert_eq!(session.client_data().unwrap().game_version, "26.50");

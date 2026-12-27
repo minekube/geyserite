@@ -18,9 +18,7 @@ pub struct InvalidCustomMappingsFileException {
 impl InvalidCustomMappingsFileException {
     /// Create a new exception with the given message
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+        Self { message: message.into() }
     }
 
     /// Create a new exception that says where in the file it is, the innermost context first
@@ -56,7 +54,8 @@ mod tests {
 
     #[test]
     fn says_where_in_the_file_it_is() {
-        let error = InvalidCustomMappingsFileException::in_context("reading", "no icon", &["definition 2", "item stick"]);
+        let error =
+            InvalidCustomMappingsFileException::in_context("reading", "no icon", &["definition 2", "item stick"]);
         assert_eq!(error.to_string(), "While reading in definition 2 in item stick: no icon");
     }
 }

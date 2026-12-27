@@ -59,11 +59,8 @@ impl GeyserStandaloneLogger {
             // Nobody is there to read it if this fails
             let _ = writeln!(std::io::stdout(), "{line}");
         }))?;
-        let output = Arc::new(Mutex::new(Output {
-            printing: printing.clone(),
-            colored: std::io::stdout().is_terminal(),
-            file,
-        }));
+        let output =
+            Arc::new(Mutex::new(Output { printing: printing.clone(), colored: std::io::stdout().is_terminal(), file }));
         let (filter, handle) = reload::Layer::new(filter(false, false, None));
         tracing_subscriber::registry().with(filter).with(LogLayer(output)).init();
         if let Some(error) = failed {
@@ -243,13 +240,18 @@ mod tests {
 
     #[test]
     fn the_environment_decides_what_nethernet_logs() {
-        for (name, level) in [(" debug ", Some(LevelFilter::DEBUG)), ("ALL", Some(LevelFilter::TRACE)), ("loud", None), ("", None)] {
+        for (name, level) in
+            [(" debug ", Some(LevelFilter::DEBUG)), ("ALL", Some(LevelFilter::TRACE)), ("loud", None), ("", None)]
+        {
             assert_eq!(nethernet_level(name), level, "{name}");
         }
         // Even if the config wants more of it
         let quiet = directives(true, true, Some(LevelFilter::ERROR));
         for module in NETHERNET_MODULES {
-            assert!(quiet.contains(&format!(",{module}=error")) && !quiet.contains(&format!(",{module}=debug")), "{quiet}");
+            assert!(
+                quiet.contains(&format!(",{module}=error")) && !quiet.contains(&format!(",{module}=debug")),
+                "{quiet}"
+            );
         }
     }
 
@@ -258,7 +260,10 @@ mod tests {
         let (printed, file) = logged(false, || tracing::warn!(port = 19132, "§cIn use"));
         assert_eq!(printed[0].len(), "[12:34:56 WARN] In use port=19132".len());
         assert!(printed[0].ends_with(" WARN] In use port=19132"), "{printed:?}");
-        assert_eq!(file.len(), "[12:34:56.789 /WARN] In use port=19132\n".len() + std::thread::current().name().unwrap().len());
+        assert_eq!(
+            file.len(),
+            "[12:34:56.789 /WARN] In use port=19132\n".len() + std::thread::current().name().unwrap().len()
+        );
         assert!(file.ends_with("/WARN] In use port=19132\n"), "{file}");
     }
 
@@ -266,7 +271,10 @@ mod tests {
     fn only_the_terminal_has_colors() {
         let (printed, file) = logged(true, || tracing::info!("§aDone"));
         assert!(printed[0].contains("\x1b[1;36mINFO\x1b[0m"), "{printed:?}");
-        assert!(printed[0].contains("\x1b[") && printed[0].contains("Done") && !printed[0].contains('§'), "{printed:?}");
+        assert!(
+            printed[0].contains("\x1b[") && printed[0].contains("Done") && !printed[0].contains('§'),
+            "{printed:?}"
+        );
         assert!(file.ends_with("INFO] Done\n"), "{file}");
     }
 

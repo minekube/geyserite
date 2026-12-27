@@ -13,8 +13,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::entity::class::{stop_riding, Cx};
-use crate::entity::{riding, Entity, EntityApiView, JavaEntityType as T, Vec3f};
 use crate::entity::vehicle::VehicleKind;
+use crate::entity::{riding, Entity, EntityApiView, JavaEntityType as T, Vec3f};
 use crate::geyser::Geyser;
 use crate::session::{EntityRef, GeyserSession, SessionConnection};
 use crate::translator::PacketTranslator;
@@ -158,11 +158,7 @@ fn send_entity_link(
     passenger_geyser_id: u64,
     link_type: EntityLinkType,
 ) {
-    let entity_link = EntityLinkData::new(
-        vehicle_geyser_id as i64,
-        passenger_geyser_id as i64,
-        link_type,
-    );
+    let entity_link = EntityLinkData::new(vehicle_geyser_id as i64, passenger_geyser_id as i64, link_type);
 
     let link_packet = SetEntityLinkPacket::new(entity_link);
 
@@ -190,9 +186,8 @@ mod tests {
         ClientboundRemoveEntitiesPacket, ClientboundTeleportEntityPacket,
     };
     use geyserite_protocol_java::packets::serverbound::{
-        PlayerState, ServerboundClientTickEndPacket, ServerboundMovePlayerRotPacket,
-        ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerCommandPacket,
-        ServerboundPlayerInputPacket,
+        PlayerState, ServerboundClientTickEndPacket, ServerboundMovePlayerRotPacket, ServerboundMoveVehiclePacket,
+        ServerboundPaddleBoatPacket, ServerboundPlayerCommandPacket, ServerboundPlayerInputPacket,
     };
 
     use bedrock_protocol_rs::types::EntityDataValue;
@@ -289,8 +284,7 @@ mod tests {
         }
         let sent = tick(&session, riding(&session, horse.as_ref(), &[]));
         let jump = encoded(|buf| {
-            ServerboundPlayerCommandPacket::with_data(PLAYER, PlayerState::StartHorseJump, 50)
-                .encode(buf);
+            ServerboundPlayerCommandPacket::with_data(PLAYER, PlayerState::StartHorseJump, 50).encode(buf);
         });
         assert!(sent.contains(&(ServerboundPlayerCommandPacket::PACKET_ID, jump)), "{sent:?}");
     }
@@ -365,8 +359,9 @@ mod tests {
     #[tokio::test]
     async fn a_passenger_sits_down_once_however_often_the_server_says_it() {
         let (session, boat) = session_with(EntityType::OakBoat).await;
-        let pigs: Vec<_> =
-            (0..MAX_PASSENGERS as i32 + 2).map(|i| spawn(&session, 100 + i, EntityType::Pig, (8.5, 64.0, 8.5))).collect();
+        let pigs: Vec<_> = (0..MAX_PASSENGERS as i32 + 2)
+            .map(|i| spawn(&session, 100 + i, EntityType::Pig, (8.5, 64.0, 8.5)))
+            .collect();
         let ids = |pigs: &[Arc<dyn Entity>]| pigs.iter().map(|it| it.geyser_id()).collect::<Vec<_>>();
         let links = || {
             let packets = session.take_sent::<SetEntityLinkPacket>();
@@ -397,8 +392,7 @@ mod tests {
     async fn passengers_of_a_boat_can_not_look_behind_them() {
         let (session, _) = session_with(EntityType::OakBoat).await;
         let lock = || {
-            session.player_entity().base().build_entity_data().entries
-                [&entity_data_id::SEAT_LOCK_RIDER_ROTATION]
+            session.player_entity().base().build_entity_data().entries[&entity_data_id::SEAT_LOCK_RIDER_ROTATION]
                 .clone()
         };
         set_passengers(&session, &[PLAYER]);
@@ -510,8 +504,7 @@ mod tests {
         session.set_should_send_sneak(true);
         let sent = tick(&session, riding(&session, horse.as_ref(), &[]));
         let sneak = encoded(|buf| {
-            ServerboundPlayerInputPacket::new(false, false, false, false, false, true, false)
-                .encode(buf);
+            ServerboundPlayerInputPacket::new(false, false, false, false, false, true, false).encode(buf);
         });
         assert_eq!(sent[0], (ServerboundPlayerInputPacket::PACKET_ID, sneak));
     }

@@ -83,8 +83,7 @@ impl DialogHolder {
         form = inputs.add_to(form, session);
         if dialog.notice_button().is_none() {
             let labels: Vec<_> = buttons.iter().map(|button| session.convert_text(&button.label)).collect();
-            let title =
-                GeyserLocale::get_player_locale_string("geyser.dialogs.select_action", &session.locale(), &[]);
+            let title = GeyserLocale::get_player_locale_string("geyser.dialogs.select_action", &session.locale(), &[]);
             form = form.dropdown(&title, &labels, 0);
         }
         session.send_dialog_form(form.on_values(move |session, values| match values {

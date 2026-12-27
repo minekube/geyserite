@@ -7,7 +7,6 @@
 //!
 //! Packet ID: 141
 
-
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::VersionedPacket;
@@ -63,10 +62,7 @@ mod tests {
 
     #[test]
     fn test_anvil_damage_roundtrip_v388() {
-        let original = AnvilDamagePacket {
-            damage: 5,
-            position: Vector3i { x: 10, y: 64, z: -20 },
-        };
+        let original = AnvilDamagePacket { damage: 5, position: Vector3i { x: 10, y: 64, z: -20 } };
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 388).unwrap();
@@ -81,10 +77,7 @@ mod tests {
 
     #[test]
     fn test_anvil_damage_roundtrip_v2168_drops_damage_field() {
-        let original = AnvilDamagePacket {
-            damage: 5,
-            position: Vector3i { x: 10, y: 64, z: -20 },
-        };
+        let original = AnvilDamagePacket { damage: 5, position: Vector3i { x: 10, y: 64, z: -20 } };
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 2168).unwrap();

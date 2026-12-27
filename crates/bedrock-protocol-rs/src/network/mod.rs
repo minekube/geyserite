@@ -11,24 +11,24 @@
 //! - `ConnectionError` - Network error types
 
 mod connection;
-mod listener;
+mod deflate;
+mod encryption;
 mod error;
+pub mod external_signaling;
+mod inflate;
 mod ip_range_set;
+mod listener;
+pub mod nethernet;
 mod packet_codec;
 mod shared_blocks;
-mod deflate;
-mod inflate;
-mod encryption;
-mod traffic;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
-pub mod external_signaling;
-pub mod nethernet;
+mod traffic;
 
 pub use connection::Connection;
+pub use error::ConnectionError;
 pub use ip_range_set::IpRangeSet;
 pub use listener::{Listener, RakNetConfig};
-pub use error::ConnectionError;
 pub use packet_codec::{size_in_batch, CompressionAlgorithm, PacketCodec};
 pub use rak_rs::{
     limit_unfinished_bytes, unfinished_bytes, CookieMode, DisconnectReason, ListenerConfig, Statistics as RakNetStats,

@@ -174,21 +174,13 @@ pub struct RemotePackMetadata {
 impl RemotePackMetadata {
     /// Create new metadata
     pub fn new(size: usize, etag: Option<String>, last_modified: u64, file_path: PathBuf) -> Self {
-        Self {
-            size,
-            etag,
-            last_modified,
-            file_path,
-        }
+        Self { size, etag, last_modified, file_path }
     }
 
     /// Whether the pack of a server with these headers is still this one. Without an ETag nobody knows,
     /// so then it is downloaded again.
     pub fn matches(&self, size: usize, etag: Option<&str>, last_modified: u64) -> bool {
-        self.size == size
-            && etag.is_some()
-            && self.etag.as_deref() == etag
-            && self.last_modified == last_modified
+        self.size == size && etag.is_some() && self.etag.as_deref() == etag && self.last_modified == last_modified
     }
 }
 

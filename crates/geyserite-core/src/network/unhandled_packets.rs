@@ -87,8 +87,7 @@ pub fn log_unhandled_bedrock(id: u32) {
 pub fn log_failure(session: &GeyserSession, packet: &str, error: impl Display) {
     let debug_mode = Geyser::try_instance().is_some_and(|geyser| geyser.config().debug_mode);
     if session.increment_translator_failures() <= LOGGED_FAILURES_PER_SESSION || debug_mode {
-        let message =
-            GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[packet]);
+        let message = GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[packet]);
         tracing::error!("{message} {}", brief(error));
     }
 }
@@ -148,10 +147,8 @@ mod tests {
 
         let log = Log::default();
         let writer = log.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .with_writer(move || writer.clone())
-            .finish();
+        let subscriber =
+            tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_writer(move || writer.clone()).finish();
         tracing::subscriber::with_default(subscriber, || (0..100).for_each(|_| handler.handle_packet(packet.clone())));
         let logged = log.0.load(Ordering::Relaxed);
         assert!((1..LOGGED_FAILURES_PER_SESSION as usize * 2 * BRIEF).contains(&logged), "{logged} bytes");

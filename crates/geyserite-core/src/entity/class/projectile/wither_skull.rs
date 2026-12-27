@@ -23,7 +23,11 @@ impl EntityClass for WitherSkullEntity {
     }
 
     fn drag(&self, cx: Cx) -> f32 {
-        if self.is_dangerous.get() { 0.73 } else { self.parent.drag(cx) }
+        if self.is_dangerous.get() {
+            0.73
+        } else {
+            self.parent.drag(cx)
+        }
     }
 }
 

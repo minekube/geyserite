@@ -86,8 +86,7 @@ impl StriderEntity {
             // It is as warm as the strider that carries it
             let vehicle = cx.base().vehicle().and_then(|vehicle| cx.entity_by_geyser_id(vehicle));
             vehicle.is_some_and(|vehicle| {
-                vehicle.java_entity_type() == JavaEntityType::Strider
-                    && vehicle.base().get_flag(EntityFlag::Shaking)
+                vehicle.java_entity_type() == JavaEntityType::Strider && vehicle.base().get_flag(EntityFlag::Shaking)
             })
         } else {
             cx.class().is_shaking(cx)

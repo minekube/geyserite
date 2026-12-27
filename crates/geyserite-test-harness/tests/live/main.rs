@@ -182,7 +182,11 @@ async fn main() -> Result<ExitCode> {
     }
     let is_long = |name: &str| name.starts_with("load::");
     let is_chosen = |name: &str| {
-        if names.is_empty() { !is_long(name) } else { names.iter().any(|it| name.contains(&**it)) }
+        if names.is_empty() {
+            !is_long(name)
+        } else {
+            names.iter().any(|it| name.contains(&**it))
+        }
     };
     let chosen: Vec<_> = scenarios.iter().filter(|(name, _)| is_chosen(name)).collect();
     ensure!(!chosen.is_empty(), "no scenario is called {}\n{USAGE}", names.join(" or "));

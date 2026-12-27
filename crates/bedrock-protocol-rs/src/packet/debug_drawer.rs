@@ -188,7 +188,11 @@ impl Wire for DebugShape {
             color: Opt::<U32Le>::read(buf, version)?,
             dimension: Opt::<VarInt>::read(buf, version)?.unwrap_or(-1),
             // Since 1001 Java reads this unsigned, but still writes it signed
-            attached_to_entity_id: if version >= 975 { Opt::<VarLong>::read(buf, version)? } else { Opt::<VarUlong>::read(buf, version)? },
+            attached_to_entity_id: if version >= 975 {
+                Opt::<VarLong>::read(buf, version)?
+            } else {
+                Opt::<VarUlong>::read(buf, version)?
+            },
             kind: None,
         };
         let _payload_type: u32 = VarUint::read(buf, version)?;

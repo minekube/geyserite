@@ -183,14 +183,7 @@ impl VersionedPacket for UpdateBlockPacket {
         // Data layer
         let data_layer = buf.read_unsigned_var_int()?;
 
-        Ok(Self {
-            block_position_x,
-            block_position_y,
-            block_position_z,
-            definition_runtime_id,
-            flags,
-            data_layer,
-        })
+        Ok(Self { block_position_x, block_position_y, block_position_z, definition_runtime_id, flags, data_layer })
     }
 }
 

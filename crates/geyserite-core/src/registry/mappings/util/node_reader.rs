@@ -51,8 +51,7 @@ impl<'a> Node<'a> {
 
     /// Reads this element, which has to be a primitive
     pub fn read<T>(&self, task: &str, reader: impl Fn(&Value) -> ReadResult<T>) -> MappingResult<T> {
-        reader(self.value)
-            .map_err(|error| self.error(task, &format!("{error} (node was {})", self.value)))
+        reader(self.value).map_err(|error| self.error(task, &format!("{error} (node was {})", self.value)))
     }
 
     fn element(&self, key: &str) -> MappingResult<Option<&'a Value>> {
@@ -63,11 +62,7 @@ impl<'a> Node<'a> {
     }
 
     /// Reads a primitive if there is one with this key
-    pub fn optional<T>(
-        &self,
-        key: &str,
-        reader: impl Fn(&Value) -> ReadResult<T>,
-    ) -> MappingResult<Option<T>> {
+    pub fn optional<T>(&self, key: &str, reader: impl Fn(&Value) -> ReadResult<T>) -> MappingResult<Option<T>> {
         let Some(value) = self.element(key)? else { return Ok(None) };
         let task = key_task(key);
         if !is_primitive(value) {
@@ -76,13 +71,8 @@ impl<'a> Node<'a> {
         self.with(value).read(&task, reader).map(Some)
     }
 
-    pub fn required<T>(
-        &self,
-        key: &str,
-        reader: impl Fn(&Value) -> ReadResult<T>,
-    ) -> MappingResult<T> {
-        self.optional(key, reader)?
-            .ok_or_else(|| self.error(&key_task(key), "key is required but was not present"))
+    pub fn required<T>(&self, key: &str, reader: impl Fn(&Value) -> ReadResult<T>) -> MappingResult<T> {
+        self.optional(key, reader)?.ok_or_else(|| self.error(&key_task(key), "key is required but was not present"))
     }
 
     /// Reads an array of primitives if there is one with this key
@@ -181,8 +171,7 @@ pub fn bounded_int(min: i32, max: i32) -> impl Fn(&Value) -> ReadResult<i32> {
 pub fn hex_int(value: &Value) -> ReadResult<i32> {
     let text = string(value)?;
     let digits = text.strip_prefix('#').unwrap_or(&text);
-    i32::from_str_radix(digits, 16)
-        .map_err(|_| format!("failed to parse hexadecimal string: {digits}"))
+    i32::from_str_radix(digits, 16).map_err(|_| format!("failed to parse hexadecimal string: {digits}"))
 }
 
 pub fn index(value: &Value) -> ReadResult<usize> {
@@ -232,11 +221,8 @@ pub fn identifier(value: &Value) -> ReadResult<Identifier> {
 
 /// An identifier of the server owner, which can't be one of vanilla
 pub fn geyser_identifier(value: &Value) -> ReadResult<Identifier> {
-    let text = ensure(
-        non_empty_string(value)?,
-        |text| !text.starts_with("minecraft:"),
-        "namespace cannot be minecraft",
-    )?;
+    let text =
+        ensure(non_empty_string(value)?, |text| !text.starts_with("minecraft:"), "namespace cannot be minecraft")?;
     let identifier = Identifier::parse(&text).map_err(|error| error.to_string())?;
     if !identifier.is_vanilla() {
         return Ok(identifier);
@@ -251,15 +237,11 @@ pub fn tag(value: &Value) -> ReadResult<Identifier> {
 }
 
 pub fn creative_category(value: &Value) -> ReadResult<CreativeCategory> {
-    CreativeCategory::from_name(&non_empty_string(value)?)
-        .ok_or_else(|| "unknown creative category".to_string())
+    CreativeCategory::from_name(&non_empty_string(value)?).ok_or_else(|| "unknown creative category".to_string())
 }
 
 /// One of the elements of the Java enum with this name
-pub fn one_of<'a, T: Copy>(
-    name: &'a str,
-    elements: &'a [(&str, T)],
-) -> impl Fn(&Value) -> ReadResult<T> + 'a {
+pub fn one_of<'a, T: Copy>(name: &'a str, elements: &'a [(&str, T)]) -> impl Fn(&Value) -> ReadResult<T> + 'a {
     move |value| {
         let text = non_empty_string(value)?.to_lowercase();
         let element = elements.iter().find(|(element, _)| *element == text);
@@ -271,7 +253,11 @@ pub fn one_of<'a, T: Copy>(
 }
 
 fn ensure<T>(value: T, is_valid: impl Fn(&T) -> bool, error: &str) -> ReadResult<T> {
-    if is_valid(&value) { Ok(value) } else { Err(error.to_string()) }
+    if is_valid(&value) {
+        Ok(value)
+    } else {
+        Err(error.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -342,9 +328,6 @@ mod tests {
         assert_eq!(node.optional("missing", string).unwrap(), None);
         let colors = one_of("Color", &[("red", 1), ("green", 2)]);
         assert_eq!(colors(&json!("GREEN")), Ok(2));
-        assert_eq!(
-            colors(&json!("blue")).unwrap_err(),
-            "unknown element in enum Color, must be one of [red, green]"
-        );
+        assert_eq!(colors(&json!("blue")).unwrap_err(), "unknown element in enum Color, must be one of [red, green]");
     }
 }

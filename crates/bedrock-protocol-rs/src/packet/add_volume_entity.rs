@@ -58,10 +58,7 @@ impl AddVolumeEntityPacket {
 
     /// Create a new AddVolumeEntityPacket
     pub fn new(id: u32) -> Self {
-        Self {
-            id,
-            ..Default::default()
-        }
+        Self { id, ..Default::default() }
     }
 
     /// Create with all fields for v503+
@@ -130,70 +127,35 @@ impl VersionedPacket for AddVolumeEntityPacket {
         let id = buf.read_unsigned_var_int()?;
         let data = read_network_nbt_compound_raw(buf)?;
 
-        let (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version) =
-            if version >= 486 {
-                let identifier = buf.read_string()?;
-                let instance_name = buf.read_string()?;
+        let (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version) = if version >= 486 {
+            let identifier = buf.read_string()?;
+            let instance_name = buf.read_string()?;
 
-                let (min_bounds, max_bounds, dimension) = if version >= 503 {
-                    // Block position: x,z signed VarInt, y by version
-                    // Matches CloudburstMC helper.readBlockPosition()
-                    let min_x = buf.read_var_int()?;
-                    let min_y = buf.read_block_y(version)?;
-                    let min_z = buf.read_var_int()?;
-                    let max_x = buf.read_var_int()?;
-                    let max_y = buf.read_block_y(version)?;
-                    let max_z = buf.read_var_int()?;
-                    let dimension = buf.read_var_int()?;
-                    (
-                        Vector3i::new(min_x, min_y, min_z),
-                        Vector3i::new(max_x, max_y, max_z),
-                        dimension,
-                    )
-                } else {
-                    (Vector3i::default(), Vector3i::default(), 0)
-                };
-
-                let engine_version = buf.read_string()?;
-                (
-                    identifier,
-                    instance_name,
-                    min_bounds,
-                    max_bounds,
-                    dimension,
-                    engine_version,
-                )
-            } else if version >= 465 {
-                let engine_version = buf.read_string()?;
-                (
-                    String::new(),
-                    String::new(),
-                    Vector3i::default(),
-                    Vector3i::default(),
-                    0,
-                    engine_version,
-                )
+            let (min_bounds, max_bounds, dimension) = if version >= 503 {
+                // Block position: x,z signed VarInt, y by version
+                // Matches CloudburstMC helper.readBlockPosition()
+                let min_x = buf.read_var_int()?;
+                let min_y = buf.read_block_y(version)?;
+                let min_z = buf.read_var_int()?;
+                let max_x = buf.read_var_int()?;
+                let max_y = buf.read_block_y(version)?;
+                let max_z = buf.read_var_int()?;
+                let dimension = buf.read_var_int()?;
+                (Vector3i::new(min_x, min_y, min_z), Vector3i::new(max_x, max_y, max_z), dimension)
             } else {
-                (
-                    String::new(),
-                    String::new(),
-                    Vector3i::default(),
-                    Vector3i::default(),
-                    0,
-                    String::new(),
-                )
+                (Vector3i::default(), Vector3i::default(), 0)
             };
 
-        Ok(Self {
-            id,
-            data,
-            engine_version,
-            identifier,
-            instance_name,
-            min_bounds,
-            max_bounds,
-            dimension,
-        })
+            let engine_version = buf.read_string()?;
+            (identifier, instance_name, min_bounds, max_bounds, dimension, engine_version)
+        } else if version >= 465 {
+            let engine_version = buf.read_string()?;
+            (String::new(), String::new(), Vector3i::default(), Vector3i::default(), 0, engine_version)
+        } else {
+            (String::new(), String::new(), Vector3i::default(), Vector3i::default(), 0, String::new())
+        };
+
+        Ok(Self { id, data, engine_version, identifier, instance_name, min_bounds, max_bounds, dimension })
     }
 }
 

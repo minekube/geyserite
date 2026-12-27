@@ -118,8 +118,12 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let profile = pprof::protos::Profile::decode(profile(folder.path()).unwrap().as_slice()).unwrap();
         let text = |index: i64| profile.string_table[index as usize].as_str();
-        assert_eq!(profile.sample_type.iter().map(|it| (text(it.ty), text(it.unit))).collect::<Vec<_>>(), [("inuse_space", "bytes")]);
-        let function = profile.function.iter().find(|it| text(it.name).contains("allocate_for_the_heap_profile")).unwrap();
+        assert_eq!(
+            profile.sample_type.iter().map(|it| (text(it.ty), text(it.unit))).collect::<Vec<_>>(),
+            [("inuse_space", "bytes")]
+        );
+        let function =
+            profile.function.iter().find(|it| text(it.name).contains("allocate_for_the_heap_profile")).unwrap();
         let there = profile.sample.iter().filter(|it| it.location_id.contains(&function.id));
         let bytes: i64 = there.map(|it| it.value[0]).sum();
         assert!((8..32).contains(&(bytes / 1024 / 1024)), "{bytes} bytes");

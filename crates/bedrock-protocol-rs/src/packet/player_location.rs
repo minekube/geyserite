@@ -67,20 +67,12 @@ impl PlayerLocationPacket {
 
     /// Create a new coordinates location packet
     pub fn coordinates(target_entity_id: i64, position: Vector3f) -> Self {
-        Self {
-            location_type: PlayerLocationType::Coordinates,
-            target_entity_id,
-            position,
-        }
+        Self { location_type: PlayerLocationType::Coordinates, target_entity_id, position }
     }
 
     /// Create a hide location packet
     pub fn hide(target_entity_id: i64) -> Self {
-        Self {
-            location_type: PlayerLocationType::Hide,
-            target_entity_id,
-            position: Vector3f::default(),
-        }
+        Self { location_type: PlayerLocationType::Hide, target_entity_id, position: Vector3f::default() }
     }
 }
 
@@ -119,16 +111,16 @@ impl VersionedPacket for PlayerLocationPacket {
             let target_entity_id = buf.read_var_long()?;
             let type_ordinal = buf.read_unsigned_var_int()? as i32;
             let _duplicate_type_ordinal = buf.read_var_int()?;
-            let location_type = PlayerLocationType::from_ordinal(type_ordinal)
-                .ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
+            let location_type =
+                PlayerLocationType::from_ordinal(type_ordinal).ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
             (target_entity_id, location_type)
         } else {
             if buf.remaining() < 4 {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let type_ordinal = buf.get_i32_le();
-            let location_type = PlayerLocationType::from_ordinal(type_ordinal)
-                .ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
+            let location_type =
+                PlayerLocationType::from_ordinal(type_ordinal).ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
             let target_entity_id = buf.read_var_long()?;
             (target_entity_id, location_type)
         };
@@ -143,11 +135,7 @@ impl VersionedPacket for PlayerLocationPacket {
             Vector3f::default()
         };
 
-        Ok(Self {
-            location_type,
-            target_entity_id,
-            position,
-        })
+        Ok(Self { location_type, target_entity_id, position })
     }
 }
 
@@ -157,10 +145,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_coordinates() {
-        let packet = PlayerLocationPacket::coordinates(
-            12345,
-            Vector3f::new(100.5, 64.0, -200.25),
-        );
+        let packet = PlayerLocationPacket::coordinates(12345, Vector3f::new(100.5, 64.0, -200.25));
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 800).unwrap();
@@ -191,10 +176,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v2168_coordinates() {
-        let packet = PlayerLocationPacket::coordinates(
-            12345,
-            Vector3f::new(100.5, 64.0, -200.25),
-        );
+        let packet = PlayerLocationPacket::coordinates(12345, Vector3f::new(100.5, 64.0, -200.25));
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2168).unwrap();

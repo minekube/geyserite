@@ -90,12 +90,7 @@ impl VersionedPacket for PacketViolationWarningPacket {
         let packet_id = buf.read_var_int()?;
         let context = buf.read_string()?;
 
-        Ok(Self {
-            violation_type,
-            severity,
-            packet_id,
-            context,
-        })
+        Ok(Self { violation_type, severity, packet_id, context })
     }
 }
 

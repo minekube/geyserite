@@ -11,8 +11,8 @@ use std::sync::atomic::Ordering;
 use indexmap::{IndexMap, IndexSet};
 
 use bedrock_protocol_rs::packet::{
-    CraftingDataPacket, CraftingDataType, InventorySlotPacket, ItemData, ItemDescriptorWithCount,
-    PotionMixData, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
+    CraftingDataPacket, CraftingDataType, InventorySlotPacket, ItemData, ItemDescriptorWithCount, PotionMixData,
+    RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
@@ -24,8 +24,8 @@ use crate::inventory::updater::container_id;
 use crate::inventory::GeyserItemStack;
 use crate::network::unhandled_packets::log_failure;
 use crate::registry::java::JavaRegistries;
-use crate::session::GeyserSession;
 use crate::registry::ItemMappings;
+use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
@@ -135,10 +135,8 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                     break 'recipes;
                 }
                 waiting -= 1;
-                let output = ItemTranslator::translate_to_bedrock(
-                    session,
-                    &GeyserItemStack::from_template(java_output),
-                );
+                let output =
+                    ItemTranslator::translate_to_bedrock(session, &GeyserItemStack::from_template(java_output));
                 if output.is_empty() {
                     // Probably modded items
                     continue;
@@ -197,9 +195,7 @@ fn hide_crafting_grid(session: &GeyserSession) {
 /// Ported from: `JavaUpdateRecipesTranslator.addPotionMixes`
 fn potion_mixes(mappings: &ItemMappings, item_sets: &[(String, Vec<i32>)]) -> Vec<PotionMixData> {
     let set = |name| item_sets.iter().find(|(key, _)| key == name).map(|(_, items)| items);
-    let (Some(inputs), Some(reagents)) =
-        (set("minecraft:brewing_input"), set("minecraft:brewing_reagent"))
-    else {
+    let (Some(inputs), Some(reagents)) = (set("minecraft:brewing_input"), set("minecraft:brewing_reagent")) else {
         return Vec::new();
     };
     // Bedrock demands an output, but Java doesn't give us one. The client doesn't display it
@@ -294,7 +290,6 @@ impl Default for JavaUpdateRecipesTranslator {
 mod tests {
     use geyserite_protocol_java::packets::clientbound::StonecutterRecipeEntry;
 
-    use geyserite_protocol_java::packets::clientbound::HolderSet;
     use super::*;
     use crate::inventory::recipe::RecipeDisplayData;
     use crate::inventory::recipe_cache::StoredRecipe;
@@ -302,6 +297,7 @@ mod tests {
     use crate::translator::protocol::java::recipe_book_add::{
         ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
     };
+    use geyserite_protocol_java::packets::clientbound::HolderSet;
 
     #[tokio::test]
     async fn the_stonecutter_gives_the_item_with_its_components() {
@@ -313,11 +309,7 @@ mod tests {
         data_components.set_custom_name(r#""Fancy""#.to_string());
         let output = |name, count, data_components| StonecutterRecipeEntry {
             input: HolderSet::Direct(vec![id("minecraft:stone")]),
-            result: SlotDisplay::ItemStack(ItemStackTemplate {
-                item_id: id(name),
-                count,
-                data_components,
-            }),
+            result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: id(name), count, data_components }),
         };
         let first = session.last_recipe_net_id();
         let packet = || ClientboundUpdateRecipesPacket {
@@ -363,7 +355,8 @@ mod tests {
             let items = session.take_sent::<ItemComponentPacket>().remove(0).items;
             session.sent_packets.lock().clear();
 
-            let id = |name: &str| session.item_mappings().get_by_identifier(&format!("minecraft:{name}")).unwrap().java_id;
+            let id =
+                |name: &str| session.item_mappings().get_by_identifier(&format!("minecraft:{name}")).unwrap().java_id;
             let recipe = |input: &str, output: &str| StonecutterRecipeEntry {
                 input: HolderSet::Direct(vec![id(input)]),
                 result: SlotDisplay::ItemStack(ItemStackTemplate {
@@ -404,7 +397,8 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let mut data_components = geyserite_protocol_java::data::DataComponents::new();
         let data = Compound::from_iter([("a".to_string(), nbtx::Value::ByteArray(vec![7; 50_000]))]);
-        data_components.put(DataComponentType::CustomData, DataComponentValue::Nbt((&nbtx::Value::Compound(data)).into()));
+        data_components
+            .put(DataComponentType::CustomData, DataComponentValue::Nbt((&nbtx::Value::Compound(data)).into()));
         let recipe = StonecutterRecipeEntry {
             input: HolderSet::Direct((1..=1000).collect()),
             result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: 1, count: 1, data_components }),
@@ -434,7 +428,11 @@ mod tests {
 
         let recipe = StonecutterRecipeEntry {
             input: HolderSet::Direct((1..=200).collect()),
-            result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: 1, count: 1, data_components: Default::default() }),
+            result: SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 1,
+                count: 1,
+                data_components: Default::default(),
+            }),
         };
         let first = session.last_recipe_net_id();
         let packet = ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: vec![recipe; 1000] };
@@ -452,10 +450,12 @@ mod tests {
             let slots = session.take_sent::<InventorySlotPacket>();
             slots.iter().map(|it| (it.slot, it.item.is_air())).collect::<Vec<_>>()
         };
-        let update = || JavaUpdateRecipesTranslator.translate(
-            &session,
-            ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: Vec::new() },
-        );
+        let update = || {
+            JavaUpdateRecipesTranslator.translate(
+                &session,
+                ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: Vec::new() },
+            )
+        };
         let player = session.player_inventory();
         player.write().set_item(2, GeyserItemStack::new(id("minecraft:stone"), 1));
         session.set_current_inventory(Some(InventoryHolderRef::Player));
@@ -499,10 +499,8 @@ mod tests {
     #[test]
     fn everything_the_server_allows_goes_into_a_brewing_stand() {
         crate::registry::Registries::load();
-        let mappings = crate::registry::ItemRegistries::get_mappings(
-            crate::network::protocol::DEFAULT_BEDROCK_PROTOCOL,
-        )
-        .unwrap();
+        let mappings =
+            crate::registry::ItemRegistries::get_mappings(crate::network::protocol::DEFAULT_BEDROCK_PROTOCOL).unwrap();
         let item = |name| mappings.get_by_identifier(name).unwrap();
         let set = |key: &str, names: &[&'static str]| {
             (key.to_string(), names.iter().map(|name| item(name).java_id).collect::<Vec<_>>())

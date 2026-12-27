@@ -7,10 +7,10 @@
 //!
 //! Packet ID: 303
 
-use bytes::{Bytes, BytesMut};
-use crate::packet::VersionedPacket;
 use crate::packet::network_chunk_publisher_update::BlockPos;
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 303
 ///
@@ -70,10 +70,7 @@ impl VersionedPacket for OpenSignPacket {
         let y = buf.read_block_y(version)?;
         let z = buf.read_var_int()?;
         let is_front = buf.read_bool()?;
-        Ok(Self {
-            position: BlockPos::new(x, y, z),
-            is_front,
-        })
+        Ok(Self { position: BlockPos::new(x, y, z), is_front })
     }
 }
 

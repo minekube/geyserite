@@ -64,7 +64,11 @@ impl EntityClass for FishingHookEntity {
 
     fn motion(&self, cx: Cx) -> Vec3f {
         // Without gravity the client would let it fly away
-        if self.is_above_lava() { Vec3f::zero() } else { self.parent.motion(cx) }
+        if self.is_above_lava() {
+            Vec3f::zero()
+        } else {
+            self.parent.motion(cx)
+        }
     }
 
     fn despawn(&self, cx: Cx) {
@@ -89,8 +93,7 @@ impl EntityClass for FishingHookEntity {
         let bounding_box = cx.bounding_box_at(middle, SIZE, SIZE);
         let mut touches_water = false;
         let mut collided = false;
-        let mut blocks =
-            CollisionManager::collidable_blocks_iterator(cx.session, &bounding_box);
+        let mut blocks = CollisionManager::collidable_blocks_iterator(cx.session, &bounding_box);
         while blocks.has_next() {
             let (x, y, z) = (blocks.x(), blocks.y(), blocks.z());
             let block = cx.session.get_block_at(x, y, z);
@@ -128,7 +131,11 @@ impl EntityClass for FishingHookEntity {
     }
 
     fn gravity(&self, cx: Cx) -> f32 {
-        if !cx.class().is_in_water(cx) && !cx.base().is_on_ground() { 0.03 } else { 0.0 }
+        if !cx.class().is_in_water(cx) && !cx.base().is_on_ground() {
+            0.03
+        } else {
+            0.0
+        }
     }
 
     fn drag(&self, _cx: Cx) -> f32 {
@@ -156,9 +163,7 @@ impl FishingHookEntity {
             return;
         }
         let is_lava = |x, y, z| get_fluid(cx.session.get_block_at(x, y, z)) == Fluid::Lava;
-        let top = (y - 1..=y + 1).rev().find(|y| {
-            (x - 1..=x + 1).any(|x| (z - 1..=z + 1).any(|z| is_lava(x, *y, z)))
-        });
+        let top = (y - 1..=y + 1).rev().find(|y| (x - 1..=x + 1).any(|x| (z - 1..=z + 1).any(|z| is_lava(x, *y, z))));
         let has_gravity = if before.top.is_some() { before.has_gravity } else { cx.flag(EntityFlag::HasGravity) };
         self.lava.set(Lava { searched_at: Some(block), top, has_gravity });
         if top.is_some() == before.top.is_some() {

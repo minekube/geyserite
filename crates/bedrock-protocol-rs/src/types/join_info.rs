@@ -69,7 +69,11 @@ mod tests {
 
     #[test]
     fn the_presence_got_shorter() {
-        let names = PresenceConfiguration { experience_name: Some("e".into()), world_name: Some("w".into()), rich_presence_id: None };
+        let names = PresenceConfiguration {
+            experience_name: Some("e".into()),
+            world_name: Some("w".into()),
+            rich_presence_id: None,
+        };
         assert_eq!(bytes(&names, 975), b"\x01e\x01w");
         let all = PresenceConfiguration { rich_presence_id: Some("r".into()), ..names };
         assert_eq!(bytes(&all, 1001), b"\x01\x01e\x01\x01w\x01r");
@@ -80,7 +84,11 @@ mod tests {
 
     #[test]
     fn a_gathering_can_miss_values_since_2168() {
-        let empty = GatheringsConfigurationJoinInfo { experience_name: "e".into(), creator_id: "c".into(), ..Default::default() };
+        let empty = GatheringsConfigurationJoinInfo {
+            experience_name: "e".into(),
+            creator_id: "c".into(),
+            ..Default::default()
+        };
         assert_eq!(bytes(&empty, 2168)[16..], *b"\x01e\0\0\x01c\0\0\0");
         assert!(empty.write(&mut BytesMut::new(), 1001).is_err());
     }

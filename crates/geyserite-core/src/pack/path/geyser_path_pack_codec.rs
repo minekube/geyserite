@@ -37,12 +37,7 @@ impl GeyserPathPackCodec {
     /// # Arguments
     /// * `path` - The path to the resource pack file
     pub fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            last_modified: Mutex::new(None),
-            sha256: Mutex::new(None),
-            size: Mutex::new(None),
-        }
+        Self { path, last_modified: Mutex::new(None), sha256: Mutex::new(None), size: Mutex::new(None) }
     }
 
     /// Checks if the file has been modified and invalidates caches if so
@@ -53,14 +48,12 @@ impl GeyserPathPackCodec {
                     let mut last_modified = self.last_modified.lock();
                     if let Some(last_mod) = *last_modified {
                         if modified > last_mod {
-                            GeyserImpl::instance()
-                                .logger()
-                                .warning(&format!(
-                                    "Detected a change in the resource pack {:?}. \
+                            GeyserImpl::instance().logger().warning(&format!(
+                                "Detected a change in the resource pack {:?}. \
                                     This is likely to cause undefined behavior for new clients joining. \
                                     It is suggested you restart Geyser.",
-                                    self.path
-                                ));
+                                self.path
+                            ));
                             *last_modified = Some(modified);
                             *self.sha256.lock() = None;
                             *self.size.lock() = None;

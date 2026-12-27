@@ -56,7 +56,11 @@ pub fn limited_to<T>(bytes: usize, read: impl FnOnce() -> T) -> Option<T> {
 
 /// Counts for the packet that is read. If there is none, this has the limit of one for itself.
 pub(crate) fn of_a_packet<T>(read: impl FnOnce() -> T) -> T {
-    if LEFT.get() <= MAX_PACKET_MEMORY { read() } else { limited(read) }
+    if LEFT.get() <= MAX_PACKET_MEMORY {
+        read()
+    } else {
+        limited(read)
+    }
 }
 
 /// Makes something out of what is gone afterwards, so nothing of it counts any more, not even the result.

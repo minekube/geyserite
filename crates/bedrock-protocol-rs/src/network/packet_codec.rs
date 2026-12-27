@@ -30,7 +30,6 @@ fn invalid_data(message: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, message.into())
 }
 
-
 /// Compression algorithm used for packet batches
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CompressionAlgorithm {
@@ -212,13 +211,12 @@ impl PacketCodec {
         } else {
             // Read compression header
             let compression_byte = data.get_u8();
-            let compression = CompressionAlgorithm::from_header_byte(compression_byte)
-                .ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::InvalidData,
-                        format!("Unknown compression type: 0x{compression_byte:02X}"),
-                    )
-                })?;
+            let compression = CompressionAlgorithm::from_header_byte(compression_byte).ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("Unknown compression type: 0x{compression_byte:02X}"),
+                )
+            })?;
 
             // Decompress if needed
             match compression {
@@ -333,17 +331,18 @@ mod tests {
         let codec = PacketCodec::uncompressed();
         for length in [1, 127, 128, 16_383, 16_384, 2_097_151, 2_097_152] {
             let packet = Bytes::from(vec![5; length]);
-            assert_eq!(codec.encode_batch(std::slice::from_ref(&packet)).unwrap().len(), size_in_batch(&packet), "{length}");
+            assert_eq!(
+                codec.encode_batch(std::slice::from_ref(&packet)).unwrap().len(),
+                size_in_batch(&packet),
+                "{length}"
+            );
         }
     }
 
     #[test]
     fn test_encode_decode_uncompressed() {
         let codec = PacketCodec::uncompressed();
-        let packets = vec![
-            Bytes::from_static(&[0x01, 0x02, 0x03]),
-            Bytes::from_static(&[0x04, 0x05]),
-        ];
+        let packets = vec![Bytes::from_static(&[0x01, 0x02, 0x03]), Bytes::from_static(&[0x04, 0x05])];
 
         let encoded = codec.encode_batch(&packets).unwrap();
         let decoded = codec.decode_batch(encoded).unwrap();
@@ -379,7 +378,7 @@ mod tests {
         let codec = PacketCodec {
             compression: CompressionAlgorithm::Snappy,
             compression_threshold: 0, // Always compress
-            compression_level: 0, // Not used for Snappy
+            compression_level: 0,     // Not used for Snappy
             prefixed: true,
             ..PacketCodec::new()
         };

@@ -114,7 +114,8 @@ async fn a_failing_handler_is_blamed() {
 
 #[tokio::test]
 async fn an_error_that_blames_somebody_stays_as_it_is() {
-    let error = dispatch(|_| Err(NetworkApiError::dispatch(Some("downstream_extension"), "pre-wrapped failure").into()));
+    let error =
+        dispatch(|_| Err(NetworkApiError::dispatch(Some("downstream_extension"), "pre-wrapped failure").into()));
     let error = error.await;
     assert_eq!(error.responsible(), Some("downstream_extension"));
     assert_eq!(error.to_string(), "[Geyser Network API] pre-wrapped failure (source: 'downstream_extension')");
@@ -152,8 +153,12 @@ async fn what_cant_be_sent_is_refused() {
     assert!(send(&xuid_channel(), Serverbound).contains("No suitable message definition"));
 
     assert!(send(&bedrock_channel::<SetTimePacket>("a"), Clientbound).contains("raw packet channel"));
-    assert!(send(&NetworkChannel::raw_bedrock::<Empty>("a", 1023), Clientbound).contains("No Bedrock packet definition"));
-    assert!(send(&NetworkChannel::raw_java::<Empty>("a", ProtocolState::Game, 999), Serverbound).contains("No Java packet"));
+    assert!(
+        send(&NetworkChannel::raw_bedrock::<Empty>("a", 1023), Clientbound).contains("No Bedrock packet definition")
+    );
+    assert!(
+        send(&NetworkChannel::raw_java::<Empty>("a", ProtocolState::Game, 999), Serverbound).contains("No Java packet")
+    );
     // Nobody could read this
     assert!(send(&NetworkChannel::raw_bedrock::<Empty>("a", 1), Serverbound).contains("can't be read"));
 

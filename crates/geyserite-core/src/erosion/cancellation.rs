@@ -39,7 +39,11 @@ pub fn run(session: &GeyserSession, task: impl FnOnce()) {
 /// one, or for a disk. Otherwise there may be no thread left to receive the answer, and the other
 /// players of the thread would wait as well.
 pub(crate) fn off_workers<T>(task: impl FnOnce() -> T) -> T {
-    let has_other_threads = Handle::try_current()
-        .is_ok_and(|runtime| runtime.runtime_flavor() == RuntimeFlavor::MultiThread);
-    if has_other_threads { tokio::task::block_in_place(task) } else { task() }
+    let has_other_threads =
+        Handle::try_current().is_ok_and(|runtime| runtime.runtime_flavor() == RuntimeFlavor::MultiThread);
+    if has_other_threads {
+        tokio::task::block_in_place(task)
+    } else {
+        task()
+    }
 }

@@ -37,19 +37,11 @@ impl Enchantment {
         };
         Ok(Self {
             effects: data.compound("effects").map(read_components).unwrap_or_default(),
-            supported_items: GeyserHolderSet::read(
-                registries,
-                JavaRegistries::ITEM,
-                data.get("supported_items"),
-            )?,
+            supported_items: GeyserHolderSet::read(registries, JavaRegistries::ITEM, data.get("supported_items"))?,
             max_level: data.int("max_level"),
             description,
             anvil_cost: data.int("anvil_cost"),
-            exclusive_set: GeyserHolderSet::read(
-                registries,
-                JavaRegistries::ENCHANTMENT,
-                data.get("exclusive_set"),
-            )?,
+            exclusive_set: GeyserHolderSet::read(registries, JavaRegistries::ENCHANTMENT, data.get("exclusive_set"))?,
             bedrock_enchantment,
         })
     }

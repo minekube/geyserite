@@ -16,10 +16,7 @@ impl Cx<'_> {
     }
 
     fn can_be_mounted(self, item: &GeyserItemStack) -> bool {
-        !self.can_eat(item)
-            && self.flag(EntityFlag::Saddled)
-            && !self.has_passengers()
-            && !self.session.sneaking()
+        !self.can_eat(item) && self.flag(EntityFlag::Saddled) && !self.has_passengers() && !self.session.sneaking()
     }
 }
 

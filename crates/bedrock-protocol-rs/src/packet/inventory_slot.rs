@@ -20,7 +20,13 @@ pub struct InventorySlotPacket {
 
 impl InventorySlotPacket {
     pub fn new(container_id: u32, slot: u32, item: ItemData) -> Self {
-        Self { container_id, slot, item, container_name_data: Some(FullContainerName::default()), storage_item: Some(ItemData::AIR) }
+        Self {
+            container_id,
+            slot,
+            item,
+            container_name_data: Some(FullContainerName::default()),
+            storage_item: Some(ItemData::AIR),
+        }
     }
 }
 

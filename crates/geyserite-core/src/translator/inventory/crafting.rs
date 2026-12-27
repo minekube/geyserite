@@ -11,11 +11,8 @@ use crate::inventory::updater::Updater;
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, SlotType};
 
 pub fn translator() -> BlockTranslator {
-    let block = BlockInventoryHolder::new(
-        "minecraft:crafting_table",
-        ContainerType::Workbench,
-        &["minecraft:crafting_table"],
-    );
+    let block =
+        BlockInventoryHolder::new("minecraft:crafting_table", ContainerType::Workbench, &["minecraft:crafting_table"]);
     // Java goes from 1 to 9, left to right then up to down. Bedrock is the same, but it starts
     // from 32.
     let grid = (1..=9).map(|slot| BedrockContainerSlot::new(ContainerSlotType::CraftingInput, slot + 31));

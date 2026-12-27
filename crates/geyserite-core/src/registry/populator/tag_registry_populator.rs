@@ -132,16 +132,13 @@ mod tests {
     fn test_26_2_game_data_assets_include_sulfur_content() {
         let entity_identifiers = crate::resources::read("bedrock/entity_identifiers.dat").unwrap();
         assert!(
-            entity_identifiers
-                .windows(b"minecraft:sulfur_cube".len())
-                .any(|window| window == b"minecraft:sulfur_cube"),
+            entity_identifiers.windows(b"minecraft:sulfur_cube".len()).any(|window| window == b"minecraft:sulfur_cube"),
             "26.2 entity identifiers must advertise minecraft:sulfur_cube"
         );
 
-        let biomes: serde_json::Value = serde_json::from_str(&crate::resources::text(
-            "bedrock/stripped_biome_definitions.json",
-        ))
-        .expect("26.2 biome definitions should be valid JSON");
+        let biomes: serde_json::Value =
+            serde_json::from_str(&crate::resources::text("bedrock/stripped_biome_definitions.json"))
+                .expect("26.2 biome definitions should be valid JSON");
         assert!(
             biomes.get("minecraft:sulfur_caves").is_some(),
             "26.2 biome definitions must include minecraft:sulfur_caves"

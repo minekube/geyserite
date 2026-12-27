@@ -74,7 +74,11 @@ fn step(body: &[u8]) -> Option<(f64, f64)> {
 }
 
 /// Gives the packets that aren't compressed to `see`
-async fn pass_on(mut from: OwnedReadHalf, mut to: OwnedWriteHalf, mut see: impl FnMut(&[u8], Instant)) -> io::Result<()> {
+async fn pass_on(
+    mut from: OwnedReadHalf,
+    mut to: OwnedWriteHalf,
+    mut see: impl FnMut(&[u8], Instant),
+) -> io::Result<()> {
     let mut buffer = vec![0; 64 * 1024];
     let mut rest = Vec::new();
     loop {

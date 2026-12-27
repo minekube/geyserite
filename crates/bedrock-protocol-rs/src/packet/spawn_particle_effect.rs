@@ -5,10 +5,10 @@
 //!
 //! Packet ID: 118
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// Packet ID: 118
 ///
@@ -62,13 +62,7 @@ impl SpawnParticleEffectPacket {
         position: Vector3f,
         identifier: impl Into<String>,
     ) -> Self {
-        Self {
-            dimension_id,
-            unique_entity_id,
-            position,
-            identifier: identifier.into(),
-            molang_variables_json: None,
-        }
+        Self { dimension_id, unique_entity_id, position, identifier: identifier.into(), molang_variables_json: None }
     }
 }
 
@@ -110,20 +104,12 @@ impl VersionedPacket for SpawnParticleEffectPacket {
         }
         let dimension_id = buf.get_u8();
 
-        let unique_entity_id = if version >= 332 {
-            buf.read_var_long()?
-        } else {
-            -1
-        };
+        let unique_entity_id = if version >= 332 { buf.read_var_long()? } else { -1 };
 
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        let position = Vector3f {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-            z: buf.get_f32_le(),
-        };
+        let position = Vector3f { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() };
 
         let identifier = buf.read_string()?;
 
@@ -140,13 +126,7 @@ impl VersionedPacket for SpawnParticleEffectPacket {
             None
         };
 
-        Ok(Self {
-            dimension_id,
-            unique_entity_id,
-            position,
-            identifier,
-            molang_variables_json,
-        })
+        Ok(Self { dimension_id, unique_entity_id, position, identifier, molang_variables_json })
     }
 }
 
@@ -156,11 +136,8 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v313() {
-        let original = SpawnParticleEffectPacket::new(
-            0,
-            Vector3f::new(100.0, 64.0, 200.0),
-            "minecraft:explosion_particle",
-        );
+        let original =
+            SpawnParticleEffectPacket::new(0, Vector3f::new(100.0, 64.0, 200.0), "minecraft:explosion_particle");
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 313).unwrap();
@@ -195,11 +172,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v503_with_molang() {
-        let mut original = SpawnParticleEffectPacket::new(
-            0,
-            Vector3f::new(0.0, 0.0, 0.0),
-            "custom:particle",
-        );
+        let mut original = SpawnParticleEffectPacket::new(0, Vector3f::new(0.0, 0.0, 0.0), "custom:particle");
         original.molang_variables_json = Some("{\"color\": \"red\"}".to_string());
 
         let mut buf = BytesMut::new();

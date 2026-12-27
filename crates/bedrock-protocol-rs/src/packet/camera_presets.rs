@@ -29,10 +29,18 @@ wire_enum! {
 struct TargetMode;
 impl Codec<i32> for TargetMode {
     fn write(mode: &i32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2225 { U8::write(mode, buf, version) } else { I32Le::write(mode, buf, version) }
+        if version >= 2225 {
+            U8::write(mode, buf, version)
+        } else {
+            I32Le::write(mode, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<i32> {
-        if version >= 2225 { U8::read(buf, version) } else { I32Le::read(buf, version) }
+        if version >= 2225 {
+            U8::read(buf, version)
+        } else {
+            I32Le::read(buf, version)
+        }
     }
 }
 
@@ -54,7 +62,8 @@ impl Codec<Option<Vector3f>> for Coordinates {
         pos.map(|pos| pos.z).write(buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Option<Vector3f>> {
-        let [x, y, z]: [Option<f32>; 3] = [Wire::read(buf, version)?, Wire::read(buf, version)?, Wire::read(buf, version)?];
+        let [x, y, z]: [Option<f32>; 3] =
+            [Wire::read(buf, version)?, Wire::read(buf, version)?, Wire::read(buf, version)?];
         Ok(x.zip(y).zip(z).map(|((x, y), z)| Vector3f { x, y, z }))
     }
 }

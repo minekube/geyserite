@@ -86,21 +86,51 @@ pub enum ParticleData {
     None,
     /// Block state ID
     Block(i32),
-    Geyser { water_blocks: i32 },
-    GeyserBase { water_blocks: i32, burst_impulse_base: f32 },
+    Geyser {
+        water_blocks: i32,
+    },
+    GeyserBase {
+        water_blocks: i32,
+        burst_impulse_base: f32,
+    },
     Power(f32),
-    Dust { color: i32, scale: f32 },
-    DustColorTransition { color: i32, new_color: i32, scale: f32 },
-    Spell { color: i32, power: f32 },
+    Dust {
+        color: i32,
+        scale: f32,
+    },
+    DustColorTransition {
+        color: i32,
+        new_color: i32,
+        scale: f32,
+    },
+    Spell {
+        color: i32,
+        power: f32,
+    },
     Color(i32),
     Item(ItemStackTemplate),
-    SculkCharge { roll: f32 },
+    SculkCharge {
+        roll: f32,
+    },
     /// Delay in ticks
     Shriek(i32),
-    Trail { target_x: f64, target_y: f64, target_z: f64, color: i32, duration: i32 },
-    Vibration { source: PositionSource, arrival_ticks: i32 },
-    CurrentDown { radius: f32 },
-    BubbleColumnUp { pop_chance: f32 },
+    Trail {
+        target_x: f64,
+        target_y: f64,
+        target_z: f64,
+        color: i32,
+        duration: i32,
+    },
+    Vibration {
+        source: PositionSource,
+        arrival_ticks: i32,
+    },
+    CurrentDown {
+        radius: f32,
+    },
+    BubbleColumnUp {
+        pop_chance: f32,
+    },
 }
 
 impl ParticleData {
@@ -108,16 +138,13 @@ impl ParticleData {
     fn read(buf: &mut Bytes, particle_type: ParticleType) -> Result<Self> {
         use ParticleType as Type;
         Ok(match particle_type {
-            Type::Block
-            | Type::BlockMarker
-            | Type::FallingDust
-            | Type::DustPillar
-            | Type::BlockCrumble => Self::Block(read_varint(buf)?),
+            Type::Block | Type::BlockMarker | Type::FallingDust | Type::DustPillar | Type::BlockCrumble => {
+                Self::Block(read_varint(buf)?)
+            }
             Type::Geyser | Type::GeyserPlume => Self::Geyser { water_blocks: buf.try_get_i32()? },
-            Type::GeyserBase | Type::GeyserPoof => Self::GeyserBase {
-                water_blocks: buf.try_get_i32()?,
-                burst_impulse_base: buf.try_get_f32()?,
-            },
+            Type::GeyserBase | Type::GeyserPoof => {
+                Self::GeyserBase { water_blocks: buf.try_get_i32()?, burst_impulse_base: buf.try_get_f32()? }
+            }
             Type::DragonBreath => Self::Power(buf.try_get_f32()?),
             Type::Dust => Self::Dust { color: buf.try_get_i32()?, scale: buf.try_get_f32()? },
             Type::DustColorTransition => Self::DustColorTransition {
@@ -125,9 +152,7 @@ impl ParticleData {
                 new_color: buf.try_get_i32()?,
                 scale: buf.try_get_f32()?,
             },
-            Type::Effect | Type::InstantEffect => {
-                Self::Spell { color: buf.try_get_i32()?, power: buf.try_get_f32()? }
-            }
+            Type::Effect | Type::InstantEffect => Self::Spell { color: buf.try_get_i32()?, power: buf.try_get_f32()? },
             Type::EntityEffect | Type::TintedLeaves | Type::Flash => Self::Color(buf.try_get_i32()?),
             Type::Item => Self::Item(read_item_stack_template(buf)?),
             Type::SculkCharge => Self::SculkCharge { roll: buf.try_get_f32()? },
@@ -139,10 +164,7 @@ impl ParticleData {
                 color: buf.try_get_i32()?,
                 duration: read_varint(buf)?,
             },
-            Type::Vibration => Self::Vibration {
-                source: PositionSource::read(buf)?,
-                arrival_ticks: read_varint(buf)?,
-            },
+            Type::Vibration => Self::Vibration { source: PositionSource::read(buf)?, arrival_ticks: read_varint(buf)? },
             Type::CurrentDown => Self::CurrentDown { radius: buf.try_get_f32()? },
             Type::BubbleColumnUp => Self::BubbleColumnUp { pop_chance: buf.try_get_f32()? },
             _ => Self::None,
@@ -205,19 +227,13 @@ impl Particle {
 
     /// Create a new particle with data
     pub fn with_data(particle_type: ParticleType, data: ParticleData) -> Self {
-        Self {
-            particle_type,
-            data,
-        }
+        Self { particle_type, data }
     }
 
     /// Read a particle from the buffer
     pub fn read(buf: &mut Bytes) -> Result<Self> {
         let particle_type = read_enum(buf, "particle", ParticleType::from_id)?;
-        Ok(Self {
-            particle_type,
-            data: ParticleData::read(buf, particle_type)?,
-        })
+        Ok(Self { particle_type, data: ParticleData::read(buf, particle_type)? })
     }
 
     /// Write a particle to the buffer
@@ -237,11 +253,7 @@ pub struct BlockParticleInfo {
 
 impl BlockParticleInfo {
     pub fn read(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            particle: Particle::read(buf)?,
-            scaling: buf.try_get_f32()?,
-            speed: buf.try_get_f32()?,
-        })
+        Ok(Self { particle: Particle::read(buf)?, scaling: buf.try_get_f32()?, speed: buf.try_get_f32()? })
     }
 
     pub fn write(&self, buf: &mut BytesMut) {
@@ -274,18 +286,14 @@ impl<T> Default for WeightedList<T> {
 
 impl<T> WeightedList<T> {
     pub fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
+        Self { entries: Vec::new() }
     }
 
     pub fn read<F>(buf: &mut Bytes, read_fn: F) -> Result<Self>
     where
         F: Fn(&mut Bytes) -> Result<T>,
     {
-        let entries = read_list(buf, |buf| {
-            Ok(WeightedEntry { data: read_fn(buf)?, weight: read_varint(buf)? })
-        })?;
+        let entries = read_list(buf, |buf| Ok(WeightedEntry { data: read_fn(buf)?, weight: read_varint(buf)? }))?;
         Ok(Self { entries })
     }
 
@@ -351,11 +359,9 @@ mod tests {
             let data = ParticleData::Spell { color: 3, power: 1.0 };
             check(&with(&[id, 0, 0, 0, 3], &one), particle_type, data);
         }
-        for (id, particle_type) in [
-            (28, ParticleType::EntityEffect),
-            (47, ParticleType::TintedLeaves),
-            (53, ParticleType::Flash),
-        ] {
+        for (id, particle_type) in
+            [(28, ParticleType::EntityEffect), (47, ParticleType::TintedLeaves), (53, ParticleType::Flash)]
+        {
             check(&[id, 0xFF, 0, 0, 3], particle_type, ParticleData::Color(0xFF00_0003_u32 as i32));
         }
         check(&with(&[49], &one), ParticleType::SculkCharge, ParticleData::SculkCharge { roll: 1.0 });
@@ -364,13 +370,7 @@ mod tests {
         check(
             &with(&with(&[60], &target), &[0, 0x12, 0x34, 0x56, 47]),
             ParticleType::Trail,
-            ParticleData::Trail {
-                target_x: 12.5,
-                target_y: -8.25,
-                target_z: 0.75,
-                color: 0x12_34_56,
-                duration: 47,
-            },
+            ParticleData::Trail { target_x: 12.5, target_y: -8.25, target_z: 0.75, color: 0x12_34_56, duration: 47 },
         );
     }
 
@@ -396,10 +396,7 @@ mod tests {
         check(
             &[&[59, 0], position.to_be_bytes().as_slice(), &[20]].concat(),
             ParticleType::Vibration,
-            ParticleData::Vibration {
-                source: PositionSource::Block(BlockPos::new(-3, -2, 5)),
-                arrival_ticks: 20,
-            },
+            ParticleData::Vibration { source: PositionSource::Block(BlockPos::new(-3, -2, 5)), arrival_ticks: 20 },
         );
         check(
             &[&[59, 1, 9], 1.5f32.to_be_bytes().as_slice(), &[20]].concat(),

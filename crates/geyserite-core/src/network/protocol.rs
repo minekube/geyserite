@@ -22,26 +22,14 @@ pub struct BedrockProtocol {
 /// All supported Bedrock protocol versions
 /// Strict ascending order
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
-    BedrockProtocol {
-        protocol: 2168,
-        minecraft_versions: &["26.40", "26.41", "26.42", "26.43", "26.44"],
-    },
-    BedrockProtocol {
-        protocol: 2169,
-        minecraft_versions: &["26.45"],
-    },
-    BedrockProtocol {
-        protocol: 2193,
-        minecraft_versions: &["26.50", "26.51", "26.52"],
-    },
+    BedrockProtocol { protocol: 2168, minecraft_versions: &["26.40", "26.41", "26.42", "26.43", "26.44"] },
+    BedrockProtocol { protocol: 2169, minecraft_versions: &["26.45"] },
+    BedrockProtocol { protocol: 2193, minecraft_versions: &["26.50", "26.51", "26.52"] },
     BedrockProtocol {
         protocol: 2225,
         minecraft_versions: &["26.60", "26.61", "26.62", "26.63", "26.64", "26.65", "26.66"],
     },
-    BedrockProtocol {
-        protocol: 2259,
-        minecraft_versions: &["26.70", "26.71"],
-    },
+    BedrockProtocol { protocol: 2259, minecraft_versions: &["26.70", "26.71"] },
 ];
 
 /// Default (latest) protocol version
@@ -69,11 +57,7 @@ pub fn is_supported(version: i32) -> bool {
 ///
 /// Based on GameProtocol.getAllSupportedBedrockVersions() in Java
 pub fn all_supported_versions() -> String {
-    SUPPORTED_PROTOCOLS
-        .iter()
-        .flat_map(|p| p.minecraft_versions.iter().copied())
-        .collect::<Vec<_>>()
-        .join(", ")
+    SUPPORTED_PROTOCOLS.iter().flat_map(|p| p.minecraft_versions.iter().copied()).collect::<Vec<_>>().join(", ")
 }
 
 /// Get the canonical (last-registered alias) Minecraft version string for a protocol version
@@ -159,10 +143,7 @@ mod tests {
         // the same supported protocol.
         assert!(is_supported(2168));
         let protocol = get_protocol(2168).unwrap();
-        assert_eq!(
-            protocol.minecraft_versions,
-            &["26.40", "26.41", "26.42", "26.43", "26.44"]
-        );
+        assert_eq!(protocol.minecraft_versions, &["26.40", "26.41", "26.42", "26.43", "26.44"]);
     }
 
     #[test]
@@ -171,10 +152,8 @@ mod tests {
         // this complete value assertion rather than spot-checking aliases: the
         // listener advertisement and the unsupported-client message both
         // derive from this same table.
-        let rows = SUPPORTED_PROTOCOLS
-            .iter()
-            .map(|entry| (entry.protocol, entry.minecraft_versions))
-            .collect::<Vec<_>>();
+        let rows =
+            SUPPORTED_PROTOCOLS.iter().map(|entry| (entry.protocol, entry.minecraft_versions)).collect::<Vec<_>>();
 
         assert_eq!(
             rows,
@@ -205,9 +184,6 @@ mod tests {
 
     #[test]
     fn test_java_protocol_version() {
-        assert_eq!(
-            java_protocol_version(),
-            geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION
-        );
+        assert_eq!(java_protocol_version(), geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION);
     }
 }

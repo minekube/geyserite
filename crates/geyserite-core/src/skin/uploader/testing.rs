@@ -56,10 +56,7 @@ impl MockApi {
             assert_ne!(stream.read_buf(&mut request).await.unwrap(), 0);
         }
         let body = body.to_string();
-        let answer = format!(
-            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-            body.len()
-        );
+        let answer = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
         stream.write_all(answer.as_bytes()).await.unwrap();
         (head, serde_json::from_slice(&request).unwrap())
     }

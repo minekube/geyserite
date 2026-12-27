@@ -192,9 +192,8 @@ impl Announcer {
                     continue;
                 }
             };
-            let usable = addresses.into_iter().filter(|address| {
-                !address.ip().is_unspecified() && !address.ip().is_multicast()
-            });
+            let usable =
+                addresses.into_iter().filter(|address| !address.ip().is_unspecified() && !address.ip().is_multicast());
             for address in usable {
                 found.entry(Family::of(address.ip())).or_insert(address);
             }
@@ -277,8 +276,8 @@ fn listed(host: &Host, configured: &[SocketAddr], local_provider: bool) -> Resul
 #[cfg(test)]
 mod tests {
     use super::super::connectivity::{Method, Outcome};
-    use super::super::profile::Stale;
     use super::super::issuing::TestKey;
+    use super::super::profile::Stale;
     use super::super::testing::Arrivals;
     use super::*;
     use crate::network::nethernet::tests::{eventually, stun_server};

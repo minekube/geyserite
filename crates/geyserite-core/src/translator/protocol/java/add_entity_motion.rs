@@ -39,12 +39,7 @@ mod tests {
         let entity_id = pig.entity_id();
         JavaSetEntityMotionTranslator.translate(
             &session,
-            ClientboundSetEntityMotionPacket {
-                entity_id,
-                velocity_x: 0.5,
-                velocity_y: 0.25,
-                velocity_z: 0.0,
-            },
+            ClientboundSetEntityMotionPacket { entity_id, velocity_x: 0.5, velocity_y: 0.25, velocity_z: 0.0 },
         );
         session.take_sent::<SetEntityMotionPacket>();
 

@@ -20,8 +20,8 @@ use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
 use uuid::Uuid;
 
-use super::peer::START;
 use super::peer::Place;
+use super::peer::START;
 use super::traffic::{packet, spawn_as};
 
 /// The recipes that every player gets for the stonecutter
@@ -33,7 +33,8 @@ const GROUP: usize = 10;
 const FIRST_PLAYER: i32 = 500;
 
 fn raw<P: MinecraftPacket>(state: ProtocolState, packet: P) -> RawPacket {
-    let id = MINECRAFT_CODEC.get_registry(state).and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>);
+    let id =
+        MINECRAFT_CODEC.get_registry(state).and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>);
     let mut data = BytesMut::new();
     packet.serialize(&mut data);
     RawPacket::new(id.expect("a packet of the server"), data.freeze())
@@ -66,7 +67,8 @@ static REGISTRIES: LazyLock<Vec<(&str, Vec<String>)>> = LazyLock::new(|| {
 /// Everything up to the end of the configuration
 pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
     let state = ProtocolState::Configuration;
-    let mut packets = vec![raw(state, ClientboundUpdateEnabledFeaturesPacket { features: vec!["minecraft:vanilla".into()] })];
+    let mut packets =
+        vec![raw(state, ClientboundUpdateEnabledFeaturesPacket { features: vec!["minecraft:vanilla".into()] })];
     for (registry, names) in REGISTRIES.iter() {
         // The client said that it knows the vanilla data pack
         let entries = names.iter().map(|id| RegistryEntry { id: id.clone(), data: None }).collect();
@@ -120,7 +122,12 @@ pub fn profile_id(index: usize) -> Uuid {
 }
 
 /// The login and the configuration, through the handlers that the connection to a server uses
-pub async fn log_in(session: &Arc<GeyserSession>, downstream: DownstreamSession, reader: &mut DownstreamReader, index: usize) {
+pub async fn log_in(
+    session: &Arc<GeyserSession>,
+    downstream: DownstreamSession,
+    reader: &mut DownstreamReader,
+    index: usize,
+) {
     let name = format!("Player{index}");
     session.set_client_data(client_data(index));
     downstream.set_state_sync(ProtocolState::Login);
@@ -175,7 +182,14 @@ pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec
         online_mode: false,
         enforces_secure_chat: false,
     };
-    let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes, own_recipes.then_some(player as i32))), packet(player_list(player)), packet(advancements())];
+    let mut packets = vec![
+        packet(login),
+        packet(stonecutter()),
+        packet(commands()),
+        packet(recipe_book(recipes, own_recipes.then_some(player as i32))),
+        packet(player_list(player)),
+        packet(advancements()),
+    ];
     packets.push(packet(inventory()));
     // Spawns the player
     packets.push(packet(ClientboundPlayerPositionPacket {
@@ -187,7 +201,12 @@ pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec
         relatives: PositionFlags::new(0),
     }));
     packets.extend((1..GROUP as i32).map(|player| {
-        spawn_as(FIRST_PLAYER + player, EntityType::Player, (place.position(f64::from(player)), 65.0, 3.0), other_player(player))
+        spawn_as(
+            FIRST_PLAYER + player,
+            EntityType::Player,
+            (place.position(f64::from(player)), 65.0, 3.0),
+            other_player(player),
+        )
     }));
     packets
 }
@@ -202,7 +221,11 @@ fn item(id: i32) -> SlotDisplayData {
 }
 
 fn stack(id: i32, count: i32) -> SlotDisplayData {
-    SlotDisplayData::ItemStack(ItemStackTemplate { item_id: 1 + id.rem_euclid(1200), count, data_components: Default::default() })
+    SlotDisplayData::ItemStack(ItemStackTemplate {
+        item_id: 1 + id.rem_euclid(1200),
+        count,
+        data_components: Default::default(),
+    })
 }
 
 fn stonecutter() -> ClientboundUpdateRecipesPacket {
@@ -223,7 +246,9 @@ fn recipe_book(recipes: i32, player: Option<i32>) -> ClientboundRecipeBookAddPac
         0 | 1 => RecipeDisplayData::Shaped {
             width: 3,
             height: 3,
-            ingredients: (0..9).map(|slot| if slot % 3 == 1 { SlotDisplayData::Empty } else { item(id * 3 + slot / 4) }).collect(),
+            ingredients: (0..9)
+                .map(|slot| if slot % 3 == 1 { SlotDisplayData::Empty } else { item(id * 3 + slot / 4) })
+                .collect(),
             result: stack(id * 7, 1),
             crafting_station: item(200),
         },
@@ -268,8 +293,10 @@ fn commands() -> ClientboundCommandsPacket {
     for command in 0..COMMANDS {
         let index = nodes.len() as i32;
         nodes[0].child_indices.push(index);
-        let node = |name: String, children: Vec<i32>| {
-            CommandNode { child_indices: children, executable: true, ..CommandNode::literal(&name) }
+        let node = |name: String, children: Vec<i32>| CommandNode {
+            child_indices: children,
+            executable: true,
+            ..CommandNode::literal(&name)
         };
         nodes.push(node(format!("command{command}"), vec![index + 1, index + 2]));
         nodes.push(node("list".into(), Vec::new()));
@@ -322,7 +349,9 @@ fn player_list(player: usize) -> ClientboundPlayerInfoUpdatePacket {
     };
     let others = (1..GROUP as i32).map(|other| entry(other_player(other), format!("Other{other}"), other));
     ClientboundPlayerInfoUpdatePacket {
-        actions: Action::new(Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE),
+        actions: Action::new(
+            Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE,
+        ),
         entries: std::iter::once(entry(profile_id(player), format!("Player{player}"), 0)).chain(others).collect(),
     }
 }

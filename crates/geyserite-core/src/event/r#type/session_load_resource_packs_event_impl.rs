@@ -51,12 +51,7 @@ impl SessionLoadResourcePacksEventImpl {
 
     #[cfg(test)]
     pub(crate) fn from_packs_for_test(packs: ResourcePacks) -> Self {
-        Self {
-            connection: None,
-            session: None,
-            packs: by_uuid(&packs),
-            session_pack_option_overrides: HashMap::new(),
-        }
+        Self { connection: None, session: None, packs: by_uuid(&packs), session_pack_option_overrides: HashMap::new() }
     }
 
     pub fn ordered_packs(&self) -> Vec<ResourcePackStackEntry> {
@@ -65,30 +60,38 @@ impl SessionLoadResourcePacksEventImpl {
         holders.sort_by_key(|holder| {
             Reverse(self.value(holder.uuid(), ResourcePackOptionType::Priority, PriorityOption::NORMAL))
         });
-        holders.into_iter().map(|holder| ResourcePackStackEntry {
-            pack_id: holder.uuid().to_string(),
-            version: holder.version().to_string(),
-            sub_pack_name: self.value(holder.uuid(), ResourcePackOptionType::Subpack, String::new()),
-        }).collect()
+        holders
+            .into_iter()
+            .map(|holder| ResourcePackStackEntry {
+                pack_id: holder.uuid().to_string(),
+                version: holder.version().to_string(),
+                sub_pack_name: self.value(holder.uuid(), ResourcePackOptionType::Subpack, String::new()),
+            })
+            .collect()
     }
 
     pub fn info_packet_entries(&self) -> Vec<ResourcePackEntry> {
         let from_url = self.packs.values().filter(|holder| holder.codec().is_url_codec()).count();
         if from_url > 0 && from_url < self.packs.len() {
-            tracing::warn!("Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!");
+            tracing::warn!(
+                "Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!"
+            );
         }
-        self.packs.values().map(|holder| ResourcePackEntry {
-            pack_id: holder.uuid(),
-            pack_version: holder.version().to_string(),
-            pack_size: holder.codec().size(),
-            content_key: holder.pack().content_key().to_string(),
-            sub_pack_name: self.value(holder.uuid(), ResourcePackOptionType::Subpack, String::new()),
-            content_id: holder.uuid().to_string(),
-            scripting: false,
-            raytracing_capable: false,
-            addon_pack: false,
-            cdn_url: holder.codec().url().unwrap_or_default().to_string(),
-        }).collect()
+        self.packs
+            .values()
+            .map(|holder| ResourcePackEntry {
+                pack_id: holder.uuid(),
+                pack_version: holder.version().to_string(),
+                pack_size: holder.codec().size(),
+                content_key: holder.pack().content_key().to_string(),
+                sub_pack_name: self.value(holder.uuid(), ResourcePackOptionType::Subpack, String::new()),
+                content_id: holder.uuid().to_string(),
+                scripting: false,
+                raytracing_capable: false,
+                addon_pack: false,
+                cdn_url: holder.codec().url().unwrap_or_default().to_string(),
+            })
+            .collect()
     }
 
     pub fn value<T: Clone + std::any::Any>(
@@ -149,9 +152,7 @@ impl Event for SessionLoadResourcePacksEventImpl {}
 
 impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
     fn connection(&self) -> &dyn GeyserConnection {
-        self.connection
-            .as_ref()
-            .expect("connection is required outside unit tests")
+        self.connection.as_ref().expect("connection is required outside unit tests")
     }
 
     fn resource_packs(&self) -> Vec<&dyn ResourcePack> {
@@ -163,9 +164,11 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         pack: Box<dyn ResourcePack>,
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
-        let pack = pack.as_any().downcast_ref::<GeyserResourcePack>().cloned().ok_or_else(|| {
-            ResourcePackException::from_cause(ResourcePackExceptionCause::UnknownImplementation)
-        })?;
+        let pack = pack
+            .as_any()
+            .downcast_ref::<GeyserResourcePack>()
+            .cloned()
+            .ok_or_else(|| ResourcePackException::from_cause(ResourcePackExceptionCause::UnknownImplementation))?;
         self.register_geyser_pack(pack, options)
     }
 
@@ -211,9 +214,9 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
 mod tests {
     use std::io::Cursor;
 
-    use geyserite_api::pack_codec::ReadSeek;
     use geyserite_api::pack::option::SubpackOption;
     use geyserite_api::pack::PackCodec;
+    use geyserite_api::pack_codec::ReadSeek;
     use geyserite_api::{EventBus, EventRegistrar};
 
     use super::*;
@@ -221,8 +224,12 @@ mod tests {
     struct TestCodec;
 
     impl PackCodec for TestCodec {
-        fn sha256(&self) -> Vec<u8> { vec![0; 32] }
-        fn size(&self) -> u64 { 9 }
+        fn sha256(&self) -> Vec<u8> {
+            vec![0; 32]
+        }
+        fn size(&self) -> u64 {
+            9
+        }
         fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek>> {
             Ok(Box::new(Cursor::new(vec![0; 9])))
         }
@@ -244,10 +251,12 @@ mod tests {
         let packs = ResourcePacks::from_iter([ResourcePackHolder::of(first)]);
         let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(packs);
 
-        event.register(
-            Box::new(second.clone()),
-            vec![Box::new(PriorityOption::new(PriorityOption::HIGH).unwrap()), Box::new(SubpackOption::empty())],
-        ).unwrap();
+        event
+            .register(
+                Box::new(second.clone()),
+                vec![Box::new(PriorityOption::new(PriorityOption::HIGH).unwrap()), Box::new(SubpackOption::empty())],
+            )
+            .unwrap();
 
         // The options of the session come before those of the pack
         let priority = event.option(second.uuid(), ResourcePackOptionType::Priority).unwrap().unwrap();

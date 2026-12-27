@@ -25,11 +25,7 @@ impl Skin {
         Self::with_failed(texture_url, skin_data, false)
     }
 
-    pub fn with_failed(
-        texture_url: impl Into<Arc<str>>,
-        skin_data: impl Into<Picture>,
-        failed: bool,
-    ) -> Self {
+    pub fn with_failed(texture_url: impl Into<Arc<str>>, skin_data: impl Into<Picture>, failed: bool) -> Self {
         Self { texture_url: texture_url.into(), skin_data: skin_data.into(), failed }
     }
 
@@ -60,11 +56,7 @@ pub struct Cape {
 }
 
 impl Cape {
-    pub fn new(
-        texture_url: impl Into<Arc<str>>,
-        cape_id: impl Into<Arc<str>>,
-        cape_data: impl Into<Picture>,
-    ) -> Self {
+    pub fn new(texture_url: impl Into<Arc<str>>, cape_id: impl Into<Arc<str>>, cape_data: impl Into<Picture>) -> Self {
         Self::with_failed(texture_url, cape_id, cape_data, false)
     }
 
@@ -74,12 +66,7 @@ impl Cape {
         cape_data: impl Into<Picture>,
         failed: bool,
     ) -> Self {
-        Self {
-            texture_url: texture_url.into(),
-            cape_id: cape_id.into(),
-            cape_data: cape_data.into(),
-            failed,
-        }
+        Self { texture_url: texture_url.into(), cape_id: cape_id.into(), cape_data: cape_data.into(), failed }
     }
 
     pub fn texture_url(&self) -> &str {
@@ -151,7 +138,11 @@ impl SkinGeometry {
     }
 
     pub fn for_model(slim: bool) -> Self {
-        if slim { Self::slim() } else { Self::wide() }
+        if slim {
+            Self::slim()
+        } else {
+            Self::wide()
+        }
     }
 
     /// `SkinProvider.SKULL_GEOMETRY`: only a head, for skulls that are blocks
@@ -213,7 +204,8 @@ impl SkinData {
 
 /// Floodgate gives this skin to Bedrock players on servers in online mode until theirs is
 /// uploaded. Nobody is meant to see it.
-const DEFAULT_FLOODGATE_STEVE: &str = "https://textures.minecraft.net/texture/31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb";
+const DEFAULT_FLOODGATE_STEVE: &str =
+    "https://textures.minecraft.net/texture/31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb";
 
 /// Where to get the looks of a Java player
 ///
@@ -275,20 +267,16 @@ mod tests {
 
     #[test]
     fn the_placeholder_of_floodgate_counts_as_no_skin() {
-        let json = format!(
-            r#"{{"textures":{{"SKIN":{{"url":"{}"}}}}}}"#,
-            DEFAULT_FLOODGATE_STEVE.replace("https", "http")
-        );
+        let json =
+            format!(r#"{{"textures":{{"SKIN":{{"url":"{}"}}}}}}"#, DEFAULT_FLOODGATE_STEVE.replace("https", "http"));
         assert_eq!(GameProfileData::from_textures(Some(&textures(&json))), None);
     }
 
     #[test]
     fn geometries_bring_the_shape_they_name() {
-        for geometry in [
-            SkinGeometry::skull(),
-            SkinGeometry::wearing_custom_skull(),
-            SkinGeometry::wearing_custom_skull_slim(),
-        ] {
+        for geometry in
+            [SkinGeometry::skull(), SkinGeometry::wearing_custom_skull(), SkinGeometry::wearing_custom_skull_slim()]
+        {
             let name: serde_json::Value = serde_json::from_str(geometry.geometry_name()).unwrap();
             let data: serde_json::Value = serde_json::from_str(geometry.geometry_data()).unwrap();
             let name = name["geometry"]["default"].as_str().unwrap();

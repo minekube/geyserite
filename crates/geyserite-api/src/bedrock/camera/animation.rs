@@ -283,10 +283,7 @@ mod tests {
         let animation = animation.unwrap();
         assert_eq!(animation.preset(), &FreePreset::free());
         assert_eq!(animation.progress_key_frames(), [progress(0.0, 0.0), progress(1.0, 4.0)]);
-        assert_eq!(
-            animation.rotation_key_frames(),
-            [rotation(10.0, 20.0, 30.0, 0.0), rotation(10.0, 20.0, 30.0, 4.0)]
-        );
+        assert_eq!(animation.rotation_key_frames(), [rotation(10.0, 20.0, 30.0, 0.0), rotation(10.0, 20.0, 30.0, 4.0)]);
     }
 
     #[test]

@@ -34,14 +34,7 @@ impl SessionLoginEvent {
         remote_server: RemoteServer,
         cookies: HashMap<String, Vec<u8>>,
     ) -> Self {
-        Self {
-            connection,
-            remote_server,
-            cancelled: false,
-            disconnect_reason: None,
-            cookies,
-            transferring: false,
-        }
+        Self { connection, remote_server, cancelled: false, disconnect_reason: None, cookies, transferring: false }
     }
 
     /// Get the connection

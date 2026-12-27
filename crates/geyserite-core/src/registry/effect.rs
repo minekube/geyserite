@@ -77,14 +77,7 @@ fn translator(name: &str, effect: Effect) -> Option<(LevelEventType, LevelEventT
         Effect::SoundEvent { name, identifier, extra_data } => sound_events::value_of(&name)
             .map(|sound| LevelEventTranslator::SoundEvent { sound, identifier, extra_data }),
         Effect::PlaySound { name, volume, pitch_sub, pitch_mul, pitch_add, relative } => {
-            Some(LevelEventTranslator::PlaySound {
-                name,
-                volume,
-                pitch_sub,
-                pitch_mul,
-                pitch_add,
-                relative,
-            })
+            Some(LevelEventTranslator::PlaySound { name, volume, pitch_sub, pitch_mul, pitch_add, relative })
         }
         Effect::Unmapped => return None,
     };

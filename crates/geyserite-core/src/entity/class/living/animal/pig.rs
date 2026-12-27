@@ -4,8 +4,8 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::super::super::{Cx, EntityClass};
 use super::{saddled, TemperatureVariantAnimal};
-use crate::entity::EquipmentSlot;
 use crate::entity::class::FoodTag;
+use crate::entity::EquipmentSlot;
 use crate::inventory::GeyserItemStack;
 use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};

@@ -25,10 +25,18 @@ impl Codec<Vector3f> for Eighths {
 struct LoopCount;
 impl Codec<i32> for LoopCount {
     fn write(count: &i32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2193 { VarInt::write(count, buf, version) } else { VarUint::write(count, buf, version) }
+        if version >= 2193 {
+            VarInt::write(count, buf, version)
+        } else {
+            VarUint::write(count, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<i32> {
-        if version >= 2193 { VarInt::read(buf, version) } else { VarUint::read(buf, version) }
+        if version >= 2193 {
+            VarInt::read(buf, version)
+        } else {
+            VarUint::read(buf, version)
+        }
     }
 }
 

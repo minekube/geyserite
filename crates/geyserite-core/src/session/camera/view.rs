@@ -12,15 +12,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    CameraAttachToEntityInstruction, CameraEaseData, CameraFovInstruction, CameraInstructionPacket, CameraPresetsPacket,
-    CameraSetInstruction, CameraSplineInstruction, CameraTargetInstruction, ClientboundControlSchemeSetPacket,
-    SplineProgressOption, SplineRotationOption,
+    CameraAttachToEntityInstruction, CameraEaseData, CameraFovInstruction, CameraInstructionPacket,
+    CameraPresetsPacket, CameraSetInstruction, CameraSplineInstruction, CameraTargetInstruction,
+    ClientboundControlSchemeSetPacket, SplineProgressOption, SplineRotationOption,
 };
 use bedrock_protocol_rs::types::{Vector2f, Vector3f};
 use geyserite_api::{
     check_fov, AnimationFinished, CameraAnimation, CameraControlScheme, CameraEaseType, CameraError, CameraFade,
-    CameraPerspective, CameraPreset, CameraSet, CameraSplineType, EventBus, FreeCameraSet, GeyserEntity,
-    Identifier, PerspectivePreset, SessionDefineCameraPresetsEvent,
+    CameraPerspective, CameraPreset, CameraSet, CameraSplineType, EventBus, FreeCameraSet, GeyserEntity, Identifier,
+    PerspectivePreset, SessionDefineCameraPresetsEvent,
 };
 use parking_lot::{MappedMutexGuard, MutexGuard};
 use tokio::sync::oneshot;
@@ -396,8 +396,7 @@ impl CameraView<'_> {
         let other_preset_may_have_target = self.target_sent && shown.as_ref() != Some(entry.identifier());
         // The client keeps a target on the camera being left. In one packet the removal applies to
         // that camera, and the new target to the new one.
-        let removes_target =
-            target_after_ease || look_at.is_none() || self.preset.as_ref() != Some(entry.identifier());
+        let removes_target = target_after_ease || look_at.is_none() || self.preset.as_ref() != Some(entry.identifier());
         if self.look_at.is_some() && removes_target {
             packet.remove_target = Some(true);
         }
@@ -448,11 +447,7 @@ impl CameraView<'_> {
         self.send(packet);
     }
 
-    pub(super) fn set_fov(
-        &mut self,
-        fov: Option<f32>,
-        ease: Option<(CameraEaseType, f32)>,
-    ) -> Result<(), CameraError> {
+    pub(super) fn set_fov(&mut self, fov: Option<f32>, ease: Option<(CameraEaseType, f32)>) -> Result<(), CameraError> {
         if let Some(fov) = fov {
             check_fov(fov, ease)?;
         }
@@ -661,11 +656,8 @@ impl CameraView<'_> {
     /// Goes back to first person, and clears that a few ticks later to give the player their
     /// perspectives back. The client ignores a clear right after a set (1.26.70).
     fn hand_back(&mut self, mut packet: CameraInstructionPacket) {
-        packet.set_instruction = Some(CameraSetInstruction {
-            preset_id: FIRST_PERSON,
-            default_preset: Some(true),
-            ..Default::default()
-        });
+        packet.set_instruction =
+            Some(CameraSetInstruction { preset_id: FIRST_PERSON, default_preset: Some(true), ..Default::default() });
         self.send(packet);
 
         let activation = self.activations;
@@ -800,10 +792,8 @@ impl CameraView<'_> {
         if packet.remove_target == Some(true) {
             // The client ignores this in the same batch as a teleport of the player, and Java
             // servers send one right before spectating starts. So it also gets a batch of its own.
-            self.session.send_packet_immediately(&CameraInstructionPacket {
-                remove_target: Some(true),
-                ..Default::default()
-            });
+            self.session
+                .send_packet_immediately(&CameraInstructionPacket { remove_target: Some(true), ..Default::default() });
         }
         self.session.send_packet(&packet);
     }

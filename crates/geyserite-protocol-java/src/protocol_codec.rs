@@ -60,11 +60,7 @@ pub struct ProtocolCodecBuilder {
 impl ProtocolCodecBuilder {
     /// Create a new builder
     pub fn new() -> Self {
-        Self {
-            protocol_version: -1,
-            minecraft_version: String::new(),
-            state_protocols: HashMap::new(),
-        }
+        Self { protocol_version: -1, minecraft_version: String::new(), state_protocols: HashMap::new() }
     }
 
     /// Set the protocol version

@@ -47,12 +47,38 @@ wire_enum! {
 
 impl Named for CameraEase {
     const NAMES: &'static [&'static str] = &[
-        "linear", "spring", "in_sine", "out_sine", "in_out_sine", "in_quad",
-        "out_quad", "in_out_quad", "in_cubic", "out_cubic", "in_out_cubic", "in_quart",
-        "out_quart", "in_out_quart", "in_quint", "out_quint", "in_out_quint", "in_expo",
-        "out_expo", "in_out_expo", "in_circ", "out_circ", "in_out_circ", "in_back",
-        "out_back", "in_out_back", "in_elastic", "out_elastic", "in_out_elastic", "in_bounce",
-        "out_bounce", "in_out_bounce",
+        "linear",
+        "spring",
+        "in_sine",
+        "out_sine",
+        "in_out_sine",
+        "in_quad",
+        "out_quad",
+        "in_out_quad",
+        "in_cubic",
+        "out_cubic",
+        "in_out_cubic",
+        "in_quart",
+        "out_quart",
+        "in_out_quart",
+        "in_quint",
+        "out_quint",
+        "in_out_quint",
+        "in_expo",
+        "out_expo",
+        "in_out_expo",
+        "in_circ",
+        "out_circ",
+        "in_out_circ",
+        "in_back",
+        "out_back",
+        "in_out_back",
+        "in_elastic",
+        "out_elastic",
+        "in_out_elastic",
+        "in_bounce",
+        "out_bounce",
+        "in_out_bounce",
     ];
 }
 
@@ -71,10 +97,18 @@ impl Named for CameraSplineType {
 pub(super) struct Ease;
 impl Codec<CameraEase> for Ease {
     fn write(ease: &CameraEase, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 944 { Name::write(ease, buf, version) } else { U8::write(ease, buf, version) }
+        if version >= 944 {
+            Name::write(ease, buf, version)
+        } else {
+            U8::write(ease, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<CameraEase> {
-        if version >= 944 { Name::read(buf, version) } else { U8::read(buf, version) }
+        if version >= 944 {
+            Name::read(buf, version)
+        } else {
+            U8::read(buf, version)
+        }
     }
 }
 
@@ -297,7 +331,11 @@ mod tests {
         };
         let one = [0, 0, 0x80, 0x3f];
         let expected = [
-            &[1, 1, 0, 0, 0, 1, 2][..], &one, &[0, 1, 0, 0, 0, 0], &one, &[0, 0, 0, 0, 0],
+            &[1, 1, 0, 0, 0, 1, 2][..],
+            &one,
+            &[0, 1, 0, 0, 0, 0],
+            &one,
+            &[0, 0, 0, 0, 0],
             &[1, 1, 0, 0, 0, 0, 0, 0, 0],
         ];
         assert_eq!(bytes(&packet, 2169), expected.concat());

@@ -130,10 +130,7 @@ pub fn plan_creative_request<'a>(
 /// An item is taken out of the creative inventory
 ///
 /// Ported from: `PlayerInventoryTranslator.translateCreativeRequest`
-pub fn plan_creative_item(
-    window: &WindowView,
-    actions: &[ItemStackRequestAction],
-) -> Result<CreativePlan, Rejected> {
+pub fn plan_creative_item(window: &WindowView, actions: &[ItemStackRequestAction]) -> Result<CreativePlan, Rejected> {
     #[derive(PartialEq)]
     enum State {
         Start,
@@ -248,10 +245,7 @@ mod tests {
                 .position(|item| item.java_id() == id)
                 .unwrap();
             vec![
-                A::CraftCreative {
-                    creative_item_network_id: index as u32 + 1,
-                    number_of_requested_crafts: 1,
-                },
+                A::CraftCreative { creative_item_network_id: index as u32 + 1, number_of_requested_crafts: 1 },
                 A::CraftResultsDeprecated { result_items: vec![], times_crafted: 1 },
             ]
         }
@@ -265,8 +259,7 @@ mod tests {
                 .into_iter()
                 .map(|(id, mut bytes)| {
                     assert_eq!(id, ServerboundSetCreativeModeSlotPacket::PACKET_ID);
-                    let packet =
-                        ServerboundSetCreativeModeSlotPacket::deserialize(&mut bytes).unwrap();
+                    let packet = ServerboundSetCreativeModeSlotPacket::deserialize(&mut bytes).unwrap();
                     let item = packet.clicked_item;
                     (packet.slot, if item.count == 0 { 0 } else { item.item_id }, item.count)
                 })
@@ -282,7 +275,11 @@ mod tests {
                 Some(slot) => inventory.get_item(slot as usize),
                 None => inventory.cursor(),
             };
-            if item.is_empty() { (0, 0) } else { (item.java_id(), item.amount()) }
+            if item.is_empty() {
+                (0, 0)
+            } else {
+                (item.java_id(), item.amount())
+            }
         }
     }
 
@@ -326,8 +323,14 @@ mod tests {
     /// menu says, not what it stands for.
     #[tokio::test]
     async fn old_clients_get_what_their_menu_shows() {
-        const TWENTY_SIX_FORTY: &[&str] =
-            &["granite_slab", "azalea_leaves", "pale_oak_shelf", "zombie_spawn_egg", "pointed_dripstone", "quartz_bricks"];
+        const TWENTY_SIX_FORTY: &[&str] = &[
+            "granite_slab",
+            "azalea_leaves",
+            "pale_oak_shelf",
+            "zombie_spawn_egg",
+            "pointed_dripstone",
+            "quartz_bricks",
+        ];
         const TWENTY_SIX_FIFTY: &[&str] = &["zombie_spawn_egg", "pointed_dripstone", "quartz_bricks", "diorite_wall"];
         const TWENTY_SIX_SIXTY: &[&str] = &["quartz_bricks", "diorite_slab", "music_disc_wait", "snowball"];
         const TWENTY_SIX_SEVENTY: &[&str] =
@@ -415,10 +418,8 @@ mod tests {
         let [pick, results] = <[A; 2]>::try_from(player.picks("minecraft:stone")).unwrap();
         let place = || take(1, created(), slot(C::Hotbar, 1));
         let destroy = || A::Destroy { count: 1, source: slot(C::Hotbar, 0) };
-        let unknown = |creative_item_network_id| A::CraftCreative {
-            creative_item_network_id,
-            number_of_requested_crafts: 1,
-        };
+        let unknown =
+            |creative_item_network_id| A::CraftCreative { creative_item_network_id, number_of_requested_crafts: 1 };
         for (why, actions) in [
             ("no results", vec![pick.clone(), place()]),
             ("two items", vec![pick.clone(), pick.clone()]),
@@ -429,18 +430,11 @@ mod tests {
             ("dropped too late", vec![pick.clone(), results.clone(), place(), drop(1, created())]),
             ("no item 0", vec![unknown(0), results.clone(), place()]),
             ("not so many items", vec![unknown(u32::MAX), results.clone(), place()]),
-            (
-                "of a slot",
-                vec![pick.clone(), results.clone(), take(1, slot(C::Hotbar, 0), slot(C::Hotbar, 1))],
-            ),
+            ("of a slot", vec![pick.clone(), results.clone(), take(1, slot(C::Hotbar, 0), slot(C::Hotbar, 1))]),
             ("dropped of a slot", vec![pick.clone(), results.clone(), drop(1, slot(C::Hotbar, 0))]),
             (
                 "another action",
-                vec![
-                    pick,
-                    results,
-                    A::Swap { source: slot(C::Hotbar, 0), destination: slot(C::Hotbar, 1) },
-                ],
+                vec![pick, results, A::Swap { source: slot(C::Hotbar, 0), destination: slot(C::Hotbar, 1) }],
             ),
         ] {
             assert_eq!(player.send(actions), REJECTED, "{why}");
@@ -471,19 +465,10 @@ mod tests {
         let hotbar = |number| slot(C::Hotbar, number);
 
         let place = |count, source, destination| A::Place { count, source, destination };
-        assert_eq!(
-            player.send(vec![place(4, hotbar(0), hotbar(1))]),
-            (true, vec![(36, stone, 6), (37, stone, 4)])
-        );
-        assert_eq!(
-            player.send(vec![place(6, hotbar(0), hotbar(1))]),
-            (true, vec![(36, 0, 0), (37, stone, 10)])
-        );
+        assert_eq!(player.send(vec![place(4, hotbar(0), hotbar(1))]), (true, vec![(36, stone, 6), (37, stone, 4)]));
+        assert_eq!(player.send(vec![place(6, hotbar(0), hotbar(1))]), (true, vec![(36, 0, 0), (37, stone, 10)]));
         assert_eq!(player.send(vec![place(3, hotbar(1), hotbar(1))]), (true, vec![(37, stone, 10)]));
-        assert_eq!(
-            player.send(vec![take(3, hotbar(1), slot(C::Cursor, 0))]),
-            (true, vec![(37, stone, 7)])
-        );
+        assert_eq!(player.send(vec![take(3, hotbar(1), slot(C::Cursor, 0))]), (true, vec![(37, stone, 7)]));
         assert_eq!(player.has(None), (stone, 3));
 
         player.give(HOTBAR, "minecraft:dirt", 5);
@@ -494,10 +479,7 @@ mod tests {
         assert_eq!(player.has(None), (dirt, 5));
 
         assert_eq!(player.send(vec![drop(2, hotbar(1))]), (true, vec![(-1, stone, 2), (37, stone, 5)]));
-        assert_eq!(
-            player.send(vec![A::Destroy { count: 5, source: hotbar(1) }]),
-            (true, vec![(37, 0, 0)])
-        );
+        assert_eq!(player.send(vec![A::Destroy { count: 5, source: hotbar(1) }]), (true, vec![(37, 0, 0)]));
     }
 
     #[tokio::test]

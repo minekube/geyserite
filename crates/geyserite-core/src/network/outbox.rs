@@ -388,8 +388,16 @@ impl Outbox {
     pub fn round_trip(&self, ping: Duration) -> Duration {
         let now = u64::try_from(ping.as_micros()).unwrap_or(u64::MAX);
         // Nothing is known before the first one
-        let lowest = if now == 0 { self.lowest_ping.load(Ordering::Relaxed) } else { self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now) };
-        if lowest == u64::MAX { ping } else { Duration::from_micros(lowest) }
+        let lowest = if now == 0 {
+            self.lowest_ping.load(Ordering::Relaxed)
+        } else {
+            self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now)
+        };
+        if lowest == u64::MAX {
+            ping
+        } else {
+            Duration::from_micros(lowest)
+        }
     }
 
     /// What the transport has for this client
@@ -504,7 +512,11 @@ impl Outbox {
         if let Some(Waiting::Packets(packets)) = waiting.back_mut() {
             // A batch goes out as a whole, so it is smaller while there isn't much room for it. Once there is none left it
             // would be too late: those that wait already are as large as usual.
-            let most = if self.on_its_way.is_nearly_full() { SMALL_BATCH.min(self.max_batch_size) } else { self.max_batch_size };
+            let most = if self.on_its_way.is_nearly_full() {
+                SMALL_BATCH.min(self.max_batch_size)
+            } else {
+                self.max_batch_size
+            };
             if packets.size + size_in_batch(packet.bytes()) <= most {
                 return packets.push(packet, chunk);
             }
@@ -664,8 +676,8 @@ mod tests {
     use bedrock_protocol_rs::network::PacketCodec;
 
     use super::super::on_its_way::Pool;
-    use crate::session::waiting_budget::Budget;
     use super::*;
+    use crate::session::waiting_budget::Budget;
     use crate::test_allocator::is_alone;
 
     fn outbox(max_batch_size: usize) -> Outbox {
@@ -705,7 +717,8 @@ mod tests {
             let outbox = Outbox::new(MAX_BATCH_SIZE, share_for_test(), OnItsWay::of(pool));
             (0..100).for_each(|_| outbox.push(Packet::Owned(vec![7; 1000].into())));
             outbox.close();
-            let sizes: Vec<_> = batches(&outbox).await.iter().map(|batch| batch.iter().map(Bytes::len).sum::<usize>()).collect();
+            let sizes: Vec<_> =
+                batches(&outbox).await.iter().map(|batch| batch.iter().map(Bytes::len).sum::<usize>()).collect();
             assert_eq!(sizes.iter().sum::<usize>(), 100_000);
             assert_eq!(sizes.iter().all(|size| *size <= SMALL_BATCH), is_small, "{on_its_way}: {sizes:?}");
         }
@@ -776,7 +789,8 @@ mod tests {
         let outbox = outbox(1_000_000);
         // Of all sizes, also larger than a batch
         // With an id that is no chunk
-        let packet = |index: usize| Bytes::from([vec![5], vec![index as u8; [1, 200, 9000, 150_000][index % 4]]].concat());
+        let packet =
+            |index: usize| Bytes::from([vec![5], vec![index as u8; [1, 200, 9000, 150_000][index % 4]]].concat());
         let mut in_a_row = false;
         let (mut sent, mut received, mut stored) = (0, 0, 0);
         while received < 3000 {

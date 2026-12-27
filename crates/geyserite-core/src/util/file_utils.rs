@@ -94,11 +94,7 @@ pub fn write_bytes(path: impl AsRef<Path>, contents: &[u8]) -> Result<(), FileEr
 ///
 /// Ported from: org/geysermc/geyser/util/FileUtils.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/FileUtils.java
-pub fn file_or_copied_from_resource<F>(
-    dest: impl AsRef<Path>,
-    resource_data: &[u8],
-    format: F,
-) -> Result<(), FileError>
+pub fn file_or_copied_from_resource<F>(dest: impl AsRef<Path>, resource_data: &[u8], format: F) -> Result<(), FileError>
 where
     F: FnOnce(&str) -> String,
 {
@@ -111,7 +107,7 @@ where
 
         let content = String::from_utf8_lossy(resource_data);
         let formatted = format(&content);
-        
+
         let mut file = File::create(path)?;
         file.write_all(formatted.as_bytes())?;
     }
@@ -237,13 +233,13 @@ mod tests {
     fn test_load_json() {
         let json = r#"{"name": "test", "value": 42}"#;
         let cursor = Cursor::new(json);
-        
+
         #[derive(serde::Deserialize)]
         struct TestData {
             name: String,
             value: i32,
         }
-        
+
         let data: TestData = load_json(cursor).unwrap();
         assert_eq!(data.name, "test");
         assert_eq!(data.value, 42);

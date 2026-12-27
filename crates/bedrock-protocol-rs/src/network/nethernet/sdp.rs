@@ -52,9 +52,8 @@ impl Offer {
         if !lines(sdp).any(|line| line.starts_with("m=application ") && line.contains("webrtc-datachannel")) {
             return Err("it has no data channel section".to_owned());
         }
-        let attribute = |name: &str| {
-            lines(sdp).find_map(|line| line.strip_prefix("a=")?.strip_prefix(name)?.strip_prefix(':'))
-        };
+        let attribute =
+            |name: &str| lines(sdp).find_map(|line| line.strip_prefix("a=")?.strip_prefix(name)?.strip_prefix(':'));
         let required = |name: &str| attribute(name).ok_or_else(|| format!("it has no {name}"));
         // An actpass offer leaves the role to this side, and RFC 8842 asks for active then
         let dtls_active = match attribute("setup").unwrap_or("actpass") {
@@ -191,10 +190,7 @@ impl<'a> Candidate<'a> {
     fn of(line: &'a str) -> Option<Self> {
         let fields: Vec<&str> = line.split(' ').collect();
         let candidate = line.strip_prefix("a=").unwrap_or(line).starts_with("candidate:");
-        (candidate && fields.len() >= 6).then(|| Self {
-            udp: fields[2].eq_ignore_ascii_case("udp"),
-            fields,
-        })
+        (candidate && fields.len() >= 6).then(|| Self { udp: fields[2].eq_ignore_ascii_case("udp"), fields })
     }
 
     fn ip(&self) -> Option<IpAddr> {
@@ -244,9 +240,8 @@ pub(super) fn with_advertised_candidates(sdp: &str, allowed: &[SocketAddr]) -> S
     if allowed.is_empty() {
         return sdp.to_owned();
     }
-    let (held, foreign): (Vec<SocketAddr>, Vec<SocketAddr>) = allowed
-        .iter()
-        .partition(|endpoint| candidates(sdp).any(|candidate| candidate.is_at(endpoint)));
+    let (held, foreign): (Vec<SocketAddr>, Vec<SocketAddr>) =
+        allowed.iter().partition(|endpoint| candidates(sdp).any(|candidate| candidate.is_at(endpoint)));
     let is_held = |candidate: &Candidate| held.iter().any(|endpoint| candidate.is_at(endpoint));
 
     // A held host is the more honest base for a translation, so it goes first for its family
@@ -296,9 +291,7 @@ pub(super) fn with_added_endpoints(sdp: &str, endpoints: &[SocketAddr]) -> Strin
 
 /// The description without the candidates `dropped` picks, and with `added` ending the block.
 fn rewrite(sdp: &str, dropped: impl Fn(&str) -> bool, added: &[String]) -> String {
-    let mut out: Vec<&str> = lines(sdp)
-        .filter(|line| !line.starts_with(CANDIDATE_PREFIX) || !dropped(line))
-        .collect();
+    let mut out: Vec<&str> = lines(sdp).filter(|line| !line.starts_with(CANDIDATE_PREFIX) || !dropped(line)).collect();
     // Additions join the end of the candidate block, ahead of end-of-candidates
     let first_block = lines(sdp)
         .skip_while(|line| !line.starts_with(CANDIDATE_PREFIX))
@@ -420,10 +413,7 @@ mod tests {
         m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
 
     fn endpoints(values: &[&str]) -> Vec<SocketAddr> {
-        values
-            .iter()
-            .map(|value| super::super::endpoint::parse_endpoint(value).unwrap())
-            .collect()
+        values.iter().map(|value| super::super::endpoint::parse_endpoint(value).unwrap()).collect()
     }
 
     fn advertised(values: &[&str]) -> String {
@@ -502,9 +492,8 @@ mod tests {
         for broken in ["v=0", "a=ice-pwd:", "a=fingerprint:sha-256 88", "m=application"] {
             assert!(Offer::parse(&sdp.replace(broken, "x")).is_err(), "{broken}");
         }
-        let flood: String = (0..100)
-            .map(|i| format!("a=candidate:{i} 1 udp 1 192.168.1.76 {} typ host\r\n", 50_000 + i))
-            .collect();
+        let flood: String =
+            (0..100).map(|i| format!("a=candidate:{i} 1 udp 1 192.168.1.76 {} typ host\r\n", 50_000 + i)).collect();
         assert_eq!(Offer::parse(&format!("{sdp}{flood}")).unwrap().candidates.len(), 32);
     }
 
@@ -562,8 +551,7 @@ mod tests {
         let add = |value: &str| with_added_endpoints(GATHERED, &endpoints(&[value]));
         assert_eq!(add("10.88.0.4:19135"), GATHERED);
         assert_eq!(add("10.88.0.4"), GATHERED);
-        assert!(add("203.0.113.99:40404")
-            .contains(" 203.0.113.99 40404 typ srflx raddr 10.88.0.4 rport 19135\r\n"));
+        assert!(add("203.0.113.99:40404").contains(" 203.0.113.99 40404 typ srflx raddr 10.88.0.4 rport 19135\r\n"));
     }
 
     #[test]
@@ -609,9 +597,8 @@ mod tests {
             "{HOST_ONLY_OFFER}a=candidate:4 1 udp 1678767103 198.51.100.4 55474 typ srflx raddr 0.0.0.0 rport 0\r\n"
         );
         assert!(inferred_peer_candidates(&reflexive, public).is_empty());
-        let flood: String = (0..200)
-            .map(|i| format!("a=candidate:{i} 1 udp 1 192.168.1.76 {} typ host\r\n", 50_000 + i))
-            .collect();
+        let flood: String =
+            (0..200).map(|i| format!("a=candidate:{i} 1 udp 1 192.168.1.76 {} typ host\r\n", 50_000 + i)).collect();
         assert_eq!(inferred_peer_candidates(&flood, public).len(), 8);
     }
 

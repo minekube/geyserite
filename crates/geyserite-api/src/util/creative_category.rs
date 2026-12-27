@@ -17,15 +17,8 @@ pub enum CreativeCategory {
 
 impl CreativeCategory {
     /// Every category, by its id
-    pub const VALUES: [Self; 7] = [
-        Self::All,
-        Self::Construction,
-        Self::Nature,
-        Self::Equipment,
-        Self::Items,
-        Self::ItemCommandOnly,
-        Self::None,
-    ];
+    pub const VALUES: [Self; 7] =
+        [Self::All, Self::Construction, Self::Nature, Self::Equipment, Self::Items, Self::ItemCommandOnly, Self::None];
 
     /// Gets the internal name of the category
     pub fn internal_name(&self) -> &'static str {

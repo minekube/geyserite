@@ -19,13 +19,7 @@ pub struct SignBlockEntityTranslator {
 }
 
 impl BlockEntityTranslator for SignBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        session: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, session: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         let locale = session.locale();
         let empty = Compound::new();

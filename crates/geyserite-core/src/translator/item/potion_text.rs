@@ -63,11 +63,7 @@ pub fn potion_name(patch: &DataComponents, components: &DataComponents, java_ide
 /// Ported from: `ItemTranslator.getPotionEffectInfo`
 pub fn effect_info(contents: &PotionContents, duration_scale: f32, tick_rate: f32, locale: &str) -> String {
     let seconds = |ticks: i32| ((ticks as f32 * duration_scale) as i32 as f32 / tick_rate) as i32;
-    contents
-        .custom_effects
-        .iter()
-        .map(|effect| format!("\n{}", effect_line(effect, seconds, locale)))
-        .collect()
+    contents.custom_effects.iter().map(|effect| format!("\n{}", effect_line(effect, seconds, locale))).collect()
 }
 
 fn effect_line(
@@ -177,11 +173,8 @@ mod tests {
         let speed = || vec![effect(Effect::Speed, 0, 90 * 20)];
         assert_eq!(without_resets(&scaled(speed(), 0.125, 20.0)), "\n§9Speed (00:11)");
         assert_eq!(without_resets(&scaled(speed(), 1.0, 40.0)), "\n§9Speed (00:45)");
-        let lines = info(vec![
-            effect(Effect::Speed, 1, 90 * 20),
-            effect(Effect::Poison, 0, -1),
-            effect(Effect::Speed, 0, 20),
-        ]);
+        let lines =
+            info(vec![effect(Effect::Speed, 1, 90 * 20), effect(Effect::Poison, 0, -1), effect(Effect::Speed, 0, 20)]);
         let lines: Vec<_> = lines.split('\n').skip(1).map(without_resets).collect();
         assert_eq!(lines, ["§9Speed II (01:30)", "§cPoison (∞)", "§9Speed"]);
         assert_eq!(format_duration(3 * 3600 + 5 * 60 + 9), "05:09", "Java leaves out the hours");

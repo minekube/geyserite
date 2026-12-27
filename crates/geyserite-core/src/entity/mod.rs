@@ -4,8 +4,10 @@
 //! type behaves is in its class in `class`. Every entity has an `EntityBase` with the state that
 //! all have, and is known by the trait `Entity`.
 
-pub mod base;
 pub mod api_view;
+#[cfg(test)]
+mod attribute_tests;
+pub mod base;
 pub mod bedrock_definition;
 pub mod class;
 pub mod data_behavior;
@@ -22,24 +24,19 @@ mod session_attributes;
 pub(crate) mod session_player;
 pub mod skull;
 pub mod spectate;
-mod vanilla_entities;
-pub mod vehicle;
-#[cfg(test)]
-mod attribute_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tower_tests;
+mod vanilla_entities;
+pub mod vehicle;
 
-pub use base::{
-    degrees_to_bedrock_rotation,
-    refresh_nametag_after_passengers_change, send_dirty_entity_data, send_dirty_entity_properties, Entity, EntityBase,
-    EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
-};
 pub use api_view::EntityApiView;
-pub use bedrock_definition::{
-    BedrockEntityDefinition, BedrockEntityDefinitionRegistry, DefinitionRegistrationError,
+pub use base::{
+    degrees_to_bedrock_rotation, refresh_nametag_after_passengers_change, send_dirty_entity_data,
+    send_dirty_entity_properties, Entity, EntityBase, EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };
+pub use bedrock_definition::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, DefinitionRegistrationError};
 pub use data_manager::{EntityDataManagerError, GeyserEntityDataManager};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
 pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType};

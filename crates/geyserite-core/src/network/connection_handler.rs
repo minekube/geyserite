@@ -18,12 +18,12 @@ use tokio::sync::Semaphore;
 use tokio::time::{sleep_until, timeout, Instant};
 
 use super::api::define_network_channels;
-use super::DownstreamSession;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::login_packet_handler::LoginPacketHandler;
 use super::place::in_place;
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use super::DownstreamSession;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
@@ -527,8 +527,7 @@ mod tests {
         ];
         for (id, message) in packets {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let (downstream, _reader) =
-                DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+            let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
             let session = GeyserSession::shared_for_test().await;
             session.set_downstream(downstream.clone());
 

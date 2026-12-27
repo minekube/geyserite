@@ -158,9 +158,10 @@ mod tests {
         let start = Instant::now();
         let much = |round_trip, bytes: &[usize], pause: u64| {
             let mut buffer = ServerBuffer::new(start);
-            bytes.iter().zip(0..).any(|(bytes, index)| {
-                buffer.is_much(*bytes, start + Duration::from_millis(index * pause), round_trip)
-            })
+            bytes
+                .iter()
+                .zip(0..)
+                .any(|(bytes, index)| buffer.is_much(*bytes, start + Duration::from_millis(index * pause), round_trip))
         };
         // A row of chunks as Paper sends it
         assert!(!much(NEAR, &[10_000; 20], 50));

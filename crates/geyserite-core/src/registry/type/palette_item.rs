@@ -15,11 +15,6 @@ pub struct PaletteItem {
 impl PaletteItem {
     /// Creates a new PaletteItem
     pub fn new(name: String, id: i32, version: i32, component_based: bool) -> Self {
-        Self {
-            name,
-            id,
-            version,
-            component_based,
-        }
+        Self { name, id, version, component_based }
     }
 }

@@ -167,26 +167,12 @@ impl ContainerOpenPacket {
 
     /// Create a new container open packet for a block container
     pub fn for_block(id: i8, container_type: ContainerType, x: i32, y: i32, z: i32) -> Self {
-        Self {
-            id,
-            container_type,
-            block_position_x: x,
-            block_position_y: y,
-            block_position_z: z,
-            unique_entity_id: -1,
-        }
+        Self { id, container_type, block_position_x: x, block_position_y: y, block_position_z: z, unique_entity_id: -1 }
     }
 
     /// Create a new container open packet for an entity container
     pub fn for_entity(id: i8, container_type: ContainerType, unique_entity_id: i64) -> Self {
-        Self {
-            id,
-            container_type,
-            block_position_x: 0,
-            block_position_y: 0,
-            block_position_z: 0,
-            unique_entity_id,
-        }
+        Self { id, container_type, block_position_x: 0, block_position_y: 0, block_position_z: 0, unique_entity_id }
     }
 }
 
@@ -230,14 +216,7 @@ impl VersionedPacket for ContainerOpenPacket {
         // Unique entity ID (signed VarLong)
         let unique_entity_id = buf.read_var_long()?;
 
-        Ok(Self {
-            id,
-            container_type,
-            block_position_x,
-            block_position_y,
-            block_position_z,
-            unique_entity_id,
-        })
+        Ok(Self { id, container_type, block_position_x, block_position_y, block_position_z, unique_entity_id })
     }
 }
 

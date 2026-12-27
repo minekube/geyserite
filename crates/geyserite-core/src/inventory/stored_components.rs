@@ -135,7 +135,8 @@ impl crate::inventory::Inventory {
     /// As if nobody had looked at the items for a while in a small container. Returns how many it were.
     pub(crate) fn move_components_to_file(&self) -> usize {
         let components = self.items().iter().filter_map(|stack| stack.components.as_ref());
-        let stored = components.filter_map(|it| if let ItemComponents::Stored(bytes) = it { Some(bytes) } else { None });
+        let stored =
+            components.filter_map(|it| if let ItemComponents::Stored(bytes) = it { Some(bytes) } else { None });
         stored.inspect(|bytes| bytes.move_to_file()).count()
     }
 }
@@ -224,7 +225,11 @@ mod tests {
         };
         let with = |is_reversed: bool| {
             let names = || -> Box<dyn Iterator<Item = usize>> {
-                if is_reversed { Box::new((0..20).rev()) } else { Box::new(0..20) }
+                if is_reversed {
+                    Box::new((0..20).rev())
+                } else {
+                    Box::new(0..20)
+                }
             };
             let nested = compound(&mut names(), Value::List(vec![compound(&mut names(), Value::Int(1))]));
             type Change = Box<dyn Fn(&mut DataComponents)>;
@@ -263,9 +268,8 @@ mod tests {
         // It isn't the same whether a component is removed or was never there
         assert_ne!(one, changed(&|it| it.mark_removed(DataComponentType::ItemName)));
         // Java compares these two like this as well, as `Float.equals` does
-        let charge = |value| {
-            changed(&|it| it.put(DataComponentType::MinimumAttackCharge, DataComponentValue::Float(value)))
-        };
+        let charge =
+            |value| changed(&|it| it.put(DataComponentType::MinimumAttackCharge, DataComponentValue::Float(value)));
         assert_ne!(charge(0.0), charge(-0.0));
     }
 
@@ -324,11 +328,13 @@ mod tests {
             return;
         }
         assert_eq!(size_of::<GeyserItemStack>(), 40);
-        let stack = |slot| GeyserItemStack::from_template(&ItemStackTemplate {
-            item_id: 1,
-            count: 1,
-            data_components: rich(20, 1000 + slot as i32),
-        });
+        let stack = |slot| {
+            GeyserItemStack::from_template(&ItemStackTemplate {
+                item_id: 1,
+                count: 1,
+                data_components: rich(20, 1000 + slot as i32),
+            })
+        };
         let inventory = || {
             let mut inventory = Inventory::new(0, 41, None);
             (0..41).for_each(|slot| inventory.set_item(slot, stack(slot)));

@@ -393,7 +393,8 @@ mod tests {
         let issued = vectors.key.seal(&vectors.audience, &vectors.remote, &claims.write(), nonce);
         assert_eq!((issued.ufrag, issued.password), (vectors.token.clone(), admission.local_password.clone()));
 
-        let player = IdentityPublicKey::from_base64(vectors.json["identity"]["canonicalCpk"].as_str().unwrap()).unwrap();
+        let player =
+            IdentityPublicKey::from_base64(vectors.json["identity"]["canonicalCpk"].as_str().unwrap()).unwrap();
         assert!(admission.is_for(&player));
         let other = crate::network::nethernet::OperatorIdentity::generate("other").public_key();
         assert!(!admission.is_for(&other));

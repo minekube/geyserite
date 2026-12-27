@@ -34,7 +34,8 @@ pub async fn end_portal(live: &Live) -> Result<()> {
 
     for what in ["for the first time", "once more"] {
         live.command(&format!("{end} tp {name} {X}.5 100 0.5")).await?;
-        hero.until(&format!("they are in the End {what}"), |state| state.dimension == END && !state.changes_dimension).await?;
+        hero.until(&format!("they are in the End {what}"), |state| state.dimension == END && !state.changes_dimension)
+            .await?;
         let since = hero.now();
         live.command(&format!("{end} tp {name} {}.5 100 4.5", X + 4)).await?;
         let home = X as f32 + 20.5;
@@ -69,7 +70,8 @@ pub async fn fishing(live: &Live) -> Result<()> {
     let data = "Tags:[\"live\"],Silent:1b,attributes:[{id:\"minecraft:movement_speed\",base:0d}]";
     live.command(&format!("summon minecraft:villager {X}.5 {GROUND} 5.5 {{{data}}}")).await?;
     steve.until("they see the villager", |state| state.entities_of("minecraft:villager_v2").next().is_some()).await?;
-    let villager = steve.state().entities_of("minecraft:villager_v2").next().map(|it| it.unique_id).context("it is gone")?;
+    let villager =
+        steve.state().entities_of("minecraft:villager_v2").next().map(|it| it.unique_id).context("it is gone")?;
     let distance = |state: &ClientState| {
         state.entities_of("minecraft:villager_v2").next().map_or(f32::MAX, |it| it.position.z - state.feet().z)
     };
@@ -99,7 +101,9 @@ pub async fn fishing(live: &Live) -> Result<()> {
         steve.use_item().await?;
         steve
             .until("the hook swims", |state| {
-                state.entities_of(HOOK).any(|hook| (hook.position.y - GROUND as f32).abs() < 0.5 && hook.position.z > 2.0)
+                state
+                    .entities_of(HOOK)
+                    .any(|hook| (hook.position.y - GROUND as f32).abs() < 0.5 && hook.position.z > 2.0)
             })
             .await?;
         // The hook makes the same sound when it falls into the water
@@ -181,10 +185,11 @@ pub async fn dragon(live: &Live) -> Result<()> {
     // Now it stays near Steve
     live.command(&format!("{end} tp {SELECTOR} {HOVERS}")).await?;
     live.command(&format!("data merge entity {SELECTOR} {{DragonPhase:10,Health:200f}}")).await?;
-    steve.until("the dragon is in front of them", |state| {
-        state.entities_of(DRAGON).any(|it| far(it.position, Vector3f::new(0.5, 130.0, 30.5)) < 5.0)
-    })
-    .await?;
+    steve
+        .until("the dragon is in front of them", |state| {
+            state.entities_of(DRAGON).any(|it| far(it.position, Vector3f::new(0.5, 130.0, 30.5)) < 5.0)
+        })
+        .await?;
     let mut health = 200.0;
     // The head has a width of 1, and only the wings one of 4
     for (part, width, damage) in [("head", 1.0, 20.0), ("wing", 4.0, 6.0)] {
@@ -195,7 +200,12 @@ pub async fn dragon(live: &Live) -> Result<()> {
                 it.identifier == "minecraft:armor_stand"
                     && it.metadata.entries.get(&entity_data_id::WIDTH) == Some(&EntityDataValue::Float(width))
             };
-            state.entities.iter().find(|(_, it)| is_part(it)).map(|(id, it)| (*id, it.position)).with_context(|| format!("the dragon has no {part}"))?
+            state
+                .entities
+                .iter()
+                .find(|(_, it)| is_part(it))
+                .map(|(id, it)| (*id, it.position))
+                .with_context(|| format!("the dragon has no {part}"))?
         };
         let (x, y, z) = (at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32);
         live.command(&format!("{end} setblock {x} {} {z} {PLATFORM}", y - 1)).await?;
@@ -278,7 +288,11 @@ pub async fn spectator(live: &Live) -> Result<()> {
         } else {
             live.command(&format!("kill @e[tag={id}]")).await?;
         }
-        steve.packet(since, &format!("{how} gives their own camera back"), |it: &CameraInstructionPacket| it.clear == Some(true)).await?;
+        steve
+            .packet(since, &format!("{how} gives their own camera back"), |it: &CameraInstructionPacket| {
+                it.clear == Some(true)
+            })
+            .await?;
         let since = steve.now();
         sleep(Duration::from_millis(500)).await;
         let views = steve.packets::<CameraInstructionPacket>(since);
@@ -299,9 +313,11 @@ async fn sees_from(client: &Client, since: Moment, x: f32, y: f32) -> Result<()>
     client
         .packet(since, &format!("they see from {x} {y}"), |it: &CameraInstructionPacket| {
             let set = it.set_instruction.as_ref();
-            let is_there = |at: &Vector3f| (at.x - x).abs() < 0.05 && (at.y - y).abs() < 0.05 && (at.z - 4.5).abs() < 0.05;
+            let is_there =
+                |at: &Vector3f| (at.x - x).abs() < 0.05 && (at.y - y).abs() < 0.05 && (at.z - 4.5).abs() < 0.05;
             // Down and to the west, as the cow
-            let is_turned = set.and_then(|it| it.rot).is_some_and(|it| (it.x - 20.0).abs() < 2.0 && (it.y - 90.0).abs() < 2.0);
+            let is_turned =
+                set.and_then(|it| it.rot).is_some_and(|it| (it.x - 20.0).abs() < 2.0 && (it.y - 90.0).abs() < 2.0);
             is_turned && set.and_then(|it| it.pos.as_ref()).is_some_and(is_there)
         })
         .await
@@ -321,11 +337,9 @@ pub async fn interaction(live: &Live) -> Result<()> {
         let id = {
             let state = steve.state();
             let (id, seen) = state.entities.iter().find(|(_, it)| it.player.is_none()).context("it is gone")?;
-            let size = [entity_data_id::WIDTH, entity_data_id::HEIGHT].map(|id| seen.metadata.entries.get(&id).cloned());
-            ensure!(
-                size == [1.0, 2.0].map(|it| Some(EntityDataValue::Float(it))),
-                "it has the size {size:?}"
-            );
+            let size =
+                [entity_data_id::WIDTH, entity_data_id::HEIGHT].map(|id| seen.metadata.entries.get(&id).cloned());
+            ensure!(size == [1.0, 2.0].map(|it| Some(EntityDataValue::Float(it))), "it has the size {size:?}");
             *id
         };
         let since = steve.now();
@@ -341,7 +355,8 @@ pub async fn interaction(live: &Live) -> Result<()> {
         clicked_by_steve(live, "attacker").await?;
         let seen = alex.state().player("Steve").map(|it| it.unique_id).context("Alex does not see Steve")?;
         let runtime_id = alex.state().entities.iter().find(|(_, it)| it.unique_id == seen).map(|it| *it.0);
-        alex.packet(since, "the arm of Steve swings", |it: &AnimatePacket| Some(it.runtime_entity_id) == runtime_id).await?;
+        alex.packet(since, "the arm of Steve swings", |it: &AnimatePacket| Some(it.runtime_entity_id) == runtime_id)
+            .await?;
         live.command("kill @e[tag=live]").await?;
         steve.until("it is gone", |state| state.entities.values().all(|it| it.player.is_some())).await?;
     }

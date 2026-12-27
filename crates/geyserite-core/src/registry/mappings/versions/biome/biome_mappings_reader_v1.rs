@@ -127,11 +127,7 @@ fn object<'a>(node: &Node<'a>, key: &str) -> MappingResult<Option<Node<'a>>> {
 /// that only modifies the value of the dimension has no fixed result, so it is left out.
 ///
 /// Ported from: `GeyserCustomBiomeAppearance.attributeKey`
-fn attribute<T>(
-    attributes: &Node,
-    path: &str,
-    reader: impl Fn(&Value) -> ReadResult<T>,
-) -> MappingResult<Option<T>> {
+fn attribute<T>(attributes: &Node, path: &str, reader: impl Fn(&Value) -> ReadResult<T>) -> MappingResult<Option<T>> {
     let all = attributes.object()?;
     let with_namespace = format!("minecraft:{path}");
     let key = if all.contains_key(&with_namespace) { &with_namespace } else { path };
@@ -162,7 +158,11 @@ mod tests {
             biomes.insert(java.to_string(), definition);
             Ok(())
         };
-        MappingsConfigReader::load_custom_mappings_from_directory(&MappingsType::biomes(), folder.path(), &mut consumer);
+        MappingsConfigReader::load_custom_mappings_from_directory(
+            &MappingsType::biomes(),
+            folder.path(),
+            &mut consumer,
+        );
         biomes
     }
 

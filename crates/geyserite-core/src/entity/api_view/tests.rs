@@ -9,7 +9,8 @@ use geyserite_api::geyser_entity_data_types::{
 };
 use geyserite_api::{
     EntityData, EntityPropertyDescriptor, EntityPropertyValue, EventRegistrar, GeyserEntityDataType, GeyserEntityExt,
-    Hitbox, ServerAttachParrotsEvent, ServerMountEntityEvent, ServerSpawnEntityEvent, ServerUpdateEntityPassengersEvent,
+    Hitbox, ServerAttachParrotsEvent, ServerMountEntityEvent, ServerSpawnEntityEvent,
+    ServerUpdateEntityPassengersEvent,
 };
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::{
@@ -18,8 +19,8 @@ use geyserite_protocol_java::packets::clientbound::{
 use parking_lot::Mutex;
 
 use super::*;
-use crate::geyser::Geyser;
 use crate::entity::{PlayerEntity, Vec3f, PLAYER_OFFSET};
+use crate::geyser::Geyser;
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslator;
@@ -163,7 +164,8 @@ async fn hitboxes_can_be_changed_removed_and_restored() {
         };
         tag
     };
-    let hitbox = Hitbox::new(Vector3f::new(-1.0, 0.0, -1.0), Vector3f::new(1.0, 2.0, 1.0), Vector3f::new(0.0, 1.0, 0.0));
+    let hitbox =
+        Hitbox::new(Vector3f::new(-1.0, 0.0, -1.0), Vector3f::new(1.0, 2.0, 1.0), Vector3f::new(0.0, 1.0, 0.0));
     let tag = sent(Some(vec![hitbox, Hitbox::default()]));
     let nbtx::Value::List(list) = &tag["Hitboxes"] else { panic!("{tag:?}") };
     let nbtx::Value::Compound(first) = &list[0] else { panic!("{list:?}") };
@@ -211,10 +213,13 @@ async fn properties_are_sent_with_the_tick_or_at_once() {
     let error = zombie.update_property(&age, None).unwrap_err();
     assert!(error.contains("no registered properties"), "{error}");
 
-    entity.base().register_entity_properties([
-        EntityPropertyDescriptor::Int { identifier: age.clone(), default: 1, min: 0, max: 10 },
-        EntityPropertyDescriptor::Boolean { identifier: happy.clone(), default: false },
-    ].into());
+    entity.base().register_entity_properties(
+        [
+            EntityPropertyDescriptor::Int { identifier: age.clone(), default: 1, min: 0, max: 10 },
+            EntityPropertyDescriptor::Boolean { identifier: happy.clone(), default: false },
+        ]
+        .into(),
+    );
     entity.base().drain_registered_entity_properties();
     let sent = || {
         let packets = session.take_sent::<SetEntityDataPacket>();

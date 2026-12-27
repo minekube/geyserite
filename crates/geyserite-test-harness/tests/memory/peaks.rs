@@ -12,7 +12,9 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::future::join_all;
-use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, ClientboundRespawnPacket, GameMode, PlayerSpawnInfo, PositionFlags, Vec3d};
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundPlayerPositionPacket, ClientboundRespawnPacket, GameMode, PlayerSpawnInfo, PositionFlags, Vec3d,
+};
 
 use geyserite_protocol_java::crypt::ConnectionSettings;
 
@@ -160,7 +162,13 @@ async fn signal(process: u32, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, moves: &watch::Sender<i32>, traffic: &Traffic) -> Result<()> {
+pub async fn measure(
+    settings: &Settings,
+    within: Duration,
+    proxy: &Geyserite,
+    moves: &watch::Sender<i32>,
+    traffic: &Traffic,
+) -> Result<()> {
     let process = proxy.process_id()?;
     let server = match settings.distance {
         Duration::ZERO => proxy.address,
@@ -208,7 +216,9 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
     let started = watcher.begin();
     moves.send_modify(|moves| *moves += 1);
     let times = join_all(clients.iter().map(|client| async {
-        let is_new = |x: i32| x.rem_euclid(CHUNKS_BETWEEN_WORLDS) > AWAY / 2 && x.rem_euclid(CHUNKS_BETWEEN_WORLDS) < AWAY * 3 / 2;
+        let is_new = |x: i32| {
+            x.rem_euclid(CHUNKS_BETWEEN_WORLDS) > AWAY / 2 && x.rem_euclid(CHUNKS_BETWEEN_WORLDS) < AWAY * 3 / 2
+        };
         let all = |state: &ClientState| state.chunks.keys().filter(|(x, _)| is_new(*x)).count() >= CHUNKS;
         client.until_within(PATIENCE, "all chunks of the other dimension are there", all).await?;
         Ok::<_, anyhow::Error>(started.elapsed())
@@ -223,7 +233,10 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
     watcher.end(process, "all change the dimension", started, &times);
     still_there(&clients);
     if let Some(holders) = holders {
-        println!("  {} times a connection that held back a message had to leave", holders.ended.load(Ordering::Relaxed));
+        println!(
+            "  {} times a connection that held back a message had to leave",
+            holders.ended.load(Ordering::Relaxed)
+        );
     }
 
     let started = watcher.begin();

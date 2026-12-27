@@ -46,11 +46,27 @@ fn passenger_height(passenger: Cx, mount: Cx) -> f32 {
         T::Skeleton | T::Stray | T::WitherSkeleton => -0.6,
         T::ArmorStand => {
             let is_marker = passenger.class().find().is_some_and(ArmorStandEntity::is_marker);
-            if is_marker { 0.0 } else { 0.1 }
+            if is_marker {
+                0.0
+            } else {
+                0.1
+            }
         }
         T::Endermite | T::Silverfish => 0.1,
-        T::Piglin | T::PiglinBrute | T::ZombifiedPiglin => if is_baby { -0.05 } else { -0.45 },
-        T::Drowned | T::Husk | T::ZombieVillager | T::Zombie => if is_baby { 0.0 } else { -0.45 },
+        T::Piglin | T::PiglinBrute | T::ZombifiedPiglin => {
+            if is_baby {
+                -0.05
+            } else {
+                -0.45
+            }
+        }
+        T::Drowned | T::Husk | T::ZombieVillager | T::Zombie => {
+            if is_baby {
+                0.0
+            } else {
+                -0.45
+            }
+        }
         T::Evoker | T::Illusioner | T::Pillager | T::Ravager | T::Vindicator | T::Witch => -0.45,
         T::Player => -0.35,
         T::Shulker if mount.class().is::<BoatEntity>() || mount.java_type() == T::Minecart => {
@@ -142,24 +158,12 @@ fn lock_rotation(passenger: &dyn Entity, is_locked: bool) {
     let base = passenger.base();
     let (lock, degrees, offset) = if is_locked { (1, 90.0, -90.0) } else { (0, 0.0, 0.0) };
     base.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(lock));
-    base.set_entity_data(
-        entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES,
-        EntityDataValue::Float(degrees),
-    );
+    base.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(degrees));
     base.set_entity_data(entity_data_id::SEAT_HAS_ROTATION, EntityDataValue::Byte(lock));
-    base.set_entity_data(
-        entity_data_id::SEAT_ROTATION_OFFSET_DEGREES,
-        EntityDataValue::Float(offset),
-    );
+    base.set_entity_data(entity_data_id::SEAT_ROTATION_OFFSET_DEGREES, EntityDataValue::Float(offset));
 }
 
-pub fn sit_down(
-    session: &GeyserSession,
-    passenger: &dyn Entity,
-    mount: &dyn Entity,
-    index: usize,
-    passengers: usize,
-) {
+pub fn sit_down(session: &GeyserSession, passenger: &dyn Entity, mount: &dyn Entity, index: usize, passengers: usize) {
     let cx = Cx::new(session, passenger);
     lock_rotation(passenger, mount.class().is::<BoatEntity>());
     set_seat(cx, mount, index, passengers);
@@ -247,8 +251,7 @@ mod tests {
             (x, y, z): (f32, f32, f32),
         ) {
             sit_down(&self.session, passenger, mount, index, passengers);
-            let seat = passenger.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET]
-                .clone();
+            let seat = passenger.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET].clone();
             let EntityDataValue::Vector3f(seat_x, seat_y, seat_z) = seat else {
                 panic!("{seat:?}");
             };

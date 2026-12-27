@@ -23,7 +23,11 @@ pub struct OperatorAction {
 impl OperatorAction {
     /// `None` for one that is not valid, as whatever carried it still counts.
     pub(super) fn read(value: &Value) -> Option<Self> {
-        Some(Self { url: url(&value["url"])?, text: text(&value["text"])?, expires_at: whole(value, "expiresAt").ok()? })
+        Some(Self {
+            url: url(&value["url"])?,
+            text: text(&value["text"])?,
+            expires_at: whole(value, "expiresAt").ok()?,
+        })
     }
 }
 
@@ -60,7 +64,10 @@ mod tests {
     fn only_a_link_that_is_safe_to_show_counts() {
         let action = json!({"url": "https://panel.example/claim/1", "text": "Claim this server.", "expiresAt": 5});
         let read = OperatorAction::read(&action).unwrap();
-        assert_eq!((&*read.url, &*read.text, read.expires_at), ("https://panel.example/claim/1", "Claim this server.", 5));
+        assert_eq!(
+            (&*read.url, &*read.text, read.expires_at),
+            ("https://panel.example/claim/1", "Claim this server.", 5)
+        );
         assert!(!format!("{read:?}").contains("panel"));
 
         for (field, value) in [

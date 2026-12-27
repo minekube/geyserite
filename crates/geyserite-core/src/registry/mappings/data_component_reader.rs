@@ -23,8 +23,8 @@ use geyserite_api::{add_component, CustomItemDefinitionBuilder, Holders, Identif
 use serde_json::Value;
 
 use super::util::node_reader::{
-    boolean, bounded_float, bounded_int, float, identifier, is_primitive, non_negative_double,
-    non_negative_int, one_of, positive_double, positive_int, tag, MappingResult, Node, ReadResult,
+    boolean, bounded_float, bounded_int, float, identifier, is_primitive, non_negative_double, non_negative_int,
+    one_of, positive_double, positive_int, tag, MappingResult, Node, ReadResult,
 };
 use crate::item::custom_v2::GeyserCustomItemDefinitionBuilder;
 
@@ -58,8 +58,8 @@ pub fn read_data_component(
 ) -> MappingResult<()> {
     const TASK: &str = "reading data components";
     if let Some(removed) = key.strip_prefix('!') {
-        let removed = Identifier::parse(removed)
-            .map_err(|error| definition.error(TASK, &format!("{error} ({key})")))?;
+        let removed =
+            Identifier::parse(removed).map_err(|error| definition.error(TASK, &format!("{error} ({key})")))?;
         return builder.remove_component(removed).map_err(|error| definition.error(TASK, &error));
     }
     let node = definition.inside(value, format!("component {key}"));
@@ -128,31 +128,24 @@ pub fn read_data_component(
             add_component(builder, &java::enchantment_glint_override(), value)
         }
         "minecraft:attack_range" => {
-            let reach = |key, default| {
-                Ok(node.optional(key, bounded_float(0.0, 64.0))?.unwrap_or(default))
-            };
+            let reach = |key, default| Ok(node.optional(key, bounded_float(0.0, 64.0))?.unwrap_or(default));
             let range = java::JavaAttackRange {
                 min_reach: reach("min_reach", 0.0)?,
                 max_reach: reach("max_reach", 3.0)?,
                 min_creative_reach: reach("min_creative_reach", 0.0)?,
                 max_creative_reach: reach("max_creative_reach", 5.0)?,
-                hitbox_margin: node
-                    .optional("hitbox_margin", bounded_float(0.0, 1.0))?
-                    .unwrap_or(0.3),
+                hitbox_margin: node.optional("hitbox_margin", bounded_float(0.0, 1.0))?.unwrap_or(0.3),
             };
             add_component(builder, &java::attack_range(), range)
         }
         "minecraft:kinetic_weapon" => {
             let delay_ticks = node.optional("delay_ticks", non_negative_int)?.unwrap_or(0);
             let conditions = node.object()?.get("dismount_conditions");
-            let dismount_conditions =
-                conditions.map(|value| read_kinetic_condition(&node.with(value))).transpose()?;
+            let dismount_conditions = conditions.map(|value| read_kinetic_condition(&node.with(value))).transpose()?;
             let weapon = java::JavaKineticWeapon { delay_ticks, dismount_conditions };
             add_component(builder, &java::kinetic_weapon(), weapon)
         }
-        "minecraft:piercing_weapon" => {
-            add_component(builder, &java::piercing_weapon(), java::JavaPiercingWeapon)
-        }
+        "minecraft:piercing_weapon" => add_component(builder, &java::piercing_weapon(), java::JavaPiercingWeapon),
         "minecraft:swing_animation" | "minecraft:attack_animation" => {
             let duration = node.optional("duration", positive_int)?.unwrap_or(6);
             #[expect(deprecated, reason = "it still has to work")]
@@ -196,8 +189,7 @@ fn read_holders(node: &Node) -> MappingResult<Holders> {
         return Ok(Holders::of(item));
     }
     if let Ok(Some(items)) = node.optional_array("items", identifier) {
-        return Holders::of_many(items)
-            .map_err(|error| node.error("reading key \"items\"", &error.to_string()));
+        return Holders::of_many(items).map_err(|error| node.error("reading key \"items\"", &error.to_string()));
     }
     node.required("items", tag).map(Holders::of_tag)
 }

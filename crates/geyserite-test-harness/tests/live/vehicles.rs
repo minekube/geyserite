@@ -57,7 +57,9 @@ pub async fn boat_breaks(live: &Live) -> Result<()> {
             alex.click_entity(boat, EntityClick::Attack).await?;
             tokio::time::sleep(Duration::from_millis(600)).await;
         }
-        steve.until(&format!("the boat {round} is gone"), |state| state.entities_of("minecraft:boat").next().is_none()).await?;
+        steve
+            .until(&format!("the boat {round} is gone"), |state| state.entities_of("minecraft:boat").next().is_none())
+            .await?;
         ensure!(steve.state().vehicle.is_none(), "they still sit in a boat that is gone");
         walks_again(live, &steve).await?;
         // Whoever stands there may have taken it
@@ -85,7 +87,11 @@ pub async fn minecart(live: &Live) -> Result<()> {
     const X: i32 = 6400;
     let steve = arrive(live, X).await?;
     live.command(&format!("fill {0} {1} 0 {0} {1} 40 minecraft:redstone_block", X + 2, GROUND - 1)).await?;
-    live.command(&format!("fill {0} {GROUND} 0 {0} {GROUND} 40 minecraft:powered_rail[shape=north_south,powered=true]", X + 2)).await?;
+    live.command(&format!(
+        "fill {0} {GROUND} 0 {0} {GROUND} 40 minecraft:powered_rail[shape=north_south,powered=true]",
+        X + 2
+    ))
+    .await?;
     summon(live, "minecart", X + 2, "").await?;
     ride(live, &steve, "minecraft:minecart").await?;
     steve.look(0.0, 0.0);
@@ -125,7 +131,11 @@ pub async fn on_a_vehicle(live: &Live) -> Result<()> {
 
     live.command("kill @e[type=minecart,tag=live]").await?;
     steve.until("the minecart is gone", |state| state.entities_of("minecraft:minecart").next().is_none()).await?;
-    steve.until("the horse is where the minecart was", |state| state.entities_of("minecraft:horse").any(|it| near(it, X + 8))).await?;
+    steve
+        .until("the horse is where the minecart was", |state| {
+            state.entities_of("minecraft:horse").any(|it| near(it, X + 8))
+        })
+        .await?;
     steer(live, &steve, "minecraft:horse", 40, 3.0).await?;
     get_off(live, &steve).await?;
     steve.leave().await;
@@ -154,7 +164,9 @@ pub async fn teleports(live: &Live) -> Result<()> {
         live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 0.5", X + 10 + 20 * i)).await?;
         steve
             .until("the horse is teleported", |state| {
-                state.entities_of("minecraft:horse").any(|it| (it.position.x - (X + 10 + 20 * i) as f32 - 0.5).abs() < 1.0)
+                state
+                    .entities_of("minecraft:horse")
+                    .any(|it| (it.position.x - (X + 10 + 20 * i) as f32 - 0.5).abs() < 1.0)
             })
             .await?;
     }
@@ -257,9 +269,8 @@ pub async fn camel(live: &Live) -> Result<()> {
 
 /// Lets a vehicle dash, once more while it still has to wait, and again afterwards.
 async fn dashes(live: &Live, client: &Client, entity: &str, ticks: u32) -> Result<()> {
-    let has_cooldown = |state: &ClientState| {
-        state.entities_of(entity).any(|it| it.metadata.has_flag(EntityFlag::HasDashCooldown))
-    };
+    let has_cooldown =
+        |state: &ClientState| state.entities_of(entity).any(|it| it.metadata.has_flag(EntityFlag::HasDashCooldown));
     let first = dash(live, client, ticks).await?;
     ensure!(first > 3.0, "it only dashed {first} blocks");
     ensure!(has_cooldown(&client.state()), "the client does not know that it can not dash again yet");
@@ -383,7 +394,9 @@ async fn leave_vehicle(client: &Client) -> Result<()> {
     };
     // The proxy sneaks for one tick, as Java Geyser does. A busy server can miss that, so they try again.
     for _ in 0..3 {
-        client.send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }).await?;
+        client
+            .send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None })
+            .await?;
         if client.until_within(Duration::from_secs(2), "they get off", |state| state.vehicle.is_none()).await.is_ok() {
             return Ok(());
         }

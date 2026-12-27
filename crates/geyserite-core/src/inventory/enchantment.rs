@@ -244,14 +244,8 @@ mod tests {
 
     #[test]
     fn test_from_id() {
-        assert_eq!(
-            BedrockEnchantment::from_id(0),
-            Some(BedrockEnchantment::Protection)
-        );
-        assert_eq!(
-            BedrockEnchantment::from_id(9),
-            Some(BedrockEnchantment::Sharpness)
-        );
+        assert_eq!(BedrockEnchantment::from_id(0), Some(BedrockEnchantment::Protection));
+        assert_eq!(BedrockEnchantment::from_id(9), Some(BedrockEnchantment::Sharpness));
         assert_eq!(BedrockEnchantment::from_id(42), None);
     }
 
@@ -261,13 +255,7 @@ mod tests {
             BedrockEnchantment::from_java_identifier("minecraft:sharpness"),
             Some(BedrockEnchantment::Sharpness)
         );
-        assert_eq!(
-            BedrockEnchantment::from_java_identifier("minecraft:mending"),
-            Some(BedrockEnchantment::Mending)
-        );
-        assert_eq!(
-            BedrockEnchantment::from_java_identifier("minecraft:unknown"),
-            None
-        );
+        assert_eq!(BedrockEnchantment::from_java_identifier("minecraft:mending"), Some(BedrockEnchantment::Mending));
+        assert_eq!(BedrockEnchantment::from_java_identifier("minecraft:unknown"), None);
     }
 }

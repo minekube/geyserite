@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
-    InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
-    UpdateEquipPacket,
+    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket,
+    EntityEventType, InventoryTransactionPacket, InventoryTransactionType, ItemData, MobEquipmentPacket,
+    RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket, UpdateEquipPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
 use geyserite_protocol_java::data::component::{
@@ -33,8 +33,8 @@ use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
     BedrockInteractTranslator, InteractAction, ServerboundInteractPacket,
 };
-use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 use crate::translator::protocol::bedrock::inventory_transaction::BedrockInventoryTransactionTranslator;
+use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 use crate::translator::protocol::java::entity_event::JavaEntityEventTranslator;
 use crate::translator::protocol::java::entity_position_sync::JavaEntityPositionSyncTranslator;
 use crate::translator::protocol::java::inventory::mount_screen_open::JavaMountScreenOpenTranslator;
@@ -121,11 +121,8 @@ async fn villagers_wear_the_clothes_of_their_profession() {
         spawn(&session, id, entity_type);
         set_data(&session, id, index, villager_data(TOOLSMITH, 3));
         let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
-        let toolsmith = [
-            (entity_data_id::VARIANT, 10),
-            (entity_data_id::MARK_VARIANT, 6),
-            (entity_data_id::TRADE_TIER, 2),
-        ];
+        let toolsmith =
+            [(entity_data_id::VARIANT, 10), (entity_data_id::MARK_VARIANT, 6), (entity_data_id::TRADE_TIER, 2)];
         for (id, value) in toolsmith {
             assert_eq!(sent.get(id), Some(&EntityDataValue::Int(value)));
         }
@@ -209,8 +206,14 @@ fn move_to(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64)) {
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type
     let others = [
-        EntityType::Player, EntityType::ItemFrame, EntityType::GlowItemFrame, EntityType::Painting,
-        EntityType::FishingBobber, EntityType::Item, EntityType::Mannequin, EntityType::Marker,
+        EntityType::Player,
+        EntityType::ItemFrame,
+        EntityType::GlowItemFrame,
+        EntityType::Painting,
+        EntityType::FishingBobber,
+        EntityType::Item,
+        EntityType::Mannequin,
+        EntityType::Marker,
     ];
     let session = session().await;
     for definition in ENTITY_DEFINITIONS.values() {
@@ -305,7 +308,10 @@ async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
     let set = |identifier: &str, count: i32| {
         let stack = ItemStackJava { count, ..item(&session, identifier) };
         set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
-        let spawned = session.take_sent::<AddItemEntityPacket>().into_iter().map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
+        let spawned = session
+            .take_sent::<AddItemEntityPacket>()
+            .into_iter()
+            .map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
         let sizes = session.take_sent::<EntityEventPacket>().into_iter().map(|it| (it.event_type, it.data));
         (spawned.collect::<Vec<_>>(), sizes.collect::<Vec<_>>(), session.take_sent::<RemoveEntityPacket>().len())
     };
@@ -342,7 +348,8 @@ async fn an_item_frame_is_a_block_with_the_item_in_it() {
         assert_eq!(packet.block_position, position);
         Some(compound(nbtx::from_net_bytes(&mut packet.data.as_slice()).unwrap()))
     };
-    let blocks = || session.take_sent::<UpdateBlockPacket>().iter().map(|it| it.definition_runtime_id).collect::<Vec<_>>();
+    let blocks =
+        || session.take_sent::<UpdateBlockPacket>().iter().map(|it| it.definition_runtime_id).collect::<Vec<_>>();
     let block_of = |facing| session.block_mappings().unwrap().item_frame(false, facing).unwrap();
 
     spawn_with(&session, 5, EntityType::ItemFrame as i32, ObjectData::Direction(Direction::Up));
@@ -436,7 +443,8 @@ async fn a_baby_zoglin_is_as_high_as_it_looks() {
     let zoglin = spawn(&session, 5, EntityType::Zoglin as i32);
     let splash = || {
         session.take_sent::<LevelEventPacket>();
-        JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: VILLAGER_SWEAT });
+        JavaEntityEventTranslator
+            .translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: VILLAGER_SWEAT });
         session.take_sent::<LevelEventPacket>()[0].position.y
     };
     let height = zoglin.definition().height;
@@ -569,7 +577,10 @@ async fn an_entity_without_a_name_has_no_name_data() {
     // As for players, whose name is known without it
     pig.base().set_nametag("Pig".to_string());
     assert_eq!(name(), None);
-    pig.set_custom_name(Some("Porky".to_string()), &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()));
+    pig.set_custom_name(
+        Some("Porky".to_string()),
+        &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()),
+    );
     assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
 }
 
@@ -578,8 +589,7 @@ async fn the_heart_of_a_warden_gets_faster_with_its_anger() {
     const ANGER: u8 = 16;
     let session = session().await;
     let warden = spawn(&session, 5, EntityType::Warden as i32);
-    let interval =
-        || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
+    let interval = || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
     assert_eq!(interval(), Some(EntityDataValue::Int(0)));
     set_data(&session, 5, ANGER, EntityMetadataValue::Int(80));
     assert_eq!(interval(), Some(EntityDataValue::Int(10)));
@@ -604,7 +614,12 @@ async fn text_displays_have_limits() {
         displays.push(spawn(&session, id, EntityType::TextDisplay as i32));
         set_data(&session, id, 24, EntityMetadataValue::Int(10_000));
         session.take_sent::<DebugDrawerPacket>();
-        set_data(&session, id, 23, EntityMetadataValue::Component(if id == 5 { picture.clone() } else { text.clone() }));
+        set_data(
+            &session,
+            id,
+            23,
+            EntityMetadataValue::Component(if id == 5 { picture.clone() } else { text.clone() }),
+        );
         sizes.push(shown_text(&session));
     }
     // A color and a character for each pixel, and the line breaks
@@ -734,7 +749,12 @@ async fn mobs_walk_in_steps_and_fly_off_at_once() {
     let cow = spawn(&session, 5, EntityType::Cow as i32);
     let go_to = |x: f64| {
         let packet = ClientboundEntityPositionSyncPacket {
-            id: 5, position: SyncedPosition::End([x, 64.0, 1.0]), yaw: 0.0, pitch: 0.0, head_yaw: 0.0, on_ground: true,
+            id: 5,
+            position: SyncedPosition::End([x, 64.0, 1.0]),
+            yaw: 0.0,
+            pitch: 0.0,
+            head_yaw: 0.0,
+            on_ground: true,
         };
         JavaEntityPositionSyncTranslator.translate(&session, packet);
     };
@@ -762,8 +782,11 @@ async fn since_26_40_only_projectiles_are_there_at_once() {
     session.player_entity().set_position(&session, Vec3f::new(1.0, 64.0, 1.0));
     for (id, version) in [(5, 1001), (10, 2168)] {
         session.upstream().write().set_protocol_version(version);
-        let snaps = |packet: MoveEntityDeltaPacket| packet.force_move || packet.has_flag(MoveEntityDeltaFlag::Teleporting);
-        for (index, kind, has_field) in [(0, EntityType::Cow, false), (1, EntityType::Minecart, false), (2, EntityType::Arrow, true)] {
+        let snaps =
+            |packet: MoveEntityDeltaPacket| packet.force_move || packet.has_flag(MoveEntityDeltaFlag::Teleporting);
+        for (index, kind, has_field) in
+            [(0, EntityType::Cow, false), (1, EntityType::Minecart, false), (2, EntityType::Arrow, true)]
+        {
             let entity = spawn(&session, id + index, kind as i32);
             let cx = Cx::new(&session, entity.as_ref());
             session.take_sent::<MoveEntityDeltaPacket>();
@@ -821,8 +844,8 @@ async fn the_inventory_of_a_mount_has_room_for_its_chest() {
 
 #[tokio::test]
 async fn the_player_is_heard_at_the_target_of_a_teleport() {
-    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
     use crate::session::cache::{TeleportCache, TeleportType};
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
 
     const SADDLE_BREAK: i8 = 68;
     let session = session().await;
@@ -836,7 +859,13 @@ async fn the_player_is_heard_at_the_target_of_a_teleport() {
     let at = |x| Vec3f::new(x, 64.0, 3.0).up(player.offset()).into();
     assert_eq!(heard_at(), at(1.0));
     session.set_unconfirmed_teleport(Some(TeleportCache::new(
-        &session, Vec3f::new(5.0, 64.0, 3.0), Vec3f::zero(), 0.0, 0.0, 1, TeleportType::KeepVelocity,
+        &session,
+        Vec3f::new(5.0, 64.0, 3.0),
+        Vec3f::zero(),
+        0.0,
+        0.0,
+        1,
+        TeleportType::KeepVelocity,
     )));
     assert_eq!(heard_at(), at(5.0));
 }

@@ -9,7 +9,9 @@ use bytes::{BufMut, Bytes, BytesMut};
 use super::inventory_transaction::{read_legacy_request, write_legacy_request, Actions, ItemUseSince};
 use super::{InventoryActionData, ItemStackRequest, ItemUse, LegacySetItemSlotData, PlayerActionType};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{check_len, read_big_flags, read_entries, write_big_flags, Codec, Own, TwiceOpt, VarInt, VarLong, VarUint, WireInt};
+use crate::wire::{
+    check_len, read_big_flags, read_entries, write_big_flags, Codec, Own, TwiceOpt, VarInt, VarLong, VarUint, WireInt,
+};
 
 wire_enum! {
     pub enum PlayerAuthInputData {
@@ -117,7 +119,6 @@ wire_enum! {
     }
 }
 
-
 /// The number of input flags
 const FLAGS: usize = PlayerAuthInputData::SwapOffhand as usize + 1;
 
@@ -154,7 +155,11 @@ impl PlayerBlockActionData {
     /// Before 2168 only these actions have a position
     fn has_position(&self, version: i32) -> bool {
         use PlayerActionType::*;
-        version >= 2168 || matches!(self.action, StartBreak | AbortBreak | ContinueBreak | BlockPredictDestroy | BlockContinueDestroy)
+        version >= 2168
+            || matches!(
+                self.action,
+                StartBreak | AbortBreak | ContinueBreak | BlockPredictDestroy | BlockContinueDestroy
+            )
     }
 }
 
@@ -212,12 +217,20 @@ struct BlockActions;
 impl Codec<Vec<PlayerBlockActionData>> for BlockActions {
     fn write(actions: &Vec<PlayerBlockActionData>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         let len = actions.len() as u32;
-        if version >= 2168 { buf.write_unsigned_var_int(len) } else { buf.write_var_int(len as i32) }
+        if version >= 2168 {
+            buf.write_unsigned_var_int(len)
+        } else {
+            buf.write_var_int(len as i32)
+        }
         actions.iter().try_for_each(|action| action.write(buf, version))
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Vec<PlayerBlockActionData>> {
-        let len = if version >= 2168 { check_len(buf.read_unsigned_var_int()? as usize, 100)? } else { check_len(buf.read_var_int()? as usize, 32)? };
+        let len = if version >= 2168 {
+            check_len(buf.read_unsigned_var_int()? as usize, 100)?
+        } else {
+            check_len(buf.read_var_int()? as usize, 32)?
+        };
         read_entries(buf, len, |buf| Wire::read(buf, version))
     }
 }
@@ -313,12 +326,23 @@ impl super::VersionedPacket for PlayerAuthInputPacket {
         buf.write_unsigned_var_long(self.tick);
         self.delta.write(buf, version)?;
 
-        let missing = |part| ProtocolError::SerializeError(format!("The flag says that there is a {part}, but there is none"));
-        let item_use = self.has_flag(PerformItemInteraction).then(|| self.item_use_transaction.as_ref().ok_or_else(|| missing("transaction"))).transpose()?;
+        let missing =
+            |part| ProtocolError::SerializeError(format!("The flag says that there is a {part}, but there is none"));
+        let item_use = self
+            .has_flag(PerformItemInteraction)
+            .then(|| self.item_use_transaction.as_ref().ok_or_else(|| missing("transaction")))
+            .transpose()?;
         write_part::<Own, _>(item_use, buf, version)?;
-        let request = self.has_flag(PerformItemStackRequest).then(|| self.item_stack_request.as_ref().ok_or_else(|| missing("request"))).transpose()?;
+        let request = self
+            .has_flag(PerformItemStackRequest)
+            .then(|| self.item_stack_request.as_ref().ok_or_else(|| missing("request")))
+            .transpose()?;
         write_part::<Own, _>(request, buf, version)?;
-        write_part::<BlockActions, _>(self.has_flag(PerformBlockActions).then_some(&self.player_actions), buf, version)?;
+        write_part::<BlockActions, _>(
+            self.has_flag(PerformBlockActions).then_some(&self.player_actions),
+            buf,
+            version,
+        )?;
         let in_vehicle = self.has_flag(InClientPredictedInVehicle);
         write_part::<Own, _>(in_vehicle.then_some(&self.vehicle_rotation), buf, version)?;
         write_part::<VarLong, _>(in_vehicle.then_some(&self.predicted_vehicle), buf, version)?;
@@ -331,20 +355,23 @@ impl super::VersionedPacket for PlayerAuthInputPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
         use PlayerAuthInputData::*;
         let (pitch, yaw) = Wire::read(buf, version)?;
-        let mut packet = Self { position: Wire::read(buf, version)?, motion: Wire::read(buf, version)?, ..Self::default() };
+        let mut packet =
+            Self { position: Wire::read(buf, version)?, motion: Wire::read(buf, version)?, ..Self::default() };
         packet.rotation = (pitch, yaw, buf.read_float_le()?);
         if !(2168..2193).contains(&version) || buf.read_bool()? {
             packet.input_data = InputFlags::read(buf, version)?;
         }
         packet.input_mode = VarUint::read(buf, version)?;
         packet.play_mode = VarUint::read(buf, version)?;
-        packet.input_interaction_model = if version >= 2168 { VarInt::read(buf, version)? } else { VarUint::read(buf, version)? };
+        packet.input_interaction_model =
+            if version >= 2168 { VarInt::read(buf, version)? } else { VarUint::read(buf, version)? };
         packet.interact_rotation = Wire::read(buf, version)?;
         packet.tick = buf.read_unsigned_var_long()?;
         packet.delta = Wire::read(buf, version)?;
         packet.item_use_transaction = read_part::<Own, _>(packet.has_flag(PerformItemInteraction), buf, version)?;
         packet.item_stack_request = read_part::<Own, _>(packet.has_flag(PerformItemStackRequest), buf, version)?;
-        packet.player_actions = read_part::<BlockActions, _>(packet.has_flag(PerformBlockActions), buf, version)?.unwrap_or_default();
+        packet.player_actions =
+            read_part::<BlockActions, _>(packet.has_flag(PerformBlockActions), buf, version)?.unwrap_or_default();
         let in_vehicle = packet.has_flag(InClientPredictedInVehicle);
         packet.vehicle_rotation = read_part::<Own, _>(in_vehicle, buf, version)?.unwrap_or_default();
         packet.predicted_vehicle = read_part::<VarLong, _>(in_vehicle, buf, version)?.unwrap_or_default();
@@ -428,7 +455,13 @@ mod tests {
     fn busy_player() -> PlayerAuthInputPacket {
         use PlayerAuthInputData::*;
         PlayerAuthInputPacket {
-            input_data: BTreeSet::from([PerformItemInteraction, PerformItemStackRequest, PerformBlockActions, InClientPredictedInVehicle, SneakCurrentRaw]),
+            input_data: BTreeSet::from([
+                PerformItemInteraction,
+                PerformItemStackRequest,
+                PerformBlockActions,
+                InClientPredictedInVehicle,
+                SneakCurrentRaw,
+            ]),
             item_use_transaction: Some(ItemUseTransaction {
                 legacy_request_id: -4,
                 legacy_slots: vec![LegacySetItemSlotData { container_id: 28, slots: vec![3, 4] }],
@@ -447,7 +480,11 @@ mod tests {
                 },
             }),
             item_stack_request: Some(ItemStackRequest::new(-3, Vec::new())),
-            player_actions: vec![PlayerBlockActionData { action: PlayerActionType::StopBreak, block_position: (10, 20, -30), face: 1 }],
+            player_actions: vec![PlayerBlockActionData {
+                action: PlayerActionType::StopBreak,
+                block_position: (10, 20, -30),
+                face: 1,
+            }],
             vehicle_rotation: (1.0, 2.0),
             predicted_vehicle: -99,
             raw_move_vector: (0.25, 0.75),
@@ -467,13 +504,19 @@ mod tests {
             let transaction = decoded.item_use_transaction.unwrap();
             assert_eq!(transaction.legacy_slots[0].slots, [3, 4]);
             let item_use = transaction.item_use;
-            assert_eq!((item_use.block_position.y, item_use.item_in_hand.net_id, item_use.block_runtime_id), (61, 11, 900));
+            assert_eq!(
+                (item_use.block_position.y, item_use.item_in_hand.net_id, item_use.block_runtime_id),
+                (61, 11, 900)
+            );
             assert_eq!(item_use.client_cooldown_state, if version >= 944 { 7 } else { 0 });
             assert_eq!(item_use.hand, if version >= 2193 { HandSlot::OffHand } else { HandSlot::MainHand });
             assert_eq!(decoded.item_stack_request.unwrap().request_id, -3);
             // Before 2168 this action has no position
             assert_eq!(decoded.player_actions[0].action, PlayerActionType::StopBreak);
-            assert_eq!(decoded.player_actions[0].block_position, if version >= 2168 { (10, 20, -30) } else { (0, 0, 0) });
+            assert_eq!(
+                decoded.player_actions[0].block_position,
+                if version >= 2168 { (10, 20, -30) } else { (0, 0, 0) }
+            );
             assert_eq!((decoded.vehicle_rotation, decoded.predicted_vehicle), ((1.0, 2.0), -99));
             assert_eq!(decoded.raw_move_vector, (0.25, 0.75));
         }

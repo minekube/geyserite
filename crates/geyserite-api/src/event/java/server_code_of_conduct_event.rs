@@ -34,11 +34,7 @@ impl ServerCodeOfConductEvent {
     /// * `connection` - The Geyser connection
     /// * `code_of_conduct` - The code of conduct sent by the server
     pub fn new(connection: Box<dyn GeyserConnection>, code_of_conduct: String) -> Self {
-        Self {
-            connection_event: ConnectionEvent::new(connection),
-            code_of_conduct,
-            has_accepted: false,
-        }
+        Self { connection_event: ConnectionEvent::new(connection), code_of_conduct, has_accepted: false }
     }
 
     /// Gets the code of conduct sent by the server
@@ -86,10 +82,7 @@ mod tests {
 
     #[test]
     fn test_default_has_accepted() {
-        let event = ServerCodeOfConductEvent::new(
-            Box::new(MockConnection),
-            "Test code of conduct".to_string(),
-        );
+        let event = ServerCodeOfConductEvent::new(Box::new(MockConnection), "Test code of conduct".to_string());
 
         // By default, has_accepted should be false
         assert!(!event.accepted());
@@ -98,10 +91,7 @@ mod tests {
 
     #[test]
     fn test_accept() {
-        let mut event = ServerCodeOfConductEvent::new(
-            Box::new(MockConnection),
-            "Test code of conduct".to_string(),
-        );
+        let mut event = ServerCodeOfConductEvent::new(Box::new(MockConnection), "Test code of conduct".to_string());
 
         event.accept();
         assert!(event.accepted());

@@ -381,7 +381,8 @@ mod tests {
 
         let ticket = connection.nethernet_ticket().unwrap().clone();
         let events = arrivals.host.take_events(MAX_EVENTS);
-        let told: Vec<_> = events.iter().map(|event| (&event.ticket, event.stage, event.reason, event.remote)).collect();
+        let told: Vec<_> =
+            events.iter().map(|event| (&event.ticket, event.stage, event.reason, event.remote)).collect();
         assert_eq!(
             told,
             [

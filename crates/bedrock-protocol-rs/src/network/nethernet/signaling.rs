@@ -94,7 +94,8 @@ impl ResponseHeaders {
                 return Err(format!("Signaling sets the {name} header itself"));
             }
             let header = HeaderName::try_from(name).map_err(|_| format!("\"{name}\" is not a header name"))?;
-            let value = HeaderValue::try_from(value).map_err(|_| format!("The value of the {name} header is invalid"))?;
+            let value =
+                HeaderValue::try_from(value).map_err(|_| format!("The value of the {name} header is invalid"))?;
             read.append(header, value);
         }
         Ok(Self(read))
@@ -288,7 +289,12 @@ impl Signaling {
         })
     }
 
-    async fn respond(&self, request: Request<Incoming>, client: &Client, from: SourcedAddress) -> Response<Full<Bytes>> {
+    async fn respond(
+        &self,
+        request: Request<Incoming>,
+        client: &Client,
+        from: SourcedAddress,
+    ) -> Response<Full<Bytes>> {
         if self.settings.https.is_some() && !client.encrypted {
             // Joining over plain HTTP would show the client a warning about the server's identity
             let mut response = refusal(StatusCode::UPGRADE_REQUIRED);
@@ -314,9 +320,8 @@ impl Signaling {
 
         // Behind a proxy this names the proxy
         let host = request.headers().get(HOST).filter(|_| !self.is_proxy(client.peer.ip()));
-        let typed = host
-            .and_then(|host| host.to_str().ok())
-            .and_then(|host| self.answerer.typed_endpoint(host, client.port));
+        let typed =
+            host.and_then(|host| host.to_str().ok()).and_then(|host| self.answerer.typed_endpoint(host, client.port));
         let body = Limited::new(request.into_body(), MAX_REQUEST_BODY).collect();
         let offer = match timeout(IDLE_TIMEOUT, body).await {
             Ok(Ok(body)) => String::from_utf8_lossy(&body.to_bytes()).into_owned(),

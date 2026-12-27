@@ -347,11 +347,7 @@ impl GeyserEntityDataManager {
 
     /// Updates an API override; `None` restores the most recently received
     /// server value. Only explicitly tracked metadata can be overridden.
-    pub fn update_override(
-        &self,
-        id: u32,
-        value: Option<EntityDataValue>,
-    ) -> Result<(), EntityDataManagerError> {
+    pub fn update_override(&self, id: u32, value: Option<EntityDataValue>) -> Result<(), EntityDataManagerError> {
         check_tracked(id)?;
         let mut data = self.data.write();
         match value {
@@ -374,10 +370,7 @@ impl GeyserEntityDataManager {
         Ok(self.get(id))
     }
 
-    pub fn override_value(
-        &self,
-        id: u32,
-    ) -> Result<Option<EntityDataValue>, EntityDataManagerError> {
+    pub fn override_value(&self, id: u32) -> Result<Option<EntityDataValue>, EntityDataManagerError> {
         check_tracked(id)?;
         Ok(self.data.read().overridden(id))
     }
@@ -433,8 +426,9 @@ impl GeyserEntityDataManager {
     /// Registers the complete property descriptors declared by an entity
     /// definition and seeds each current value with its Java-defined default.
     pub fn register_properties(&self, definitions: Arc<[EntityPropertyDescriptor]>) {
-        let default = |definition: &EntityPropertyDescriptor| {
-            PropertyValue { number: PropertyNumber::default_of(definition), dirty: true }
+        let default = |definition: &EntityPropertyDescriptor| PropertyValue {
+            number: PropertyNumber::default_of(definition),
+            dirty: true,
         };
         let mut data = self.data.write();
         if !definitions.is_empty() || data.rare.is_some() {
@@ -596,10 +590,9 @@ impl std::fmt::Display for EntityDataManagerError {
             Self::UnknownProperty(identifier) => {
                 write!(formatter, "entity property is not registered: {identifier}")
             }
-            Self::InvalidPropertyValue(identifier) => write!(
-                formatter,
-                "entity property value is outside its registered domain: {identifier}"
-            ),
+            Self::InvalidPropertyValue(identifier) => {
+                write!(formatter, "entity property value is outside its registered domain: {identifier}")
+            }
         }
     }
 }
@@ -614,9 +607,7 @@ mod tests {
     fn override_restores_latest_server_value() {
         let manager = GeyserEntityDataManager::new();
         manager.put(3, EntityDataValue::Byte(2));
-        manager
-            .update_override(3, Some(EntityDataValue::Byte(7)))
-            .unwrap();
+        manager.update_override(3, Some(EntityDataValue::Byte(7))).unwrap();
         manager.put(3, EntityDataValue::Byte(4));
         assert_eq!(manager.value(3).unwrap(), Some(EntityDataValue::Byte(7)));
         manager.update_override(3, None).unwrap();
@@ -633,24 +624,14 @@ mod tests {
             max: 3,
         };
         manager.register_properties([property.clone()].into());
-        manager
-            .update_property(property.identifier(), Some(EntityPropertyValue::Int(3)))
-            .unwrap();
-        assert_eq!(
-            manager.property_value(property.identifier()),
-            Some(EntityPropertyValue::Int(3))
-        );
+        manager.update_property(property.identifier(), Some(EntityPropertyValue::Int(3))).unwrap();
+        assert_eq!(manager.property_value(property.identifier()), Some(EntityPropertyValue::Int(3)));
         assert!(matches!(
             manager.update_property(property.identifier(), Some(EntityPropertyValue::Int(4))),
             Err(EntityDataManagerError::InvalidPropertyValue(_))
         ));
-        manager
-            .update_property(property.identifier(), None)
-            .unwrap();
-        assert_eq!(
-            manager.property_value(property.identifier()),
-            Some(EntityPropertyValue::Int(2))
-        );
+        manager.update_property(property.identifier(), None).unwrap();
+        assert_eq!(manager.property_value(property.identifier()), Some(EntityPropertyValue::Int(2)));
     }
 
     #[test]
@@ -664,8 +645,17 @@ mod tests {
         };
         // In no order, one of every kind and an empty text
         let values = [
-            (9, Text("name".into())), (3, Byte(1)), (7, Short(300)), (5, Long(-1)), (2, Int(8)), (6, Float(0.5)),
-            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (10, Nbt(vec![10, 0, 1, 7, 0])), (0, Text(String::new())),
+            (9, Text("name".into())),
+            (3, Byte(1)),
+            (7, Short(300)),
+            (5, Long(-1)),
+            (2, Int(8)),
+            (6, Float(0.5)),
+            (8, Vector3i(1, 2, 3)),
+            (4, Vector3f(1.0, 2.0, 3.0)),
+            (1, Nbt(vec![10, 0, 0])),
+            (10, Nbt(vec![10, 0, 1, 7, 0])),
+            (0, Text(String::new())),
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
@@ -676,7 +666,9 @@ mod tests {
         assert_eq!(changes(), []);
 
         // A value can become a large one and a small one again
-        for value in [Long(i64::MAX), Long(i32::MIN.into()), Text("new".into()), Float(-0.5), Short(-7), Byte(-7), Int(-7)] {
+        for value in
+            [Long(i64::MAX), Long(i32::MIN.into()), Text("new".into()), Float(-0.5), Short(-7), Byte(-7), Int(-7)]
+        {
             manager.put(5, value.clone());
             assert_eq!(changes(), [(5, value.clone())]);
             assert_eq!(manager.get(5), Some(value));
@@ -757,7 +749,9 @@ mod tests {
         assert!(is_same(&first, &other), "it is as it was");
 
         // What looks almost the same isn't
-        for (id, value) in [(56, Vector3f(0.0, 1.5, 0.0)), (201, Float(f32::from_bits(7))), (4, Text("A zombie".into()))] {
+        for (id, value) in
+            [(56, Vector3f(0.0, 1.5, 0.0)), (201, Float(f32::from_bits(7))), (4, Text("A zombie".into()))]
+        {
             let changed = [(); 2].map(|()| {
                 let zombie = zombie(-2);
                 zombie.put(id, value.clone());
@@ -843,18 +837,21 @@ mod tests {
     #[test]
     fn properties_keep_schema_order_and_encode_defaults_for_bedrock() {
         let manager = GeyserEntityDataManager::new();
-        manager.register_properties([
-            EntityPropertyDescriptor::Boolean {
-                identifier: Identifier::parse("test:awake").unwrap(),
-                default: true,
-            },
-            EntityPropertyDescriptor::Float {
-                identifier: Identifier::parse("test:speed").unwrap(),
-                default: 0.5,
-                min: 0.0,
-                max: 1.0,
-            },
-        ].into());
+        manager.register_properties(
+            [
+                EntityPropertyDescriptor::Boolean {
+                    identifier: Identifier::parse("test:awake").unwrap(),
+                    default: true,
+                },
+                EntityPropertyDescriptor::Float {
+                    identifier: Identifier::parse("test:speed").unwrap(),
+                    default: 0.5,
+                    min: 0.0,
+                    max: 1.0,
+                },
+            ]
+            .into(),
+        );
         let (ints, floats) = manager.drain_dirty_properties();
         assert_eq!(ints[0].index, 0);
         assert_eq!(ints[0].value, 1);

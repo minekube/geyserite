@@ -30,8 +30,8 @@ use nbtx::Value;
 
 pub use geyserite_protocol_java::data::BlockEntityType;
 
-pub use bedrock_only::{bedrock_only_tag, has_bedrock_only_tag, piston_tag};
 pub(crate) use bedrock_only::block_state_nbt;
+pub use bedrock_only::{bedrock_only_tag, has_bedrock_only_tag, piston_tag};
 pub use decorated_pot::{pot_decorations, read_decorated_pot_pattern};
 pub(crate) use double_chest::pair_position;
 pub use sign::SignBlockEntityTranslator;
@@ -110,14 +110,7 @@ struct EmptyBlockEntityTranslator;
 
 impl BlockEntityTranslator for EmptyBlockEntityTranslator {
     /// Empty in Java too
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        _: &mut Compound,
-        _: Option<&Compound>,
-        _: BlockState,
-    ) {
-    }
+    fn translate_tag(&self, _: &GeyserSession, _: &mut Compound, _: Option<&Compound>, _: BlockState) {}
 }
 
 fn translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
@@ -126,16 +119,12 @@ fn translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTra
         BlockEntityType::Beacon => &simple::BeaconBlockEntityTranslator,
         BlockEntityType::BrushableBlock => &brushable::BrushableBlockEntityTranslator,
         BlockEntityType::Campfire => &campfire::CampfireBlockEntityTranslator,
-        BlockEntityType::Chest | BlockEntityType::TrappedChest => {
-            &double_chest::DoubleChestBlockEntityTranslator
-        }
+        BlockEntityType::Chest | BlockEntityType::TrappedChest => &double_chest::DoubleChestBlockEntityTranslator,
         BlockEntityType::CommandBlock => &command_block::CommandBlockBlockEntityTranslator,
         BlockEntityType::CopperGolemStatue => &simple::CopperBlockEntityTranslator,
         BlockEntityType::DecoratedPot => &decorated_pot::DecoratedPotBlockEntityTranslator,
         BlockEntityType::EndGateway => &end_gateway::EndGatewayBlockEntityTranslator,
-        BlockEntityType::HangingSign => {
-            &SignBlockEntityTranslator { width_max: HANGING_SIGN_WIDTH_MAX }
-        }
+        BlockEntityType::HangingSign => &SignBlockEntityTranslator { width_max: HANGING_SIGN_WIDTH_MAX },
         BlockEntityType::Jigsaw => &jigsaw::JigsawBlockBlockEntityTranslator,
         BlockEntityType::MobSpawner => &spawner::SpawnerBlockEntityTranslator,
         BlockEntityType::Shelf => &shelf::ShelfBlockEntityTranslator,
@@ -190,11 +179,7 @@ pub(super) mod test_util {
     }
 
     /// The tag without its position and id
-    pub async fn translate(
-        block: &str,
-        properties: &[(&str, &str)],
-        java: Option<Compound>,
-    ) -> Compound {
+    pub async fn translate(block: &str, properties: &[(&str, &str)], java: Option<Compound>) -> Compound {
         let session = GeyserSession::for_test().await;
         translate_with(&session, block, properties, java)
     }
@@ -207,8 +192,7 @@ pub(super) mod test_util {
     ) -> Compound {
         let state = state(block, properties);
         let block_entity_type = state.block().unwrap().block_entity_type().unwrap();
-        let mut tag =
-            block_entity_tag(session, block_entity_type, (1, 2, 3), java.as_ref(), state).unwrap();
+        let mut tag = block_entity_tag(session, block_entity_type, (1, 2, 3), java.as_ref(), state).unwrap();
         for key in ["x", "y", "z", "id"] {
             tag.remove(key);
         }
@@ -226,14 +210,9 @@ mod tests {
     async fn a_block_entity_without_specialties_has_its_position_and_id() {
         let session = GeyserSession::for_test().await;
         let table = state("enchanting_table", &[]);
-        let tag =
-            block_entity_tag(&session, BlockEntityType::EnchantingTable, (1, -2, 3), None, table);
-        let expected = map([
-            ("x", Value::Int(1)),
-            ("y", Value::Int(-2)),
-            ("z", Value::Int(3)),
-            ("id", string("EnchantTable")),
-        ]);
+        let tag = block_entity_tag(&session, BlockEntityType::EnchantingTable, (1, -2, 3), None, table);
+        let expected =
+            map([("x", Value::Int(1)), ("y", Value::Int(-2)), ("z", Value::Int(3)), ("id", string("EnchantTable"))]);
         assert_eq!(tag, Some(expected));
     }
 

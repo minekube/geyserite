@@ -145,13 +145,7 @@ impl VersionedPacket for SetPlayerInventoryOptionsPacket {
         let layout = InventoryLayout::try_from(buf.read_var_int()?)?;
         let crafting_layout = InventoryLayout::try_from(buf.read_var_int()?)?;
 
-        Ok(Self {
-            left_tab,
-            right_tab,
-            filtering,
-            layout,
-            crafting_layout,
-        })
+        Ok(Self { left_tab, right_tab, filtering, layout, crafting_layout })
     }
 }
 

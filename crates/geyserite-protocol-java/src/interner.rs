@@ -34,11 +34,7 @@ impl<T: 'static> Default for Interner<T> {
 impl<T: 'static> Interner<T> {
     /// The value with this key, if somebody has it. `is_same` has to make sure, as different keys can
     /// have the same hash.
-    pub fn find<K: Hash + ?Sized>(
-        &self,
-        key: &K,
-        is_same: impl FnOnce(&T) -> bool,
-    ) -> Option<Interned<T>> {
+    pub fn find<K: Hash + ?Sized>(&self, key: &K, is_same: impl FnOnce(&T) -> bool) -> Option<Interned<T>> {
         let hash = self.hasher.hash_one(key);
         let known = self.entries.lock().get(&hash).and_then(Weak::upgrade);
         known.filter(|known| is_same(&known.value)).map(Interned)
@@ -63,12 +59,7 @@ impl<T: 'static> Interner<T> {
         self.share_by_hash(self.hasher.hash_one(&value), value, T::eq)
     }
 
-    fn share_by_hash(
-        &'static self,
-        hash: u64,
-        value: T,
-        is_same: impl FnOnce(&T, &T) -> bool,
-    ) -> Interned<T> {
+    fn share_by_hash(&'static self, hash: u64, value: T, is_same: impl FnOnce(&T, &T) -> bool) -> Interned<T> {
         let mut entries = self.entries.lock();
         let Some(known) = entries.get(&hash).and_then(Weak::upgrade) else {
             let entry = Arc::new(Entry { value, place: Some(Place { interner: self, hash }) });

@@ -12,9 +12,9 @@ use geyserite_protocol_java::codec::ReceivedPacket;
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
 use geyserite_protocol_java::packet::{read_key, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
-    ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
-    ClientboundStartConfigurationPacket, ClientboundTransferPacket,
+    ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket, ClientboundDisconnectPacket,
+    ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket, ClientboundStartConfigurationPacket,
+    ClientboundTransferPacket,
 };
 use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
 use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
@@ -117,7 +117,11 @@ async fn run_connection(session: Arc<GeyserSession>) {
     // Never `Transfer`, not even after `SessionLoginEvent::set_transferring`: Geyser does the same,
     // and a server that doesn't accept transfers would refuse the player
     let intent = HandshakeIntent::Login;
-    send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
+    send(
+        &downstream,
+        &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent),
+        Lifecycle::HandshakeQueued,
+    );
     downstream.set_state_sync(ProtocolState::Login);
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
 
@@ -131,19 +135,13 @@ async fn run_connection(session: Arc<GeyserSession>) {
     record(Lifecycle::DownstreamClosed);
 }
 
-fn send<P: MinecraftPacket + 'static>(
-    downstream: &DownstreamSession,
-    packet: &P,
-    queued: Lifecycle,
-) {
+fn send<P: MinecraftPacket + 'static>(downstream: &DownstreamSession, packet: &P, queued: Lifecycle) {
     // Fails only if the connection is gone, which reading notices as well
     record(if downstream.send(packet).is_ok() { queued } else { Lifecycle::DownstreamSendFailed });
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_server(server)
-        .await
-        .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
+    let address = resolve_server(server).await.map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
     let preamble = haproxy.then(|| proxy_protocol_header(session.address(), address));
     #[cfg_attr(not(feature = "packet-capture"), expect(unused_mut, reason = "only the capture changes it"))]
@@ -221,9 +219,7 @@ fn connected(session: &GeyserSession, server: &RemoteServer, name: &str) {
 fn tell_about_loading(session: &GeyserSession, is_english_loaded: bool) {
     if session.locale().eq_ignore_ascii_case("en_us") && !is_english_loaded {
         // Only players with this language see it
-        session.send_message(
-            "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
-        );
+        session.send_message("Loading your locale (en_us); if this isn't already downloaded, this may take some time");
     }
 }
 
@@ -246,7 +242,10 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
             Some("geyser.network.remote.authentication_type_mismatch")
         }
         Some(DisconnectCause::UnexpectedEncryption) => {
-            tracing::warn!("{}", GeyserLocale::get_locale_string_log("geyser.network.remote.floodgate_login_error_standalone"));
+            tracing::warn!(
+                "{}",
+                GeyserLocale::get_locale_string_log("geyser.network.remote.floodgate_login_error_standalone")
+            );
             Some("geyser.network.remote.floodgate_login_error")
         }
         Some(DisconnectCause::Connect(_)) => Some("geyser.network.remote.server_offline"),
@@ -262,7 +261,10 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
     ];
     tracing::info!(
         "{} ({})",
-        GeyserLocale::get_locale_string_log_args("geyser.network.remote.disconnect", &args.each_ref().map(String::as_str)),
+        GeyserLocale::get_locale_string_log_args(
+            "geyser.network.remote.disconnect",
+            &args.each_ref().map(String::as_str)
+        ),
         session.telemetry().usage(session)
     );
     if let Some(DisconnectCause::Connect(error) | DisconnectCause::Other(error)) = &cause {
@@ -355,16 +357,20 @@ async fn receive(
         // Only what waits for its turn stays compressed, and extensions want to see every packet
         let state = downstream.state_sync();
         let received = received.and_then(|packet| match packet {
-            ReceivedPacket::Compressed(_) if state == ProtocolState::Game && !session.network().has_packet_handlers() => {
+            ReceivedPacket::Compressed(_)
+                if state == ProtocolState::Game && !session.network().has_packet_handlers() =>
+            {
                 Ok(packet)
             }
             _ => packet.decompress().map(Into::into).map_err(|error| ReadError::Failed(error.to_string())),
         });
         let packet = match received {
-            Ok(ReceivedPacket::Whole(packet)) if !by_extension => match session.java_packet_received(downstream, packet) {
-                Some(packet) => packet.into(),
-                None => continue,
-            },
+            Ok(ReceivedPacket::Whole(packet)) if !by_extension => {
+                match session.java_packet_received(downstream, packet) {
+                    Some(packet) => packet.into(),
+                    None => continue,
+                }
+            }
             Ok(packet) => packet,
             Err(ReadError::Closed) => return,
             Err(error) => {
@@ -380,7 +386,9 @@ async fn receive(
                         Some(DisconnectCause::Other("The Java server doesn't answer anymore".into())),
                     ),
                     ReadError::Failed(error) => (generic_reason(&error), Some(DisconnectCause::Other(error))),
-                    ReadError::Closed | ReadError::EndOfStream => (json!({"translate": "disconnect.endOfStream"}), None),
+                    ReadError::Closed | ReadError::EndOfStream => {
+                        (json!({"translate": "disconnect.endOfStream"}), None)
+                    }
                 };
                 // What the server said last may still be waiting, like why the player has to leave
                 session.erosion().reset();
@@ -406,7 +414,9 @@ async fn receive(
                     event_loop::translate(session, name, || configuration.handle_packet(packet.id, packet.data));
                 } else {
                     let configuration = configuration.clone();
-                    translate(session, state, packet, move |packet| configuration.handle_packet(packet.id, packet.data));
+                    translate(session, state, packet, move |packet| {
+                        configuration.handle_packet(packet.id, packet.data)
+                    });
                 }
                 // The last one changes how the next packet has to be read. As in Java, Erosion can be there already,
                 // and then a task can wait for its answer.
@@ -584,7 +594,8 @@ mod tests {
     #[test]
     fn erosion_is_handled_at_once_in_both_states() {
         for state in [ProtocolState::Configuration, ProtocolState::Game] {
-            let id = MINECRAFT_CODEC.get_registry(state).unwrap().get_clientbound_id::<ClientboundCustomPayloadPacket>();
+            let id =
+                MINECRAFT_CODEC.get_registry(state).unwrap().get_clientbound_id::<ClientboundCustomPayloadPacket>();
             for (channel, expected) in [(PLUGIN_MESSAGE, true), ("minecraft:brand", false)] {
                 let mut data = BytesMut::new();
                 ClientboundCustomPayloadPacket { channel: channel.to_owned(), data: vec![1] }.serialize(&mut data);
@@ -603,8 +614,8 @@ mod tests {
     use bytes::BytesMut;
     use geyserite_api::network::message::HandlerState;
     use geyserite_api::{
-        DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
-        SessionLoginEvent,
+        DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection,
+        SessionDefineNetworkChannelsEvent, SessionLoginEvent,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -612,7 +623,8 @@ mod tests {
     use geyserite_protocol_java::data::EntityType;
     use geyserite_protocol_java::packets::clientbound::{
         ClientboundAddEntityPacket, ClientboundChunkBatchFinishedPacket, ClientboundLevelChunkWithLightPacket,
-        ClientboundMoveEntityPosRotPacket, ClientboundPingPacket, ClientboundRemoveEntitiesPacket, EntityDelta, ObjectData,
+        ClientboundMoveEntityPosRotPacket, ClientboundPingPacket, ClientboundRemoveEntitiesPacket, EntityDelta,
+        ObjectData,
     };
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::{
@@ -639,12 +651,8 @@ mod tests {
         /// Waits for a player and what they say first
         async fn accept(listener: &TcpListener) -> (Self, ClientIntentionPacket, ServerboundLoginHelloPacket) {
             let (stream, _) = listener.accept().await.unwrap();
-            let mut server = Self {
-                stream,
-                received: BytesMut::new(),
-                codec: PacketCodec::new(),
-                state: ProtocolState::Handshake,
-            };
+            let mut server =
+                Self { stream, received: BytesMut::new(), codec: PacketCodec::new(), state: ProtocolState::Handshake };
             let intention = server.expect().await;
             server.state = ProtocolState::Login;
             let hello = server.expect().await;
@@ -758,7 +766,9 @@ mod tests {
 
         // Nothing is compressed before the server asks for it
         server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
-        server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) }).await;
+        server
+            .send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) })
+            .await;
         server.expect::<ServerboundOptionsAppliedPacket>().await;
         server.codec.enable_compression(16);
         server.let_in(ConnectionOptions::default()).await;
@@ -964,7 +974,8 @@ mod tests {
     }
 
     async fn next_answer(server: &mut Server, longest: Duration) -> Option<i64> {
-        let keep_alive = MINECRAFT_CODEC.get_registry(server.state).unwrap().get_serverbound_id::<ServerboundKeepAlivePacket>();
+        let keep_alive =
+            MINECRAFT_CODEC.get_registry(server.state).unwrap().get_serverbound_id::<ServerboundKeepAlivePacket>();
         let answer = async {
             loop {
                 let mut packet = server.read().await.expect("the player left");
@@ -1007,7 +1018,9 @@ mod tests {
         let (mut server, ..) = Server::accept(&listener).await;
         if let Some(threshold) = compression {
             server.send(&ClientboundSetupCompressionPacket { threshold }).await;
-            server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) }).await;
+            server
+                .send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) })
+                .await;
             server.expect::<ServerboundOptionsAppliedPacket>().await;
             server.codec.enable_compression(threshold);
         }
@@ -1053,7 +1066,8 @@ mod tests {
         }
         assert!(is_translated_within(&mut server, Duration::from_secs(5)).await);
         assert!(!session.is_closed());
-        let _all = tokio::time::timeout(Duration::from_secs(5), LARGE_IN_WORK.acquire_many(PLACES as u32)).await.unwrap();
+        let _all =
+            tokio::time::timeout(Duration::from_secs(5), LARGE_IN_WORK.acquire_many(PLACES as u32)).await.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -1177,20 +1191,29 @@ mod tests {
         add(&mut server, in_game(&zombie(5)));
         for step in 0..600i16 {
             // Too far away for the ticks to move it
-            add(&mut server, in_game(&ClientboundMoveEntityPosRotPacket {
-                entity_id: 5,
-                delta: EntityDelta::Move([step, 7, -step]),
-                yaw: f32::from(step % 180),
-                pitch: 0.0,
-                on_ground: step % 3 == 0,
-            }));
+            add(
+                &mut server,
+                in_game(&ClientboundMoveEntityPosRotPacket {
+                    entity_id: 5,
+                    delta: EntityDelta::Move([step, 7, -step]),
+                    yaw: f32::from(step % 180),
+                    pitch: 0.0,
+                    on_ground: step % 3 == 0,
+                }),
+            );
             match step {
                 // Can't be read, which must not stop the ones after it
-                100 => add(&mut server, RawPacket::new(game_id::<ClientboundMoveEntityPosRotPacket>().unwrap(), vec![5].into())),
+                100 => add(
+                    &mut server,
+                    RawPacket::new(game_id::<ClientboundMoveEntityPosRotPacket>().unwrap(), vec![5].into()),
+                ),
                 // Is answered at once
                 200 => add(&mut server, in_game(&ClientboundKeepAlivePacket { id: 77 })),
                 // More than is taken together
-                300 => add(&mut server, in_game(&ClientboundCustomPayloadPacket { channel: "a:b".into(), data: vec![1; 40_000] })),
+                300 => add(
+                    &mut server,
+                    in_game(&ClientboundCustomPayloadPacket { channel: "a:b".into(), data: vec![1; 40_000] }),
+                ),
                 400 => add(&mut server, in_game(&ClientboundRemoveEntitiesPacket { entity_ids: vec![5] })),
                 401 => add(&mut server, in_game(&zombie(5))),
                 _ => {}
@@ -1199,7 +1222,10 @@ mod tests {
         add(&mut server, in_game(&ClientboundStartConfigurationPacket));
         // Has to be read in the other state
         let ping = ClientboundPingPacket { id: 88 };
-        let id = MINECRAFT_CODEC.get_registry(ProtocolState::Configuration).unwrap().get_clientbound_id::<ClientboundPingPacket>();
+        let id = MINECRAFT_CODEC
+            .get_registry(ProtocolState::Configuration)
+            .unwrap()
+            .get_clientbound_id::<ClientboundPingPacket>();
         add(&mut server, RawPacket::new(id.unwrap(), written(&ping)));
 
         if together {
@@ -1310,15 +1336,18 @@ mod tests {
     #[tokio::test]
     async fn a_failure_inside_ends_both_connections() {
         let (session, listener) = player(AuthType::Offline).await;
-        let watching = watch(session.clone(), tokio::spawn({
-            let session = session.clone();
-            async move {
-                let server = session.remote_server();
-                let (downstream, _reader) = connect(&session, &server).await.unwrap();
-                session.set_downstream(downstream);
-                panic!("a mistake");
-            }
-        }));
+        let watching = watch(
+            session.clone(),
+            tokio::spawn({
+                let session = session.clone();
+                async move {
+                    let server = session.remote_server();
+                    let (downstream, _reader) = connect(&session, &server).await.unwrap();
+                    session.set_downstream(downstream);
+                    panic!("a mistake");
+                }
+            }),
+        );
         let (accepted, ()) = tokio::join!(listener.accept(), watching);
         let (mut stream, _) = accepted.unwrap();
         assert!(session.is_closed());

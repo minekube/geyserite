@@ -7,21 +7,18 @@ use geyserite_api::item::custom::v2::component::{java, ItemDataComponentMap};
 use geyserite_api::Identifier;
 use geyserite_protocol_java::data::component::{
     AttackRange, Consumable, CookingFuel, EquipmentSlot, Equippable, FoodProperties, KineticWeapon,
-    KineticWeaponCondition, PiercingWeapon, Resolvable, SwingAnimation, SwingAnimationType,
-    ToolData, UseCooldown, UseEffects,
+    KineticWeaponCondition, PiercingWeapon, Resolvable, SwingAnimation, SwingAnimationType, ToolData, UseCooldown,
+    UseEffects,
 };
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 use geyserite_protocol_java::data::Sound;
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 
 use super::ResolvableComponent;
 
 /// Converts what an item adds and removes. Fails if a component is both.
 ///
 /// For `minecraft:repairable` see [`resolvable_components`], Java ignores it for vanilla items.
-pub fn convert_component_patch(
-    added: &ItemDataComponentMap,
-    removed: &[Identifier],
-) -> Result<DataComponents, String> {
+pub fn convert_component_patch(added: &ItemDataComponentMap, removed: &[Identifier]) -> Result<DataComponents, String> {
     if let Some(component) = added.key_set().find(|component| removed.contains(component)) {
         return Err(format!(
             "Component {component} was present both in the components to add and the components \
@@ -94,12 +91,10 @@ pub fn convert_component_patch(
         let value = KineticWeapon {
             contact_cooldown_ticks: 0,
             delay_ticks: weapon.delay_ticks,
-            dismount_conditions: weapon.dismount_conditions.as_ref().map(|condition| {
-                KineticWeaponCondition {
-                    max_duration_ticks: condition.max_duration_ticks,
-                    min_speed: condition.min_speed,
-                    min_relative_speed: condition.min_relative_speed,
-                }
+            dismount_conditions: weapon.dismount_conditions.as_ref().map(|condition| KineticWeaponCondition {
+                max_duration_ticks: condition.max_duration_ticks,
+                min_speed: condition.min_speed,
+                min_relative_speed: condition.min_relative_speed,
             }),
             knockback_conditions: None,
             damage_conditions: None,
@@ -111,23 +106,18 @@ pub fn convert_component_patch(
         patch.put(DataComponentType::KineticWeapon, DataComponentValue::KineticWeapon(Box::new(value)));
     }
     if added.get(&java::piercing_weapon()).is_some() {
-        let value =
-            PiercingWeapon { deals_knockback: false, dismounts: false, sound: None, hit_sound: None };
+        let value = PiercingWeapon { deals_knockback: false, dismounts: false, sound: None, hit_sound: None };
         patch.put(DataComponentType::PiercingWeapon, DataComponentValue::PiercingWeapon(Box::new(value)));
     }
     #[expect(deprecated, reason = "it still has to work")]
     let old_name = added.get(&java::swing_animation());
     if let Some(swing) = added.get(&java::attack_animation()).or(old_name) {
-        let value =
-            SwingAnimation { animation_type: SwingAnimationType::Whack, duration: swing.duration };
+        let value = SwingAnimation { animation_type: SwingAnimationType::Whack, duration: swing.duration };
         patch.put(DataComponentType::AttackAnimation, DataComponentValue::SwingAnimation(value));
     }
     if let Some(effects) = added.get(&java::use_effects()) {
-        let value = UseEffects {
-            can_sprint: false,
-            interact_vibrations: true,
-            speed_multiplier: effects.speed_multiplier,
-        };
+        let value =
+            UseEffects { can_sprint: false, interact_vibrations: true, speed_multiplier: effects.speed_multiplier };
         patch.put(DataComponentType::UseEffects, DataComponentValue::UseEffects(value));
     }
     // Bedrock doesn't get their values, it only has to know that the item has them
@@ -136,10 +126,7 @@ pub fn convert_component_patch(
         patch.put(DataComponentType::Compostable, value);
     }
     if added.get(&java::cooking_fuel()).is_some() {
-        let value = CookingFuel {
-            burn_time: Resolvable::Constant(0),
-            speed_multiplier: Resolvable::Constant(0.0),
-        };
+        let value = CookingFuel { burn_time: Resolvable::Constant(0), speed_multiplier: Resolvable::Constant(0.0) };
         patch.put(DataComponentType::CookingFuel, DataComponentValue::CookingFuel(Box::new(value)));
     }
     if let Some(glint) = added.get(&java::enchantment_glint_override()) {

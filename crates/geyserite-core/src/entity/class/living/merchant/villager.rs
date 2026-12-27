@@ -107,8 +107,7 @@ impl VillagerEntity {
 
 /// Returns the profession on Bedrock.
 pub fn show_villager_data(cx: Cx, data: VillagerData) -> i32 {
-    let bedrock_id =
-        |ids: &[i32], id: i32| usize::try_from(id).ok().and_then(|id| ids.get(id)).copied().unwrap_or(0);
+    let bedrock_id = |ids: &[i32], id: i32| usize::try_from(id).ok().and_then(|id| ids.get(id)).copied().unwrap_or(0);
     let profession = bedrock_id(&PROFESSIONS, data.profession);
     cx.put_int(entity_data_id::VARIANT, profession);
     cx.put_int(entity_data_id::MARK_VARIANT, bedrock_id(&REGIONS, data.region));

@@ -175,12 +175,7 @@ impl SkinConversionUploader {
         }
     }
 
-    fn handle_response(
-        &self,
-        session: &Arc<GeyserSession>,
-        response: &PostResponse,
-        backoff: Duration,
-    ) -> Next {
+    fn handle_response(&self, session: &Arc<GeyserSession>, response: &PostResponse, backoff: Duration) -> Next {
         self.state.lock().network_errors = 0;
         let body = || bounded_player_text(&response.body, 256);
         match response.status {
@@ -198,8 +193,7 @@ impl SkinConversionUploader {
             429 | 503 => {
                 let pause = response.retry_after_seconds(30).min(MAX_RETRY_AFTER);
                 let mut state = self.state.lock();
-                state.paused_until =
-                    state.paused_until.max(Instant::now() + Duration::from_secs(pause));
+                state.paused_until = state.paused_until.max(Instant::now() + Duration::from_secs(pause));
                 // The pause already decides when we can try again
                 Next::Retry(Duration::ZERO)
             }
@@ -216,12 +210,7 @@ impl SkinConversionUploader {
         }
     }
 
-    fn handle_result(
-        &self,
-        session: &Arc<GeyserSession>,
-        result: ConvertResult,
-        backoff: Duration,
-    ) -> Next {
+    fn handle_result(&self, session: &Arc<GeyserSession>, result: ConvertResult, backoff: Duration) -> Next {
         match result {
             ConvertResult::Converted { skin } => session.send_floodgate_skin(skin),
             ConvertResult::Failed { reason, retry_after_seconds } => {
@@ -299,9 +288,7 @@ pub(super) struct ConnectionErrorLog {
 
 impl ConnectionErrorLog {
     pub fn log(&self, error: &ConnectError) {
-        if matches!(error, ConnectError::UnknownHost(_))
-            && !self.logged_unknown_host.swap(true, Ordering::Relaxed)
-        {
+        if matches!(error, ConnectError::UnknownHost(_)) && !self.logged_unknown_host.swap(true, Ordering::Relaxed) {
             tracing::error!(
                 "Unable to resolve the skin api! This can be caused by your connection or the skin \
                  api being unreachable. {error}"
@@ -330,9 +317,8 @@ mod tests {
     async fn shows_an_approximate_skin_until_the_real_one_is_there() {
         let (api, watch) = (MockApi::start().await, MockApi::start().await);
         let (uploader, session) = upload(&api.url("http"), &watch.url("ws")).await;
-        let pending = |approximate| {
-            json!({ "status": "pending", "skinId": 5, "ticket": "t5", "approximate": approximate })
-        };
+        let pending =
+            |approximate| json!({ "status": "pending", "skinId": 5, "ticket": "t5", "approximate": approximate });
         api.answer("202 Accepted", &pending(skin("approximate"))).await;
         let mut socket = watch.websocket().await;
         assert!(socket.user_agent.as_ref().is_some_and(|agent| agent.starts_with("Geyser")));

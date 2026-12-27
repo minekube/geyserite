@@ -14,9 +14,7 @@ use std::sync::LazyLock;
 use super::click::StateIds;
 use super::item_stack::GeyserItemStack;
 use bedrock_protocol_rs::packet::EnchantOptionData;
-use geyserite_protocol_java::packets::{
-    ClientboundMerchantOffersPacket, ContainerType, VillagerTradeOffer,
-};
+use geyserite_protocol_java::packets::{ClientboundMerchantOffersPacket, ContainerType, VillagerTradeOffer};
 
 /// Mutable Anvil-specific state, matching Java's `AnvilContainer` fields.
 ///
@@ -76,13 +74,7 @@ pub struct EnchantOptionState {
 
 impl EnchantOptionState {
     fn new(java_index: usize) -> Self {
-        Self {
-            java_index,
-            xp_cost: 0,
-            bedrock_enchant_index: -1,
-            level: -1,
-            changed: false,
-        }
+        Self { java_index, xp_cost: 0, bedrock_enchant_index: -1, level: -1, changed: false }
     }
 }
 
@@ -205,18 +197,9 @@ impl Inventory {
     }
 
     /// Create a new inventory with a title
-    pub fn with_title(
-        java_id: i32,
-        size: usize,
-        container_type: Option<ContainerType>,
-        title: String,
-    ) -> Self {
+    pub fn with_title(java_id: i32, size: usize, container_type: Option<ContainerType>, title: String) -> Self {
         // Bedrock ID should stay in 1-100 range
-        let bedrock_id = if java_id <= 100 {
-            java_id
-        } else {
-            (java_id % 100) + 1
-        };
+        let bedrock_id = if java_id <= 100 { java_id } else { (java_id % 100) + 1 };
 
         let items = vec![GeyserItemStack::EMPTY; size];
 
@@ -323,12 +306,7 @@ impl Inventory {
     }
 
     /// Update one property of a Java enchanting option and return whether it changed.
-    pub fn update_enchant_option(
-        &mut self,
-        slot: usize,
-        field: EnchantOptionField,
-        value: i32,
-    ) -> bool {
+    pub fn update_enchant_option(&mut self, slot: usize, field: EnchantOptionField, value: i32) -> bool {
         let Some(option) = self.enchanting_mut().options.get_mut(slot) else {
             return false;
         };
@@ -418,11 +396,7 @@ impl Inventory {
     /// Get an item at a slot
     pub fn get_item(&self, slot: usize) -> &GeyserItemStack {
         if slot >= self.size {
-            tracing::debug!(
-                "Tried to get item out of bounds: slot {} in size {}",
-                slot,
-                self.size
-            );
+            tracing::debug!("Tried to get item out of bounds: slot {} in size {}", slot, self.size);
             return &GeyserItemStack::EMPTY;
         }
         &self.items[slot]
@@ -431,11 +405,7 @@ impl Inventory {
     /// Set an item at a slot
     pub fn set_item(&mut self, slot: usize, item: GeyserItemStack) {
         if slot >= self.size {
-            tracing::debug!(
-                "Tried to set item out of bounds: slot {} in size {}",
-                slot,
-                self.size
-            );
+            tracing::debug!("Tried to set item out of bounds: slot {} in size {}", slot, self.size);
             return;
         }
         if slot == 0 && !item.is_same_item(&self.items[slot]) {

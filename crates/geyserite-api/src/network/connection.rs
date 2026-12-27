@@ -41,7 +41,11 @@ pub enum OutgoingMessage<'a> {
     /// The packet of a [`PacketChannel`]
     Packet(&'a dyn Any),
     /// A message that writes itself into the buffer of its codec
-    Message { message_type: MessageType, message: &'a dyn Any, encode: &'a dyn Fn(&mut dyn Any) -> Result<(), BoxError> },
+    Message {
+        message_type: MessageType,
+        message: &'a dyn Any,
+        encode: &'a dyn Fn(&mut dyn Any) -> Result<(), BoxError>,
+    },
 }
 
 /// The network of one player

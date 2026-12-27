@@ -13,7 +13,13 @@ use crate::util::block_utils::BlockUtils;
 use crate::util::math::RADIANS_PER_DEGREE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoatStatus { InWater, UnderWater, UnderFlowingWater, OnLand, InAir }
+pub enum BoatStatus {
+    InWater,
+    UnderWater,
+    UnderFlowingWater,
+    OnLand,
+    InAir,
+}
 
 /// What the player does to the boat in a tick
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +43,14 @@ pub struct BoatVehicleComponent {
 
 impl Default for BoatVehicleComponent {
     fn default() -> Self {
-        Self { status: None, old_status: None, water_level: f64::MIN, land_friction: 0.0, last_yd: 0.0, delta_rotation: 0.0 }
+        Self {
+            status: None,
+            old_status: None,
+            water_level: f64::MIN,
+            land_friction: 0.0,
+            last_yd: 0.0,
+            delta_rotation: 0.0,
+        }
     }
 }
 
@@ -48,11 +61,19 @@ impl BoatVehicleComponent {
         let down = input.1 < -0.35;
         let left = input.0 > 0.35;
         let right = input.0 < -0.35;
-        if left { self.delta_rotation -= 1.0; }
-        if right { self.delta_rotation += 1.0; }
+        if left {
+            self.delta_rotation -= 1.0;
+        }
+        if right {
+            self.delta_rotation += 1.0;
+        }
         let mut acceleration = if right != left && !up && !down { 0.005 } else { 0.0 };
-        if up { acceleration += 0.04; }
-        if down { acceleration -= 0.005; }
+        if up {
+            acceleration += 0.04;
+        }
+        if down {
+            acceleration -= 0.005;
+        }
         let yaw = yaw + self.delta_rotation;
         let radians = f64::from((yaw - 90.0) * RADIANS_PER_DEGREE);
         BoatControl {
@@ -139,9 +160,7 @@ impl BoatVehicleComponent {
         }
 
         self.water_level = bounding_box.max_y();
-        let target_y = self.water_level_above(bounding_box, &mut block_at)
-            - bounding_box.size_y()
-            + 0.101;
+        let target_y = self.water_level_above(bounding_box, &mut block_at) - bounding_box.size_y() + 0.101;
         let mut target_box = *bounding_box;
         target_box.translate(0.0, target_y - bounding_box.min_y(), 0.0);
 
@@ -214,7 +233,11 @@ impl BoatVehicleComponent {
                     if height <= 0.0 || max_y > y as f64 + height as f64 {
                         continue;
                     }
-                    if height == 1.0 { underwater = true; } else { return Some(BoatStatus::UnderFlowingWater); }
+                    if height == 1.0 {
+                        underwater = true;
+                    } else {
+                        return Some(BoatStatus::UnderFlowingWater);
+                    }
                 }
             }
         }
@@ -230,10 +253,14 @@ impl BoatVehicleComponent {
             for y in bounding_box.min_y().floor() as i32..(bounding_box.min_y() + 0.001).ceil() as i32 {
                 for z in bounding_box.min_z().floor() as i32..bounding_box.max_z().ceil() as i32 {
                     let height = logical_water_height(block_at(x, y, z));
-                    if height <= 0.0 { continue; }
+                    if height <= 0.0 {
+                        continue;
+                    }
                     let surface = y as f64 + height as f64;
                     self.water_level = self.water_level.max(surface);
-                    if bounding_box.min_y() < surface { return true; }
+                    if bounding_box.min_y() < surface {
+                        return true;
+                    }
                 }
             }
         }
@@ -245,8 +272,12 @@ impl BoatVehicleComponent {
         F: FnMut(i32, i32, i32) -> i32,
     {
         let shape = BoundingBox::from_min_max(
-            bounding_box.min_x(), bounding_box.min_y() - 0.001, bounding_box.min_z(),
-            bounding_box.max_x(), bounding_box.min_y(), bounding_box.max_z(),
+            bounding_box.min_x(),
+            bounding_box.min_y() - 0.001,
+            bounding_box.min_z(),
+            bounding_box.max_x(),
+            bounding_box.min_y(),
+            bounding_box.max_z(),
         );
         let x0 = shape.min_x().floor() as i32 - 1;
         let x1 = shape.max_x().ceil() as i32 + 1;
@@ -256,23 +287,35 @@ impl BoatVehicleComponent {
         let z1 = shape.max_z().ceil() as i32 + 1;
         let mut friction = 0.0;
         let mut count = 0;
-        for x in x0..x1 { for z in z0..z1 {
-            let edges = ((x == x0 || x == x1 - 1) as i32) + ((z == z0 || z == z1 - 1) as i32);
-            if edges == 2 { continue; }
-            for y in y0..y1 {
-                if edges > 0 && (y == y0 || y == y1 - 1) { continue; }
-                let state = block_at(x, y, z);
-                let block = BlockState::from_java_id(state).block();
-                if block.is_some_and(|block| block.id() == "lily_pad") {
+        for x in x0..x1 {
+            for z in z0..z1 {
+                let edges = ((x == x0 || x == x1 - 1) as i32) + ((z == z0 || z == z1 - 1) as i32);
+                if edges == 2 {
                     continue;
                 }
-                if BlockUtils::get_collision(state).is_some_and(|collision| collision.check_intersection_i(x, y, z, &shape)) {
-                    friction += get_slipperiness(state);
-                    count += 1;
+                for y in y0..y1 {
+                    if edges > 0 && (y == y0 || y == y1 - 1) {
+                        continue;
+                    }
+                    let state = block_at(x, y, z);
+                    let block = BlockState::from_java_id(state).block();
+                    if block.is_some_and(|block| block.id() == "lily_pad") {
+                        continue;
+                    }
+                    if BlockUtils::get_collision(state)
+                        .is_some_and(|collision| collision.check_intersection_i(x, y, z, &shape))
+                    {
+                        friction += get_slipperiness(state);
+                        count += 1;
+                    }
                 }
             }
-        }}
-        if count == 0 { f32::NAN } else { friction / count as f32 }
+        }
+        if count == 0 {
+            f32::NAN
+        } else {
+            friction / count as f32
+        }
     }
 }
 
@@ -331,7 +374,12 @@ mod tests {
         };
         let mut box_ = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
         let mut motion = Vec3f::new(0.1, -0.3, 0.1);
-        assert!(boat.enter_water_from_air(&mut box_, &mut motion, |_, y, _| if y == 2 { source } else { 0 }, |_| false));
+        assert!(boat.enter_water_from_air(
+            &mut box_,
+            &mut motion,
+            |_, y, _| if y == 2 { source } else { 0 },
+            |_| false
+        ));
         // Java uses the logical source-water height (8/9), then adds its
         // hard-coded 0.101 surface offset.
         assert!((box_.min_y() - (2.0 + 8.0 / 9.0 - 1.0 + 0.101)).abs() < 1.0e-6);
@@ -345,7 +393,12 @@ mod tests {
         };
         let mut blocked_box = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
         let mut blocked_motion = Vec3f::new(0.0, -0.3, 0.0);
-        blocked.enter_water_from_air(&mut blocked_box, &mut blocked_motion, |_, y, _| if y == 2 { source } else { 0 }, |_| true);
+        blocked.enter_water_from_air(
+            &mut blocked_box,
+            &mut blocked_motion,
+            |_, y, _| if y == 2 { source } else { 0 },
+            |_| true,
+        );
         assert_eq!(blocked_box, BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0));
         assert_eq!(blocked_motion.y, -0.3);
         assert_eq!(blocked.status, Some(BoatStatus::InWater));

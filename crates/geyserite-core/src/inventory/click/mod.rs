@@ -9,6 +9,5 @@ mod click_plan;
 
 pub use click::Click;
 pub use click_plan::{
-    BundleEffect, ClickInventory, ClickLimitReached, ClickPlan, PlannedClick, StateIds,
-    MAX_CLICKS_PER_TICK,
+    BundleEffect, ClickInventory, ClickLimitReached, ClickPlan, PlannedClick, StateIds, MAX_CLICKS_PER_TICK,
 };

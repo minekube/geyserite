@@ -65,10 +65,7 @@ pub enum CommandProperties {
     /// Long range properties
     Long { min: i64, max: i64 },
     /// Entity selector properties
-    Entity {
-        single_target: bool,
-        players_only: bool,
-    },
+    Entity { single_target: bool, players_only: bool },
     /// Score holder properties
     ScoreHolder { allow_multiple: bool },
     /// Resource/registry properties
@@ -77,10 +74,7 @@ pub enum CommandProperties {
     Validatable { loot_context_param_id: i32 },
     /// The regular expression a string must match, in Java's syntax, and the component to show if
     /// it does not
-    Pattern {
-        pattern: String,
-        error_message: Option<String>,
-    },
+    Pattern { pattern: String, error_message: Option<String> },
     /// Whether whole numbers mean the center of a block
     Vector { center_correct: bool },
 }
@@ -134,11 +128,7 @@ impl CommandNode {
 
     /// Create a new literal node
     pub fn literal(name: &str) -> Self {
-        Self {
-            node_type: CommandType::Literal,
-            name: Some(name.to_string()),
-            ..Default::default()
-        }
+        Self { node_type: CommandType::Literal, name: Some(name.to_string()), ..Default::default() }
     }
 
     /// Create a new argument node

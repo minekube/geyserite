@@ -387,7 +387,12 @@ mod tests {
             let mut storage = BitStorage::new(4, BLOCK_STORAGE_SIZE);
             ids.iter().enumerate().for_each(|(index, id)| storage.set(index, *id));
             let palette = Palette::List(palette.into());
-            DataPalette::new(palette, Some(storage), geyserite_protocol_java::data::PaletteType::BlockState, REGISTRY_SIZE)
+            DataPalette::new(
+                palette,
+                Some(storage),
+                geyserite_protocol_java::data::PaletteType::BlockState,
+                REGISTRY_SIZE,
+            )
         };
         let one = PackedChunk::new(&[section(&[50, 60, 70], [1, 2, 0])]);
         // In another order, with one that isn't there and one twice

@@ -11,12 +11,12 @@ pub mod bundle_cache;
 pub mod chunk_cache;
 pub mod component_cache;
 pub mod custom_biome_cache;
-pub mod piston_cache;
 pub mod effect_cache;
 pub mod entity_cache;
 pub mod form_cache;
 pub mod input_cache;
 pub mod lodestone_cache;
+pub mod piston_cache;
 pub mod preferences;
 pub mod registry;
 pub mod skull_cache;
@@ -36,20 +36,20 @@ pub use component_cache::ComponentCache;
 pub use custom_biome_cache::CustomBiomeCache;
 pub use effect_cache::EntityEffectCache;
 
+pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use entity_cache::EntityCache;
+pub use form_cache::FormCache;
+pub use input_cache::InputCache;
+pub use lodestone_cache::{LodestoneCache, LodestonePos};
+pub use piston_cache::{PistonAction, PistonCache, PistonState};
+pub use preferences::{CooldownType, PreferencesCache};
+pub use registry::JavaRegistryTagCache;
+pub use skull_cache::SkullCache;
 pub use structure_block::StructureBlockCache;
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
-pub use preferences::{CooldownType, PreferencesCache};
-pub use registry::JavaRegistryTagCache;
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
-pub use skull_cache::SkullCache;
-pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
-pub use piston_cache::{PistonAction, PistonCache, PistonState};
-pub use lodestone_cache::{LodestoneCache, LodestonePos};
-pub use form_cache::FormCache;
-pub use input_cache::InputCache;
 
 // Remaining caches to port from Java Geyser when needed:
 // - InventoryCache (handled by open_inventory/player_inventory on GeyserSession)

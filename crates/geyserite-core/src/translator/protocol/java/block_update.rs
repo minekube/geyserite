@@ -11,8 +11,8 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
 // Re-export protocol types for use by java_handler
-pub use geyserite_protocol_java::packets::ClientboundBlockUpdatePacket;
 use geyserite_protocol_java::packets::BlockPos;
+pub use geyserite_protocol_java::packets::ClientboundBlockUpdatePacket;
 
 /// Translator for Java block update packets
 pub struct JavaBlockUpdateTranslator;
@@ -22,10 +22,7 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
         let pos = packet.entry.position;
         let java_block_state = packet.entry.block;
 
-        tracing::trace!(
-            "Block update at ({}, {}, {}): Java state {}",
-            pos.x, pos.y, pos.z, java_block_state
-        );
+        tracing::trace!("Block update at ({}, {}, {}): Java state {}", pos.x, pos.y, pos.z, java_block_state);
 
         // With Erosion the server tells when to play the sound of a placed block, and it already has
         // the new block. Otherwise the sound only plays if the block really changed. That is only
@@ -34,11 +31,7 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             && session.last_block_place_position() == Some((pos.x, pos.y, pos.z))
             && session.get_block_at(pos.x, pos.y, pos.z) != java_block_state;
 
-        session.world_cache().update_server_correct_block_state(
-            session,
-            (pos.x, pos.y, pos.z),
-            java_block_state,
-        );
+        session.world_cache().update_server_correct_block_state(session, (pos.x, pos.y, pos.z), java_block_state);
 
         // Check for block place sound
         // This is needed because Bedrock expects the client to play sounds
@@ -59,9 +52,7 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
 ///
 /// Based on JavaBlockUpdateTranslator.checkPlaceSound()
 fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: i32) {
-    use bedrock_protocol_rs::packet::{
-        sound_events, LevelSoundEventPacket,
-    };
+    use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
     use bedrock_protocol_rs::types::Vector3f;
 
     // Check if we have a pending block place
@@ -100,13 +91,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
 
     session.send_packet(&sound_packet);
 
-    tracing::trace!(
-        "Played block place sound at ({}, {}, {}) with block ID {}",
-        pos.x,
-        pos.y,
-        pos.z,
-        bedrock_block_id
-    );
+    tracing::trace!("Played block place sound at ({}, {}, {}) with block ID {}", pos.x, pos.y, pos.z, bedrock_block_id);
 
     // Clear the pending place state
     session.set_last_block_place_position(None);
@@ -143,8 +128,7 @@ fn check_interact_sound(session: &GeyserSession, pos: &BlockPos, java_block_stat
     let last_interact_pos = session.last_interaction_block_position();
 
     // Check if the position matches
-    if last_interact_pos.0 != pos.x || last_interact_pos.1 != pos.y || last_interact_pos.2 != pos.z
-    {
+    if last_interact_pos.0 != pos.x || last_interact_pos.1 != pos.y || last_interact_pos.2 != pos.z {
         return;
     }
 

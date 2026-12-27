@@ -45,11 +45,7 @@ pub struct SessionKeyExchange {
 
 impl SessionKeyExchange {
     /// The end of the salt, the one of the server is in front of it
-    const SALT: [i64; 3] = [
-        3195254534265565831,
-        8302438179253405948,
-        6794457759077931664,
-    ];
+    const SALT: [i64; 3] = [3195254534265565831, 8302438179253405948, 6794457759077931664];
 
     pub fn new(name: String, common_info: SessionCommonInfo) -> Self {
         let mut private_key = [0; 32];
@@ -58,10 +54,8 @@ impl SessionKeyExchange {
     }
 
     pub fn create_session_keys(&self, server: PublicPeerInfo) -> Result<SessionKeys> {
-        let client = PublicPeerInfo {
-            public_key: x25519(self.private_key, X25519_BASEPOINT_BYTES),
-            name: self.name.clone(),
-        };
+        let client =
+            PublicPeerInfo { public_key: x25519(self.private_key, X25519_BASEPOINT_BYTES), name: self.name.clone() };
         let shared_secret = x25519(self.private_key, server.public_key);
         if shared_secret == [0; 32] {
             return Err(JavaProtocolError::Encryption("The server key has a small order".to_string()));
@@ -117,11 +111,7 @@ impl SessionKeys {
     pub fn keys_authentication_digest(&self) -> String {
         let digest = hmac(
             &self.auth_signature,
-            &[
-                &X25519Key::encode(&self.server.public_key),
-                b"+",
-                &X25519Key::encode(&self.client.public_key),
-            ],
+            &[&X25519Key::encode(&self.server.public_key), b"+", &X25519Key::encode(&self.client.public_key)],
         );
         base32(&digest[..25])
     }
@@ -155,12 +145,7 @@ impl SessionKeys {
         let mut random = JavaRandom::new(java_hash_code(&self.integrity_digest()).into());
         let in_iv = random.next_bytes();
         let out_iv = random.next_bytes();
-        Encryption {
-            in_key: self.server_to_client,
-            out_key: self.client_to_server,
-            in_iv,
-            out_iv,
-        }
+        Encryption { in_key: self.server_to_client, out_key: self.client_to_server, in_iv, out_iv }
     }
 }
 
@@ -209,9 +194,7 @@ fn base32(data: &[u8]) -> String {
 
 /// `Arrays.hashCode(byte[])`
 fn java_hash_code(bytes: &[u8]) -> i32 {
-    bytes.iter().fold(1, |hash: i32, byte| {
-        hash.wrapping_mul(31).wrapping_add(i32::from(*byte as i8))
-    })
+    bytes.iter().fold(1, |hash: i32, byte| hash.wrapping_mul(31).wrapping_add(i32::from(*byte as i8)))
 }
 
 /// `java.util.Random`
@@ -254,11 +237,7 @@ mod tests {
 
     fn exchange(name: &str, version: i32, salt: i64, auth: bool, key: [u8; 32]) -> SessionKeyExchange {
         SessionKeyExchange {
-            common_info: SessionCommonInfo {
-                protocol_version: version,
-                salt,
-                authentication_requested: auth,
-            },
+            common_info: SessionCommonInfo { protocol_version: version, salt, authentication_requested: auth },
             name: name.to_string(),
             private_key: key,
         }
@@ -282,10 +261,7 @@ mod tests {
                 hex(private_key),
             );
             let keys = exchange
-                .create_session_keys(PublicPeerInfo {
-                    public_key: hex(server_key),
-                    name: server_name[1..].to_string(),
-                })
+                .create_session_keys(PublicPeerInfo { public_key: hex(server_key), name: server_name[1..].to_string() })
                 .unwrap();
             assert_eq!(keys.client_key(), hex(client_key));
             assert_eq!(keys.integrity_digest(), hex(signature));
@@ -317,12 +293,7 @@ mod tests {
 
     impl Encryption {
         fn of_the_server(self) -> Self {
-            Self {
-                in_key: self.out_key,
-                out_key: self.in_key,
-                in_iv: self.out_iv,
-                out_iv: self.in_iv,
-            }
+            Self { in_key: self.out_key, out_key: self.in_key, in_iv: self.out_iv, out_iv: self.in_iv }
         }
     }
 
@@ -341,10 +312,7 @@ mod tests {
     fn settings_start_after_the_packet() {
         let key = |byte| [byte; 16];
         let client = Encryption { in_key: key(1), out_key: key(2), in_iv: key(3), out_iv: key(4) };
-        let server = ConnectionSettings {
-            encryption: Some(client.clone().of_the_server()),
-            compression: Some(0),
-        };
+        let server = ConnectionSettings { encryption: Some(client.clone().of_the_server()), compression: Some(0) };
         let settings = ConnectionSettings { encryption: Some(client), compression: Some(0) };
 
         let mut sender = PacketCodec::new();

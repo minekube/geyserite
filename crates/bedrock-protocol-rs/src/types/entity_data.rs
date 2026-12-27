@@ -690,7 +690,8 @@ impl Wire for EntityDataMap {
                     return Err(ProtocolError::InvalidEnumValue(repeated as i32));
                 }
             }
-            let format = EntityDataFormat::from_u32(format_id).ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
+            let format =
+                EntityDataFormat::from_u32(format_id).ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
             match (id, EntityDataValue::read(buf, format, version)?) {
                 (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags.add_group(0, flags),
                 (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags.add_group(64, flags),
@@ -711,7 +712,10 @@ mod tests {
     #[test]
     fn ids_after_60_are_the_ones_of_current_versions() {
         use entity_data_id::*;
-        assert_eq!([STRENGTH, STRENGTH_MAX, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_CASTING_COLOR], [75, 76, 74, 77]);
+        assert_eq!(
+            [STRENGTH, STRENGTH_MAX, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_CASTING_COLOR],
+            [75, 76, 74, 77]
+        );
         assert_eq!([NAMETAG_ALWAYS_SHOW, COLOR_2, SCORE, FLAGS_2], [81, 82, 84, 92]);
         assert_eq!([TRADE_TIER, MAX_TRADE_TIER, TRADE_EXPERIENCE, SKIN_ID, HITBOX], [101, 102, 103, 104, 118]);
     }
@@ -802,8 +806,7 @@ mod tests {
         let mut map = EntityDataMap::new();
         map.set_flag(EntityFlag::OnFire, true);
         map.set_flag(EntityFlag::Sneaking, true);
-        map.entries
-            .insert(4, EntityDataValue::String("TestEntity".to_string())); // NAME
+        map.entries.insert(4, EntityDataValue::String("TestEntity".to_string())); // NAME
         map.entries.insert(38, EntityDataValue::Float(1.5)); // SCALE
 
         let mut buf = BytesMut::new();
@@ -814,10 +817,7 @@ mod tests {
 
         assert!(decoded.has_flag(EntityFlag::OnFire));
         assert!(decoded.has_flag(EntityFlag::Sneaking));
-        assert_eq!(
-            decoded.entries.get(&4),
-            Some(&EntityDataValue::String("TestEntity".to_string()))
-        );
+        assert_eq!(decoded.entries.get(&4), Some(&EntityDataValue::String("TestEntity".to_string())));
     }
 
     /// v2168 repeats the entity-data format ordinal as a raw byte after the
@@ -849,8 +849,7 @@ mod tests {
         );
 
         let mut read = new_buf.freeze();
-        let decoded = EntityDataMap::read(&mut read, 2168)
-            .expect("v2168 payload must round-trip");
+        let decoded = EntityDataMap::read(&mut read, 2168).expect("v2168 payload must round-trip");
         assert_eq!(decoded.entries.get(&38), Some(&EntityDataValue::Float(0.5)));
         assert_eq!(read.len(), 0, "decode must consume the whole payload");
     }
@@ -862,9 +861,6 @@ mod tests {
     fn entity_data_mismatched_repeated_format_byte_is_rejected() {
         // count=1, id=38, format=Float(3), repeated byte=Byte(0) -> mismatch
         let mut bad = Bytes::from_static(&[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x00, 0x3f]);
-        assert!(
-            EntityDataMap::read(&mut bad, 2168).is_err(),
-            "mismatched repeated format byte must be rejected"
-        );
+        assert!(EntityDataMap::read(&mut bad, 2168).is_err(), "mismatched repeated format byte must be rejected");
     }
 }

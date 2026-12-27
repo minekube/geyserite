@@ -24,10 +24,7 @@ impl SkinGeometry {
     /// - `geometry_name`: The name of the geometry (JSON)
     /// - `geometry_data`: The geometry data (JSON)
     pub fn new(geometry_name: String, geometry_data: String) -> Self {
-        Self {
-            geometry_name,
-            geometry_data,
-        }
+        Self { geometry_name, geometry_data }
     }
 
     /// Generate legacy geometry for a specific model type
@@ -39,10 +36,7 @@ impl SkinGeometry {
     /// The generic geometry object
     fn get_legacy(is_slim: bool) -> Self {
         let suffix = if is_slim { "Slim" } else { "" };
-        Self::new(
-            format!("{{\"geometry\" :{{\"default\" :\"geometry.humanoid.custom{suffix}\" }}}}"),
-            String::new(),
-        )
+        Self::new(format!("{{\"geometry\" :{{\"default\" :\"geometry.humanoid.custom{suffix}\" }}}}"), String::new())
     }
 
     /// Wide (Steve) model geometry

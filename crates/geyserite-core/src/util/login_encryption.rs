@@ -72,8 +72,11 @@ pub fn build_and_show_microsoft_code_window(session: &GeyserSession, code: &MsaD
         format!("%xbox.signin.website\n§b%xbox.signin.url§r\n%xbox.signin.enterCode\n§a{}", code.user_code);
     let timeout = Geyser::current_config().pending_authentication_timeout;
     if timeout != 0 {
-        let timeout =
-            GeyserLocale::get_player_locale_string("geyser.auth.login.timeout", &session.locale(), &[&timeout.to_string()]);
+        let timeout = GeyserLocale::get_player_locale_string(
+            "geyser.auth.login.timeout",
+            &session.locale(),
+            &[&timeout.to_string()],
+        );
         message += &format!("\n\n§r{timeout}");
     }
     let form = Form::modal("%xbox.signin", &message, "%gui.done", "%menu.disconnect");

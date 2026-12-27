@@ -129,7 +129,8 @@ fn messages_out_of_order() {
     // The first one never comes. Each is tiny, but came in a big datagram.
     let ordered = |ordered: fn(u32) -> u32, size| {
         move |index| {
-            let frame = Frame { reliability: RELIABLE_ORDERED, reliable: index, ordered: ordered(index), size, ..PLAIN };
+            let frame =
+                Frame { reliability: RELIABLE_ORDERED, reliable: index, ordered: ordered(index), size, ..PLAIN };
             datagram(index, DATAGRAM, &[frame])
         }
     };
@@ -173,6 +174,7 @@ fn reports_of_what_arrived_and_gaps() {
     assert_little("received", attack(ranges(0x40)));
     assert_little("lost", attack(ranges(0x20)));
     assert_little("gaps between datagrams", attack(|index| datagram(index * 250, 40, &[PLAIN])));
-    let gaps = |index| datagram(index, 40, &[Frame { reliability: RELIABLE, reliable: index % 30_000 * 2 + 1, ..PLAIN }]);
+    let gaps =
+        |index| datagram(index, 40, &[Frame { reliability: RELIABLE, reliable: index % 30_000 * 2 + 1, ..PLAIN }]);
     assert_little("gaps between messages", attack(gaps));
 }

@@ -231,7 +231,11 @@ mod tests {
                 // Nobody else is on the last page either
                 let length: u32 = lengths[..count].iter().sum();
                 let page_end = (start + length).next_multiple_of(PAGE);
-                assert!(start + length == space.end || page_end == start + length || space.lengths[&(start + length)] >= page_end - start - length);
+                assert!(
+                    start + length == space.end
+                        || page_end == start + length
+                        || space.lengths[&(start + length)] >= page_end - start - length
+                );
                 for length in &lengths[..count] {
                     used.push((start, *length));
                     start += length;

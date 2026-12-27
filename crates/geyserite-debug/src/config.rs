@@ -84,9 +84,7 @@ impl FilterConfig {
     /// Check if a packet should be captured based on filter rules
     pub fn should_capture(&self, packet_name: &str) -> bool {
         // If include list is specified, packet must be in it
-        if !self.include_packets.is_empty()
-            && !self.include_packets.contains(&packet_name.to_string())
-        {
+        if !self.include_packets.is_empty() && !self.include_packets.contains(&packet_name.to_string()) {
             return false;
         }
 

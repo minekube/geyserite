@@ -93,7 +93,10 @@ impl RateLimiter {
         self.next_log = now + LOG_INTERVAL;
         let (blocked, unblocked) = std::mem::take(&mut self.unlogged);
         if blocked > 0 {
-            warn!("Blocked {blocked} addresses for 10 seconds, as they reached the limit of {} packets", self.packet_limit);
+            warn!(
+                "Blocked {blocked} addresses for 10 seconds, as they reached the limit of {} packets",
+                self.packet_limit
+            );
         }
         if unblocked > 0 {
             info!("Unblocked {unblocked} addresses");

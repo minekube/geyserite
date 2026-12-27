@@ -216,21 +216,37 @@ pub struct StartGamePacket {
 pub(super) struct EduOffers;
 impl Codec<i32> for EduOffers {
     fn write(value: &i32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { buf.write_unsigned_var_int(*value as u32) } else { buf.write_var_int(*value) }
+        if version >= 2168 {
+            buf.write_unsigned_var_int(*value as u32)
+        } else {
+            buf.write_var_int(*value)
+        }
         Ok(())
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<i32> {
-        if version >= 2168 { Ok(buf.read_unsigned_var_int()? as i32) } else { buf.read_var_int() }
+        if version >= 2168 {
+            Ok(buf.read_unsigned_var_int()? as i32)
+        } else {
+            buf.read_var_int()
+        }
     }
 }
 
 pub(super) struct Permission;
 impl Codec<PlayerPermission> for Permission {
     fn write(value: &PlayerPermission, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { crate::wire::U8::write(value, buf, version) } else { crate::wire::VarInt::write(value, buf, version) }
+        if version >= 2168 {
+            crate::wire::U8::write(value, buf, version)
+        } else {
+            crate::wire::VarInt::write(value, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<PlayerPermission> {
-        if version >= 2168 { crate::wire::U8::read(buf, version) } else { crate::wire::VarInt::read(buf, version) }
+        if version >= 2168 {
+            crate::wire::U8::read(buf, version)
+        } else {
+            crate::wire::VarInt::read(buf, version)
+        }
     }
 }
 
@@ -270,7 +286,11 @@ impl Codec<Vec<GameRuleData>> for GameRules {
 pub(super) struct JoinInfo;
 impl Codec<ServerConfigurationJoinInfo> for JoinInfo {
     fn write(value: &ServerConfigurationJoinInfo, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 944 { value.write(buf, version) } else { false.write(buf, version) }
+        if version >= 944 {
+            value.write(buf, version)
+        } else {
+            false.write(buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<ServerConfigurationJoinInfo> {
         if version >= 944 {

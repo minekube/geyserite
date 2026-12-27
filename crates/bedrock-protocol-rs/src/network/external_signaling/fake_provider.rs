@@ -189,9 +189,9 @@ impl State {
                 Ok(_) if std::mem::take(&mut self.loses_completion) => return None,
                 completed => completed,
             },
-            _ => self
-                .authenticate(method, path, headers, body)
-                .and_then(|()| self.operate(operation, &request, headers)),
+            _ => {
+                self.authenticate(method, path, headers, body).and_then(|()| self.operate(operation, &request, headers))
+            }
         };
         let answer = answer.map_or_else(|refusal| refusal, |answer| reply(200, answer));
         if let Some(intent) = intent.filter(|_| live) {
@@ -527,11 +527,8 @@ impl FakeProvider {
         let state = self.state();
         let profile = &state.last_profile;
         let text = |value: &Value| value.as_str().unwrap().to_owned();
-        let key = AdmissionKey {
-            id: text(&profile["admissionKeyId"]),
-            secret: SECRET.to_owned(),
-            retire_after: u64::MAX,
-        };
+        let key =
+            AdmissionKey { id: text(&profile["admissionKeyId"]), secret: SECRET.to_owned(), retire_after: u64::MAX };
         let candidates = profile["candidates"].as_array().unwrap().iter();
         let endpoints: Vec<SocketAddr> = candidates
             .map(|candidate| {

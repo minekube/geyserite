@@ -33,13 +33,7 @@ impl BlockEntityTranslator for StructureBlockBlockEntityTranslator {
         tag
     }
 
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         // Otherwise the values aren't there
         let Some(java) = java.filter(|java| java.len() >= 5) else { return };
         let mut put = |key: &str, value| bedrock.insert(key.into(), value);

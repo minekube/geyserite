@@ -7,9 +7,8 @@
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/data
 
-use std::{fmt, marker::PhantomData, ops::Deref};
 use std::sync::LazyLock;
-
+use std::{fmt, marker::PhantomData, ops::Deref};
 
 use crate::util::Identifier;
 
@@ -29,10 +28,7 @@ pub struct GeyserEntityDataType<T> {
 impl<T> GeyserEntityDataType<T> {
     /// Constructs a built-in entity data key.
     pub fn new(identifier: Identifier) -> Self {
-        Self {
-            identifier,
-            marker: PhantomData,
-        }
+        Self { identifier, marker: PhantomData }
     }
 
     /// The key's namespaced identifier.
@@ -60,9 +56,7 @@ pub struct GeyserListEntityDataType<T> {
 impl<T> GeyserListEntityDataType<T> {
     /// Constructs a built-in list metadata key.
     pub fn new(identifier: Identifier) -> Self {
-        Self {
-            inner: GeyserEntityDataType::new(identifier),
-        }
+        Self { inner: GeyserEntityDataType::new(identifier) }
     }
 
     /// The key's namespaced identifier.
@@ -141,9 +135,7 @@ entity_data_content! {
 }
 
 fn key<T>(namespace: &str, path: &str) -> GeyserEntityDataType<T> {
-    GeyserEntityDataType::new(
-        Identifier::new(namespace, path).expect("built-in entity data key is valid"),
-    )
+    GeyserEntityDataType::new(Identifier::new(namespace, path).expect("built-in entity data key is valid"))
 }
 
 /// The built-in entity metadata keys accepted by Geyser.
@@ -159,12 +151,9 @@ pub mod geyser_entity_data_types {
         LazyLock::new(|| key("geysermc", "vertical_offset"));
     pub static SCALE: LazyLock<GeyserEntityDataType<f32>> = LazyLock::new(|| key("minecraft", "scale"));
     pub static HITBOXES: LazyLock<GeyserListEntityDataType<Hitbox>> = LazyLock::new(|| {
-        GeyserListEntityDataType::new(
-            Identifier::new("minecraft", "custom_hit_test").expect("valid key"),
-        )
+        GeyserListEntityDataType::new(Identifier::new("minecraft", "custom_hit_test").expect("valid key"))
     });
-    pub static SEAT_OFFSET: LazyLock<GeyserEntityDataType<Vector3f>> =
-        LazyLock::new(|| key("geysermc", "seat_offset"));
+    pub static SEAT_OFFSET: LazyLock<GeyserEntityDataType<Vector3f>> = LazyLock::new(|| key("geysermc", "seat_offset"));
     pub static ROTATION_LOCKED_TO_VEHICLE: LazyLock<GeyserEntityDataType<bool>> =
         LazyLock::new(|| key("minecraft", "rotation_locked_to_vehicle"));
     pub static SEAT_LOCK_RIDER_ROTATION_DEGREES: LazyLock<GeyserEntityDataType<f32>> =
@@ -188,13 +177,7 @@ mod tests {
 
     #[test]
     fn built_in_namespaces_match_geyser() {
-        assert_eq!(
-            geyser_entity_data_types::WIDTH.identifier().as_string(),
-            "geysermc:width"
-        );
-        assert_eq!(
-            geyser_entity_data_types::COLOR.identifier().as_string(),
-            "minecraft:color"
-        );
+        assert_eq!(geyser_entity_data_types::WIDTH.identifier().as_string(), "geysermc:width");
+        assert_eq!(geyser_entity_data_types::COLOR.identifier().as_string(), "minecraft:color");
     }
 }

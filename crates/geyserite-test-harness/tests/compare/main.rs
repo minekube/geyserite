@@ -25,8 +25,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::compare::{compare_steps, Finding, Recording};
 use geyserite_test_harness::client::{Version, VERSIONS};
+use geyserite_test_harness::compare::{compare_steps, Finding, Recording};
 use geyserite_test_harness::{proxy_binary, Geyserite, JavaGeyser, Paper, PaperServer};
 
 use stage::{Stage, GROUND};
@@ -113,7 +113,8 @@ async fn main() -> Result<ExitCode> {
         travel::joins_elsewhere after build_portals,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
-    let is_option = |it: &String| matches!(&**it, "--list" | "--all") || it.starts_with("--show=") || it.starts_with("--bedrock=");
+    let is_option =
+        |it: &String| matches!(&**it, "--list" | "--all") || it.starts_with("--show=") || it.starts_with("--bedrock=");
     ensure!(options.iter().all(is_option), "{USAGE}");
     let chosen: Vec<_> =
         scenarios.iter().filter(|it| names.is_empty() || names.iter().any(|name| it.name.contains(&**name))).collect();
@@ -124,7 +125,9 @@ async fn main() -> Result<ExitCode> {
     }
     let shown: Vec<&str> = options.iter().filter_map(|it| it.strip_prefix("--show=")).collect();
     let version = match options.iter().find_map(|it| it.strip_prefix("--bedrock=")) {
-        Some(name) => VERSIONS.into_iter().find(|it| it.name == name).with_context(|| format!("no version {name}\n{USAGE}"))?,
+        Some(name) => {
+            VERSIONS.into_iter().find(|it| it.name == name).with_context(|| format!("no version {name}\n{USAGE}"))?
+        }
         None => newest_version()?,
     };
     let shortens = !options.iter().any(|it| it == "--all");
@@ -181,11 +184,15 @@ async fn main() -> Result<ExitCode> {
             // Some scenarios stop the time, so that both proxies see the same
             paper.run("tick unfreeze").await?;
             if let Some(set) = scenario.set {
-                set(&Stage::new(&paper, version, [rust.address, java.address], java.address)).await.with_context(|| scenario.name)?;
+                set(&Stage::new(&paper, version, [rust.address, java.address], java.address))
+                    .await
+                    .with_context(|| scenario.name)?;
             }
-            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address), &shown).await;
+            let (of_java, mut java_problems) =
+                play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address), &shown).await;
             let log_start = rust.log_length();
-            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address), &shown).await;
+            let (of_rust, mut rust_problems) =
+                play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address), &shown).await;
             let log = rust.log_since(log_start);
             // What our codec makes of a packet is no difference if both proxies send the packet
             let of_both: Vec<_> = java_problems.iter().filter(|it| rust_problems.contains(it)).cloned().collect();
@@ -195,7 +202,9 @@ async fn main() -> Result<ExitCode> {
             let java_problems = java_problems.into_iter().map(|problem| format!("java: {problem}"));
             let rust_problems = rust_problems.into_iter().map(|problem| format!("rust: {problem}"));
             let mut problems: Vec<_> = java_problems.chain(rust_problems).collect();
-            problems.extend(of_both.into_iter().filter(|it| it.starts_with(FAILED)).map(|problem| format!("both: {problem}")));
+            problems.extend(
+                of_both.into_iter().filter(|it| it.starts_with(FAILED)).map(|problem| format!("both: {problem}")),
+            );
             let ignored = paper.ignored_data(begun.elapsed().as_secs() + 1).await?;
             problems.extend(ignored.into_iter().map(|problem| format!("Paper: {problem}")));
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));

@@ -32,8 +32,7 @@ pub const BLACK_CAT: usize = 1;
 pub const FROG: [&str; 3] = ["temperate", "cold", "warm"];
 
 /// The index is the number on Bedrock
-pub const WOLF: [&str; 9] =
-    ["pale", "ashen", "black", "chestnut", "rusty", "snowy", "spotted", "striped", "woods"];
+pub const WOLF: [&str; 9] = ["pale", "ashen", "black", "chestnut", "rusty", "snowy", "spotted", "striped", "woods"];
 
 /// Animals that look different in cold and warm biomes
 pub const TEMPERATURE: [&str; 3] = ["temperate", "warm", "cold"];

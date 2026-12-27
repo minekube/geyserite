@@ -6,13 +6,13 @@
 //! These bit arrays store block palette indices packed into 32-bit words.
 //! Different versions support different bits per block (1-16).
 
-mod pow2;
 mod padded;
+mod pow2;
 mod singleton;
 mod version;
 
-pub use pow2::Pow2BitArray;
 pub use padded::PaddedBitArray;
+pub use pow2::Pow2BitArray;
 pub use singleton::SingletonBitArray;
 pub use version::BitArrayVersion;
 

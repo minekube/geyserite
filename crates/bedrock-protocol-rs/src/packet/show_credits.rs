@@ -58,18 +58,12 @@ impl ShowCreditsPacket {
 
     /// Create a start credits packet
     pub fn start(runtime_entity_id: u64) -> Self {
-        Self {
-            runtime_entity_id,
-            status: CreditsStatus::StartCredits,
-        }
+        Self { runtime_entity_id, status: CreditsStatus::StartCredits }
     }
 
     /// Create an end credits packet
     pub fn end(runtime_entity_id: u64) -> Self {
-        Self {
-            runtime_entity_id,
-            status: CreditsStatus::EndCredits,
-        }
+        Self { runtime_entity_id, status: CreditsStatus::EndCredits }
     }
 }
 
@@ -89,13 +83,10 @@ impl VersionedPacket for ShowCreditsPacket {
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
         let status_ordinal = buf.read_var_int()?;
-        let status = CreditsStatus::from_ordinal(status_ordinal)
-            .ok_or(ProtocolError::InvalidEnumValue(status_ordinal))?;
+        let status =
+            CreditsStatus::from_ordinal(status_ordinal).ok_or(ProtocolError::InvalidEnumValue(status_ordinal))?;
 
-        Ok(Self {
-            runtime_entity_id,
-            status,
-        })
+        Ok(Self { runtime_entity_id, status })
     }
 }
 

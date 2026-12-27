@@ -4,9 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockBookEditTranslator.java
 
 use bedrock_protocol_rs::packet::{BookEditAction, BookEditPacket};
-use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, Filterable, WritableBookContent,
-};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Filterable, WritableBookContent};
 use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
 
 use crate::inventory::{GeyserItemStack, InventoryHolderRef};
@@ -49,9 +47,9 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             return;
         }
         let mut components = book.component_patch().unwrap_or_default();
-        let mut pages: Vec<String> = components.get_writable_book().map_or(vec![], |content| {
-            content.pages.iter().map(|page| page.raw.clone()).collect()
-        });
+        let mut pages: Vec<String> = components
+            .get_writable_book()
+            .map_or(vec![], |content| content.pages.iter().map(|page| page.raw.clone()).collect());
 
         let text = || convert_incoming_to_plain_text(&packet.text);
         match packet.action {
@@ -93,12 +91,8 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
         }
 
         // Update local copy
-        let content =
-            WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
-        components.put(
-            DataComponentType::WritableBookContent,
-            DataComponentValue::WritableBookContent(content),
-        );
+        let content = WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
+        components.put(DataComponentType::WritableBookContent, DataComponentValue::WritableBookContent(content));
         let book = GeyserItemStack::with_data_components(book.java_id(), book.amount(), components);
         session.set_player_inventory_item(36 + slot, book);
         InventoryHolderRef::Player.update_inventory(session);
@@ -156,12 +150,8 @@ mod tests {
             })
             .unwrap();
         let mut components = geyserite_protocol_java::data::DataComponents::default();
-        let content =
-            WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
-        components.put(
-            DataComponentType::WritableBookContent,
-            DataComponentValue::WritableBookContent(content),
-        );
+        let content = WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
+        components.put(DataComponentType::WritableBookContent, DataComponentValue::WritableBookContent(content));
         let book = GeyserItemStack::with_data_components(id, 1, components);
         session.player_inventory_mut().set_held_item_slot(2);
         session.set_player_inventory_item(38, book);
@@ -233,10 +223,7 @@ mod tests {
         assert_eq!(pages(&session), ["one", "zwei", "", "vier"]);
         translate(edit(BookEditAction::DeletePage, 3, ""));
         assert_eq!(pages(&session), ["one", "zwei"]);
-        let swap = BookEditPacket {
-            secondary_page_number: 1,
-            ..edit(BookEditAction::SwapPages, 0, "")
-        };
+        let swap = BookEditPacket { secondary_page_number: 1, ..edit(BookEditAction::SwapPages, 0, "") };
         translate(swap);
         assert_eq!(pages(&session), ["zwei", "one"]);
         translate(edit(BookEditAction::AddPage, 0, &"a".repeat(1025)));
@@ -250,10 +237,7 @@ mod tests {
         assert_eq!(sent, [encoded(&["zwei", "one"], None)]);
 
         // The next one has to wait, even the one that signs
-        let title = |title: &str| BookEditPacket {
-            title: title.to_string(),
-            ..edit(BookEditAction::SignBook, 0, "")
-        };
+        let title = |title: &str| BookEditPacket { title: title.to_string(), ..edit(BookEditAction::SignBook, 0, "") };
         translate(title("A title that is too long"));
         translate(title("§cNumbers"));
         assert!(session.sent_java_packets.lock().is_empty());

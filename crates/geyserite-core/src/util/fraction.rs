@@ -112,7 +112,11 @@ impl Fraction {
 
     /// Get absolute value
     pub fn abs(&self) -> Self {
-        if self.numerator >= 0 { *self } else { -*self }
+        if self.numerator >= 0 {
+            *self
+        } else {
+            -*self
+        }
     }
 
     /// Reduce to simplest form
@@ -153,8 +157,7 @@ impl fmt::Display for Fraction {
 impl PartialEq for Fraction {
     fn eq(&self, other: &Self) -> bool {
         // Cross multiply to compare
-        (self.numerator as i64) * (other.denominator as i64)
-            == (other.numerator as i64) * (self.denominator as i64)
+        (self.numerator as i64) * (other.denominator as i64) == (other.numerator as i64) * (self.denominator as i64)
     }
 }
 
@@ -283,9 +286,7 @@ mod tests {
 
     #[test]
     fn numbers_that_are_too_big_become_the_closest_ones() {
-        let sum = [61, 67, 71, 73, 79, 83]
-            .into_iter()
-            .fold(Fraction::ZERO, |sum, size| sum + Fraction::new(1, size));
+        let sum = [61, 67, 71, 73, 79, 83].into_iter().fold(Fraction::ZERO, |sum, size| sum + Fraction::new(1, size));
         let expected: f64 = [61, 67, 71, 73, 79, 83].map(|size| 1.0 / f64::from(size)).iter().sum();
         assert!((sum.to_f64() - expected).abs() < 1e-6, "{sum}");
 

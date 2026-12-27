@@ -20,7 +20,8 @@ pub struct Numbers {
 }
 
 impl Numbers {
-    pub const HEADER: &str = "players    rss   anon   file   most  group   peak    cpu  join: 50 %, slowest | trip: 50 %, 99 %, slowest";
+    pub const HEADER: &str =
+        "players    rss   anon   file   most  group   peak    cpu  join: 50 %, slowest | trip: 50 %, 99 %, slowest";
 
     pub fn of(process: u32) -> Result<Self> {
         let directory = PathBuf::from(format!("/proc/{process}"));

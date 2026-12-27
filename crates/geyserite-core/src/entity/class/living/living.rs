@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/entity/type/LivingEntity.java
 
 use bedrock_protocol_rs::packet::{
-    AttributeData, MobArmorEquipmentPacket, MobEquipmentPacket, MoveEntityDeltaFlag,
-    MoveEntityDeltaPacket, UpdateAttributesPacket,
+    AttributeData, MobArmorEquipmentPacket, MobEquipmentPacket, MoveEntityDeltaFlag, MoveEntityDeltaPacket,
+    UpdateAttributesPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Particle, ParticleData, ParticleType};
@@ -214,13 +214,18 @@ impl EntityClass for LivingEntity {
         let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
         cx.session.move_client_vehicle(cx.entity, delta.to_f64());
-        self.start_lerp(cx, rotation, on_ground, Lerp {
-            target: start.add(delta),
-            steps: LERP_STEPS,
-            dirty_yaw: rotation.yaw != previous.y,
-            dirty_pitch: rotation.pitch != previous.x,
-            dirty_head_yaw: rotation.head_yaw != previous.z,
-        });
+        self.start_lerp(
+            cx,
+            rotation,
+            on_ground,
+            Lerp {
+                target: start.add(delta),
+                steps: LERP_STEPS,
+                dirty_yaw: rotation.yaw != previous.y,
+                dirty_pitch: rotation.pitch != previous.x,
+                dirty_head_yaw: rotation.head_yaw != previous.z,
+            },
+        );
     }
 
     fn move_absolute(&self, cx: Cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
@@ -228,13 +233,12 @@ impl EntityClass for LivingEntity {
             && position.distance_squared(cx.base().position()) < MAX_LERP_DISTANCE_SQUARED
             && is_near_player(cx, position)
         {
-            self.start_lerp(cx, rotation, on_ground, Lerp {
-                target: position,
-                steps: LERP_STEPS,
-                dirty_yaw: true,
-                dirty_pitch: true,
-                dirty_head_yaw: true,
-            });
+            self.start_lerp(
+                cx,
+                rotation,
+                on_ground,
+                Lerp { target: position, steps: LERP_STEPS, dirty_yaw: true, dirty_pitch: true, dirty_head_yaw: true },
+            );
         } else {
             self.parent.move_absolute(cx, position, rotation, on_ground, teleported);
         }
@@ -243,8 +247,7 @@ impl EntityClass for LivingEntity {
     fn should_lerp(&self, cx: Cx) -> bool {
         // The client moves the vehicle it controls by itself
         !cx.is_client_vehicle()
-            || !cx.session.should_simulate_vehicle(cx.entity.geyser_id())
-                && !cx.session.in_client_predicted_vehicle()
+            || !cx.session.should_simulate_vehicle(cx.entity.geyser_id()) && !cx.session.in_client_predicted_vehicle()
     }
 
     fn tick(&self, cx: Cx) {
@@ -336,9 +339,10 @@ impl EntityClass for LivingEntity {
             }
             _ => {
                 let bedrock_type = java_type.to_geyser_type();
-                bedrock.extend(bedrock_type.and_then(|bedrock_type| {
-                    cx.class().calculate_attribute(cx, bedrock_type, value as f32)
-                }));
+                bedrock.extend(
+                    bedrock_type
+                        .and_then(|bedrock_type| cx.class().calculate_attribute(cx, bedrock_type, value as f32)),
+                );
             }
         }
     }
@@ -349,20 +353,23 @@ impl LivingEntity {
     pub fn set_particles(&self, cx: Cx, particles: Vec<Particle>) {
         // Bedrock shows at most this many
         const MAX_EFFECTS: usize = 8;
-        let effects: Vec<u64> = particles.iter()
-            .filter_map(|particle| Some(match particle.particle_type {
-                ParticleType::EntityEffect => match particle.data {
-                    ParticleData::Color(color) => EffectType::from_color(color),
+        let effects: Vec<u64> = particles
+            .iter()
+            .filter_map(|particle| {
+                Some(match particle.particle_type {
+                    ParticleType::EntityEffect => match particle.data {
+                        ParticleData::Color(color) => EffectType::from_color(color),
+                        _ => return None,
+                    },
+                    ParticleType::Infested => EffectType::Infested,
+                    ParticleType::ItemSlime => EffectType::Oozing,
+                    ParticleType::ItemCobweb => EffectType::Weaving,
+                    ParticleType::SmallGust => EffectType::WindCharged,
+                    ParticleType::TrialOmen => EffectType::TrialOmen,
+                    ParticleType::RaidOmen => EffectType::RaidOmen,
                     _ => return None,
-                },
-                ParticleType::Infested => EffectType::Infested,
-                ParticleType::ItemSlime => EffectType::Oozing,
-                ParticleType::ItemCobweb => EffectType::Weaving,
-                ParticleType::SmallGust => EffectType::WindCharged,
-                ParticleType::TrialOmen => EffectType::TrialOmen,
-                ParticleType::RaidOmen => EffectType::RaidOmen,
-                _ => return None,
-            }))
+                })
+            })
             .map(|effect| effect.bedrock_id() as u64)
             .take(MAX_EFFECTS)
             .collect();
@@ -549,7 +556,8 @@ impl Cx<'_> {
 
     /// Also sends an empty list
     pub fn send_attribute_list(self, attributes: &[BedrockAttribute]) {
-        let attributes = attributes.iter()
+        let attributes = attributes
+            .iter()
             .map(|attribute| AttributeData {
                 name: attribute.name.to_string(),
                 minimum: attribute.min,

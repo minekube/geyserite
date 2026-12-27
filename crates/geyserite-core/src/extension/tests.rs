@@ -170,7 +170,9 @@ async fn skins_and_emotes_are_for_the_player_and_the_mannequin() {
     let mut shown = Vec::new();
     for packet in player.session.take_sent::<PlayerListPacket>() {
         if let PlayerListAction::Add(entries) = packet.action {
-            shown.extend(entries.into_iter().filter(|entry| entry.skin.skin_id == "exttest:green").map(|entry| entry.uuid));
+            shown.extend(
+                entries.into_iter().filter(|entry| entry.skin.skin_id == "exttest:green").map(|entry| entry.uuid),
+            );
         }
     }
     assert!(shown.contains(&own) && shown.contains(&mannequin.uuid()), "{shown:?}");

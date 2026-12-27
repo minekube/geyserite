@@ -22,10 +22,7 @@ impl SessionDisconnectEvent {
     /// - `connection`: The connection that disconnected
     /// - `reason`: The disconnect reason
     pub fn new(connection: Box<dyn GeyserConnection>, reason: String) -> Self {
-        Self {
-            connection,
-            disconnect_reason: reason,
-        }
+        Self { connection, disconnect_reason: reason }
     }
 
     /// Gets the disconnect reason

@@ -29,10 +29,7 @@ impl ToastRequestPacket {
 
     /// Create a new toast request
     pub fn new(title: impl Into<String>, content: impl Into<String>) -> Self {
-        Self {
-            title: title.into(),
-            content: content.into(),
-        }
+        Self { title: title.into(), content: content.into() }
     }
 }
 
@@ -50,9 +47,6 @@ impl VersionedPacket for ToastRequestPacket {
 
     // Version parameter unused: packet format is consistent across all protocol versions
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        Ok(Self {
-            title: buf.read_string()?,
-            content: buf.read_string()?,
-        })
+        Ok(Self { title: buf.read_string()?, content: buf.read_string()? })
     }
 }

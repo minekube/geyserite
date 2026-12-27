@@ -81,7 +81,9 @@ impl StoredRecipe {
             return Some((**display).clone());
         }
         // It was written here, so it can be read
-        RecipeDisplayData::from_bytes(&self.display).inspect_err(|error| tracing::error!("A stored recipe is broken: {error}")).ok()
+        RecipeDisplayData::from_bytes(&self.display)
+            .inspect_err(|error| tracing::error!("A stored recipe is broken: {error}"))
+            .ok()
     }
 
     fn crafting(&self) -> Option<RecipeData> {
@@ -332,7 +334,11 @@ impl RecipeCache {
         let book = pages.into_iter().flat_map(|page| {
             (0..page.entries.len()).filter_map(move |index| {
                 let entry = &page.entries[index];
-                if entry.count == 0 { None } else { entry.recipe.crafting().map(Arc::new) }
+                if entry.count == 0 {
+                    None
+                } else {
+                    entry.recipe.crafting().map(Arc::new)
+                }
             })
         });
         learned.into_iter().chain(book)
@@ -515,7 +521,8 @@ mod tests {
         one.set_stonecutter_recipes(5, &[stonecutter(1), stonecutter(2)]);
         other.set_stonecutter_recipes(20, &[stonecutter(1), stonecutter(2)]);
         assert!(Interned::ptr_eq(&one.stonecutter.read().recipes, &other.stonecutter.read().recipes));
-        let recipe = |net_id| other.stonecutter_recipe(net_id).map(|it| (it.button_id, it.output.item_id, it.output.count));
+        let recipe =
+            |net_id| other.stonecutter_recipe(net_id).map(|it| (it.button_id, it.output.item_id, it.output.count));
         assert_eq!([19, 20, 21, 22].map(recipe), [None, Some((1, 77, 1)), Some((2, 77, 2)), None]);
     }
 
@@ -545,13 +552,17 @@ mod tests {
     /// The items in the grid are compared with the ingredients, so nothing may change
     #[test]
     fn ingredients_keep_their_components() {
-        use geyserite_protocol_java::data::{read_data_component_patch, DataComponentType, Enchantment, ItemEnchantments};
+        use geyserite_protocol_java::data::{
+            read_data_component_patch, DataComponentType, Enchantment, ItemEnchantments,
+        };
 
         let mut components = geyserite_protocol_java::data::DataComponents::new();
         let name = r##"{"bold":true,"extra":[{"color":"#FF0000","text":"b"},"c"],"text":"a","with":[1,2.5]}"##;
         components.set_custom_name(name.to_string());
         components.set_damage(7);
-        components.set_enchantments(ItemEnchantments { enchantments: vec![Enchantment { id: 9, level: 1 }, Enchantment { id: 3, level: 2 }] });
+        components.set_enchantments(ItemEnchantments {
+            enchantments: vec![Enchantment { id: 9, level: 1 }, Enchantment { id: 3, level: 2 }],
+        });
         components.mark_removed(DataComponentType::Lore);
         let mut sent = BytesMut::new();
         geyserite_protocol_java::data::write_data_component_patch(&mut sent, &components, false);
@@ -578,7 +589,8 @@ mod tests {
     #[test]
     fn only_the_newest_learned_recipes_stay() {
         let cache = RecipeCache::new();
-        let recipe = |id| RecipeData::Shapeless(GeyserShapelessRecipe::new(vec![SlotDisplay::Item(id)], SlotDisplay::Item(id)));
+        let recipe =
+            |id| RecipeData::Shapeless(GeyserShapelessRecipe::new(vec![SlotDisplay::Item(id)], SlotDisplay::Item(id)));
         add(&cache, 5, &[(1, 1)]);
         for net_id in 100..100 + MAX_LEARNED as i32 + 10 {
             cache.learn(net_id, recipe(net_id));

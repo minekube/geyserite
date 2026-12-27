@@ -1,7 +1,9 @@
 //! How long blocks take to break, and what others see of it
 
 use anyhow::{ensure, Result};
-use bedrock_protocol_rs::packet::{level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerBlockActionData};
+use bedrock_protocol_rs::packet::{
+    level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerBlockActionData,
+};
 use geyserite_test_harness::client::{Client, ClientState, Keys, INVENTORY};
 
 use crate::live::{Live, GROUND};
@@ -34,7 +36,9 @@ pub async fn times(live: &Live) -> Result<()> {
             live.command(&format!("fill {} {GROUND} -2 {} {} 2 minecraft:glass", X - 2, X + 2, GROUND + 3)).await?;
             live.command(&format!("{pool} minecraft:water")).await?;
             live.command(&format!("setblock {X} {GROUND} 2 minecraft:{block}")).await?;
-            steve.until("they are below water", |state| state.block(X, GROUND + 1, 0) == Some("minecraft:water")).await?;
+            steve
+                .until("they are below water", |state| state.block(X, GROUND + 1, 0) == Some("minecraft:water"))
+                .await?;
             steve.press(Keys::NONE, 15).await?;
         }
         let name = format!("minecraft:{block}");
@@ -96,7 +100,9 @@ pub async fn cracks_of_others(live: &Live) -> Result<()> {
     for _ in 0..80 {
         act(&alex, X, PlayerActionType::BlockContinueDestroy);
     }
-    steve.packet::<LevelEventPacket>(since, "the stone cracks", |it| is_event(it, level_events::BLOCK_START_BREAK)).await?;
+    steve
+        .packet::<LevelEventPacket>(since, "the stone cracks", |it| is_event(it, level_events::BLOCK_START_BREAK))
+        .await?;
     steve
         .packet::<LevelEventPacket>(since, "the cracks grow", |it| {
             is_event(it, level_events::BLOCK_UPDATE_BREAK) && it.data > 0

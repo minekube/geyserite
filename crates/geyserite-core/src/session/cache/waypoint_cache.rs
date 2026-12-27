@@ -16,13 +16,11 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    LocatorBarAction, LocatorBarPacket, LocatorBarPayload, LocatorBarWaypoint,
-    LocatorBarWorldPosition,
+    LocatorBarAction, LocatorBarPacket, LocatorBarPayload, LocatorBarWaypoint, LocatorBarWorldPosition,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_api::{
-    CustomWaypointStyle, EventBus, Identifier, SessionDefineCustomWaypointsEvent,
-    VanillaWaypointStyle,
+    CustomWaypointStyle, EventBus, Identifier, SessionDefineCustomWaypointsEvent, VanillaWaypointStyle,
 };
 use uuid::Uuid;
 
@@ -66,11 +64,7 @@ pub struct WaypointColor {
 impl Default for WaypointColor {
     fn default() -> Self {
         // Default white
-        Self {
-            r: 255,
-            g: 255,
-            b: 255,
-        }
+        Self { r: 255, g: 255, b: 255 }
     }
 }
 
@@ -85,11 +79,7 @@ impl WaypointColor {
 
     fn from_rgb_i32(rgb: i32) -> Self {
         let rgb = rgb as u32;
-        Self {
-            r: ((rgb >> 16) & 0xFF) as u8,
-            g: ((rgb >> 8) & 0xFF) as u8,
-            b: (rgb & 0xFF) as u8,
-        }
+        Self { r: ((rgb >> 16) & 0xFF) as u8, g: ((rgb >> 8) & 0xFF) as u8, b: (rgb & 0xFF) as u8 }
     }
 }
 
@@ -116,10 +106,7 @@ impl WaypointKind {
             (self, payload),
             (WaypointKind::Coordinates, WaypointPayload::Vec3i { .. })
                 | (WaypointKind::Chunk, WaypointPayload::Chunk { .. })
-                | (
-                    WaypointKind::Azimuth { .. },
-                    WaypointPayload::Azimuth { .. }
-                )
+                | (WaypointKind::Azimuth { .. }, WaypointPayload::Azimuth { .. })
         )
     }
 
@@ -185,16 +172,7 @@ impl GeyserWaypoint {
     /// Ported from: `GeyserWaypoint(GeyserSession, UUID, CustomWaypointStyle,
     /// Identifier, Color, Optional<Entity>)`.
     fn new(style: Arc<NamedStyle>, entity_id: Option<NonZeroU64>, color: WaypointColor, kind: WaypointKind) -> Self {
-        Self {
-            color,
-            entity_id,
-            style,
-            kind,
-            position: Vector3f::ZERO,
-            dimension: 0,
-            distance: 0.0,
-            last_sent: None,
-        }
+        Self { color, entity_id, style, kind, position: Vector3f::ZERO, dimension: 0, distance: 0.0, last_sent: None }
     }
 
     /// Ported from: `GeyserWaypoint.track(WaypointData data)`.
@@ -237,10 +215,7 @@ impl GeyserWaypoint {
     /// no-op if handed data of the wrong concrete type.
     fn apply_payload(&mut self, session: &GeyserSession, payload: WaypointPayload) {
         if !self.kind.matches(payload) {
-            tracing::warn!(
-                "Received incorrect waypoint data for {} waypoint (identifier=redacted)",
-                self.kind.name(),
-            );
+            tracing::warn!("Received incorrect waypoint data for {} waypoint (identifier=redacted)", self.kind.name(),);
             return;
         }
 
@@ -252,11 +227,7 @@ impl GeyserWaypoint {
                 let player_y = session.player_entity().position().y;
                 self.set_position(
                     session,
-                    Vector3f::new(
-                        chunk_x as f32 * 16.0 + 8.0,
-                        player_y,
-                        chunk_z as f32 * 16.0 + 8.0,
-                    ),
+                    Vector3f::new(chunk_x as f32 * 16.0 + 8.0, player_y, chunk_z as f32 * 16.0 + 8.0),
                 );
             }
             WaypointPayload::Azimuth { angle } => {
@@ -328,7 +299,6 @@ impl GeyserWaypoint {
         };
         session.send_packet(&packet);
     }
-
 }
 
 fn distance_squared(a: Vector3f, b: Vector3f) -> f32 {
@@ -374,11 +344,7 @@ fn azimuth_position(session: &GeyserSession, angle: f32) -> Vector3f {
     let angle = f64::from(angle);
     let dx = -(angle.sin() * WaypointKind::AZIMUTH_DISTANCE) as f32;
     let dz = (angle.cos() * WaypointKind::AZIMUTH_DISTANCE) as f32;
-    Vector3f::new(
-        player_position.x + dx,
-        player_position.y,
-        player_position.z + dz,
-    )
+    Vector3f::new(player_position.x + dx, player_position.y, player_position.z + dz)
 }
 
 /// Ported from: `GeyserWaypoint.getWaypointColor(TrackedWaypoint waypoint)` -
@@ -439,8 +405,7 @@ impl WaypointCache {
     /// Sets the styles of the mappings and those that extensions define for this player
     pub fn define_styles(session: &Arc<GeyserSession>, event_bus: &GeyserEventBus) {
         let connection = Box::new(SessionConnection::new(session.clone()));
-        let mut event =
-            SessionDefineCustomWaypointsEvent::new(connection, Registries::waypoint_styles());
+        let mut event = SessionDefineCustomWaypointsEvent::new(connection, Registries::waypoint_styles());
         // Extensions can use the session, so its cache must not be locked yet
         event_bus.fire(&mut event);
         let mut cache = session.waypoint_cache();
@@ -461,12 +426,7 @@ impl WaypointCache {
     /// Handle a tracked waypoint packet
     ///
     /// Ported from: `WaypointCache.handlePacket(ClientboundTrackedWaypointPacket)`
-    pub fn handle_packet(
-        &mut self,
-        session: &GeyserSession,
-        operation: WaypointOperation,
-        waypoint: WaypointData,
-    ) {
+    pub fn handle_packet(&mut self, session: &GeyserSession, operation: WaypointOperation, waypoint: WaypointData) {
         match operation {
             WaypointOperation::Track => self.track(session, waypoint),
             WaypointOperation::Untrack => self.untrack(session, &Key::new(&waypoint.identity)),
@@ -599,24 +559,13 @@ mod tests {
 
     #[test]
     fn test_waypoint_color_argb_opaque() {
-        let color = WaypointColor {
-            r: 10,
-            g: 20,
-            b: 30,
-        };
+        let color = WaypointColor { r: 10, g: 20, b: 30 };
         assert_eq!(color.to_argb(), 0xFF0A141E);
     }
 
     #[test]
     fn test_waypoint_color_default_white() {
-        assert_eq!(
-            WaypointColor::default(),
-            WaypointColor {
-                r: 255,
-                g: 255,
-                b: 255
-            }
-        );
+        assert_eq!(WaypointColor::default(), WaypointColor { r: 255, g: 255, b: 255 });
     }
 
     #[test]
@@ -643,10 +592,7 @@ mod tests {
             },
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(
-            resolve_waypoint_color(&waypoint),
-            WaypointColor { r: 0, g: 255, b: 0 }
-        );
+        assert_eq!(resolve_waypoint_color(&waypoint), WaypointColor { r: 0, g: 255, b: 0 });
     }
 
     #[tokio::test]
@@ -810,26 +756,14 @@ mod tests {
 
     #[test]
     fn native_update_flags_match_cloudburst_layout() {
-        assert_eq!(
-            update_flags::WORLD_POS | update_flags::TEXTURE_PATH | update_flags::ICON_SIZE,
-            0b001101
-        );
+        assert_eq!(update_flags::WORLD_POS | update_flags::TEXTURE_PATH | update_flags::ICON_SIZE, 0b001101);
         assert_eq!(update_flags::ALL, 0b111111);
     }
 
     #[test]
     fn test_kind_for_payload() {
-        assert_eq!(
-            kind_for_payload(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
-            Some(WaypointKind::Coordinates)
-        );
-        assert_eq!(
-            kind_for_payload(WaypointPayload::Chunk {
-                chunk_x: 0,
-                chunk_z: 0
-            }),
-            Some(WaypointKind::Chunk)
-        );
+        assert_eq!(kind_for_payload(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }), Some(WaypointKind::Coordinates));
+        assert_eq!(kind_for_payload(WaypointPayload::Chunk { chunk_x: 0, chunk_z: 0 }), Some(WaypointKind::Chunk));
         assert_eq!(
             kind_for_payload(WaypointPayload::Azimuth { angle: 1.0 }),
             Some(WaypointKind::Azimuth { angle: 1.0 })

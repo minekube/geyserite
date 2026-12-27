@@ -57,12 +57,7 @@ pub struct ClientIntentionPacket {
 
 impl ClientIntentionPacket {
     pub fn new(protocol_version: i32, hostname: String, port: u16, intent: HandshakeIntent) -> Self {
-        Self {
-            protocol_version,
-            hostname,
-            port,
-            intent,
-        }
+        Self { protocol_version, hostname, port, intent }
     }
 
     /// Create a login handshake
@@ -93,11 +88,6 @@ impl MinecraftPacket for ClientIntentionPacket {
         let hostname = read_string_max(buf, 1024)?;
         let port = buf.try_get_u16()?;
         let intent = read_enum(buf, "handshake intent", HandshakeIntent::from_protocol)?;
-        Ok(Self {
-            protocol_version,
-            hostname,
-            port,
-            intent,
-        })
+        Ok(Self { protocol_version, hostname, port, intent })
     }
 }

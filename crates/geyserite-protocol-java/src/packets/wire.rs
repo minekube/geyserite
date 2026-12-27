@@ -7,17 +7,16 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
 use super::clientbound::{
-    read_component, read_compound_tag, read_lp_vec3, write_component, write_lp_vec3,
-    write_nullable_nbt, BlockPos, MessageSignature,
+    read_component, read_compound_tag, read_lp_vec3, write_component, write_lp_vec3, write_nullable_nbt, BlockPos,
+    MessageSignature,
 };
 use crate::data::level::LightUpdateData;
 use crate::data::recipe::RecipeDisplayData;
 use crate::data::{BlockParticleInfo, Particle, Sound, SwingAnimation, WeightedList};
 use crate::error::Result;
 use crate::packet::{
-    read_bool, read_byte_array_max, read_list_max, read_nullable, read_string_max, read_uuid,
-    read_varint, write_bool, write_byte_array, write_list, write_nullable, write_string,
-    write_uuid, write_varint,
+    read_bool, read_byte_array_max, read_list_max, read_nullable, read_string_max, read_uuid, read_varint, write_bool,
+    write_byte_array, write_list, write_nullable, write_string, write_uuid, write_varint,
 };
 
 /// One format of a field

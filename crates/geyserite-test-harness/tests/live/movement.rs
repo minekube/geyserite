@@ -3,8 +3,8 @@
 
 use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
-    EmotePacket, MovePlayerPacket, PlayerActionPacket, PlayerActionType, PlayerAuthInputData,
-    SetEntityMotionPacket, TextPacket, TextType,
+    EmotePacket, MovePlayerPacket, PlayerActionPacket, PlayerActionType, PlayerAuthInputData, SetEntityMotionPacket,
+    TextPacket, TextType,
 };
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
 use geyserite_test_harness::client::{Client, ClientState, Keys, Moment, Shape};
@@ -31,7 +31,9 @@ pub async fn impulses(live: &Live) -> Result<()> {
         live.command(&format!("summon minecraft:{what} {entity}")).await?;
         let own_id = steve.state().runtime_id;
         let pushed = steve
-            .packet::<SetEntityMotionPacket>(since, &format!("the {what} pushes them"), |it| it.runtime_entity_id == own_id)
+            .packet::<SetEntityMotionPacket>(since, &format!("the {what} pushes them"), |it| {
+                it.runtime_entity_id == own_id
+            })
             .await?;
         ensure!(pushed.motion.y > 0.1, "the {what} pushes them with {:?}", pushed.motion);
         lands(&steve).await?;
@@ -75,14 +77,20 @@ pub async fn quick_teleports(live: &Live) -> Result<()> {
         for i in 1..=20 {
             live.command(&format!("tp Steve {}.5 {GROUND} {}.5", X + 3 * i, i % 3)).await?;
         }
-        steve.until("they are at the last place", |state| (state.feet().x - (X + 60) as f32 - 0.5).abs() < 0.01).await?;
+        steve
+            .until("they are at the last place", |state| (state.feet().x - (X + 60) as f32 - 0.5).abs() < 0.01)
+            .await?;
         walk(&steve, SOUTH, 15).await?;
         ensure!(steve.state().feet().z > 4.0, "they only walked to {}", steve.state().feet().z);
         is_where_the_server_thinks(live, &steve).await?;
         // Long enough to be sent back
         walk(&steve, 180.0, 10).await?;
         let teleports = own_teleports(&steve, since);
-        ensure!(teleports.len() == 20, "they were teleported {} times in the round {round}: {teleports:?}", teleports.len());
+        ensure!(
+            teleports.len() == 20,
+            "they were teleported {} times in the round {round}: {teleports:?}",
+            teleports.len()
+        );
         is_where_the_server_thinks(live, &steve).await?;
         live.teleport(&steve, X, GROUND, 0).await?;
     }
@@ -329,7 +337,11 @@ pub async fn ladder(live: &Live) -> Result<()> {
         }
     }
     lands(&steve).await?;
-    ensure!((steve.state().feet().y - FLOOR - 9.0).abs() < 0.01, "they are not on top but at {}", steve.state().feet().y);
+    ensure!(
+        (steve.state().feet().y - FLOOR - 9.0).abs() < 0.01,
+        "they are not on top but at {}",
+        steve.state().feet().y
+    );
     stayed(&steve, since)?;
     // Down again, holding on to it for a while
     live.teleport_in(&steve, (X as f32 + 0.5, FLOOR + 8.0, 1.4)).await?;
@@ -355,9 +367,7 @@ pub async fn water(live: &Live) -> Result<()> {
     live.command(&format!("setblock {X} {} 5 minecraft:soul_sand", GROUND - 1)).await?;
     live.teleport_in(&steve, (X as f32 + 0.5, FLOOR + 20.0, 0.5)).await?;
     steve.until("they are above the water", |state| state.block(X, GROUND + 5, 0) == Some("minecraft:water")).await?;
-    steve
-        .until("the bubbles rise", |state| state.block(X, GROUND + 3, 5) == Some("minecraft:bubble_column"))
-        .await?;
+    steve.until("the bubbles rise", |state| state.block(X, GROUND + 3, 5) == Some("minecraft:bubble_column")).await?;
     let since = steve.now();
     steve.press(Keys::NONE, 80).await?;
     has_health(live, 20.0).await?;
@@ -410,7 +420,14 @@ pub async fn powder_snow(live: &Live) -> Result<()> {
 pub async fn sneak_below_slabs(live: &Live) -> Result<()> {
     const X: i32 = 4900;
     let steve = arrive(live, X).await?;
-    live.command(&format!("fill {} {} 2 {} {} 6 minecraft:smooth_stone_slab[type=top]", X - 1, GROUND + 1, X + 1, GROUND + 1)).await?;
+    live.command(&format!(
+        "fill {} {} 2 {} {} 6 minecraft:smooth_stone_slab[type=top]",
+        X - 1,
+        GROUND + 1,
+        X + 1,
+        GROUND + 1
+    ))
+    .await?;
     {
         let mut state = steve.state();
         let body = state.body.as_mut().context("no body")?;
@@ -489,7 +506,11 @@ pub async fn turned_by_the_server(live: &Live) -> Result<()> {
         (format!("rotate Steve facing {}.5 {} 0.5", X + 10, GROUND + 100), -90.0, -up),
         ("rotate Steve facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 0.0),
         ("execute as Steve at @s run tp @s ~ ~ ~ 45 -30".to_owned(), 45.0, -30.0),
-        ("execute as Steve at @s run tp @s ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 0.0),
+        (
+            "execute as Steve at @s run tp @s ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(),
+            180.0,
+            0.0,
+        ),
     ] {
         steve.look(10.0, 0.0);
         looks_for_the_server(live, &steve, 10.0, 0.0).await?;
@@ -656,7 +677,9 @@ pub async fn walk(client: &Client, yaw: f32, ticks: u32) -> Result<()> {
 pub async fn lands(client: &Client) -> Result<()> {
     client.press(Keys::NONE, 3).await?;
     client
-        .until(&format!("{} stands on something", client.name()), |state| state.body.as_ref().is_some_and(|it| it.on_ground))
+        .until(&format!("{} stands on something", client.name()), |state| {
+            state.body.as_ref().is_some_and(|it| it.on_ground)
+        })
         .await
 }
 

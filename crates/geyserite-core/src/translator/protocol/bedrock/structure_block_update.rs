@@ -4,9 +4,7 @@
 
 use bedrock_protocol_rs::packet::StructureBlockUpdatePacket;
 use bedrock_protocol_rs::types::StructureBlockType;
-use geyserite_protocol_java::packets::serverbound::{
-    UpdateStructureBlockAction, UpdateStructureBlockMode,
-};
+use geyserite_protocol_java::packets::serverbound::{UpdateStructureBlockAction, UpdateStructureBlockMode};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

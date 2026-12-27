@@ -74,7 +74,8 @@ impl SourcedAddress {
     /// nominates that first, and a direct path a moment later.
     pub(super) fn gives_way_to(self, media: Self, behind_relays: bool) -> bool {
         self.source == AddressSource::Turn
-            && (media.source == AddressSource::IceProxyProtocol || (media.source == AddressSource::Ice && !behind_relays))
+            && (media.source == AddressSource::IceProxyProtocol
+                || (media.source == AddressSource::Ice && !behind_relays))
     }
 }
 

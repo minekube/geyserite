@@ -42,8 +42,7 @@ impl Socket {
         let other = |error: Error| ConnectError::Other(error.to_string());
         let mut request = url.into_client_request().map_err(other)?;
         if let Some(user_agent) = user_agent {
-            let value = HeaderValue::from_str(user_agent)
-                .map_err(|error| ConnectError::Other(error.to_string()))?;
+            let value = HeaderValue::from_str(user_agent).map_err(|error| ConnectError::Other(error.to_string()))?;
             request.headers_mut().insert(USER_AGENT, value);
         }
         let uri = request.uri();
@@ -55,9 +54,7 @@ impl Socket {
         let (stream, _) = client_async_tls(request, stream).await.map_err(|error| match error {
             Error::Io(error) => ConnectError::from(error),
             // The server is there, but has no websocket for us at the moment
-            Error::Tls(_) | Error::Http(_) | Error::Protocol(_) => {
-                ConnectError::Unreachable(error.to_string())
-            }
+            Error::Tls(_) | Error::Http(_) | Error::Protocol(_) => ConnectError::Unreachable(error.to_string()),
             error => other(error),
         })?;
         let mut ping = tokio::time::interval(ping_every);

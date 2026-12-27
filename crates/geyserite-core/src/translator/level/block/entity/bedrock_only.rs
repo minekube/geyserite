@@ -31,11 +31,7 @@ pub fn has_bedrock_only_tag(state: BlockState) -> bool {
 }
 
 /// The tag which is needed when a chunk is loaded and when the block changes
-pub fn bedrock_only_tag(
-    mappings: &BlockMappings,
-    state: BlockState,
-    position: Position,
-) -> Option<Compound> {
+pub fn bedrock_only_tag(mappings: &BlockMappings, state: BlockState, position: Position) -> Option<Compound> {
     let block = state.block()?;
     match block.class() {
         BlockClass::BedBlock => {
@@ -64,12 +60,10 @@ pub fn bedrock_only_tag(
             }
             Some(tag)
         }
-        BlockClass::LecternBlock => {
-            match get_base_lectern_tag(position, state.is_true("has_book")) {
-                Value::Compound(tag) => Some(tag),
-                _ => None,
-            }
-        }
+        BlockClass::LecternBlock => match get_base_lectern_tag(position, state.is_true("has_book")) {
+            Value::Compound(tag) => Some(tag),
+            _ => None,
+        },
         BlockClass::PistonBlock => {
             let extended = state.is_true("extended");
             let progress = if extended { 1.0 } else { 0.0 };
@@ -82,13 +76,7 @@ pub fn bedrock_only_tag(
 }
 
 /// Ported from: `PistonBlockEntity.buildStaticPistonTag`
-pub fn piston_tag(
-    position: Position,
-    progress: f32,
-    last_progress: f32,
-    state: i8,
-    sticky: bool,
-) -> Compound {
+pub fn piston_tag(position: Position, progress: f32, last_progress: f32, state: i8, sticky: bool) -> Compound {
     let mut tag = constant_tag("PistonArm", position);
     tag.insert("Progress".into(), Value::Float(progress));
     tag.insert("LastProgress".into(), Value::Float(last_progress));

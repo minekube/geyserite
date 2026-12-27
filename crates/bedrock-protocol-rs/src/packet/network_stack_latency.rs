@@ -21,15 +21,12 @@ pub struct NetworkStackLatencyPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bytes::BytesMut;
     use crate::packet::VersionedPacket;
+    use bytes::BytesMut;
 
     #[test]
     fn test_network_stack_latency_roundtrip() {
-        let packet = NetworkStackLatencyPacket {
-            timestamp: 123456789,
-            needs_response: true,
-        };
+        let packet = NetworkStackLatencyPacket { timestamp: 123456789, needs_response: true };
 
         // Test serialization
         let mut buf = BytesMut::new();

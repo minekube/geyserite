@@ -19,18 +19,12 @@ pub struct ResourcePackException {
 impl ResourcePackException {
     /// Create a new ResourcePackException with the given cause and message
     pub fn new(cause: Cause, message: String) -> Self {
-        Self {
-            cause,
-            message: Some(message),
-        }
+        Self { cause, message: Some(message) }
     }
 
     /// Create a new ResourcePackException with just a cause
     pub fn from_cause(cause: Cause) -> Self {
-        Self {
-            cause,
-            message: None,
-        }
+        Self { cause, message: None }
     }
 
     /// Create a new ResourcePackException with a cause and additional message

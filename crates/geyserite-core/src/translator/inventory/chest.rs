@@ -13,8 +13,7 @@ use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerType, UpdateBlo
 use super::base::{InventoryTranslator, Placement, SlotTranslator};
 use super::block::{storage_slots, BlockTranslator};
 use crate::inventory::holder::block::{
-    block_at, block_identifier, block_state_id, clicked_block, find_available_world_space,
-    show_fake_block, BlockPos,
+    block_at, block_identifier, block_state_id, clicked_block, find_available_world_space, show_fake_block, BlockPos,
 };
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
@@ -50,8 +49,7 @@ fn is_outside(placement: &Placement, size: i32) -> bool {
         matches!(container, ContainerSlotType::LevelEntity | ContainerSlotType::Barrel)
             && slot.is_some_and(|slot| slot >= size)
     };
-    outside(placement.source, placement.source_slot)
-        || outside(placement.destination, placement.destination_slot)
+    outside(placement.source, placement.source_slot) || outside(placement.destination, placement.destination_slot)
 }
 
 pub struct SingleChestTranslator(BlockTranslator);
@@ -60,11 +58,7 @@ pub struct SingleChestTranslator(BlockTranslator);
 pub fn single(rows: i32) -> SingleChestTranslator {
     SingleChestTranslator(BlockTranslator {
         closes_with_packet: true,
-        ..BlockTranslator::new(
-            chest_holder(),
-            updater(rows),
-            storage_slots(ContainerSlotType::LevelEntity, rows * ROW),
-        )
+        ..BlockTranslator::new(chest_holder(), updater(rows), storage_slots(ContainerSlotType::LevelEntity, rows * ROW))
     })
 }
 
@@ -134,8 +128,7 @@ fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &st
     !directions_beside(facing).into_iter().any(|direction| {
         let offset = direction.unit_vector();
         let neighbor = block_at(session, (x + offset.x, y + offset.y, z + offset.z));
-        block_identifier(neighbor) == Some(identifier)
-            && BlockState::from_java_id(neighbor).facing() == Some(facing)
+        block_identifier(neighbor) == Some(identifier) && BlockState::from_java_id(neighbor).facing() == Some(facing)
     })
 }
 
@@ -257,12 +250,7 @@ fn use_real_block(session: &GeyserSession, holder: &InventoryHolder) -> bool {
 }
 
 /// The tag of one half of a double chest. `leads` is only set if it matters which one it is.
-fn chest_tag(
-    (x, y, z): BlockPos,
-    title: &str,
-    (pair_x, pair_z): (i32, i32),
-    leads: Option<bool>,
-) -> nbtx::Value {
+fn chest_tag((x, y, z): BlockPos, title: &str, (pair_x, pair_z): (i32, i32), leads: Option<bool>) -> nbtx::Value {
     let int = nbtx::Value::Int;
     let mut tag = HashMap::from([
         ("id".to_string(), nbtx::Value::String("Chest".to_string())),
@@ -355,13 +343,15 @@ mod tests {
         let told = |key, value| -> Vec<_> {
             translator.update_property(&session, &holder, key, value);
             let sent = session.take_sent::<BlockEntityDataPacket>();
-            sent.into_iter().map(|packet| {
-                let Ok(nbtx::Value::Compound(tag)) = nbtx::from_net_bytes(&mut packet.data.as_slice()) else {
-                    panic!("not a compound");
-                };
-                let position = packet.block_position;
-                ((position.x, position.y, position.z), tag)
-            }).collect()
+            sent.into_iter()
+                .map(|packet| {
+                    let Ok(nbtx::Value::Compound(tag)) = nbtx::from_net_bytes(&mut packet.data.as_slice()) else {
+                        panic!("not a compound");
+                    };
+                    let position = packet.block_position;
+                    ((position.x, position.y, position.z), tag)
+                })
+                .collect()
         };
         // Nobody sees a jukebox below a chest that isn't there
         assert_eq!(told(0, 2), []);

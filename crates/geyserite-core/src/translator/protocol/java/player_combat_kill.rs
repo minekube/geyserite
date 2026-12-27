@@ -26,10 +26,7 @@ impl PacketTranslator<ClientboundPlayerCombatKillPacket> for JavaPlayerCombatKil
             // Convert the death message to Bedrock format
             let death_cause = death_cause(&packet.message, &session.locale());
 
-            let death_info_packet = DeathInfoPacket {
-                cause_attack_name: death_cause,
-                message_list: Vec::new(),
-            };
+            let death_info_packet = DeathInfoPacket { cause_attack_name: death_cause, message_list: Vec::new() };
 
             session.send_packet(&death_info_packet);
         }
@@ -48,9 +45,6 @@ mod tests {
 
     #[test]
     fn death_cause_converts_components_and_escapes_percent_signs() {
-        assert_eq!(
-            death_cause(r#"{"text":"100% fatal"}"#, "en_us"),
-            "§r100%% fatal"
-        );
+        assert_eq!(death_cause(r#"{"text":"100% fatal"}"#, "en_us"), "§r100%% fatal");
     }
 }

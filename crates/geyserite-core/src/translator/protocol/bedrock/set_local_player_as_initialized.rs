@@ -34,14 +34,8 @@ pub struct ServerboundSetLocalPlayerAsInitializedPacket {
 /// 7. Sending ServerboundPlayerLoadedPacket to Java
 pub struct BedrockSetLocalPlayerAsInitializedTranslator;
 
-impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
-    for BedrockSetLocalPlayerAsInitializedTranslator
-{
-    fn translate(
-        &self,
-        session: &GeyserSession,
-        packet: ServerboundSetLocalPlayerAsInitializedPacket,
-    ) {
+impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket> for BedrockSetLocalPlayerAsInitializedTranslator {
+    fn translate(&self, session: &GeyserSession, packet: ServerboundSetLocalPlayerAsInitializedPacket) {
         // Verify this is for our player entity
         let player_geyser_id = {
             let player = session.player_entity();
@@ -122,9 +116,7 @@ mod tests {
 
     #[test]
     fn test_initialized() {
-        let packet = ServerboundSetLocalPlayerAsInitializedPacket {
-            runtime_entity_id: 1,
-        };
+        let packet = ServerboundSetLocalPlayerAsInitializedPacket { runtime_entity_id: 1 };
         assert_eq!(packet.runtime_entity_id, 1);
     }
 }

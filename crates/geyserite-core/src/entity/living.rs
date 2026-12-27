@@ -2,7 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/attribute/GeyserAttributeType.java
 
-
 /// Equipment slots for living entities
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EquipmentSlot {
@@ -69,8 +68,13 @@ impl GeyserAttributeType {
     /// Returns the Java registry identifier, where the attribute exists on Java Edition.
     pub fn java_identifier(&self) -> Option<&'static str> {
         match self {
-            Self::Absorption | Self::Exhaustion | Self::Experience | Self::ExperienceLevel
-            | Self::Health | Self::Hunger | Self::Saturation => None,
+            Self::Absorption
+            | Self::Exhaustion
+            | Self::Experience
+            | Self::ExperienceLevel
+            | Self::Health
+            | Self::Hunger
+            | Self::Saturation => None,
             Self::FollowRange => Some("minecraft:follow_range"),
             Self::KnockbackResistance => Some("minecraft:knockback_resistance"),
             Self::MovementSpeed => Some("minecraft:movement_speed"),
@@ -196,9 +200,17 @@ impl GeyserAttributeType {
     pub fn default_value(&self) -> f32 {
         match self {
             Self::FollowRange => 32.0,
-            Self::KnockbackResistance | Self::Luck | Self::AirDragModifier | Self::Armor
-            | Self::ArmorToughness | Self::AttackKnockback | Self::MiningEfficiency
-            | Self::Absorption | Self::Exhaustion | Self::Experience | Self::ExperienceLevel => 0.0,
+            Self::KnockbackResistance
+            | Self::Luck
+            | Self::AirDragModifier
+            | Self::Armor
+            | Self::ArmorToughness
+            | Self::AttackKnockback
+            | Self::MiningEfficiency
+            | Self::Absorption
+            | Self::Exhaustion
+            | Self::Experience
+            | Self::ExperienceLevel => 0.0,
             Self::MovementSpeed => 0.1,
             Self::FlyingSpeed => 0.4,
             Self::AttackDamage => 1.0,
@@ -224,13 +236,7 @@ pub struct BedrockAttribute {
 
 impl BedrockAttribute {
     pub fn new(name: &'static str, min: f32, max: f32, value: f32, default: f32) -> Self {
-        Self {
-            name,
-            min,
-            max,
-            value,
-            default,
-        }
+        Self { name, min, max, value, default }
     }
 
     /// Creates the Bedrock representation when the attribute has a Bedrock equivalent.
@@ -241,11 +247,7 @@ impl BedrockAttribute {
         Self::from_type_with_maximum(attr_type, value, attr_type.maximum())
     }
 
-    pub fn from_type_with_maximum(
-        attr_type: GeyserAttributeType,
-        value: f32,
-        maximum: f32,
-    ) -> Option<Self> {
+    pub fn from_type_with_maximum(attr_type: GeyserAttributeType, value: f32, maximum: f32) -> Option<Self> {
         Some(Self {
             name: attr_type.bedrock_identifier()?,
             min: attr_type.minimum(),
@@ -262,36 +264,20 @@ mod tests {
 
     #[test]
     fn test_equipment_slot_from_ordinal() {
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(0),
-            Some(EquipmentSlot::MainHand)
-        );
-        assert_eq!(
-            EquipmentSlot::from_java_ordinal(5),
-            Some(EquipmentSlot::Helmet)
-        );
+        assert_eq!(EquipmentSlot::from_java_ordinal(0), Some(EquipmentSlot::MainHand));
+        assert_eq!(EquipmentSlot::from_java_ordinal(5), Some(EquipmentSlot::Helmet));
         assert_eq!(EquipmentSlot::from_java_ordinal(10), None);
     }
 
     #[test]
     fn geyser_attribute_type_preserves_java_and_bedrock_domains() {
-        assert_eq!(
-            GeyserAttributeType::MovementSpeed.java_identifier(),
-            Some("minecraft:movement_speed")
-        );
-        assert_eq!(
-            GeyserAttributeType::MovementSpeed.bedrock_identifier(),
-            Some("minecraft:movement")
-        );
+        assert_eq!(GeyserAttributeType::MovementSpeed.java_identifier(), Some("minecraft:movement_speed"));
+        assert_eq!(GeyserAttributeType::MovementSpeed.bedrock_identifier(), Some("minecraft:movement"));
         assert_eq!(GeyserAttributeType::Luck.minimum(), -1024.0);
         assert_eq!(GeyserAttributeType::BlockInteractionRange.default_value(), 4.5);
 
-        let health = BedrockAttribute::from_type_with_maximum(
-            GeyserAttributeType::Health,
-            13.0,
-            40.0,
-        )
-        .expect("health has a Bedrock representation");
+        let health = BedrockAttribute::from_type_with_maximum(GeyserAttributeType::Health, 13.0, 40.0)
+            .expect("health has a Bedrock representation");
         assert_eq!(health.name, "minecraft:health");
         assert_eq!(health.min, 0.0);
         assert_eq!(health.max, 40.0);

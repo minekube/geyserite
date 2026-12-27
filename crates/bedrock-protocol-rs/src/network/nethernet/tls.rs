@@ -26,15 +26,15 @@ impl Https {
         let certificates = CertificateDer::pem_slice_iter(&chain_pem)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string());
-        certificates
-            .and_then(|certificates| Self::new(certificates, private_key(&key_pem, key_password)?))
-            .map_err(|error| {
+        certificates.and_then(|certificates| Self::new(certificates, private_key(&key_pem, key_password)?)).map_err(
+            |error| {
                 format!(
                     "Cannot use the TLS certificate chain {} with the private key {}: {error}",
                     chain.display(),
                     key.display()
                 )
-            })
+            },
+        )
     }
 
     /// Reads a PKCS12 keystore.

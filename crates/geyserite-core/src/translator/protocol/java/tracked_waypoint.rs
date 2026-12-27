@@ -36,10 +36,7 @@ pub struct WaypointIcon {
 
 impl Default for WaypointIcon {
     fn default() -> Self {
-        Self {
-            style: "minecraft:default".to_string(),
-            color: None,
-        }
+        Self { style: "minecraft:default".to_string(), color: None }
     }
 }
 
@@ -143,7 +140,9 @@ pub(crate) fn log_tracked_waypoint(operation: WaypointOperation, waypoint: &Wayp
         Some(WaypointPayload::Chunk { .. }) => "chunk",
         Some(WaypointPayload::Azimuth { .. }) => "azimuth",
     };
-    tracing::debug!("Tracked waypoint operation={operation:?} identity_kind={identity_kind} payload_kind={payload_kind}");
+    tracing::debug!(
+        "Tracked waypoint operation={operation:?} identity_kind={identity_kind} payload_kind={payload_kind}"
+    );
 }
 
 impl JavaTrackedWaypointTranslator {
@@ -173,10 +172,7 @@ mod tests {
             operation: WaypointOperation::Track,
             waypoint: WaypointData {
                 identity: WaypointIdentity::Id("test".to_string()),
-                icon: WaypointIcon {
-                    style: "minecraft:default".to_string(),
-                    color: Some(0xFF0000),
-                },
+                icon: WaypointIcon { style: "minecraft:default".to_string(), color: Some(0xFF0000) },
                 payload: Some(WaypointPayload::Vec3i { x: 0, y: 64, z: 0 }),
             },
         };

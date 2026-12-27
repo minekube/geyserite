@@ -99,11 +99,7 @@ pub fn restore_original_skin(session: &GeyserSession, avatar: Avatar) {
     }
 }
 
-async fn merged_skin(
-    session: &Arc<GeyserSession>,
-    avatar: &Avatar,
-    head_url: String,
-) -> Option<SkinData> {
+async fn merged_skin(session: &Arc<GeyserSession>, avatar: &Avatar, head_url: String) -> Option<SkinData> {
     let key = (avatar.skin_id(), head_url);
     if let Some(merged) = MERGED_SKINS.get(&key) {
         return Some(merged);

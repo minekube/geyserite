@@ -167,11 +167,7 @@ pub fn spawn_position(session: &crate::session::GeyserSession, packet_position: 
 
     // A chunk inside the edge, along the real direction, so it lands in terrain the client has loaded.
     let scale = (limit - 16.0) / distance_squared.sqrt();
-    Vec3f::new(
-        player_position.x + dx * scale,
-        packet_position.y,
-        player_position.z + dz * scale,
-    )
+    Vec3f::new(player_position.x + dx * scale, packet_position.y, player_position.z + dz * scale)
 }
 
 type ParkedVehicle = Mutex<Option<Box<super::vehicle::VehicleController>>>;
@@ -732,12 +728,8 @@ impl EntityBase {
 
     /// Set nametag always show
     pub fn set_nametag_always_show(&self, always_show: bool) {
-        self.nametag_always_show
-            .store(always_show, Ordering::Release);
-        self.set_entity_data(
-            entity_data_id::NAMETAG_ALWAYS_SHOW,
-            EntityDataValue::Byte(i8::from(always_show)),
-        );
+        self.nametag_always_show.store(always_show, Ordering::Release);
+        self.set_entity_data(entity_data_id::NAMETAG_ALWAYS_SHOW, EntityDataValue::Byte(i8::from(always_show)));
     }
 
     /// Get freezing effect strength (0.0-1.0)
@@ -749,10 +741,7 @@ impl EntityBase {
     pub fn set_freezing_effect_strength(&self, strength: f32) {
         let strength = strength.clamp(0.0, 1.0);
         self.state.write().freezing_effect_strength = strength;
-        self.set_entity_data(
-            entity_data_id::FREEZING_EFFECT_STRENGTH,
-            EntityDataValue::Float(strength),
-        );
+        self.set_entity_data(entity_data_id::FREEZING_EFFECT_STRENGTH, EntityDataValue::Float(strength));
     }
 
     /// Whether there is metadata Bedrock was not told yet
@@ -805,33 +794,21 @@ impl EntityBase {
         }
     }
 
-    pub fn entity_data_value(
-        &self,
-        id: u32,
-    ) -> Result<
-        Option<EntityDataValue>,
-        crate::entity::EntityDataManagerError,
-    > {
+    pub fn entity_data_value(&self, id: u32) -> Result<Option<EntityDataValue>, crate::entity::EntityDataManagerError> {
         Ok(self.extra_entity_data.value(id)?.or_else(|| self.default_entity_data(id)))
     }
 
     pub fn entity_data_override(
         &self,
         id: u32,
-    ) -> Result<
-        Option<EntityDataValue>,
-        crate::entity::EntityDataManagerError,
-    > {
+    ) -> Result<Option<EntityDataValue>, crate::entity::EntityDataManagerError> {
         self.extra_entity_data.override_value(id)
     }
 
     /// Installs the complete property definitions selected for this entity's
     /// Bedrock representation. The data manager keeps their defaults and
     /// validates subsequent updates against the registered value domains.
-    pub fn register_entity_properties(
-        &self,
-        properties: Arc<[geyserite_api::EntityPropertyDescriptor]>,
-    ) {
+    pub fn register_entity_properties(&self, properties: Arc<[geyserite_api::EntityPropertyDescriptor]>) {
         self.extra_entity_data.register_properties(properties);
     }
 
@@ -865,10 +842,8 @@ impl EntityBase {
     /// next Bedrock entity packet.
     pub fn drain_registered_entity_properties(
         &self,
-    ) -> (
-        Vec<bedrock_protocol_rs::packet::EntityIntProperty>,
-        Vec<bedrock_protocol_rs::packet::EntityFloatProperty>,
-    ) {
+    ) -> (Vec<bedrock_protocol_rs::packet::EntityIntProperty>, Vec<bedrock_protocol_rs::packet::EntityFloatProperty>)
+    {
         self.extra_entity_data.drain_dirty_properties()
     }
 
@@ -1071,10 +1046,7 @@ impl OwnedNametagContext {
     }
 
     /// Borrow this snapshot (plus the session's scoreboard) as a `NametagContext`.
-    pub fn as_context<'a>(
-        &'a self,
-        scoreboard: &'a crate::scoreboard::Scoreboard,
-    ) -> NametagContext<'a> {
+    pub fn as_context<'a>(&'a self, scoreboard: &'a crate::scoreboard::Scoreboard) -> NametagContext<'a> {
         NametagContext {
             locale: &self.locale,
             scoreboard,
@@ -1139,7 +1111,11 @@ pub trait Entity: Send + Sync {
     /// The same for somebody who has [`EntityBase::offset`] already
     fn bedrock_offset_from(&self, offset: f32) -> f32 {
         let is_in_bed = self.class().find::<AvatarEntity>().is_some_and(AvatarEntity::is_in_bed);
-        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) { 0.2 } else { offset }
+        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) {
+            0.2
+        } else {
+            offset
+        }
     }
 
     /// The position on Bedrock
@@ -1270,10 +1246,7 @@ pub trait Entity: Send + Sync {
         if self.class().is::<TextDisplayEntity>() {
             return;
         }
-        self.base().set_entity_data(
-            entity_data_id::NAME,
-            EntityDataValue::String(nametag.to_string()),
-        );
+        self.base().set_entity_data(entity_data_id::NAME, EntityDataValue::String(nametag.to_string()));
     }
 
     /// Ported from: `Entity.setNametagAlwaysShow`
@@ -1334,12 +1307,7 @@ pub trait Entity: Send + Sync {
     /// Ported from: Java's `Entity.setNametag(String, boolean)` (the second parameter was
     /// renamed `applyTeamStyling` - formerly `fromDisplayName` - by ca842a226, its behavior is
     /// unchanged).
-    fn apply_nametag(
-        &self,
-        nametag: Option<String>,
-        apply_team_styling: bool,
-        ctx: &NametagContext,
-    ) {
+    fn apply_nametag(&self, nametag: Option<String>, apply_team_styling: bool, ctx: &NametagContext) {
         // Ensure that the team format is used when the nametag changes.
         if nametag.is_some() && apply_team_styling {
             if let Some(identifier) = self.team_identifier() {
@@ -1373,11 +1341,7 @@ pub trait Entity: Send + Sync {
     /// decides who sees it. Without a team it is hidden while something rides the entity.
     ///
     /// Ported from: `updateNametag(Team)` of `Entity`, `LivingEntity` and `ArmorStandEntity`
-    fn update_nametag(
-        &self,
-        team: Option<&crate::scoreboard::Team>,
-        ctx: &NametagContext,
-    ) {
+    fn update_nametag(&self, team: Option<&crate::scoreboard::Team>, ctx: &NametagContext) {
         let visible = if self.nametag_is_always_visible() {
             true
         } else if let Some(team) = team {
@@ -1405,8 +1369,7 @@ pub trait Entity: Send + Sync {
         if let Some(team) = team {
             // (Team) visibility is LivingEntity+, team display name is Entity+ - always
             // includes the standard-name fallback here, regardless of customNameVisible.
-            let new_nametag =
-                team.display_name(&self.display_name(true, ctx.locale).unwrap_or_default());
+            let new_nametag = team.display_name(&self.display_name(true, ctx.locale).unwrap_or_default());
             self.apply_nametag(Some(new_nametag), false, ctx);
             return;
         }
@@ -1414,7 +1377,6 @@ pub trait Entity: Send + Sync {
         let fallback = self.display_name(self.base().custom_name_visible(), ctx.locale);
         self.apply_nametag(fallback, false, ctx);
     }
-
 }
 
 /// Refreshes `entity`'s nametag after its passenger list changes. The base `Entity.setPassengers`
@@ -1426,10 +1388,7 @@ pub trait Entity: Send + Sync {
 /// Ported from: Java's `LivingEntity.setPassengers(List<Entity>)`, added by commit 3e9112967
 /// ("Fix: hide living entity name when it is a vehicle (#6290)"). Called from
 /// `JavaSetPassengersTranslator` after updating the vehicle's passenger list.
-pub fn refresh_nametag_after_passengers_change(
-    session: &crate::session::GeyserSession,
-    entity: &dyn Entity,
-) {
+pub fn refresh_nametag_after_passengers_change(session: &crate::session::GeyserSession, entity: &dyn Entity) {
     if !entity.is_living_entity() {
         return;
     }
@@ -1570,12 +1529,7 @@ mod nametag_tests {
     }
 
     fn ctx<'a>(scoreboard: &'a Scoreboard, viewer: Option<&'a str>) -> NametagContext<'a> {
-        NametagContext {
-            locale: "en_US",
-            scoreboard,
-            viewer_identifier: viewer,
-            spectated_geyser_id: None,
-        }
+        NametagContext { locale: "en_US", scoreboard, viewer_identifier: viewer, spectated_geyser_id: None }
     }
 
     #[test]
@@ -1681,7 +1635,11 @@ mod nametag_tests {
     #[tokio::test]
     async fn living_entity_hides_nametag_when_team_visibility_says_hide_for_other_teams() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = scoreboard_with(&[("", NameTagVisibility::HideForOtherTeams, &["entity-1"]), ("", NameTagVisibility::Always, &["Viewer"])]).await;
+        let scoreboard = scoreboard_with(&[
+            ("", NameTagVisibility::HideForOtherTeams, &["entity-1"]),
+            ("", NameTagVisibility::Always, &["Viewer"]),
+        ])
+        .await;
         // HideForOtherTeams only hides the name from viewers who are themselves on a
         // *different* team (Java: "Player must be in a team in order for
         // HIDE_FOR_OTHER_TEAMS to be triggered" - a viewer on no team at all still sees it).
@@ -1778,8 +1736,7 @@ mod nametag_tests {
 
     #[test]
     fn armor_stands_with_passengers_keep_their_nametag() {
-        let entity = TestEntity::new(1)
-            .armor_stand();
+        let entity = TestEntity::new(1).armor_stand();
         let scoreboard = Scoreboard::default();
         entity.base().set_passengers(vec![99]);
 
@@ -1790,8 +1747,7 @@ mod nametag_tests {
 
     #[test]
     fn armor_stand_style_entity_without_passengers_shows_nametag() {
-        let entity = TestEntity::new(1)
-            .armor_stand();
+        let entity = TestEntity::new(1).armor_stand();
         let scoreboard = Scoreboard::default();
 
         entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));

@@ -107,11 +107,14 @@ pub(crate) mod tests {
             service.join_server(&account(), "-7c9d5b").await.unwrap();
             let (line, body) = request.await.unwrap();
             assert_eq!(line, "POST /session/minecraft/join HTTP/1.1");
-            assert_eq!(body, serde_json::json!({
-                "accessToken": "synthetic",
-                "selectedProfile": "00000000000000000000000000000abc",
-                "serverId": "-7c9d5b",
-            }));
+            assert_eq!(
+                body,
+                serde_json::json!({
+                    "accessToken": "synthetic",
+                    "selectedProfile": "00000000000000000000000000000abc",
+                    "serverId": "-7c9d5b",
+                })
+            );
         }
     }
 

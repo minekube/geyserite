@@ -40,9 +40,7 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
         if !is_book {
             return;
         }
-        let Some(translator) =
-            session.inventory_translator_registry().get(ContainerType::Lectern)
-        else {
+        let Some(translator) = session.inventory_translator_registry().get(ContainerType::Lectern) else {
             return;
         };
 
@@ -54,12 +52,8 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
             session.close_form();
         }
 
-        let mut lectern = translator.create_inventory(
-            session,
-            String::new(),
-            FAKE_LECTERN_WINDOW_ID,
-            Some(ContainerType::Lectern),
-        );
+        let mut lectern =
+            translator.create_inventory(session, String::new(), FAKE_LECTERN_WINDOW_ID, Some(ContainerType::Lectern));
         lectern.set_virtual_lectern(true);
         session.track_item(&GeyserItemStack::EMPTY, &mut book);
         lectern.set_item(0, book);

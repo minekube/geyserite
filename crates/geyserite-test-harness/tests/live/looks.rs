@@ -49,7 +49,8 @@ pub async fn every_entity(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", MIDDLE, 0).await?;
     let log_start = live.proxy.log_length();
     // Nothing burns in the night, and nothing is left of who dies
-    for command in ["time set midnight", "gamerule minecraft:mob_drops false", "gamerule minecraft:entity_drops false"] {
+    for command in ["time set midnight", "gamerule minecraft:mob_drops false", "gamerule minecraft:entity_drops false"]
+    {
         live.command(command).await?;
     }
     let mut wrong = String::new();
@@ -99,7 +100,10 @@ async fn look_at(live: &Live, steve: &Client, cases: &mut [Case], records: bool,
         let now = looks(&steve.state(), cases.len());
         if now != seen {
             (seen, since) = (now, Instant::now());
-        } else if !records && since.elapsed() > SETTLED && cases.iter().zip(&seen).all(|(case, seen)| case.expected == *seen) {
+        } else if !records
+            && since.elapsed() > SETTLED
+            && cases.iter().zip(&seen).all(|(case, seen)| case.expected == *seen)
+        {
             break;
         }
     }
@@ -122,7 +126,9 @@ async fn remove(live: &Live, steve: &Client, count: usize) -> Result<()> {
         live.paper.run("kill @e[type=!player]").await?;
         let (from, to) = (MIDDLE - ROW * SPACE / 2 - 2, MIDDLE + ROW * SPACE / 2 + 2);
         let (north, south) = (from - MIDDLE, to - MIDDLE);
-        live.paper.run(&format!("fill {from} {} {north} {to} {} {south} minecraft:air", HEIGHT - 1, HEIGHT + 4)).await?;
+        live.paper
+            .run(&format!("fill {from} {} {north} {to} {} {south} minecraft:air", HEIGHT - 1, HEIGHT + 4))
+            .await?;
         let left: Vec<_> = {
             let state = steve.state();
             let blocks = looks(&state, count).into_iter().flatten();
@@ -337,11 +343,14 @@ fn show_nbt(nbt: &std::collections::HashMap<String, nbtx::Value>) -> String {
         _ => true,
     };
     let sorted: BTreeMap<_, _> = nbt.iter().filter(is_told).collect();
-    let entries: Vec<_> = sorted.into_iter().map(|(key, value)| match key.as_str() {
-        // It depends on the order of a hash map
-        "GeyserHash" => format!("{key}:some"),
-        _ => format!("{key}:{}", show_value(value)),
-    }).collect();
+    let entries: Vec<_> = sorted
+        .into_iter()
+        .map(|(key, value)| match key.as_str() {
+            // It depends on the order of a hash map
+            "GeyserHash" => format!("{key}:some"),
+            _ => format!("{key}:{}", show_value(value)),
+        })
+        .collect();
     format!("{{{}}}", entries.join(","))
 }
 

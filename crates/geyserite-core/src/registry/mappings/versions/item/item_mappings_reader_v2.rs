@@ -20,9 +20,8 @@ impl MappingsReader<Identifier, Arc<dyn CustomItemDefinition>> for ItemMappingsR
                 context.report_error(format!("item definitions key {key} was not an array!"));
                 continue;
             };
-            let failed = |error: &dyn Display| {
-                format!("failed reading definition(s) for vanilla Java item {key}: {error}")
-            };
+            let failed =
+                |error: &dyn Display| format!("failed reading definition(s) for vanilla Java item {key}: {error}");
             let vanilla_item = match Identifier::parse(key) {
                 Ok(vanilla_item) => vanilla_item,
                 Err(error) => {

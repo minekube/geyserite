@@ -36,14 +36,7 @@ impl ServerTransferEvent {
         port: i32,
         cookies: HashMap<String, Vec<u8>>,
     ) -> Self {
-        Self {
-            connection,
-            host,
-            port,
-            bedrock_host: None,
-            bedrock_port: -1,
-            cookies,
-        }
+        Self { connection, host, port, bedrock_host: None, bedrock_port: -1, cookies }
     }
 
     /// The host that the Java server requests a transfer to

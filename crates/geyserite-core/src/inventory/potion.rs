@@ -18,7 +18,7 @@ use geyserite_protocol_java::data::PotionContents;
 pub enum Potion {
     Water = 0,
     Mundane = 1,
-    Luck = 2,            // Does not exist in Bedrock
+    Luck = 2, // Does not exist in Bedrock
     Thick = 3,
     Awkward = 4,
     NightVision = 5,
@@ -180,9 +180,7 @@ impl Potion {
             Potion::Healing | Potion::StrongHealing => HEALING,
             Potion::Harming | Potion::StrongHarming => HARMING,
             Potion::Poison | Potion::LongPoison | Potion::StrongPoison => POISON,
-            Potion::Regeneration | Potion::LongRegeneration | Potion::StrongRegeneration => {
-                REGENERATION
-            }
+            Potion::Regeneration | Potion::LongRegeneration | Potion::StrongRegeneration => REGENERATION,
             Potion::Strength | Potion::LongStrength | Potion::StrongStrength => STRENGTH,
             Potion::Weakness | Potion::LongWeakness => WEAKNESS,
             Potion::Luck => LUCK,
@@ -295,10 +293,7 @@ impl Potion {
     /// This matches the Java `Potion.toComponent()` method.
     pub fn to_component(self) -> PotionContents {
         // Find the ordinal (index) in VALUES array
-        let ordinal = Self::VALUES
-            .iter()
-            .position(|&p| p == self)
-            .unwrap_or(0) as i32;
+        let ordinal = Self::VALUES.iter().position(|&p| p == self).unwrap_or(0) as i32;
         PotionContents::new(ordinal)
     }
 }

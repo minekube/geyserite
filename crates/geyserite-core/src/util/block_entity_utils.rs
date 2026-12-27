@@ -23,16 +23,8 @@ pub fn update_block_entity(session: &GeyserSession, block_entity: &nbtx::Value, 
         }
     };
 
-    let packet = BlockEntityDataPacket::with_data(
-        Vector3i::new(position.0, position.1, position.2),
-        nbt_bytes,
-    );
+    let packet = BlockEntityDataPacket::with_data(Vector3i::new(position.0, position.1, position.2), nbt_bytes);
     session.send_packet(&packet);
 
-    tracing::trace!(
-        "Sent block entity data at ({}, {}, {})",
-        position.0,
-        position.1,
-        position.2
-    );
+    tracing::trace!("Sent block entity data at ({}, {}, {})", position.0, position.1, position.2);
 }

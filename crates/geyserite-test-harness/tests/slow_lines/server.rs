@@ -51,7 +51,9 @@ enum Kind {
 impl Kind {
     fn of(name: &str) -> Result<Self> {
         let mut kinds = [Self::Hostile, Self::Paper, Self::Vanilla].into_iter();
-        kinds.find(|kind| name.starts_with(&format!("{kind:?}"))).with_context(|| format!("{name} is no kind of server"))
+        kinds
+            .find(|kind| name.starts_with(&format!("{kind:?}")))
+            .with_context(|| format!("{name} is no kind of server"))
     }
 
     /// The ticks between two keep alive packets, and how long an answer may take
@@ -93,7 +95,13 @@ impl Server {
         let (counting, places) = (counts.clone(), place.clone());
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                let player = Player { stream, received: BytesMut::new(), codec: PacketCodec::new(), counts: counting.clone(), place: places.subscribe() };
+                let player = Player {
+                    stream,
+                    received: BytesMut::new(),
+                    codec: PacketCodec::new(),
+                    counts: counting.clone(),
+                    place: places.subscribe(),
+                };
                 // Ends with an error if the player leaves
                 tokio::spawn(player.play());
             }
@@ -260,7 +268,10 @@ impl Player {
                     if wanted > 1 {
                         // What was not sent yet is never sent
                         send(encoded(&position(wanted - 1))?);
-                        send(encoded(&ClientboundSetChunkCacheCenterPacket { chunk_x: (wanted - 1) * FAR_AWAY, chunk_z: 0 })?);
+                        send(encoded(&ClientboundSetChunkCacheCenterPacket {
+                            chunk_x: (wanted - 1) * FAR_AWAY,
+                            chunk_z: 0,
+                        })?);
                         self.counts.forgotten.fetch_add(sent.len(), Ordering::Relaxed);
                         for (x, z) in sent.drain(..) {
                             send(encoded(&ClientboundForgetLevelChunkPacket { x, z })?);
@@ -452,7 +463,11 @@ fn change_blocks(packet: &mut [u8]) -> usize {
     let (mut at, mut sections) = (0, 0);
     while let Some(found) = packet[at..].windows(header.len()).position(|bytes| bytes == header) {
         let start = at + found + header.len();
-        let from = if setting("SAME_PLACE", 0) == 1 { sections * 1024 } else { rand::thread_rng().gen_range(0..noise.len() - random) };
+        let from = if setting("SAME_PLACE", 0) == 1 {
+            sections * 1024
+        } else {
+            rand::thread_rng().gen_range(0..noise.len() - random)
+        };
         packet[start..start + random].copy_from_slice(&noise[from..from + random]);
         // The rest are layers of the same block, or half noise
         for (at, states) in packet[start + random..start + 2048].iter_mut().enumerate() {

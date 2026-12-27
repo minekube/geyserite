@@ -11,13 +11,7 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct BannerBlockEntityTranslator;
 
 impl BlockEntityTranslator for BannerBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        state: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, state: BlockState) {
         if let Some(color) = state.block().and_then(crate::level::block::java_block::JavaBlock::dye_color) {
             bedrock.insert("Base".into(), Value::Int(15 - color));
         }
@@ -78,9 +72,8 @@ mod tests {
 
     #[tokio::test]
     async fn an_ominous_banner_is_a_type() {
-        let patterns = OMINOUS_BANNER_PATTERN.iter().map(|(id, color)| {
-            pattern(id.java_identifier(), color.java_identifier())
-        });
+        let patterns =
+            OMINOUS_BANNER_PATTERN.iter().map(|(id, color)| pattern(id.java_identifier(), color.java_identifier()));
         let java = map([("patterns", Value::List(patterns.collect()))]);
         let tag = translate("white_banner", &[], Some(java)).await;
         assert_eq!(tag, map([("Base", Value::Int(15)), ("Type", Value::Int(1))]));

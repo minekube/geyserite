@@ -46,9 +46,7 @@ impl DialogAction {
                 _ => return Err("the dialog of a show_dialog action is neither a dialog nor a key".to_string()),
             },
             "minecraft:custom" => Self::Custom { id: id(), payload: compound("payload") },
-            "minecraft:dynamic/run_command" => {
-                Self::DynamicRunCommand(CommandTemplate::read(map.string("template"))?)
-            }
+            "minecraft:dynamic/run_command" => Self::DynamicRunCommand(CommandTemplate::read(map.string("template"))?),
             "minecraft:dynamic/custom" => Self::DynamicCustom { id: id(), additions: compound("additions") },
             _ => return Ok(None),
         }))

@@ -21,10 +21,8 @@ const MAX_EVENTS: u64 = 256;
 const MAX_BYTES: u64 = 16 * 1024;
 
 /// The fixed terminal observations for a receive setup/receive failure.
-pub const DOWNSTREAM_RECEIVE_FAILURE_TERMINAL_EVENTS: [DownstreamLifecycleEvent; 2] = [
-    DownstreamLifecycleEvent::DownstreamReceiveFailed,
-    DownstreamLifecycleEvent::DownstreamClosed,
-];
+pub const DOWNSTREAM_RECEIVE_FAILURE_TERMINAL_EVENTS: [DownstreamLifecycleEvent; 2] =
+    [DownstreamLifecycleEvent::DownstreamReceiveFailed, DownstreamLifecycleEvent::DownstreamClosed];
 
 /// The complete, closed set of lifecycle observations this diagnostic can emit.
 ///
@@ -100,24 +98,14 @@ impl DownstreamLifecycleDiagnostic {
     }
 
     #[cfg(test)]
-    pub(crate) fn create_in_directory_for_test(
-        directory: &Path,
-        filename: &Path,
-    ) -> io::Result<Self> {
+    pub(crate) fn create_in_directory_for_test(directory: &Path, filename: &Path) -> io::Result<Self> {
         validate_artifact_filename(filename)?;
         let file = open_private_new_unchecked(&directory.join(filename))?;
         Ok(Self::with_sink(Box::new(file)))
     }
 
     fn with_sink(sink: Box<dyn ArtifactSink>) -> Self {
-        Self {
-            writer: Mutex::new(Writer {
-                sink,
-                events: 0,
-                bytes: 0,
-                write_failed: false,
-            }),
-        }
+        Self { writer: Mutex::new(Writer { sink, events: 0, bytes: 0, write_failed: false }) }
     }
 
     /// Record one lifecycle event. Write failures and capacity exhaustion deliberately remain
@@ -129,11 +117,7 @@ impl DownstreamLifecycleDiagnostic {
         }
 
         let sequence = writer.events + 1;
-        let record = Record {
-            schema_version: DOWNSTREAM_LIFECYCLE_SCHEMA_VERSION,
-            sequence,
-            event,
-        };
+        let record = Record { schema_version: DOWNSTREAM_LIFECYCLE_SCHEMA_VERSION, sequence, event };
         let Ok(mut encoded) = serde_json::to_vec(&record) else {
             return;
         };
@@ -174,11 +158,7 @@ fn open_private_new_unchecked(path: &Path) -> io::Result<File> {
 fn open_private_new_no_follow(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
 
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
+    OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
 }
 
 #[cfg(not(unix))]
@@ -210,10 +190,7 @@ pub fn validate_downstream_lifecycle_diagnostic_filename(path: &Path) -> io::Res
 /// Refuse all existing final entries before `create_new`; this includes a final symlink.
 fn reject_existing_or_symlink(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(_) => Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "diagnostic artifact already exists",
-        )),
+        Ok(_) => Err(io::Error::new(io::ErrorKind::AlreadyExists, "diagnostic artifact already exists")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
@@ -227,10 +204,7 @@ static DIAGNOSTIC: OnceCell<Arc<DownstreamLifecycleDiagnostic>> = OnceCell::new(
 /// option. It cannot be enabled by an environment variable or a normal configuration file.
 pub fn configure_downstream_lifecycle_diagnostic(path: &Path) -> io::Result<()> {
     if DIAGNOSTIC.get().is_some() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "diagnostic already configured",
-        ));
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "diagnostic already configured"));
     }
     let diagnostic = Arc::new(DownstreamLifecycleDiagnostic::create(path)?);
     DIAGNOSTIC
@@ -258,11 +232,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn records(path: &Path) -> Vec<serde_json::Value> {
-        fs::read_to_string(path)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect()
+        fs::read_to_string(path).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
     }
 
     fn diagnostic_in(directory: &Path, filename: &str) -> DownstreamLifecycleDiagnostic {
@@ -340,7 +310,8 @@ mod tests {
         let path = dir.path().join("existing.jsonl");
         fs::write(&path, "keep\n").unwrap();
 
-        assert!(DownstreamLifecycleDiagnostic::create_in_directory_for_test(dir.path(), Path::new("existing.jsonl")).is_err());
+        assert!(DownstreamLifecycleDiagnostic::create_in_directory_for_test(dir.path(), Path::new("existing.jsonl"))
+            .is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "keep\n");
     }
 
@@ -395,7 +366,8 @@ mod tests {
         let final_link = dir.path().join("artifact.jsonl");
         symlink(&target, &final_link).unwrap();
 
-        assert!(DownstreamLifecycleDiagnostic::create_in_directory_for_test(dir.path(), Path::new("artifact.jsonl")).is_err());
+        assert!(DownstreamLifecycleDiagnostic::create_in_directory_for_test(dir.path(), Path::new("artifact.jsonl"))
+            .is_err());
         assert_eq!(fs::read_to_string(target).unwrap(), "keep\n");
     }
 
@@ -417,9 +389,8 @@ mod tests {
     #[test]
     fn sync_failure_is_terminal_and_prevents_a_second_record() {
         let writes = Arc::new(AtomicUsize::new(0));
-        let diagnostic = DownstreamLifecycleDiagnostic::with_sink(Box::new(FailingSyncSink {
-            writes: Arc::clone(&writes),
-        }));
+        let diagnostic =
+            DownstreamLifecycleDiagnostic::with_sink(Box::new(FailingSyncSink { writes: Arc::clone(&writes) }));
 
         diagnostic.record(DownstreamLifecycleEvent::TcpConnected);
         diagnostic.record(DownstreamLifecycleEvent::HandshakeQueued);
@@ -434,10 +405,7 @@ mod tests {
     fn terminal_receive_failure_sequence_is_failure_then_close() {
         assert_eq!(
             DOWNSTREAM_RECEIVE_FAILURE_TERMINAL_EVENTS,
-            [
-                DownstreamLifecycleEvent::DownstreamReceiveFailed,
-                DownstreamLifecycleEvent::DownstreamClosed,
-            ]
+            [DownstreamLifecycleEvent::DownstreamReceiveFailed, DownstreamLifecycleEvent::DownstreamClosed,]
         );
     }
 
@@ -459,10 +427,7 @@ mod tests {
 
         let records = records(&path);
         assert_eq!(records.len(), expected.len());
-        let events: Vec<_> = records
-            .iter()
-            .map(|record| record["event"].as_str().unwrap())
-            .collect();
+        let events: Vec<_> = records.iter().map(|record| record["event"].as_str().unwrap()).collect();
         assert_eq!(
             events,
             vec![
@@ -478,16 +443,7 @@ mod tests {
         }
 
         let encoded = fs::read_to_string(path).unwrap();
-        for forbidden in [
-            "geyseritee2e",
-            "marker-v1",
-            "payload",
-            "uuid",
-            "xuid",
-            "address",
-            "timestamp",
-            "error",
-        ] {
+        for forbidden in ["geyseritee2e", "marker-v1", "payload", "uuid", "xuid", "address", "timestamp", "error"] {
             assert!(!encoded.contains(forbidden));
         }
     }

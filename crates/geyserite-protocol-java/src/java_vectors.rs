@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 use bytes::{Bytes, BytesMut};
 use serde_json::Value;
 
-use crate::data::{read_data_component_patch, read_nbt, write_data_component_patch};
 use crate::data::DataComponentType;
+use crate::data::{read_data_component_patch, read_nbt, write_data_component_patch};
 use crate::minecraft_codec::MINECRAFT_CODEC;
 use crate::packets::clientbound::{read_component, write_component, ClientboundSetEntityDataPacket};
 use crate::registry::MinecraftPacket;
@@ -38,10 +38,7 @@ fn vectors() -> impl Iterator<Item = Vector> {
             kind: fields[0],
             id: fields[1].parse().unwrap(),
             name: fields[2],
-            bytes: (0..hex.len())
-                .step_by(2)
-                .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
-                .collect(),
+            bytes: (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()).collect(),
             json: fields.get(4).copied().unwrap_or_default(),
         }
     })
@@ -77,10 +74,7 @@ fn same(read: &[u8], written: &[u8]) -> Result<(), String> {
 
 /// Every prefix of the bytes must be refused, and all of them give the same bytes again. The keys
 /// of a compound have no order, so the bytes may be in another one.
-fn same_bytes(
-    bytes: &[u8],
-    again: impl Fn(&mut Bytes) -> Result<BytesMut, String>,
-) -> Result<(), String> {
+fn same_bytes(bytes: &[u8], again: impl Fn(&mut Bytes) -> Result<BytesMut, String>) -> Result<(), String> {
     for end in 0..bytes.len() {
         if again(&mut Bytes::copy_from_slice(&bytes[..end])).is_ok() {
             return Err(format!("readable with {end} of {} bytes", bytes.len()));
@@ -195,9 +189,8 @@ fn without_defaults(json: Value) -> Value {
                 let value = match (key.as_str(), value) {
                     ("player", name @ Value::String(_)) => serde_json::json!({ "name": name }),
                     ("uuid", Value::Array(ints)) => {
-                        let bytes = ints.iter().flat_map(|int| {
-                            i32::try_from(int.as_i64().unwrap()).unwrap().to_be_bytes()
-                        });
+                        let bytes =
+                            ints.iter().flat_map(|int| i32::try_from(int.as_i64().unwrap()).unwrap().to_be_bytes());
                         let bytes: Vec<u8> = bytes.collect();
                         uuid::Uuid::from_slice(&bytes).unwrap().to_string().into()
                     }

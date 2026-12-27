@@ -25,25 +25,47 @@ pub type BlockPos = (i32, i32, i32);
 #[derive(Debug, Clone, PartialEq)]
 pub enum BackendboundPacket {
     /// The first packet, which says who we are
-    Initialize { uuid: Uuid, java_protocol_version: i32 },
+    Initialize {
+        uuid: Uuid,
+        java_protocol_version: i32,
+    },
     /// X and Z of the block entities are relative to the chunk
-    BatchBlockEntity { x: i32, z: i32, block_entities: Vec<BlockPos> },
+    BatchBlockEntity {
+        x: i32,
+        z: i32,
+        block_entities: Vec<BlockPos>,
+    },
     BatchBlockRequest(BlockPositionIterator),
     BlockEntity(BlockPos),
-    BlockRequest { transaction_id: i32, position: BlockPos },
+    BlockRequest {
+        transaction_id: i32,
+        position: BlockPos,
+    },
     PickBlock(BlockPos),
 }
 
 /// What the server sends to us
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeyserboundPacket {
-    Handshake { version: i32, transport: TransportType, capabilities: Vec<String> },
+    Handshake {
+        version: i32,
+        transport: TransportType,
+        capabilities: Vec<String>,
+    },
     BatchBlockId(Vec<i32>),
     /// Already in the format of Bedrock
     BlockEntity(nbtx::Value),
-    BlockId { transaction_id: i32, block_id: i32 },
-    BlockLookupFail { transaction_id: i32 },
-    BlockPlace { position: BlockPos, block_id: i32 },
+    BlockId {
+        transaction_id: i32,
+        block_id: i32,
+    },
+    BlockLookupFail {
+        transaction_id: i32,
+    },
+    BlockPlace {
+        position: BlockPos,
+        block_id: i32,
+    },
     /// The data components of the picked item by their ID
     PickBlock(Vec<(i32, Bytes)>),
     PistonEvent(PistonEvent),
@@ -139,10 +161,7 @@ impl GeyserboundPacket {
             }
             3 => Self::BlockId { transaction_id: read_id(&mut buf)?, block_id: read_id(&mut buf)? },
             4 => Self::BlockLookupFail { transaction_id: read_id(&mut buf)? },
-            5 => Self::BlockPlace {
-                position: read_block_pos(&mut buf)?,
-                block_id: read_id(&mut buf)?,
-            },
+            5 => Self::BlockPlace { position: read_block_pos(&mut buf)?, block_id: read_id(&mut buf)? },
             6 => Self::PickBlock(read_list(&mut buf, |buf| {
                 let id = read_id(buf)?;
                 let length = buf.read_unsigned_var_int()? as usize;
@@ -231,10 +250,7 @@ pub(crate) mod backend {
                 }
                 2 => Self::BatchBlockRequest(BlockPositionIterator::deserialize(&mut buf)?),
                 3 => Self::BlockEntity(read_block_pos(&mut buf)?),
-                4 => Self::BlockRequest {
-                    transaction_id: read_id(&mut buf)?,
-                    position: read_block_pos(&mut buf)?,
-                },
+                4 => Self::BlockRequest { transaction_id: read_id(&mut buf)?, position: read_block_pos(&mut buf)? },
                 5 => Self::PickBlock(read_block_pos(&mut buf)?),
                 id => bail!("ID {id} does not exist"),
             };
@@ -328,25 +344,16 @@ mod tests {
                 vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0x88, 0x06],
             ),
             (
-                BackendboundPacket::BatchBlockEntity {
-                    x: -1,
-                    z: 3,
-                    block_entities: vec![(1, 64, 15), (15, -2, 0)],
-                },
+                BackendboundPacket::BatchBlockEntity { x: -1, z: 3, block_entities: vec![(1, 64, 15), (15, -2, 0)] },
                 vec![1, 1, 6, 0x1F, 0x00, 0x81, 0xF0, 0xFF, 0xFC],
             ),
             (
-                BackendboundPacket::BatchBlockRequest(BlockPositionIterator::from_min_max(
-                    -2, 64, 3, 0, 65, 6,
-                )),
+                BackendboundPacket::BatchBlockRequest(BlockPositionIterator::from_min_max(-2, 64, 3, 0, 65, 6)),
                 // -2, 64, 3, 3 blocks in x, 4 blocks in z, 24 in total
                 vec![2, 3, 0x80, 0x01, 6, 6, 8, 48],
             ),
             (BackendboundPacket::BlockEntity(position), with_position(&[3])),
-            (
-                BackendboundPacket::BlockRequest { transaction_id: 300, position },
-                with_position(&[4, 0xAC, 0x02]),
-            ),
+            (BackendboundPacket::BlockRequest { transaction_id: 300, position }, with_position(&[4, 0xAC, 0x02])),
             (BackendboundPacket::PickBlock(position), with_position(&[5])),
         ];
         for (packet, bytes) in expected {
@@ -357,11 +364,7 @@ mod tests {
 
     #[test]
     fn we_read_the_bytes_of_the_library() {
-        let handshake = |transport, capabilities| GeyserboundPacket::Handshake {
-            version: 0,
-            transport,
-            capabilities,
-        };
+        let handshake = |transport, capabilities| GeyserboundPacket::Handshake { version: 0, transport, capabilities };
         let block_entity = nbtx::Value::Compound([("x".to_string(), nbtx::Value::Int(-1))].into());
         let expected: Vec<(Vec<u8>, GeyserboundPacket)> = vec![
             (vec![0, 0, 1, 0], handshake(TransportType::Tcp, vec![])),

@@ -55,10 +55,7 @@ impl VersionedPacket for ScriptCustomEventPacket {
 impl ScriptCustomEventPacket {
     /// Create a new script custom event packet
     pub fn new(event_name: impl Into<String>, data: impl Into<String>) -> Self {
-        Self {
-            event_name: event_name.into(),
-            data: data.into(),
-        }
+        Self { event_name: event_name.into(), data: data.into() }
     }
 }
 
@@ -68,10 +65,7 @@ mod tests {
 
     #[test]
     fn test_script_custom_event_roundtrip() {
-        let original = ScriptCustomEventPacket::new(
-            "my_custom_event",
-            r#"{"key": "value", "number": 42}"#,
-        );
+        let original = ScriptCustomEventPacket::new("my_custom_event", r#"{"key": "value", "number": 42}"#);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 291).unwrap();

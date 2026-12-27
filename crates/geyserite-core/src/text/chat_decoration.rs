@@ -61,15 +61,12 @@ impl ChatDecoration {
     /// Ported from: `MessageTranslator.handleChatPacket`
     pub fn decorate(&self, message: &str, sender: &str, target: Option<&str>) -> String {
         use Parameter::{Content, Sender, Target};
-        let json = |component: &str| {
-            component_from_json(component).unwrap_or_else(|| component.to_string().into())
-        };
-        let arguments: Vec<Json> =
-            [(Target, target.unwrap_or(r#""""#)), (Sender, sender), (Content, message)]
-                .into_iter()
-                .filter(|(parameter, _)| self.parameters.contains(parameter))
-                .map(|(_, component)| json(component))
-                .collect();
+        let json = |component: &str| component_from_json(component).unwrap_or_else(|| component.to_string().into());
+        let arguments: Vec<Json> = [(Target, target.unwrap_or(r#""""#)), (Sender, sender), (Content, message)]
+            .into_iter()
+            .filter(|(parameter, _)| self.parameters.contains(parameter))
+            .map(|(_, component)| json(component))
+            .collect();
         let mut component = self.style.clone();
         component.insert("translate".to_string(), self.translation_key.clone().into());
         component.insert("with".to_string(), arguments.into());

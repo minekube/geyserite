@@ -51,11 +51,7 @@ impl LevelSoundEvent2Packet {
 
     /// Create a new LevelSoundEvent2Packet
     pub fn new(sound: u8, position: Vector3f) -> Self {
-        Self {
-            sound,
-            position,
-            ..Default::default()
-        }
+        Self { sound, position, ..Default::default() }
     }
 
     /// Create a sound event at a position
@@ -119,14 +115,7 @@ impl VersionedPacket for LevelSoundEvent2Packet {
         let baby_sound = buf.get_u8() != 0;
         let relative_volume_disabled = buf.get_u8() != 0;
 
-        Ok(Self {
-            sound,
-            position,
-            extra_data,
-            identifier,
-            baby_sound,
-            relative_volume_disabled,
-        })
+        Ok(Self { sound, position, extra_data, identifier, baby_sound, relative_volume_disabled })
     }
 }
 
@@ -136,8 +125,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip() {
-        let packet = LevelSoundEvent2Packet::at(67, 100.5, 64.0, -200.25)
-            .with_identifier("minecraft:chest");
+        let packet = LevelSoundEvent2Packet::at(67, 100.5, 64.0, -200.25).with_identifier("minecraft:chest");
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 313).unwrap();
@@ -156,8 +144,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_with_baby() {
-        let mut packet = LevelSoundEvent2Packet::at(10, 0.0, 64.0, 0.0)
-            .with_identifier("minecraft:zombie");
+        let mut packet = LevelSoundEvent2Packet::at(10, 0.0, 64.0, 0.0).with_identifier("minecraft:zombie");
         packet.baby_sound = true;
         packet.extra_data = 123;
 

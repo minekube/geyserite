@@ -102,7 +102,8 @@ fn migrates_the_default_of_version_4() {
     let written = fs::read_to_string(files.new_file()).unwrap();
     let uuid = load(files.new_file()).metrics_uuid.to_string();
     // The old file turned metrics on, and that is kept
-    let expected = written.replace(&uuid, &Uuid::nil().to_string()).replace("enable-metrics: false", "enable-metrics: true");
+    let expected =
+        written.replace(&uuid, &Uuid::nil().to_string()).replace("enable-metrics: false", "enable-metrics: true");
     assert_eq!(fs::read_to_string(file).unwrap(), expected);
 }
 
@@ -267,10 +268,8 @@ fn moves_the_raknet_transport() {
     // Edited by hand at the current version, as an argument and as a variable, in any case
     let (edited, _) = migrate(&format!("bedrock:\n  transport: raknet\nconfig-version: {CONFIG_VERSION}\n"));
     assert_eq!(edited.bedrock.transport, Transport::NetherNet);
-    let overridden = ConfigLoader::new(files.new_file())
-        .arguments(environment(&[("bedrock.transport", "raknet")]))
-        .load()
-        .unwrap();
+    let overridden =
+        ConfigLoader::new(files.new_file()).arguments(environment(&[("bedrock.transport", "raknet")])).load().unwrap();
     assert_eq!(overridden.bedrock.transport, Transport::NetherNet);
     let overridden = ConfigLoader::new(files.new_file())
         .environment(environment(&[("GEYSER_BEDROCK_TRANSPORT", "RakNet")]))
@@ -378,7 +377,11 @@ fn every_option_has_its_own_variable() {
         match node {
             serde_yaml::Value::Mapping(section) => {
                 for (option, value) in section {
-                    collect(value, format!("{name}_{}", option.as_str().unwrap().replace('-', "_").to_uppercase()), names);
+                    collect(
+                        value,
+                        format!("{name}_{}", option.as_str().unwrap().replace('-', "_").to_uppercase()),
+                        names,
+                    );
                 }
             }
             _ => names.push(name),
@@ -555,7 +558,8 @@ fn secrets_in_arguments_are_not_logged() {
         ("motd.primary-motd", "shown"),
     ]));
     let log = files.write("log", "");
-    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
+    let subscriber =
+        tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
     // Another test that reaches a log line first turns it off, as it has no subscriber, and it can be in the
     // middle of that. So turn all of them on again until ours are there.
     let mut configs = (0..100).map(|_| {
@@ -566,7 +570,10 @@ fn secrets_in_arguments_are_not_logged() {
     let is_logged = |_: &GeyserConfig| fs::read_to_string(&log).unwrap().contains("primary-motd");
     let config = tracing::subscriber::with_default(subscriber, || configs.find(is_logged)).unwrap();
     let signaling = &config.bedrock.signaling;
-    assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
+    assert_eq!(
+        (signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()),
+        ("hidden-token", "hidden-password")
+    );
 
     let log = fs::read_to_string(log).unwrap();
     assert!(!log.contains("hidden"), "{log}");

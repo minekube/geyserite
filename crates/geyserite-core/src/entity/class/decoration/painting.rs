@@ -159,7 +159,8 @@ mod tests {
         assert_eq!(shown(None).await, [vec![], vec!["Alban".to_string()]]);
         assert_eq!(shown(Some(PaintingVariantHolder::Id(1))).await, [vec!["pond".to_string()], vec![]]);
         // One that Bedrock can't show stays away
-        let own = PaintingVariantHolder::Custom { width: 1, height: 1, asset_id: "own".into(), title: None, author: None };
+        let own =
+            PaintingVariantHolder::Custom { width: 1, height: 1, asset_id: "own".into(), title: None, author: None };
         assert_eq!(shown(Some(own)).await, [Vec::<String>::new(), vec![]]);
     }
 

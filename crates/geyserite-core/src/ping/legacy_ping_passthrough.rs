@@ -242,7 +242,8 @@ mod tests {
         let json = format!(r#"{{"description":{{"text":"{long}"}},"players":{{"max":20,"online":3}}}}"#);
         let config = config(port);
         let both = async { tokio::join!(ping(&config), answer_with(listener, &json, expected.len())) };
-        let (info, request) = tokio::time::timeout(Duration::from_secs(10), both).await.expect("it asked somewhere else");
+        let (info, request) =
+            tokio::time::timeout(Duration::from_secs(10), both).await.expect("it asked somewhere else");
         assert_eq!(request, expected);
         let info = info.ok().expect("an answer");
         assert_eq!(info.description, Some(format!(r#"{{"text":"{long}"}}"#)));

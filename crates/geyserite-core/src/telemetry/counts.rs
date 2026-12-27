@@ -36,26 +36,98 @@ pub const COUNT: usize = 20;
 
 /// In the order of [`Counts`]. The points of a metric are next to each other.
 pub const COUNTERS: [Counter; COUNT] = [
-    counter("geyserite.bedrock.io", "By", RECEIVED, "geyserite.bedrock.received", "Batches of Bedrock clients, compressed, without RakNet or NetherNet"),
+    counter(
+        "geyserite.bedrock.io",
+        "By",
+        RECEIVED,
+        "geyserite.bedrock.received",
+        "Batches of Bedrock clients, compressed, without RakNet or NetherNet",
+    ),
     counter("geyserite.bedrock.io", "By", SENT, "geyserite.bedrock.sent", ""),
-    counter("geyserite.bedrock.uncompressed.io", "By", RECEIVED, "geyserite.bedrock.received.uncompressed", "The same, before compression"),
+    counter(
+        "geyserite.bedrock.uncompressed.io",
+        "By",
+        RECEIVED,
+        "geyserite.bedrock.received.uncompressed",
+        "The same, before compression",
+    ),
     counter("geyserite.bedrock.uncompressed.io", "By", SENT, "geyserite.bedrock.sent.uncompressed", ""),
-    counter("geyserite.bedrock.packets", "{packet}", RECEIVED, "geyserite.bedrock.received.packets", "Packets of Bedrock clients"),
+    counter(
+        "geyserite.bedrock.packets",
+        "{packet}",
+        RECEIVED,
+        "geyserite.bedrock.received.packets",
+        "Packets of Bedrock clients",
+    ),
     counter("geyserite.bedrock.packets", "{packet}", SENT, "geyserite.bedrock.sent.packets", ""),
-    counter("geyserite.java.io", "By", RECEIVED, "geyserite.java.received", "Contents of the TCP connections to Java servers, compressed"),
+    counter(
+        "geyserite.java.io",
+        "By",
+        RECEIVED,
+        "geyserite.java.received",
+        "Contents of the TCP connections to Java servers, compressed",
+    ),
     counter("geyserite.java.io", "By", SENT, "geyserite.java.sent", ""),
-    counter("geyserite.java.uncompressed.io", "By", RECEIVED, "geyserite.java.received.uncompressed", "The same, before compression"),
+    counter(
+        "geyserite.java.uncompressed.io",
+        "By",
+        RECEIVED,
+        "geyserite.java.received.uncompressed",
+        "The same, before compression",
+    ),
     counter("geyserite.java.uncompressed.io", "By", SENT, "geyserite.java.sent.uncompressed", ""),
-    counter("geyserite.java.packets", "{packet}", RECEIVED, "geyserite.java.received.packets", "Packets of Java servers"),
+    counter(
+        "geyserite.java.packets",
+        "{packet}",
+        RECEIVED,
+        "geyserite.java.received.packets",
+        "Packets of Java servers",
+    ),
     counter("geyserite.java.packets", "{packet}", SENT, "geyserite.java.sent.packets", ""),
-    counter("geyserite.bedrock.network.io", "By", RECEIVED, "geyserite.bedrock.network.received", "Contents of the UDP datagrams of RakNet and NetherNet, with what is sent again"),
+    counter(
+        "geyserite.bedrock.network.io",
+        "By",
+        RECEIVED,
+        "geyserite.bedrock.network.received",
+        "Contents of the UDP datagrams of RakNet and NetherNet, with what is sent again",
+    ),
     counter("geyserite.bedrock.network.io", "By", SENT, "geyserite.bedrock.network.sent", ""),
-    counter("geyserite.bedrock.network.datagrams", "{datagram}", RECEIVED, "geyserite.bedrock.network.received.datagrams", "How many of these datagrams there are. Each has another 28 bytes of headers with IPv4, and 48 with IPv6"),
+    counter(
+        "geyserite.bedrock.network.datagrams",
+        "{datagram}",
+        RECEIVED,
+        "geyserite.bedrock.network.received.datagrams",
+        "How many of these datagrams there are. Each has another 28 bytes of headers with IPv4, and 48 with IPv6",
+    ),
     counter("geyserite.bedrock.network.datagrams", "{datagram}", SENT, "geyserite.bedrock.network.sent.datagrams", ""),
-    counter("geyserite.raknet.resends", "{datagram}", &[], "geyserite.raknet.resent", "Datagrams of RakNet that were sent again, as the client missed them or didn't confirm them in time"),
-    counter("geyserite.raknet.missing", "{datagram}", &[], "geyserite.raknet.missing", "Datagrams of RakNet clients that never arrived"),
-    counter("geyserite.chunks.translated", "{chunk}", &[], "geyserite.chunks.translated", "Chunks for clients. A slow one doesn't get those that it doesn't need anymore"),
-    counter("geyserite.server.switches", "{switch}", &[], "geyserite.server.switches", "How often a proxy sent a player to another Java server"),
+    counter(
+        "geyserite.raknet.resends",
+        "{datagram}",
+        &[],
+        "geyserite.raknet.resent",
+        "Datagrams of RakNet that were sent again, as the client missed them or didn't confirm them in time",
+    ),
+    counter(
+        "geyserite.raknet.missing",
+        "{datagram}",
+        &[],
+        "geyserite.raknet.missing",
+        "Datagrams of RakNet clients that never arrived",
+    ),
+    counter(
+        "geyserite.chunks.translated",
+        "{chunk}",
+        &[],
+        "geyserite.chunks.translated",
+        "Chunks for clients. A slow one doesn't get those that it doesn't need anymore",
+    ),
+    counter(
+        "geyserite.server.switches",
+        "{switch}",
+        &[],
+        "geyserite.server.switches",
+        "How often a proxy sent a player to another Java server",
+    ),
 ];
 
 /// The numbers of [`COUNTERS`]
@@ -114,7 +186,11 @@ pub struct Histogram {
 
 impl Histogram {
     pub fn new(bounds: &'static [f64]) -> Self {
-        Self { bounds, counts: (0..=bounds.len()).map(|_| Default::default()).collect(), nanoseconds: Default::default() }
+        Self {
+            bounds,
+            counts: (0..=bounds.len()).map(|_| Default::default()).collect(),
+            nanoseconds: Default::default(),
+        }
     }
 
     pub fn add(&self, duration: Duration) {

@@ -205,8 +205,7 @@ impl SessionPlayerEntity {
 
     /// Set whether the player is colliding vertically
     pub fn set_colliding_vertically(&self, colliding: bool) {
-        self.colliding_vertically
-            .store(colliding, Ordering::Release);
+        self.colliding_vertically.store(colliding, Ordering::Release);
     }
 
     /// Get the player's velocity Y at the end of the last tick
@@ -228,8 +227,7 @@ impl SessionPlayerEntity {
     ///
     /// This is sent via entity metadata to the Bedrock client.
     pub fn set_interact_text(&self, text: &str) {
-        self.base
-            .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
+        self.base.set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
 
     /// Tells the client its size again, which it needs after a respawn since 1.19.40
@@ -311,12 +309,7 @@ pub struct PlayerEntity {
 
 impl PlayerEntity {
     /// Create a new player entity
-    pub fn new(
-        geyser_id: u64,
-        uuid: uuid::Uuid,
-        username: Option<String>,
-        textures: Option<Arc<Textures>>,
-    ) -> Self {
+    pub fn new(geyser_id: u64, uuid: uuid::Uuid, username: Option<String>, textures: Option<Arc<Textures>>) -> Self {
         Self::from_listing(Arc::new(PlayerListing::new(geyser_id, uuid, username, textures)))
     }
 
@@ -378,7 +371,6 @@ impl PlayerEntity {
         }
     }
 
-
     /// Spawn this player on the Bedrock client
     ///
     /// Ported from: PlayerEntity.sendPlayer()
@@ -429,13 +421,11 @@ impl PlayerEntity {
     /// treated as empty. Only pushes `EntityDataTypes.SCORE` to the client when the score is
     /// currently visible *and* the value actually changed - matching Java exactly.
     pub fn set_below_name_text(&self, text: Option<&str>) {
-
         let text = text.unwrap_or("").to_string();
         let changed = *self.cached_score.read() != text;
         *self.cached_score.write() = text.clone();
         if *self.score_visible.read() && changed {
-            self.base
-                .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(text));
+            self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(text));
         }
     }
 
@@ -470,7 +460,6 @@ impl PlayerEntity {
     /// trait's `score_visibility()` override below, itself invoked by `apply_nametag()`
     /// whenever the entity's nametag changes from empty to non-empty or vice versa.
     fn apply_score_visibility(&self, show: bool) {
-
         let visibility_changed = *self.score_visible.read() != show;
         *self.score_visible.write() = show;
         if !visibility_changed {
@@ -483,10 +472,8 @@ impl PlayerEntity {
             return;
         }
         let value = if show { cached } else { String::new() };
-        self.base
-            .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(value));
+        self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(value));
     }
-
 }
 
 impl Entity for PlayerEntity {
@@ -550,7 +537,6 @@ impl Entity for PlayerEntity {
     fn score_visibility(&self, show: bool) {
         PlayerEntity::apply_score_visibility(self, show);
     }
-
 }
 
 /// Builds the `MovePlayerPacket` for another player or a placed head. Split out as a pure function (no `&GeyserSession` dependency) so the
@@ -577,18 +563,10 @@ pub(crate) fn build_move_player_packet(
         runtime_entity_id: geyser_id,
         position: Vector3f::new(position.x, position.y, position.z),
         rotation: Vector3f::new(pitch, yaw, head_yaw),
-        mode: if teleported {
-            MoveMode::Teleport
-        } else {
-            MoveMode::Normal
-        },
+        mode: if teleported { MoveMode::Teleport } else { MoveMode::Normal },
         on_ground,
         riding_runtime_entity_id: 0,
-        teleportation_cause: if teleported {
-            TeleportationCause::Behavior
-        } else {
-            TeleportationCause::Unknown
-        },
+        teleportation_cause: if teleported { TeleportationCause::Behavior } else { TeleportationCause::Unknown },
         entity_type: 0,
         tick: 0,
     }
@@ -607,15 +585,7 @@ mod move_player_packet_tests {
     /// `SessionPlayerEntity`).
     #[test]
     fn test_move_player_packet_absolute_teleport() {
-        let packet = build_move_player_packet(
-            42,
-            Vec3f::new(1.0, 65.0, -2.0),
-            10.0,
-            90.0,
-            90.0,
-            true,
-            true,
-        );
+        let packet = build_move_player_packet(42, Vec3f::new(1.0, 65.0, -2.0), 10.0, 90.0, 90.0, true, true);
         assert_eq!(packet.runtime_entity_id, 42);
         assert_eq!(packet.position.x, 1.0);
         assert_eq!(packet.position.y, 65.0);
@@ -634,8 +604,7 @@ mod move_player_packet_tests {
     /// the move is actually a teleport).
     #[test]
     fn test_move_player_packet_absolute_normal() {
-        let packet =
-            build_move_player_packet(42, Vec3f::new(0.0, 64.0, 0.0), 0.0, 0.0, 0.0, false, false);
+        let packet = build_move_player_packet(42, Vec3f::new(0.0, 64.0, 0.0), 0.0, 0.0, 0.0, false, false);
         assert_eq!(packet.mode, MoveMode::Normal);
         assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
         assert!(!packet.on_ground);
@@ -646,15 +615,7 @@ mod move_player_packet_tests {
     /// SessionPlayerEntity` is always false here).
     #[test]
     fn test_move_player_packet_relative_is_never_teleport() {
-        let packet = build_move_player_packet(
-            7,
-            Vec3f::new(5.0, 70.0, 5.0),
-            0.0,
-            180.0,
-            180.0,
-            true,
-            false,
-        );
+        let packet = build_move_player_packet(7, Vec3f::new(5.0, 70.0, 5.0), 0.0, 180.0, 180.0, true, false);
         assert_eq!(packet.mode, MoveMode::Normal);
         assert_eq!(packet.teleportation_cause, TeleportationCause::Unknown);
     }
@@ -670,12 +631,7 @@ mod player_nametag_tests {
     use crate::scoreboard::Scoreboard;
 
     fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {
-        NametagContext {
-            locale: "en_US",
-            scoreboard,
-            viewer_identifier: None,
-            spectated_geyser_id: None,
-        }
+        NametagContext { locale: "en_US", scoreboard, viewer_identifier: None, spectated_geyser_id: None }
     }
 
     #[test]
@@ -691,7 +647,6 @@ mod player_nametag_tests {
         // set". See commit 3e9112967's refactor of this line into `setNametagAlwaysShow(true)`.
         assert!(player.base().is_nametag_always_show());
     }
-
 
     #[test]
     fn session_player_entity_sets_nametag_always_show() {
@@ -730,10 +685,7 @@ mod player_nametag_tests {
         let as_dyn: &dyn Entity = &player;
 
         assert_eq!(as_dyn.display_name(true, "en_US"), Some("Alex".to_string()));
-        assert_eq!(
-            as_dyn.display_name(false, "en_US"),
-            Some("Alex".to_string())
-        );
+        assert_eq!(as_dyn.display_name(false, "en_US"), Some("Alex".to_string()));
     }
 
     #[test]
@@ -771,12 +723,7 @@ mod player_nametag_tests {
         player.set_below_name_text(Some("10"));
         assert_eq!(player.cached_score(), "10");
         assert_eq!(
-            player
-                .base()
-                .take_entity_data()
-                .entries
-                .get(&entity_data_id::SCORE)
-                .cloned(),
+            player.base().take_entity_data().entries.get(&entity_data_id::SCORE).cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
 
@@ -784,30 +731,16 @@ mod player_nametag_tests {
         // client is cleared (matches Java's AvatarEntity.scoreVisibility: "hide = set to \"\"").
         let as_dyn: &dyn Entity = &player;
         as_dyn.score_visibility(false);
+        assert_eq!(player.cached_score(), "10", "cached score is preserved while hidden");
         assert_eq!(
-            player.cached_score(),
-            "10",
-            "cached score is preserved while hidden"
-        );
-        assert_eq!(
-            player
-                .base()
-                .take_entity_data()
-                .entries
-                .get(&entity_data_id::SCORE)
-                .cloned(),
+            player.base().take_entity_data().entries.get(&entity_data_id::SCORE).cloned(),
             Some(EntityDataValue::String(String::new()))
         );
 
         // Showing it again restores the cached text.
         as_dyn.score_visibility(true);
         assert_eq!(
-            player
-                .base()
-                .take_entity_data()
-                .entries
-                .get(&entity_data_id::SCORE)
-                .cloned(),
+            player.base().take_entity_data().entries.get(&entity_data_id::SCORE).cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
     }

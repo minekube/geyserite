@@ -32,10 +32,7 @@ impl PacketTranslator<ClientboundResetScorePacket> for JavaResetScoreTranslator 
             }
             Some(objective) => scoreboard.remove_score(objective, &packet.owner),
         }
-        log_score_reset(
-            crate::privacy::runtime_detail(&packet.owner),
-            packet.objective.as_deref().map_or(0, str::len),
-        );
+        log_score_reset(crate::privacy::runtime_detail(&packet.owner), packet.objective.as_deref().map_or(0, str::len));
 
         // Above the packet threshold the ScoreboardUpdater does it
         if update {

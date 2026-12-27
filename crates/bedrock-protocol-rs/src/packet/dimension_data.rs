@@ -55,8 +55,15 @@ impl Wire for DimensionDefinition {
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
         let id = Wire::read(buf, version)?;
         let (first, second) = (i32::read(buf, version)?, i32::read(buf, version)?);
-        let (maximum_height, minimum_height) = if version >= 2193 { (first.wrapping_add(second), first) } else { (first, second) };
-        let mut definition = Self { id, maximum_height, minimum_height, generator_type: Wire::read(buf, version)?, ..Default::default() };
+        let (maximum_height, minimum_height) =
+            if version >= 2193 { (first.wrapping_add(second), first) } else { (first, second) };
+        let mut definition = Self {
+            id,
+            maximum_height,
+            minimum_height,
+            generator_type: Wire::read(buf, version)?,
+            ..Default::default()
+        };
         if version >= 975 {
             definition.dimension_type = Wire::read(buf, version)?;
         }

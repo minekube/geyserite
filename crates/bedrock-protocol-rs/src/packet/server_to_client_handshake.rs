@@ -39,7 +39,8 @@ mod tests {
 
     #[test]
     fn test_server_to_client_handshake_roundtrip() {
-        let jwt = "eyJhbGciOiJFUzM4NCIsIng1dSI6Ik1IWXdFQVlIS29aSXpqMENBUVlGSzRFRUFDSURZZ0FFIn0.eyJzYWx0IjoiYWJjZGVmIn0.sig";
+        let jwt =
+            "eyJhbGciOiJFUzM4NCIsIng1dSI6Ik1IWXdFQVlIS29aSXpqMENBUVlGSzRFRUFDSURZZ0FFIn0.eyJzYWx0IjoiYWJjZGVmIn0.sig";
         let original = ServerToClientHandshakePacket::new(jwt);
 
         let mut buf = BytesMut::new();

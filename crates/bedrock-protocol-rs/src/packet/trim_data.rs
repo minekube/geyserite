@@ -160,26 +160,12 @@ mod tests {
     fn test_roundtrip() {
         let packet = TrimDataPacket {
             patterns: vec![
-                TrimPattern::new(
-                    "minecraft:coast_armor_trim_smithing_template".to_string(),
-                    "coast".to_string(),
-                ),
-                TrimPattern::new(
-                    "minecraft:dune_armor_trim_smithing_template".to_string(),
-                    "dune".to_string(),
-                ),
+                TrimPattern::new("minecraft:coast_armor_trim_smithing_template".to_string(), "coast".to_string()),
+                TrimPattern::new("minecraft:dune_armor_trim_smithing_template".to_string(), "dune".to_string()),
             ],
             materials: vec![
-                TrimMaterial::new(
-                    "gold".to_string(),
-                    "#DEB12D".to_string(),
-                    "minecraft:gold_ingot".to_string(),
-                ),
-                TrimMaterial::new(
-                    "iron".to_string(),
-                    "#ECECEC".to_string(),
-                    "minecraft:iron_ingot".to_string(),
-                ),
+                TrimMaterial::new("gold".to_string(), "#DEB12D".to_string(), "minecraft:gold_ingot".to_string()),
+                TrimMaterial::new("iron".to_string(), "#ECECEC".to_string(), "minecraft:iron_ingot".to_string()),
             ],
         };
 

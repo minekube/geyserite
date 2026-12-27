@@ -179,8 +179,8 @@ mod tests {
     #[test]
     fn test_bedrock_interact_action_maps_to_java_interact_packet_main_hand_zero_location() {
         use bytes::BytesMut;
-        use geyserite_protocol_java::MinecraftPacket;
         use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundInteractPacket as JavaInteractPacket};
+        use geyserite_protocol_java::MinecraftPacket;
 
         // Mirrors `send_entity_interact(entity_id, Hand::MainHand)` called from the `Interact`
         // match arm in `translate()`. Matches Java's `BedrockInteractTranslator` INTERACT case:

@@ -189,10 +189,7 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
             preset_id: SPECTATOR,
             pos: Some(Vector3f::new(cx, cy, cz)),
             rot: Some(Vector2f::new(rot_pitch, rot_yaw)),
-            ease: Some(CameraEaseData {
-                ease_type: CameraEase::Linear,
-                time: 0.15,
-            }),
+            ease: Some(CameraEaseData { ease_type: CameraEase::Linear, time: 0.15 }),
             ..Default::default()
         }),
         // A target of an extension reaches every free preset, this one too, and a camera with a

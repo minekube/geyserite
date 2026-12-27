@@ -73,9 +73,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
 
 /// Team names and members are server-controlled player identifiers. Log only bounded metadata.
 pub(crate) fn log_team_packet(action: impl Debug, team_name_len: usize, player_count: usize) {
-    tracing::debug!(
-        "Team packet action={action:?} team_name_len={team_name_len} player_count={player_count}"
-    );
+    tracing::debug!("Team packet action={action:?} team_name_len={team_name_len} player_count={player_count}");
 }
 
 pub(crate) fn log_team_lookup_failure(operation: &str, team_name_len: usize) {

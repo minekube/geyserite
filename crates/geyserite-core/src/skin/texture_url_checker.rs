@@ -14,11 +14,7 @@ const ALLOWED_SCHEMES: &[&str] = &["http", "https"];
 
 const ALLOWED_DOMAINS: &[&str] = &[".minecraft.net", ".mojang.com"];
 
-const BLOCKED_DOMAINS: &[&str] = &[
-    "bugs.mojang.com",
-    "education.minecraft.net",
-    "feedback.minecraft.net",
-];
+const BLOCKED_DOMAINS: &[&str] = &["bugs.mojang.com", "education.minecraft.net", "feedback.minecraft.net"];
 
 /// Whether `url` is allowed to be fetched as a skin/cape texture.
 ///
@@ -61,9 +57,7 @@ mod tests {
 
     #[test]
     fn allows_minecraft_net_textures() {
-        assert!(is_allowed_texture_domain(
-            "http://textures.minecraft.net/texture/abc123"
-        ));
+        assert!(is_allowed_texture_domain("http://textures.minecraft.net/texture/abc123"));
     }
 
     #[test]

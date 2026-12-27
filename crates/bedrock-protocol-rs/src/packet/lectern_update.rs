@@ -43,12 +43,7 @@ impl LecternUpdatePacket {
 
     /// Create a new LecternUpdatePacket
     pub fn new(page: u8, block_position: Vector3i) -> Self {
-        Self {
-            page,
-            total_pages: 0,
-            block_position,
-            dropping_book: false,
-        }
+        Self { page, total_pages: 0, block_position, dropping_book: false }
     }
 
     /// Create with total pages
@@ -116,12 +111,7 @@ impl VersionedPacket for LecternUpdatePacket {
             false
         };
 
-        Ok(Self {
-            page,
-            total_pages,
-            block_position,
-            dropping_book,
-        })
+        Ok(Self { page, total_pages, block_position, dropping_book })
     }
 }
 
@@ -150,8 +140,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v354() {
-        let packet = LecternUpdatePacket::new(3, Vector3i { x: 10, y: 70, z: 20 })
-            .with_total_pages(15);
+        let packet = LecternUpdatePacket::new(3, Vector3i { x: 10, y: 70, z: 20 }).with_total_pages(15);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 354).unwrap();
@@ -166,8 +155,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v662() {
-        let packet = LecternUpdatePacket::new(7, Vector3i { x: -100, y: 32, z: 200 })
-            .with_total_pages(20);
+        let packet = LecternUpdatePacket::new(7, Vector3i { x: -100, y: 32, z: 200 }).with_total_pages(20);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 662).unwrap();

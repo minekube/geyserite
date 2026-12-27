@@ -13,10 +13,9 @@ use std::time::{Duration, Instant};
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
-    set_api,
-    install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
-    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
-    GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserShutdownEvent, Identifier,
+    install_custom_item_definition_provider, install_entity_definition_provider, set_api, AuthType, EventBus,
+    EventRegistrar, GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent,
+    GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserShutdownEvent, Identifier,
 };
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, RwLock};
@@ -38,10 +37,10 @@ use crate::level::bedrock_dimension::change_bedrock_nether_id;
 use crate::network::{health, server_status, NetherNetInfo, RunningServer};
 use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
+use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
-use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::populator::{custom_biome, custom_skull};
 use crate::registry::{ItemRegistries, Registries};
 use crate::scoreboard::ScoreboardUpdater;
@@ -122,7 +121,11 @@ struct Running {
 /// has about 7 MB, which is too much for a small container.
 fn room_for_crowds(limit: Option<u64>) -> usize {
     const SMALL_CONTAINER: u64 = 256 * 1024 * 1024;
-    if limit.is_some_and(|limit| limit < SMALL_CONTAINER) { 0 } else { 8 * 1024 * 1024 }
+    if limit.is_some_and(|limit| limit < SMALL_CONTAINER) {
+        0
+    } else {
+        8 * 1024 * 1024
+    }
 }
 
 /// What several players get is only compressed once, but nobody needs that for long. Without this it would stay when
@@ -210,9 +213,7 @@ impl Geyser {
     /// # Panics
     /// Panics if Geyser has not been initialized
     pub fn instance() -> &'static Self {
-        GEYSER
-            .get()
-            .expect("Geyser not initialized - call Geyser::load() first")
+        GEYSER.get().expect("Geyser not initialized - call Geyser::load() first")
     }
 
     /// Try to get the global Geyser instance
@@ -433,7 +434,10 @@ impl Geyser {
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown"));
         let players = self.session_manager.size();
         if players > 0 {
-            info!("{}", GeyserLocale::get_locale_string_log_args("geyser.core.shutdown.kick.log", &[&players.to_string()]));
+            info!(
+                "{}",
+                GeyserLocale::get_locale_string_log_args("geyser.core.shutdown.kick.log", &[&players.to_string()])
+            );
             self.session_manager.disconnect_all("geyser.core.shutdown.kick.message");
             info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.done"));
         }

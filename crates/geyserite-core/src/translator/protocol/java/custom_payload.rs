@@ -133,7 +133,8 @@ mod tests {
         use crate::erosion::packet::{GeyserboundPacket, TransportType};
 
         let session = GeyserSession::shared_for_test().await;
-        let handshake = GeyserboundPacket::Handshake { version: 0, transport: TransportType::Tcp, capabilities: vec![] };
+        let handshake =
+            GeyserboundPacket::Handshake { version: 0, transport: TransportType::Tcp, capabilities: vec![] };
         let data = handshake.encode();
         // The tests have no Floodgate
         let packet = ClientboundCustomPayloadPacket { channel: PLUGIN_MESSAGE.to_string(), data: data.to_vec() };

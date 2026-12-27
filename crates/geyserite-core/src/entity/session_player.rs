@@ -6,9 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{
-    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause,
-};
+use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause};
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
@@ -16,9 +14,9 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
 use tokio::time::Instant;
 
-use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;
 use super::class::{Cx, PlayerClass};
+use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::{Entity, EntityFlag, Pose, Vec3f};
 use crate::input::InputLocksFlag;
 use crate::inventory::GeyserItemStack;
@@ -80,7 +78,11 @@ impl SessionPlayerEntity {
 
     /// The hand whose item is in use, or was the last time
     pub fn used_item_hand(&self) -> Hand {
-        if self.body.uses_off_hand.load(Ordering::Acquire) { Hand::OffHand } else { Hand::MainHand }
+        if self.body.uses_off_hand.load(Ordering::Acquire) {
+            Hand::OffHand
+        } else {
+            Hand::MainHand
+        }
     }
 
     pub fn set_used_item_hand(&self, hand: Hand) {
@@ -133,9 +135,8 @@ impl SessionPlayerEntity {
 
     /// Where Bedrock should have the player: at the target of a teleport until it is confirmed
     pub fn bedrock_position(&self, session: &GeyserSession) -> Vec3f {
-        let position = session
-            .unconfirmed_teleport()
-            .map_or_else(|| self.position(), |teleport| teleport.adjusted_position);
+        let position =
+            session.unconfirmed_teleport().map_or_else(|| self.position(), |teleport| teleport.adjusted_position);
         position.up(self.offset())
     }
 
@@ -193,10 +194,7 @@ impl SessionPlayerEntity {
     }
 
     pub fn send_motion(&self, session: &GeyserSession) {
-        session.send_packet(&SetEntityMotionPacket::new(
-            self.geyser_id(),
-            self.base().motion().into(),
-        ));
+        session.send_packet(&SetEntityMotionPacket::new(self.geyser_id(), self.base().motion().into()));
     }
 
     /// Turns the player on the client. `MoveMode::Normal` would ignore the rotation.
@@ -259,16 +257,9 @@ impl SessionPlayerEntity {
         self.reset_absorption(session);
 
         // Reset effect display data
-        self.base().set_entity_data(
-            entity_data_id::FREEZING_EFFECT_STRENGTH,
-            EntityDataValue::Float(0.0),
-        );
-        self.base()
-            .set_entity_data(entity_data_id::EFFECT_AMBIENCE, EntityDataValue::Byte(0));
-        self.base().set_entity_data(
-            entity_data_id::VISIBLE_MOB_EFFECTS,
-            EntityDataValue::Long(0),
-        );
+        self.base().set_entity_data(entity_data_id::FREEZING_EFFECT_STRENGTH, EntityDataValue::Float(0.0));
+        self.base().set_entity_data(entity_data_id::EFFECT_AMBIENCE, EntityDataValue::Byte(0));
+        self.base().set_entity_data(entity_data_id::VISIBLE_MOB_EFFECTS, EntityDataValue::Long(0));
     }
 
     /// Sends everything that changed about the player to the client
@@ -310,8 +301,7 @@ impl SessionPlayerEntity {
     pub fn set_bed_position(&self, session: &GeyserSession, position: Option<(i32, i32, i32)>) {
         *self.body.bed_position.lock() = position;
         if let Some((x, y, z)) = position {
-            self.base()
-                .set_entity_data(entity_data_id::BED_POSITION, EntityDataValue::Vector3i(x, y, z));
+            self.base().set_entity_data(entity_data_id::BED_POSITION, EntityDataValue::Vector3i(x, y, z));
             let on_bed = Vec3f::new(x as f32 + 0.5, y as f32 + 0.6875, z as f32 + 0.5);
             self.set_position(session, on_bed);
         }
@@ -401,8 +391,7 @@ impl SessionPlayerEntity {
         // An open trapdoor continues the ladder below it
         block.class() == BlockClass::TrapDoorBlock && state.is_true("open") && {
             let below = session.block_at((x, y - 1, z));
-            below.block().is_some_and(|block| block.id() == "ladder")
-                && below.value("facing") == state.value("facing")
+            below.block().is_some_and(|block| block.id() == "ladder") && below.value("facing") == state.value("facing")
         }
     }
 
@@ -499,4 +488,3 @@ fn resize(session: &GeyserSession, entity: &dyn Entity, width: f32, height: f32)
     cx.set_dimensions(width, height);
     cx.update_bedrock_metadata();
 }
-

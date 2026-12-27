@@ -101,9 +101,7 @@ impl SubpackOption {
     }
 
     pub fn empty() -> Self {
-        Self {
-            subpack_name: String::new(),
-        }
+        Self { subpack_name: String::new() }
     }
 
     pub fn value(&self) -> &str {
@@ -188,7 +186,8 @@ impl ResourcePackOption for UrlFallbackOption {
         if !pack.codec().is_url_codec() {
             return Err(super::ResourcePackException::new(
                 super::ResourcePackExceptionCause::InvalidPackOption,
-                "The UrlFallbackOption cannot be set on resource packs not created using the url pack codec!".to_string(),
+                "The UrlFallbackOption cannot be set on resource packs not created using the url pack codec!"
+                    .to_string(),
             ));
         }
         Ok(())

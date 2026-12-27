@@ -129,7 +129,9 @@ impl fmt::Display for ProcessStatistics {
         }
         writeln!(f, "Processor time: {:.1} s", self.processor_time.as_secs_f64())?;
         writeln!(f, "Sessions: {} ({} pending)", self.sessions, self.pending_sessions)?;
-        let sizes = |Sizes { in_memory, in_file }| format!("{:.1} MiB in memory, {:.1} MiB in a file", mib(in_memory), mib(in_file));
+        let sizes = |Sizes { in_memory, in_file }| {
+            format!("{:.1} MiB in memory, {:.1} MiB in a file", mib(in_memory), mib(in_file))
+        };
         writeln!(f, "Cached chunks: {}, {}", self.chunks, sizes(self.chunk_bytes))?;
         writeln!(f, "Stored for slow clients and others: {}", sizes(self.other_bytes))?;
         writeln!(f, "Length of the file: {:.1} MiB", mib(self.file_bytes as usize))?;
@@ -163,11 +165,7 @@ pub(crate) fn resident_bytes() -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
     // SAFETY: the buffer has the size of the version that is asked for
     let usage = unsafe {
-        let result = libc::proc_pid_rusage(
-            libc::getpid(),
-            libc::RUSAGE_INFO_V4,
-            usage.as_mut_ptr().cast(),
-        );
+        let result = libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, usage.as_mut_ptr().cast());
         (result == 0).then(|| usage.assume_init())
     };
     usage.map(|usage| usage.ri_phys_footprint)
@@ -205,9 +203,8 @@ pub(crate) fn peak_bytes() -> Option<u64> {
 #[cfg(unix)]
 fn processor_time() -> Duration {
     let usage = usage();
-    let duration = |time: libc::timeval| {
-        Duration::from_secs(time.tv_sec as u64) + Duration::from_micros(time.tv_usec as u64)
-    };
+    let duration =
+        |time: libc::timeval| Duration::from_secs(time.tv_sec as u64) + Duration::from_micros(time.tv_usec as u64);
     duration(usage.ru_utime) + duration(usage.ru_stime)
 }
 

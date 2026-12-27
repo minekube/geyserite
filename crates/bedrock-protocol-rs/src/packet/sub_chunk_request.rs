@@ -104,22 +104,10 @@ impl VersionedPacket for SubChunkRequestPacket {
             }
             let mut position_offsets = Vec::new();
             for _ in 0..count {
-                position_offsets.push(SubChunkOffset {
-                    x: buf.get_i8(),
-                    y: buf.get_i8(),
-                    z: buf.get_i8(),
-                });
+                position_offsets.push(SubChunkOffset { x: buf.get_i8(), y: buf.get_i8(), z: buf.get_i8() });
             }
-            let sub_chunk_position = BlockPos {
-                x: buf.get_i32_le(),
-                y: buf.get_i32_le(),
-                z: buf.get_i32_le(),
-            };
-            return Ok(Self {
-                dimension,
-                sub_chunk_position,
-                position_offsets,
-            });
+            let sub_chunk_position = BlockPos { x: buf.get_i32_le(), y: buf.get_i32_le(), z: buf.get_i32_le() };
+            return Ok(Self { dimension, sub_chunk_position, position_offsets });
         }
 
         let x = buf.read_var_int()?;
@@ -139,42 +127,26 @@ impl VersionedPacket for SubChunkRequestPacket {
 
             let mut offsets = Vec::new();
             for _ in 0..count {
-                offsets.push(SubChunkOffset {
-                    x: buf.get_i8(),
-                    y: buf.get_i8(),
-                    z: buf.get_i8(),
-                });
+                offsets.push(SubChunkOffset { x: buf.get_i8(), y: buf.get_i8(), z: buf.get_i8() });
             }
             offsets
         } else {
             Vec::new()
         };
 
-        Ok(Self {
-            dimension,
-            sub_chunk_position,
-            position_offsets,
-        })
+        Ok(Self { dimension, sub_chunk_position, position_offsets })
     }
 }
 
 impl SubChunkRequestPacket {
     /// Create a new sub chunk request for a single position
     pub fn new(dimension: i32, position: BlockPos) -> Self {
-        Self {
-            dimension,
-            sub_chunk_position: position,
-            position_offsets: Vec::new(),
-        }
+        Self { dimension, sub_chunk_position: position, position_offsets: Vec::new() }
     }
 
     /// Create a sub chunk request with multiple offsets
     pub fn with_offsets(dimension: i32, position: BlockPos, offsets: Vec<SubChunkOffset>) -> Self {
-        Self {
-            dimension,
-            sub_chunk_position: position,
-            position_offsets: offsets,
-        }
+        Self { dimension, sub_chunk_position: position, position_offsets: offsets }
     }
 }
 
@@ -229,11 +201,7 @@ mod tests {
     fn test_sub_chunk_request_v1001_fixed_position_after_offsets() {
         let original = SubChunkRequestPacket::with_offsets(
             -1,
-            BlockPos {
-                x: 12,
-                y: -4,
-                z: 98,
-            },
+            BlockPos { x: 12, y: -4, z: 98 },
             vec![SubChunkOffset::new(1, 2, 3)],
         );
         let mut buf = BytesMut::new();

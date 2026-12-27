@@ -39,20 +39,14 @@ mod tests {
 
     #[test]
     fn normalizes_and_requires_a_leading_slash() {
-        assert_eq!(
-            validated_command_request("  /say   hello  "),
-            Some("/say hello".to_string())
-        );
+        assert_eq!(validated_command_request("  /say   hello  "), Some("/say hello".to_string()));
         assert_eq!(validated_command_request("say hello"), None);
         assert_eq!(validated_command_request("   \t  "), None);
     }
 
     #[test]
     fn strips_blocked_legacy_codes_after_normalizing() {
-        assert_eq!(
-            validated_command_request("  §a/say   hello  "),
-            Some("/say hello".to_string())
-        );
+        assert_eq!(validated_command_request("  §a/say   hello  "), Some("/say hello".to_string()));
     }
 
     #[test]

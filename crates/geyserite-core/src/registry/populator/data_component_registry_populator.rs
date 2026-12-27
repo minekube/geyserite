@@ -107,15 +107,9 @@ fn resolvable_components_of_all() -> Result<Vec<Vec<ResolvableComponent>>, Strin
     }
 
     let path = "resources/mappings/resolvable_item_data_components.json";
-    let items: Items = serde_json::from_slice(&read_resource(path)?)
-        .map_err(|error| format!("Bad {path}: {error}"))?;
+    let items: Items = serde_json::from_slice(&read_resource(path)?).map_err(|error| format!("Bad {path}: {error}"))?;
     let parse = |item: Vec<_>| item.into_iter().map(ResolvableComponent::parse).collect();
-    items
-        .value
-        .into_iter()
-        .map(parse)
-        .collect::<Result<_, String>>()
-        .map_err(|error| format!("Bad {path}: {error}"))
+    items.value.into_iter().map(parse).collect::<Result<_, String>>().map_err(|error| format!("Bad {path}: {error}"))
 }
 
 pub fn resolvable_components(java_id: i32) -> &'static [ResolvableComponent] {
@@ -262,39 +256,22 @@ mod tests {
 
     #[test]
     fn test_static_defaults_are_identifier_keyed_and_typed() {
-        let sword = default_components_for_item("minecraft:diamond_sword")
-            .expect("there are diamond_sword defaults");
-        assert_eq!(
-            sword.get_int(DataComponentType::MaxStackSize),
-            Some(1)
-        );
-        assert_eq!(
-            sword.get_int(DataComponentType::MaxDamage),
-            Some(1561)
-        );
+        let sword = default_components_for_item("minecraft:diamond_sword").expect("there are diamond_sword defaults");
+        assert_eq!(sword.get_int(DataComponentType::MaxStackSize), Some(1));
+        assert_eq!(sword.get_int(DataComponentType::MaxDamage), Some(1561));
 
-        let redstone = default_components_for_item("minecraft:redstone")
-            .expect("there are redstone defaults");
+        let redstone = default_components_for_item("minecraft:redstone").expect("there are redstone defaults");
         assert!(redstone.get_provides_trim_material().is_some());
 
-        let ender_pearl = default_components_for_item("minecraft:ender_pearl")
-            .expect("there are ender_pearl defaults");
-        let Some(DataComponentValue::UseCooldown(cooldown)) =
-            ender_pearl.get(DataComponentType::UseCooldown)
-        else {
+        let ender_pearl = default_components_for_item("minecraft:ender_pearl").expect("there are ender_pearl defaults");
+        let Some(DataComponentValue::UseCooldown(cooldown)) = ender_pearl.get(DataComponentType::UseCooldown) else {
             panic!("ender pearls have a cooldown")
         };
         assert_eq!((cooldown.seconds, &cooldown.cooldown_group), (1.0, &None));
 
-        let carpet = default_components_for_item("minecraft:white_carpet")
-            .expect("there are white_carpet defaults");
-        let equippable = carpet
-            .get_equippable()
-            .expect("white carpet's equippable default must be typed");
-        assert_eq!(
-            equippable.slot,
-            geyserite_protocol_java::data::EquipmentSlot::Body
-        );
+        let carpet = default_components_for_item("minecraft:white_carpet").expect("there are white_carpet defaults");
+        let equippable = carpet.get_equippable().expect("white carpet's equippable default must be typed");
+        assert_eq!(equippable.slot, geyserite_protocol_java::data::EquipmentSlot::Body);
         assert!(!equippable.equip_on_interact);
         assert!(equippable.can_be_sheared);
         assert!(matches!(

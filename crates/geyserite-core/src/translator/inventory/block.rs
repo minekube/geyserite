@@ -35,16 +35,11 @@ pub struct BlockTranslator {
     pub rejects_item_place: fn(&Placement) -> bool,
     pub opened: fn(&GeyserSession, &InventoryHolder),
     pub update_property: fn(&GeyserSession, &InventoryHolder, i32, i32),
-    pub special_request:
-        fn(&GeyserSession, &Arc<InventoryHolder>, &ItemStackRequest) -> Option<Outcome>,
+    pub special_request: fn(&GeyserSession, &Arc<InventoryHolder>, &ItemStackRequest) -> Option<Outcome>,
 }
 
 impl BlockTranslator {
-    pub fn new(
-        block: BlockInventoryHolder,
-        updater: Updater,
-        slots: Vec<BedrockContainerSlot>,
-    ) -> Self {
+    pub fn new(block: BlockInventoryHolder, updater: Updater, slots: Vec<BedrockContainerSlot>) -> Self {
         Self {
             block,
             updater,
@@ -100,7 +95,11 @@ impl SlotTranslator for BlockTranslator {
             Some(own) => own.slot,
             None => {
                 let player_slot = slot - self.size();
-                if player_slot < 27 { player_slot + 9 } else { player_slot - 27 }
+                if player_slot < 27 {
+                    player_slot + 9
+                } else {
+                    player_slot - 27
+                }
             }
         }
     }

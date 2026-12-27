@@ -98,12 +98,7 @@ impl DisplaySlot {
     }
 
     /// Collects the changed scores, and sends the objective if that has changed.
-    pub fn render(
-        &mut self,
-        context: &mut SlotContext,
-        added: &mut Vec<ScoreInfo>,
-        removed: &mut Vec<ScoreInfo>,
-    ) {
+    pub fn render(&mut self, context: &mut SlotContext, added: &mut Vec<ScoreInfo>, removed: &mut Vec<ScoreInfo>) {
         let update_type = std::mem::replace(&mut self.update_type, UpdateType::Nothing);
         let objective_id = &self.handle.objective_id;
         let position = match &mut self.scores {

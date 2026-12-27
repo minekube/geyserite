@@ -6,9 +6,7 @@
 //! Handles inventory option changes from Bedrock clients.
 //! Forwards recipe book state to the Java server.
 
-use bedrock_protocol_rs::packet::{
-    InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket,
-};
+use bedrock_protocol_rs::packet::{InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -16,9 +14,7 @@ use crate::translator::PacketTranslator;
 /// Translator for Bedrock set player inventory options packets
 pub struct BedrockSetPlayerInventoryOptionsTranslator;
 
-impl PacketTranslator<SetPlayerInventoryOptionsPacket>
-    for BedrockSetPlayerInventoryOptionsTranslator
-{
+impl PacketTranslator<SetPlayerInventoryOptionsPacket> for BedrockSetPlayerInventoryOptionsTranslator {
     fn translate(&self, session: &GeyserSession, packet: SetPlayerInventoryOptionsPacket) {
         // This should ensure that we never send these packets when the player inventory is opened
         // while in creative - Java edition can't craft in the 2x2 grid in creative,
@@ -36,21 +32,14 @@ impl PacketTranslator<SetPlayerInventoryOptionsPacket>
         // Hardcoded to crafting; bedrock does not have any furnace recipe books
         session.send_recipe_book_change_settings(book_open, filtered);
 
-        tracing::trace!(
-            "Inventory options: book_open={}, filtered={}",
-            book_open,
-            filtered
-        );
+        tracing::trace!("Inventory options: book_open={}, filtered={}", book_open, filtered);
     }
 }
 
 /// Check if the recipe book is open based on tab selections
 fn is_book_open(packet: &SetPlayerInventoryOptionsPacket) -> bool {
     // Check left tab - open if not None and not Survival (i.e., a creative category tab)
-    let left_open = !matches!(
-        packet.left_tab,
-        InventoryTabLeft::None | InventoryTabLeft::Survival
-    );
+    let left_open = !matches!(packet.left_tab, InventoryTabLeft::None | InventoryTabLeft::Survival);
 
     // Check right tab - open if Crafting tab
     let right_open = matches!(packet.right_tab, InventoryTabRight::Crafting);

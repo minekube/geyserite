@@ -17,7 +17,9 @@ use super::{CustomBlockRegistryPopulator, PALETTES};
 use crate::level::block::JavaBlock;
 use crate::registry::bedrock_blocks::hash;
 use crate::registry::custom_types::CustomSkull;
-use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BedrockBlockStates, BlockMappings, CustomBlockStates};
+use crate::registry::{
+    BedrockBlockState, BedrockBlockStateValue, BedrockBlockStates, BlockMappings, CustomBlockStates,
+};
 use crate::tables::making::{self, Distinct};
 
 const DATA_DRIVEN_PALETTES: [&str; 3] = ["26_50", "26_60", "26_70"];
@@ -145,7 +147,10 @@ fn assert_same_blocks(mappings: &BlockMappings, expected: &Palette, version: &st
     for ((block, expected), runtime_id) in mappings.blocks().zip(&expected.blocks).zip(0..) {
         assert_eq!((block.runtime_id, block.identifier), (runtime_id, &*expected.identifier), "{version}");
         let states: Vec<_> = block.states.iter().map(|(name, value)| (name.to_string(), value)).collect();
-        assert!(states.iter().map(|(name, value)| (name, value)).eq(&expected.states), "{version} has {block:?} instead of {expected:?}");
+        assert!(
+            states.iter().map(|(name, value)| (name, value)).eq(&expected.states),
+            "{version} has {block:?} instead of {expected:?}"
+        );
     }
 }
 

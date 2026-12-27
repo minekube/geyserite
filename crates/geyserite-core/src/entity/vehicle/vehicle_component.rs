@@ -21,8 +21,8 @@ use crate::util::block_utils::BlockUtils;
 use crate::util::math::{direction, wrap_degrees_f32, RADIANS_PER_DEGREE};
 
 use super::{
-    BoatVehicleComponent, BoostableVehicleComponent, CamelVehicleComponent, ClientVehicle,
-    HappyGhastVehicleComponent, HorseVehicleComponent, NautilusVehicleComponent, VehicleKind,
+    BoatVehicleComponent, BoostableVehicleComponent, CamelVehicleComponent, ClientVehicle, HappyGhastVehicleComponent,
+    HorseVehicleComponent, NautilusVehicleComponent, VehicleKind,
 };
 
 const BASE_SLIPPERINESS_CUBED: f32 = 0.6 * 0.6 * 0.6;
@@ -32,7 +32,12 @@ const MAX_LOGICAL_FLUID_HEIGHT: f64 = 8.0 / 9.0;
 /// Effects which change vehicle motion. They are stored by the Java mob-effect
 /// translators and applied before the next local physics tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VehicleEffect { Levitation, SlowFalling, Weaving, JumpBoost }
+pub enum VehicleEffect {
+    Levitation,
+    SlowFalling,
+    Weaving,
+    JumpBoost,
+}
 
 /// Java attributes consumed by `VehicleComponent` and its specializations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,12 +124,18 @@ impl VehicleComponent {
 
     pub fn normalize(x: f64, y: f64, z: f64) -> (f64, f64, f64) {
         let length = (x * x + y * y + z * z).sqrt();
-        if length < 1.0e-5 { (0.0, 0.0, 0.0) } else { (x / length, y / length, z / length) }
+        if length < 1.0e-5 {
+            (0.0, 0.0, 0.0)
+        } else {
+            (x / length, y / length, z / length)
+        }
     }
 
     pub fn input_vector(input: (f32, f32, f32), speed: f32, yaw: f32) -> Vec3f {
         let length_squared = input.0 * input.0 + input.1 * input.1 + input.2 * input.2;
-        if length_squared < 1.0e-7 { return Vec3f::zero(); }
+        if length_squared < 1.0e-7 {
+            return Vec3f::zero();
+        }
         let scale = if length_squared > 1.0 { length_squared.sqrt() } else { 1.0 };
         let (x, y, z) = (input.0 / scale * speed, input.1 / scale * speed, input.2 / scale * speed);
         let radians = f64::from(yaw).to_radians();
@@ -133,7 +144,13 @@ impl VehicleComponent {
     }
 
     fn gravity(&self, has_gravity: bool, motion_y: f32) -> f64 {
-        if !has_gravity { 0.0 } else if motion_y <= 0.0 && self.effect_slow_falling { self.gravity.min(0.01) } else { self.gravity }
+        if !has_gravity {
+            0.0
+        } else if motion_y <= 0.0 && self.effect_slow_falling {
+            self.gravity.min(0.01)
+        } else {
+            self.gravity
+        }
     }
 }
 
@@ -158,8 +175,7 @@ impl VehicleContext {
         let center = bounding_box.bottom_center();
         if let Some(loaded) = &self.loaded {
             let (x, y, z) = loaded.center;
-            let distance_squared =
-                (x - center.0).powi(2) + (y - center.1).powi(2) + (z - center.2).powi(2);
+            let distance_squared = (x - center.0).powi(2) + (y - center.1).powi(2) + (z - center.2).powi(2);
             if distance_squared <= 1.0 {
                 return;
             }
@@ -238,17 +254,27 @@ impl VehicleController {
             VehicleKind::Boat | VehicleKind::Nautilus | VehicleKind::HappyGhast => 0.0,
         };
         let mut component = VehicleComponent::new(position, width, height, step_height);
-        if kind == VehicleKind::Boat { component.gravity = 0.04; }
+        if kind == VehicleKind::Boat {
+            component.gravity = 0.04;
+        }
         match kind {
             VehicleKind::HappyGhast => component.move_speed = 0.05,
             VehicleKind::Nautilus => component.move_speed = 1.0,
             _ => {}
         }
         Self {
-            kind, vehicle_geyser_id, component, context: VehicleContext::default(), input: (0.0, 0.0), jump_strength: 0.0, water_drag: 0.8,
+            kind,
+            vehicle_geyser_id,
+            component,
+            context: VehicleContext::default(),
+            input: (0.0, 0.0),
+            jump_strength: 0.0,
+            water_drag: 0.8,
             boat: BoatVehicleComponent::default(),
-            boostable: BoostableVehicleComponent::default(), camel: CamelVehicleComponent::default(),
-            horse: HorseVehicleComponent::default(), nautilus: NautilusVehicleComponent::default(),
+            boostable: BoostableVehicleComponent::default(),
+            camel: CamelVehicleComponent::default(),
+            horse: HorseVehicleComponent::default(),
+            nautilus: NautilusVehicleComponent::default(),
             happy_ghast: HappyGhastVehicleComponent::default(),
         }
     }
@@ -274,12 +300,22 @@ impl VehicleController {
     }
 
     /// When a camel last sat down or stood up in the time of the world. Negative if it sits.
-    pub fn set_last_pose_tick(&mut self, tick: i64) { self.camel.last_pose_tick = tick; }
+    pub fn set_last_pose_tick(&mut self, tick: i64) {
+        self.camel.last_pose_tick = tick;
+    }
 
-    pub fn kind(&self) -> VehicleKind { self.kind }
-    pub fn vehicle_geyser_id(&self) -> u64 { self.vehicle_geyser_id }
-    pub fn component(&self) -> &VehicleComponent { &self.component }
-    pub fn component_mut(&mut self) -> &mut VehicleComponent { &mut self.component }
+    pub fn kind(&self) -> VehicleKind {
+        self.kind
+    }
+    pub fn vehicle_geyser_id(&self) -> u64 {
+        self.vehicle_geyser_id
+    }
+    pub fn component(&self) -> &VehicleComponent {
+        &self.component
+    }
+    pub fn component_mut(&mut self) -> &mut VehicleComponent {
+        &mut self.component
+    }
     pub fn set_input(&mut self, (x, y): (f32, f32)) {
         self.input = (x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0));
     }
@@ -290,9 +326,15 @@ impl VehicleController {
         self.horse.allow_stand_sliding = true;
     }
 
-    pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
-    pub fn tick_boost(&mut self) { self.boostable.tick_boost(); }
-    pub fn is_boosting(&self) -> bool { self.boostable.is_boosting() }
+    pub fn start_boost(&mut self, length: i32) {
+        self.boostable.start_boost(length);
+    }
+    pub fn tick_boost(&mut self) {
+        self.boostable.tick_boost();
+    }
+    pub fn is_boosting(&self) -> bool {
+        self.boostable.is_boosting()
+    }
 
     /// The feet stay where they are
     pub fn resize(&mut self, width: f32, height: f32) {
@@ -399,8 +441,7 @@ impl VehicleController {
 
     /// Whether it is a camel that sits, or that is still standing up
     fn is_stationary(&self, cx: Cx) -> bool {
-        self.kind == VehicleKind::Camel
-            && self.camel.is_stationary(cx.session.world_cache().game_ticks())
+        self.kind == VehicleKind::Camel && self.camel.is_stationary(cx.session.world_cache().game_ticks())
     }
 
     /// Ported from: `BoatVehicleComponent.tickVehicle`
@@ -410,12 +451,10 @@ impl VehicleController {
         let block_at = |x, y, z| context.block_id(cx.session, x, y, z);
         let mut motion = base.motion();
         self.boat.update_status(&self.component.bounding_box, block_at);
-        let fell_into_water = self.boat.enter_water_from_air(
-            &mut self.component.bounding_box,
-            &mut motion,
-            block_at,
-            |target| context.is_colliding(cx.session, target, BlockUtils::get_collision),
-        );
+        let fell_into_water =
+            self.boat.enter_water_from_air(&mut self.component.bounding_box, &mut motion, block_at, |target| {
+                context.is_colliding(cx.session, target, BlockUtils::get_collision)
+            });
         if !fell_into_water {
             let gravity = self.component.gravity(cx.flag(EntityFlag::HasGravity), motion.y);
             let buoyancy = self.component.gravity;
@@ -525,9 +564,9 @@ impl VehicleController {
                 flow.2 += dz as f64 * slope;
             }
             is_blocked |= is_falling
-                && HORIZONTAL.iter().any(|(dx, dz)| {
-                    blocks_flow(fluid, self.block(cx, (x + dx, y + 1, z + dz)).java_id())
-                });
+                && HORIZONTAL
+                    .iter()
+                    .any(|(dx, dz)| blocks_flow(fluid, self.block(cx, (x + dx, y + 1, z + dz)).java_id()));
             if is_blocked {
                 flow = VehicleComponent::normalize(flow.0, flow.1, flow.2);
                 flow.1 -= 6.0;
@@ -672,9 +711,7 @@ impl VehicleController {
         let pitch = cx.session.player_entity().base().pitch();
         match self.kind {
             VehicleKind::Boat => (0.0, 0.0, 0.0),
-            VehicleKind::Horse | VehicleKind::Camel => {
-                (x * 0.5, 0.0, forward * if forward < 0.0 { 0.25 } else { 1.0 })
-            }
+            VehicleKind::Horse | VehicleKind::Camel => (x * 0.5, 0.0, forward * if forward < 0.0 { 0.25 } else { 1.0 }),
             VehicleKind::Pig | VehicleKind::Strider => (0.0, 0.0, 1.0),
             VehicleKind::Nautilus => flying_input((x, forward), pitch),
             VehicleKind::HappyGhast => {
@@ -784,11 +821,10 @@ impl VehicleController {
         motion = if multiplier.is_some() {
             Vec3f::zero()
         } else {
-            scale(motion, (
-                keeps(moved.0 == wanted.0),
-                keeps(moved.1 == wanted.1 || bounces),
-                keeps(moved.2 == wanted.2),
-            ))
+            scale(
+                motion,
+                (keeps(moved.0 == wanted.0), keeps(moved.1 == wanted.1 || bounces), keeps(moved.2 == wanted.2)),
+            )
         };
         self.send_movement(cx, last_rotation);
         base.set_motion(motion);
@@ -871,9 +907,27 @@ impl VehicleController {
     fn eye_height(&self, cx: Cx) -> Option<f64> {
         let is_baby = cx.class().is_baby(cx);
         let height = match self.kind {
-            VehicleKind::Horse => if is_baby { 0.76 } else { 1.52 },
-            VehicleKind::Camel if cx.flag(EntityFlag::Standing) => if is_baby { 1.02375 } else { 2.275 },
-            VehicleKind::Camel => if is_baby { 0.38025 } else { 0.845 },
+            VehicleKind::Horse => {
+                if is_baby {
+                    0.76
+                } else {
+                    1.52
+                }
+            }
+            VehicleKind::Camel if cx.flag(EntityFlag::Standing) => {
+                if is_baby {
+                    1.02375
+                } else {
+                    2.275
+                }
+            }
+            VehicleKind::Camel => {
+                if is_baby {
+                    0.38025
+                } else {
+                    0.845
+                }
+            }
             _ => return None,
         };
         Some(height * self.component.scale)
@@ -945,11 +999,7 @@ impl VehicleController {
                 let slowdown = if motion.y < -0.13 { -0.05 / motion.y } else { 1.0 };
                 motion = Vec3f::new(motion.x * slowdown, -0.05, motion.z * slowdown);
             } else if is(state, "bubble_column") {
-                motion.y = if state.is_true("drag") {
-                    (motion.y - 0.03).max(-0.3)
-                } else {
-                    (motion.y + 0.06).min(0.7)
-                };
+                motion.y = if state.is_true("drag") { (motion.y - 0.03).max(-0.3) } else { (motion.y + 0.06).min(0.7) };
             }
             base.set_motion(motion);
         }
@@ -984,9 +1034,7 @@ impl VehicleController {
         feet.extend(0.0, -1.0e-6, 0.0);
         let floor_y = feet.min_y().floor() as i32;
         let distance = |(bx, by, bz): (i32, i32, i32)| {
-            (x - (bx as f64 + 0.5)).powi(2)
-                + (y - (by as f64 + 0.5)).powi(2)
-                + (z - (bz as f64 + 0.5)).powi(2)
+            (x - (bx as f64 + 0.5)).powi(2) + (y - (by as f64 + 0.5)).powi(2) + (z - (bz as f64 + 0.5)).powi(2)
         };
         touched_blocks(&feet, 0.0)
             .take_while(|position| position.1 == floor_y)
@@ -1020,12 +1068,20 @@ impl VehicleController {
         if is(center, "water") || is(center, "bubble_column") {
             return 1.0;
         }
-        if is_slow(center) || is_slow(self.velocity_block(cx)) { 0.4 } else { 1.0 }
+        if is_slow(center) || is_slow(self.velocity_block(cx)) {
+            0.4
+        } else {
+            1.0
+        }
     }
 
     fn jump_multiplier(&self, cx: Cx) -> f32 {
         let is_sticky = |state| is(state, "honey_block");
-        if is_sticky(self.center_block(cx)) || is_sticky(self.velocity_block(cx)) { 0.5 } else { 1.0 }
+        if is_sticky(self.center_block(cx)) || is_sticky(self.velocity_block(cx)) {
+            0.5
+        } else {
+            1.0
+        }
     }
 }
 
@@ -1079,11 +1135,17 @@ fn blocks_flow(fluid: Fluid, state: i32) -> bool {
 
 /// How strong a jump is, which the player charged from 0 to 100
 fn jump_scale(charge: f32) -> f32 {
-    if charge >= 90.0 { 1.0 } else { 0.4 + 0.4 * charge / 90.0 }
+    if charge >= 90.0 {
+        1.0
+    } else {
+        0.4 + 0.4 * charge / 90.0
+    }
 }
 
 impl ClientVehicle for VehicleController {
-    fn vehicle_kind(&self) -> VehicleKind { self.kind }
+    fn vehicle_kind(&self) -> VehicleKind {
+        self.kind
+    }
 }
 
 /// Whether we move a vehicle, because the client does not do that itself. One that rides something
@@ -1115,9 +1177,7 @@ fn can_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
         VehicleKind::Camel | VehicleKind::Nautilus => is_saddled,
         VehicleKind::Pig => is_saddled && cx.is_player_holding("carrot_on_a_stick"),
         VehicleKind::Strider => is_saddled && cx.is_player_holding("warped_fungus_on_a_stick"),
-        VehicleKind::HappyGhast => {
-            cx.class().find::<HappyGhastEntity>().is_some_and(|ghast| ghast.can_be_steered(cx))
-        }
+        VehicleKind::HappyGhast => cx.class().find::<HappyGhastEntity>().is_some_and(|ghast| ghast.can_be_steered(cx)),
     }
 }
 

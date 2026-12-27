@@ -19,14 +19,7 @@ pub struct BlockPositionIterator {
 
 impl BlockPositionIterator {
     /// All blocks from min to max, which are both part of the box
-    pub fn from_min_max(
-        min_x: i32,
-        min_y: i32,
-        min_z: i32,
-        max_x: i32,
-        max_y: i32,
-        max_z: i32,
-    ) -> Self {
+    pub fn from_min_max(min_x: i32, min_y: i32, min_z: i32, max_x: i32, max_y: i32, max_z: i32) -> Self {
         assert!(max_x >= min_x, "maxX is not greater than or equal to minX");
         assert!(max_y >= min_y, "maxY is not greater than or equal to minY");
         assert!(max_z >= min_z, "maxZ is not greater than or equal to minZ");
@@ -78,7 +71,11 @@ impl BlockPositionIterator {
         let is_inside = (0..self.size_x).contains(&offset_x)
             && (0..self.max_i / layer).contains(&offset_y)
             && (0..self.size_z).contains(&offset_z);
-        if is_inside { offset_z + offset_x * self.size_z + offset_y * layer } else { -1 }
+        if is_inside {
+            offset_z + offset_x * self.size_z + offset_y * layer
+        } else {
+            -1
+        }
     }
 
     pub fn serialize(&self, buf: &mut impl BufMut) {
@@ -120,10 +117,7 @@ mod tests {
         assert_eq!(positions.len() as i32, iter.max_iterations());
         assert_eq!(
             positions,
-            [
-                (-1, 64, 5), (-1, 64, 6), (0, 64, 5), (0, 64, 6),
-                (-1, 65, 5), (-1, 65, 6), (0, 65, 5), (0, 65, 6),
-            ]
+            [(-1, 64, 5), (-1, 64, 6), (0, 64, 5), (0, 64, 6), (-1, 65, 5), (-1, 65, 6), (0, 65, 5), (0, 65, 6),]
         );
         iter.reset();
         assert_eq!((iter.x(), iter.y(), iter.z()), (-1, 64, 5));

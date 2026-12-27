@@ -42,11 +42,7 @@ pub fn calc_repair_level_cost(damage: i32, material_amount: i32, default_max_dam
 /// is the *material* item's type default max damage.
 ///
 /// Ported from: `AnvilInventoryUpdater.calcMergeRepairCost(GeyserItemStack, GeyserItemStack)`.
-pub fn calc_merge_repair_cost(
-    input_damage: i32,
-    material_damage: i32,
-    material_default_max_damage: i32,
-) -> i32 {
+pub fn calc_merge_repair_cost(input_damage: i32, material_damage: i32, material_default_max_damage: i32) -> i32 {
     // If the material item is damaged 112% or more, then the input item will not be repaired.
     if input_damage > 0 && material_damage < (material_default_max_damage * 112 / 100) {
         2
@@ -58,10 +54,7 @@ pub fn calc_merge_repair_cost(
 /// Whether `item_stack` is `minecraft:enchanted_book`.
 ///
 /// Ported from: `AnvilInventoryUpdater.isEnchantedBook(GeyserItemStack)` (`itemStack.is(Items.ENCHANTED_BOOK)`).
-fn is_enchanted_book(
-    session: &crate::session::GeyserSession,
-    item_stack: &crate::inventory::GeyserItemStack,
-) -> bool {
+fn is_enchanted_book(session: &crate::session::GeyserSession, item_stack: &crate::inventory::GeyserItemStack) -> bool {
     session
         .item_mappings()
         .get_mapping(item_stack.java_id())
@@ -82,10 +75,8 @@ fn get_enchantments(
 ) -> std::collections::HashMap<i32, i32> {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
-    let Some(java_identifier) = session
-        .item_mappings()
-        .get_mapping(item_stack.java_id())
-        .map(|mapping| mapping.java_identifier.to_string())
+    let Some(java_identifier) =
+        session.item_mappings().get_mapping(item_stack.java_id()).map(|mapping| mapping.java_identifier.to_string())
     else {
         return std::collections::HashMap::new();
     };
@@ -144,12 +135,14 @@ pub fn calc_merge_enchantment_cost(
 
     let registries = session.java_registries();
     for (enchantment_id, level) in material_entries {
-        let Some(enchantment) = registries.registry(crate::registry::java::JavaRegistries::ENCHANTMENT).get(enchantment_id) else {
+        let Some(enchantment) =
+            registries.registry(crate::registry::java::JavaRegistries::ENCHANTMENT).get(enchantment_id)
+        else {
             continue;
         };
 
-        let mut can_apply = is_enchanted_book(session, input)
-            || enchantment.supported_items.contains(&registries, input.java_id());
+        let mut can_apply =
+            is_enchanted_book(session, input) || enchantment.supported_items.contains(&registries, input.java_id());
 
         for incompatible_id in enchantment.exclusive_set.ids(&registries) {
             if incompatible_id != enchantment_id && combined_enchantments.contains_key(&incompatible_id) {
@@ -160,7 +153,9 @@ pub fn calc_merge_enchantment_cost(
             }
         }
 
-        if can_apply || (!bedrock && session.game_mode() == geyserite_protocol_java::packets::common::GameMode::Creative as u32) {
+        if can_apply
+            || (!bedrock && session.game_mode() == geyserite_protocol_java::packets::common::GameMode::Creative as u32)
+        {
             let current_level = *combined_enchantments.get(&enchantment_id).unwrap_or(&0);
             let mut new_level = level;
             if new_level == current_level {
@@ -224,10 +219,8 @@ pub fn is_repairing(
 ) -> bool {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
-    let Some(java_identifier) = session
-        .item_mappings()
-        .get_mapping(input.java_id())
-        .map(|mapping| mapping.java_identifier.to_string())
+    let Some(java_identifier) =
+        session.item_mappings().get_mapping(input.java_id()).map(|mapping| mapping.java_identifier.to_string())
     else {
         return false;
     };
@@ -270,7 +263,10 @@ pub fn is_renaming(
 /// The item TYPE's default max damage (`Item.defaultMaxDamage()`), unpatched by any per-stack
 /// component override - used by `calc_repair_level_cost`/`calc_merge_repair_cost`, which must
 /// use the type default even when the stack itself has a custom `MAX_DAMAGE` patch.
-fn default_max_damage_for(item_stack: &crate::inventory::GeyserItemStack, session: &crate::session::GeyserSession) -> i32 {
+fn default_max_damage_for(
+    item_stack: &crate::inventory::GeyserItemStack,
+    session: &crate::session::GeyserSession,
+) -> i32 {
     use geyserite_protocol_java::data::DataComponentType;
 
     session
@@ -326,11 +322,7 @@ pub fn calc_level_cost(
                 return -1;
             }
         } else if input.is_damageable() && is_repairing(session, input, material) {
-            cost = calc_repair_level_cost(
-                input.damage(),
-                material.amount(),
-                default_max_damage_for(input, session),
-            );
+            cost = calc_repair_level_cost(input.damage(), material.amount(), default_max_damage_for(input, session));
             if cost == -1 {
                 // No damage to repair.
                 return -1;
@@ -498,9 +490,7 @@ mod tests {
 
         let session = crate::session::GeyserSession::for_test().await;
         let mut components = DataComponents::new();
-        components.set_custom_name(
-            r#"{"text":"Old ","color":"red","extra":["Sword"]}"#.into(),
-        );
+        components.set_custom_name(r#"{"text":"Old ","color":"red","extra":["Sword"]}"#.into());
         let mut inventory = Inventory::new(1, 3, Some(ContainerType::Anvil));
         inventory.set_item(0, GeyserItemStack::with_data_components(1, 1, components));
 

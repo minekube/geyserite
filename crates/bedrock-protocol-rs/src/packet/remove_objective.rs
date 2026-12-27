@@ -27,9 +27,7 @@ impl RemoveObjectivePacket {
 
     /// Create a new RemoveObjectivePacket
     pub fn new(objective_id: impl Into<String>) -> Self {
-        Self {
-            objective_id: objective_id.into(),
-        }
+        Self { objective_id: objective_id.into() }
     }
 }
 

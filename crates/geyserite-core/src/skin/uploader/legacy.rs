@@ -188,8 +188,7 @@ impl LegacySkinUploader {
             // SKIN_UPLOADED
             3 if self.sends_skins_itself() => {
                 let xuid = message.get("xuid")?.as_str()?;
-                let session = Geyser::try_instance()
-                    .and_then(|geyser| geyser.session_manager().session_by_xuid(xuid));
+                let session = Geyser::try_instance().and_then(|geyser| geyser.session_manager().session_by_xuid(xuid));
                 let Some(session) = session else { return Some(()) };
                 if message.get("success")?.as_bool()? {
                     session.send_floodgate_skin(converted_skin(&message)?);

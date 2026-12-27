@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/pack/GeyserResourcePack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePack.java
 
-use geyserite_api::pack::{PackCodec, ResourcePack, ResourcePackManifest};
 use crate::pack::GeyserResourcePackManifest;
+use geyserite_api::pack::{PackCodec, ResourcePack, ResourcePackManifest};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -23,16 +23,8 @@ pub struct GeyserResourcePack {
 
 impl GeyserResourcePack {
     /// Create a new GeyserResourcePack
-    pub fn new(
-        codec: Arc<dyn PackCodec>,
-        manifest: GeyserResourcePackManifest,
-        content_key: String,
-    ) -> Self {
-        Self {
-            codec,
-            manifest,
-            content_key,
-        }
+    pub fn new(codec: Arc<dyn PackCodec>, manifest: GeyserResourcePackManifest, content_key: String) -> Self {
+        Self { codec, manifest, content_key }
     }
 
     /// Get the pack codec
@@ -103,11 +95,7 @@ pub struct GeyserResourcePackBuilder {
 impl GeyserResourcePackBuilder {
     /// Create a new builder with codec and manifest
     pub fn new(codec: Arc<dyn PackCodec>, manifest: GeyserResourcePackManifest) -> Self {
-        Self {
-            codec,
-            manifest,
-            content_key: String::new(),
-        }
+        Self { codec, manifest, content_key: String::new() }
     }
 
     /// Create a new builder with codec, manifest, and content key
@@ -116,11 +104,7 @@ impl GeyserResourcePackBuilder {
         manifest: GeyserResourcePackManifest,
         content_key: String,
     ) -> Self {
-        Self {
-            codec,
-            manifest,
-            content_key,
-        }
+        Self { codec, manifest, content_key }
     }
 
     /// Get the manifest
@@ -220,9 +204,7 @@ mod tests {
         let codec = Arc::new(MockPackCodec::new()) as Arc<dyn PackCodec>;
         let manifest = create_test_manifest();
 
-        let pack = GeyserResourcePackBuilder::new(codec.clone(), manifest)
-            .content_key("test_key".to_string())
-            .build();
+        let pack = GeyserResourcePackBuilder::new(codec.clone(), manifest).content_key("test_key".to_string()).build();
 
         assert_eq!(pack.content_key(), "test_key");
         assert_eq!(pack.manifest().header.name, "Test Pack");

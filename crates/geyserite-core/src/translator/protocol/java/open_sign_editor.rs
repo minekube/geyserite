@@ -9,7 +9,7 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
 // Re-export protocol packet and types for java_handler
-pub use geyserite_protocol_java::packets::{ClientboundOpenSignEditorPacket, BlockPos};
+pub use geyserite_protocol_java::packets::{BlockPos, ClientboundOpenSignEditorPacket};
 
 /// Translator for Java open sign editor packets
 pub struct JavaOpenSignEditorTranslator;
@@ -52,10 +52,7 @@ mod tests {
 
     #[test]
     fn test_packet_creation() {
-        let packet = ClientboundOpenSignEditorPacket {
-            position: BlockPos::new(100, 64, 200),
-            is_front_text: true,
-        };
+        let packet = ClientboundOpenSignEditorPacket { position: BlockPos::new(100, 64, 200), is_front_text: true };
 
         assert_eq!(packet.position.x, 100);
         assert_eq!(packet.position.y, 64);

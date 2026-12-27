@@ -111,18 +111,12 @@ impl JsonFetcher for HttpJsonFetcher {
             .map_err(|_| TokenValidationError::Fetch)?;
         if !is_same_trusted_url(&parsed, response.url())
             || !response.status().is_success()
-            || response
-                .content_length()
-                .is_some_and(|length| length as usize > MAX_DOCUMENT_BYTES)
+            || response.content_length().is_some_and(|length| length as usize > MAX_DOCUMENT_BYTES)
         {
             return Err(TokenValidationError::Fetch);
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| TokenValidationError::Fetch)?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|_| TokenValidationError::Fetch)? {
             if bytes.len().saturating_add(chunk.len()) > MAX_DOCUMENT_BYTES {
                 return Err(TokenValidationError::Fetch);
             }
@@ -213,21 +207,11 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             .filter(|value| !value.is_empty() && value.len() <= MAX_KID_BYTES)
             .ok_or(TokenValidationError::Header)?;
         let metadata = self.metadata().await?;
-        let metadata = if metadata
-            .jwks
-            .keys
-            .iter()
-            .all(|key| key.common.key_id.as_deref() != Some(&kid))
-        {
+        let metadata = if metadata.jwks.keys.iter().all(|key| key.common.key_id.as_deref() != Some(&kid)) {
             // An unknown kid may be a normal Microsoft key rotation. Reload the
             // keys once, then fail closed if it remains absent.
             let refreshed = self.refresh_for_unknown_kid(metadata.generation).await?;
-            if refreshed
-                .jwks
-                .keys
-                .iter()
-                .all(|key| key.common.key_id.as_deref() != Some(&kid))
-            {
+            if refreshed.jwks.keys.iter().all(|key| key.common.key_id.as_deref() != Some(&kid)) {
                 return Err(TokenValidationError::UnknownKey);
             }
             refreshed
@@ -281,23 +265,14 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         });
     }
 
-    async fn refresh_for_unknown_kid(
-        &self,
-        observed_generation: u64,
-    ) -> Result<Metadata, TokenValidationError> {
+    async fn refresh_for_unknown_kid(&self, observed_generation: u64) -> Result<Metadata, TokenValidationError> {
         let now = self.clock.unix_seconds()?;
-        if let Some(metadata) = self
-            .metadata_after_generation_or_cooldown(observed_generation, now)
-            .await
-        {
+        if let Some(metadata) = self.metadata_after_generation_or_cooldown(observed_generation, now).await {
             return Ok(metadata);
         }
         let _refresh = self.refresh.lock().await;
         let now = self.clock.unix_seconds()?;
-        if let Some(metadata) = self
-            .metadata_after_generation_or_cooldown(observed_generation, now)
-            .await
-        {
+        if let Some(metadata) = self.metadata_after_generation_or_cooldown(observed_generation, now).await {
             return Ok(metadata);
         }
         // Reserve the *global* negative-refresh budget before any I/O. A
@@ -317,17 +292,13 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             .cloned()
     }
 
-    async fn metadata_after_generation_or_cooldown(
-        &self,
-        observed_generation: u64,
-        now: u64,
-    ) -> Option<Metadata> {
+    async fn metadata_after_generation_or_cooldown(&self, observed_generation: u64, now: u64) -> Option<Metadata> {
         let state = self.cache.lock().await;
         let metadata = state.metadata.as_ref()?.clone();
         if state.generation != observed_generation
-            || state.last_unknown_kid_refresh.is_some_and(|last| {
-                now.saturating_sub(last) < UNKNOWN_KID_REFRESH_COOLDOWN.as_secs()
-            })
+            || state
+                .last_unknown_kid_refresh
+                .is_some_and(|last| now.saturating_sub(last) < UNKNOWN_KID_REFRESH_COOLDOWN.as_secs())
         {
             Some(metadata)
         } else {
@@ -360,32 +331,21 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         let service = self.service.get_or_try_init(|| self.find_service()).await?;
         let jwks = serde_json::from_slice(&self.fetcher.get_json(service.jwks_url.as_str()).await?)
             .map_err(|_| TokenValidationError::Metadata)?;
-        Ok(Metadata {
-            issuer: service.issuer.clone(),
-            jwks,
-            loaded_at: self.clock.unix_seconds()?,
-            generation: 0,
-        })
+        Ok(Metadata { issuer: service.issuer.clone(), jwks, loaded_at: self.clock.unix_seconds()?, generation: 0 })
     }
 
     async fn find_service(&self) -> Result<Service, TokenValidationError> {
-        let discovery: Discovery =
-            serde_json::from_slice(&self.fetcher.get_json(DISCOVERY_URL).await?)
-                .map_err(|_| TokenValidationError::Metadata)?;
+        let discovery: Discovery = serde_json::from_slice(&self.fetcher.get_json(DISCOVERY_URL).await?)
+            .map_err(|_| TokenValidationError::Metadata)?;
         let service_uri = discovery.result.service_environments.auth.prod.service_uri;
-        let service =
-            reqwest::Url::parse(&service_uri).map_err(|_| TokenValidationError::Metadata)?;
+        let service = reqwest::Url::parse(&service_uri).map_err(|_| TokenValidationError::Metadata)?;
         if !is_trusted_metadata_url(&service) {
             return Err(TokenValidationError::Metadata);
         }
-        let openid_url = format!(
-            "{}/.well-known/openid-configuration",
-            service_uri.trim_end_matches('/')
-        );
+        let openid_url = format!("{}/.well-known/openid-configuration", service_uri.trim_end_matches('/'));
         let openid: OpenId = serde_json::from_slice(&self.fetcher.get_json(&openid_url).await?)
             .map_err(|_| TokenValidationError::Metadata)?;
-        let jwks_url =
-            reqwest::Url::parse(&openid.jwks_uri).map_err(|_| TokenValidationError::Metadata)?;
+        let jwks_url = reqwest::Url::parse(&openid.jwks_uri).map_err(|_| TokenValidationError::Metadata)?;
         if !is_trusted_metadata_url(&jwks_url) || !is_trusted_issuer(&openid.issuer) {
             return Err(TokenValidationError::Metadata);
         }
@@ -438,10 +398,7 @@ struct Claims {
 fn verify(token: &str, jwk: &Jwk, issuer: &str, now: u64) -> Result<(), TokenValidationError> {
     if !matches!(jwk.algorithm, AlgorithmParameters::RSA(_))
         || !matches!(jwk.common.public_key_use, Some(PublicKeyUse::Signature))
-        || jwk
-            .common
-            .key_algorithm
-            .is_some_and(|algorithm| algorithm != KeyAlgorithm::RS256)
+        || jwk.common.key_algorithm.is_some_and(|algorithm| algorithm != KeyAlgorithm::RS256)
     {
         return Err(TokenValidationError::UnknownKey);
     }
@@ -452,8 +409,7 @@ fn verify(token: &str, jwk: &Jwk, issuer: &str, now: u64) -> Result<(), TokenVal
     validation.validate_nbf = false;
     validation.set_issuer(&[issuer]);
     validation.set_audience(&[REQUIRED_AUDIENCE]);
-    let data =
-        decode::<Claims>(token, &key, &validation).map_err(|_| TokenValidationError::Invalid)?;
+    let data = decode::<Claims>(token, &key, &validation).map_err(|_| TokenValidationError::Invalid)?;
     if !claims_are_valid(&data.claims, issuer, now) {
         return Err(TokenValidationError::Invalid);
     }
@@ -469,14 +425,10 @@ fn claims_are_valid(claims: &Claims, issuer: &str, now: u64) -> bool {
 }
 
 fn audience_contains(audience: &serde_json::Value) -> bool {
-    audience
-        .as_str()
-        .is_some_and(|value| value == REQUIRED_AUDIENCE)
-        || audience.as_array().is_some_and(|values| {
-            values
-                .iter()
-                .any(|value| value.as_str() == Some(REQUIRED_AUDIENCE))
-        })
+    audience.as_str().is_some_and(|value| value == REQUIRED_AUDIENCE)
+        || audience
+            .as_array()
+            .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(REQUIRED_AUDIENCE)))
 }
 
 static DEFAULT_VALIDATOR: OnceCell<Arc<FullTokenValidator<HttpJsonFetcher>>> = OnceCell::new();
@@ -576,38 +528,22 @@ mod tests {
         }
     }
 
-    fn documents(
-        kids: &[&str],
-    ) -> HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>> {
-        let discovery = format!(
-            r#"{{"result":{{"serviceEnvironments":{{"auth":{{"prod":{{"serviceUri":"{SERVICE}"}}}}}}}}}}"#
-        );
+    fn documents(kids: &[&str]) -> HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>> {
+        let discovery =
+            format!(r#"{{"result":{{"serviceEnvironments":{{"auth":{{"prod":{{"serviceUri":"{SERVICE}"}}}}}}}}}}"#);
         let openid = format!(r#"{{"issuer":"{ISSUER}","jwks_uri":"{JWKS}"}}"#);
         let keys = kids
             .iter()
             .map(|kid| {
-                let modulus = if *kid == "nbf-key" {
-                    NBF_MODULUS
-                } else {
-                    MODULUS
-                };
+                let modulus = if *kid == "nbf-key" { NBF_MODULUS } else { MODULUS };
                 format!(r#"{{"kty":"RSA","use":"sig","kid":"{kid}","n":"{modulus}","e":"AQAB"}}"#)
             })
             .collect::<Vec<_>>()
             .join(",");
         HashMap::from([
-            (
-                DISCOVERY_URL.to_owned(),
-                VecDeque::from([Ok(discovery.into_bytes())]),
-            ),
-            (
-                format!("{SERVICE}/.well-known/openid-configuration"),
-                VecDeque::from([Ok(openid.into_bytes())]),
-            ),
-            (
-                JWKS.to_owned(),
-                VecDeque::from([Ok(format!(r#"{{"keys":[{keys}]}}"#).into_bytes())]),
-            ),
+            (DISCOVERY_URL.to_owned(), VecDeque::from([Ok(discovery.into_bytes())])),
+            (format!("{SERVICE}/.well-known/openid-configuration"), VecDeque::from([Ok(openid.into_bytes())])),
+            (JWKS.to_owned(), VecDeque::from([Ok(format!(r#"{{"keys":[{keys}]}}"#).into_bytes())])),
         ])
     }
 
@@ -618,7 +554,8 @@ mod tests {
     /// Answers with these keys, one after the other
     fn answers(times: &[Result<&str, TokenValidationError>]) -> MockFetcher {
         let mut all = documents(&[]);
-        let keys = |time: &Result<&str, _>| time.and_then(|kid| documents(&[kid]).remove(JWKS).unwrap().remove(0).unwrap());
+        let keys =
+            |time: &Result<&str, _>| time.and_then(|kid| documents(&[kid]).remove(JWKS).unwrap().remove(0).unwrap());
         all.insert(JWKS.to_owned(), times.iter().map(keys).collect());
         MockFetcher { responses: Mutex::new(all), calls: Mutex::new(0) }
     }
@@ -687,35 +624,22 @@ mod tests {
 
     #[tokio::test]
     async fn accepts_pinned_rs256_vector() {
-        let fetcher = MockFetcher {
-            responses: Mutex::new(documents(&["pinned-key"])),
-            calls: Mutex::new(0),
-        };
+        let fetcher = MockFetcher { responses: Mutex::new(documents(&["pinned-key"])), calls: Mutex::new(0) };
         assert_eq!(validator(fetcher).validate(TOKEN).await, Ok(()));
     }
 
     #[tokio::test]
     async fn signed_nbf_absent_boundary_and_future_vectors() {
         for token in [NBF_ABSENT_TOKEN, NBF_BOUNDARY_TOKEN] {
-            let fetcher = MockFetcher {
-                responses: Mutex::new(documents(&["nbf-key"])),
-                calls: Mutex::new(0),
-            };
+            let fetcher = MockFetcher { responses: Mutex::new(documents(&["nbf-key"])), calls: Mutex::new(0) };
             assert_eq!(validator(fetcher).validate(token).await, Ok(()));
         }
-        let fetcher = MockFetcher {
-            responses: Mutex::new(documents(&["nbf-key"])),
-            calls: Mutex::new(0),
-        };
-        assert_eq!(
-            validator(fetcher).validate(NBF_FUTURE_TOKEN).await,
-            Err(TokenValidationError::Invalid)
-        );
+        let fetcher = MockFetcher { responses: Mutex::new(documents(&["nbf-key"])), calls: Mutex::new(0) };
+        assert_eq!(validator(fetcher).validate(NBF_FUTURE_TOKEN).await, Err(TokenValidationError::Invalid));
     }
 
     fn unknown_kid_token(kid: &str) -> String {
-        let header =
-            URL_SAFE_NO_PAD.encode(format!(r#"{{"alg":"RS256","typ":"JWT","kid":"{kid}"}}"#));
+        let header = URL_SAFE_NO_PAD.encode(format!(r#"{{"alg":"RS256","typ":"JWT","kid":"{kid}"}}"#));
         format!("{header}.{}", TOKEN.split_once('.').unwrap().1)
     }
 
@@ -725,28 +649,18 @@ mod tests {
         for (url, mut responses) in documents(&["pinned-key"]) {
             docs.get_mut(&url).unwrap().append(&mut responses);
         }
-        let validator = Arc::new(validator(MockFetcher {
-            responses: Mutex::new(docs),
-            calls: Mutex::new(0),
-        }));
+        let validator = Arc::new(validator(MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) }));
         assert_eq!(validator.validate(TOKEN).await, Ok(()));
         let tasks = (0..16).map(|index| {
             let validator = Arc::clone(&validator);
-            tokio::spawn(async move {
-                validator
-                    .validate(&unknown_kid_token(&format!("random-{index}")))
-                    .await
-            })
+            tokio::spawn(async move { validator.validate(&unknown_kid_token(&format!("random-{index}"))).await })
         });
         for task in tasks {
             assert_eq!(task.await.unwrap(), Err(TokenValidationError::UnknownKey));
         }
         // A later, different random kid remains within the same global
         // cooldown; this is deliberately not a per-kid negative cache.
-        assert_eq!(
-            validator.validate(&unknown_kid_token("later-random")).await,
-            Err(TokenValidationError::UnknownKey)
-        );
+        assert_eq!(validator.validate(&unknown_kid_token("later-random")).await, Err(TokenValidationError::UnknownKey));
         // Three initial documents plus the keys exactly once more.
         assert_eq!(*validator.fetcher.calls.lock().await, 4);
     }
@@ -754,21 +668,11 @@ mod tests {
     #[tokio::test]
     async fn failed_unknown_kid_refresh_is_still_globally_rate_limited() {
         let mut docs = documents(&["old-key"]);
-        docs.get_mut(JWKS)
-            .unwrap()
-            .push_back(Err(TokenValidationError::Fetch));
-        let validator = validator(MockFetcher {
-            responses: Mutex::new(docs),
-            calls: Mutex::new(0),
-        });
+        docs.get_mut(JWKS).unwrap().push_back(Err(TokenValidationError::Fetch));
+        let validator = validator(MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) });
+        assert_eq!(validator.validate(TOKEN).await, Err(TokenValidationError::Fetch));
         assert_eq!(
-            validator.validate(TOKEN).await,
-            Err(TokenValidationError::Fetch)
-        );
-        assert_eq!(
-            validator
-                .validate(&unknown_kid_token("different-random"))
-                .await,
+            validator.validate(&unknown_kid_token("different-random")).await,
             Err(TokenValidationError::UnknownKey)
         );
         // Initial discovery/JWKS plus the single failed request for new keys;
@@ -783,37 +687,21 @@ mod tests {
             docs.get_mut(&url).unwrap().append(&mut responses);
         }
         let fetcher = BlockingFetcher {
-            inner: MockFetcher {
-                responses: Mutex::new(docs),
-                calls: Mutex::new(0),
-            },
+            inner: MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) },
             block_next: AtomicBool::new(false),
             entered: Notify::new(),
             release: Notify::new(),
         };
-        let validator = Arc::new(FullTokenValidator::with_clock(
-            fetcher,
-            Arc::new(FixedClock),
-        ));
+        let validator = Arc::new(FullTokenValidator::with_clock(fetcher, Arc::new(FixedClock)));
         assert_eq!(validator.validate(TOKEN).await, Ok(()));
         validator.fetcher.block_next.store(true, Ordering::SeqCst);
         let refresh_entered = validator.fetcher.entered.notified();
         let unknown_validator = Arc::clone(&validator);
-        let unknown = tokio::spawn(async move {
-            unknown_validator
-                .validate(&unknown_kid_token("random"))
-                .await
-        });
+        let unknown = tokio::spawn(async move { unknown_validator.validate(&unknown_kid_token("random")).await });
         refresh_entered.await;
-        assert_eq!(
-            tokio::time::timeout(Duration::from_millis(50), validator.validate(TOKEN)).await,
-            Ok(Ok(()))
-        );
+        assert_eq!(tokio::time::timeout(Duration::from_millis(50), validator.validate(TOKEN)).await, Ok(Ok(())));
         validator.fetcher.release.notify_one();
-        assert_eq!(
-            unknown.await.unwrap(),
-            Err(TokenValidationError::UnknownKey)
-        );
+        assert_eq!(unknown.await.unwrap(), Err(TokenValidationError::UnknownKey));
     }
 
     #[tokio::test]
@@ -824,10 +712,7 @@ mod tests {
         }
         let clock = Arc::new(AtomicClock::new(150));
         let fetcher = BlockingFetcher {
-            inner: MockFetcher {
-                responses: Mutex::new(docs),
-                calls: Mutex::new(0),
-            },
+            inner: MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) },
             block_next: AtomicBool::new(false),
             entered: Notify::new(),
             release: Notify::new(),
@@ -848,18 +733,13 @@ mod tests {
 
     #[test]
     fn redirect_targets_downgrades_and_loops_are_rejected_without_following() {
-        let trusted = reqwest::Url::parse(
-            "https://authorization.franchise.minecraft-services.net/.well-known/keys",
-        )
-        .unwrap();
+        let trusted =
+            reqwest::Url::parse("https://authorization.franchise.minecraft-services.net/.well-known/keys").unwrap();
         let untrusted = reqwest::Url::parse("https://attacker.example/.well-known/keys").unwrap();
-        let downgrade = reqwest::Url::parse(
-            "http://authorization.franchise.minecraft-services.net/.well-known/keys",
-        )
-        .unwrap();
+        let downgrade =
+            reqwest::Url::parse("http://authorization.franchise.minecraft-services.net/.well-known/keys").unwrap();
         let redirect_loop =
-            reqwest::Url::parse("https://authorization.franchise.minecraft-services.net/redirect")
-                .unwrap();
+            reqwest::Url::parse("https://authorization.franchise.minecraft-services.net/redirect").unwrap();
         assert!(is_same_trusted_url(&trusted, &trusted));
         assert!(!is_same_trusted_url(&trusted, &untrusted));
         assert!(!is_same_trusted_url(&trusted, &downgrade));
@@ -867,8 +747,7 @@ mod tests {
         // first changed response URL rather than consuming a redirect limit.
         assert!(!is_same_trusted_url(&trusted, &redirect_loop));
         assert!(!is_trusted_metadata_url(
-            &reqwest::Url::parse("https://authorization.franchise.minecraft-services.net:444/keys")
-                .unwrap()
+            &reqwest::Url::parse("https://authorization.franchise.minecraft-services.net:444/keys").unwrap()
         ));
     }
 
@@ -878,10 +757,7 @@ mod tests {
         for (url, mut responses) in documents(&["pinned-key"]) {
             docs.get_mut(&url).unwrap().append(&mut responses);
         }
-        let fetcher = MockFetcher {
-            responses: Mutex::new(docs),
-            calls: Mutex::new(0),
-        };
+        let fetcher = MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) };
         let validator = validator(fetcher);
         assert_eq!(validator.validate(TOKEN).await, Ok(()));
         assert_eq!(*validator.fetcher.calls.lock().await, 4);
@@ -893,28 +769,16 @@ mod tests {
         for (url, mut responses) in documents(&["still-old"]) {
             docs.get_mut(&url).unwrap().append(&mut responses);
         }
-        let fetcher = MockFetcher {
-            responses: Mutex::new(docs),
-            calls: Mutex::new(0),
-        };
-        assert_eq!(
-            validator(fetcher).validate(TOKEN).await,
-            Err(TokenValidationError::UnknownKey)
-        );
+        let fetcher = MockFetcher { responses: Mutex::new(docs), calls: Mutex::new(0) };
+        assert_eq!(validator(fetcher).validate(TOKEN).await, Err(TokenValidationError::UnknownKey));
     }
 
     #[tokio::test]
     async fn rejects_algorithm_confusion_before_fetching_metadata() {
         let confused = TOKEN.replacen("eyJhbGciOiJSUzI1Ni", "eyJhbGciOiJIUzI1Ni", 1);
-        let fetcher = MockFetcher {
-            responses: Mutex::new(documents(&["pinned-key"])),
-            calls: Mutex::new(0),
-        };
+        let fetcher = MockFetcher { responses: Mutex::new(documents(&["pinned-key"])), calls: Mutex::new(0) };
         let validator = validator(fetcher);
-        assert_eq!(
-            validator.validate(&confused).await,
-            Err(TokenValidationError::Algorithm)
-        );
+        assert_eq!(validator.validate(&confused).await, Err(TokenValidationError::Algorithm));
         assert_eq!(*validator.fetcher.calls.lock().await, 0);
     }
 
@@ -928,26 +792,11 @@ mod tests {
         };
         assert!(claims_are_valid(&valid, ISSUER, 150));
         for invalid in [
-            Claims {
-                sub: String::new(),
-                ..valid.clone()
-            },
-            Claims {
-                iss: "wrong".into(),
-                ..valid.clone()
-            },
-            Claims {
-                aud: serde_json::json!("wrong"),
-                ..valid.clone()
-            },
-            Claims {
-                validity: Validity { exp: Date(150), ..valid.validity },
-                ..valid.clone()
-            },
-            Claims {
-                validity: Validity { nbf: Some(Date(151)), ..valid.validity },
-                ..valid
-            },
+            Claims { sub: String::new(), ..valid.clone() },
+            Claims { iss: "wrong".into(), ..valid.clone() },
+            Claims { aud: serde_json::json!("wrong"), ..valid.clone() },
+            Claims { validity: Validity { exp: Date(150), ..valid.validity }, ..valid.clone() },
+            Claims { validity: Validity { nbf: Some(Date(151)), ..valid.validity }, ..valid },
         ] {
             assert!(!claims_are_valid(&invalid, ISSUER, 150));
         }
@@ -962,9 +811,6 @@ mod tests {
             )])),
             calls: Mutex::new(0),
         };
-        assert_eq!(
-            validator(fetcher).validate(TOKEN).await,
-            Err(TokenValidationError::Fetch)
-        );
+        assert_eq!(validator(fetcher).validate(TOKEN).await, Err(TokenValidationError::Fetch));
     }
 }

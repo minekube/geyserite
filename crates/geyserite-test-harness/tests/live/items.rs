@@ -27,9 +27,8 @@ pub async fn move_and_split(live: &Live) -> Result<()> {
     live.give(&steve, 9, "minecraft:bread 3").await?;
     live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
     live.open(&steve, X, "chest", ContainerType::Container).await?;
-    let in_chest = |slot: u8, count: u8| {
-        format!("block {X} {GROUND} 2 Items[{{Slot:{slot}b,id:\"{stone}\",count:{count}}}]")
-    };
+    let in_chest =
+        |slot: u8, count: u8| format!("block {X} {GROUND} 2 Items[{{Slot:{slot}b,id:\"{stone}\",count:{count}}}]");
 
     // A right click takes half, and one more puts down a single one
     steve.order(|it| it.move_items(30, own(0), CURSOR)).await?;
@@ -87,7 +86,8 @@ pub async fn move_and_split(live: &Live) -> Result<()> {
     steve.order(|it| it.drop_items(2, own(4))).await?;
     live.has_nothing(&steve, 4).await?;
     let near = format!("positioned {X} {GROUND} 0 if entity");
-    live.server_says(&format!("execute {near} @e[type=item,distance=..8,nbt={{Item:{{count:2}}}}]"), "Test passed").await?;
+    live.server_says(&format!("execute {near} @e[type=item,distance=..8,nbt={{Item:{{count:2}}}}]"), "Test passed")
+        .await?;
 
     // The client and the server have the same in every slot
     let known = |state: &ClientState| -> Vec<(String, u16)> {
@@ -250,10 +250,13 @@ pub async fn aim(live: &Live) -> Result<()> {
     const UP: i32 = 1;
     const NORTH: i32 = 2;
     let steve = live.join_at("Steve", X, 0).await?;
-    steve.until("they see everything around them", |state| {
-        [(X - 4, -4), (X - 4, 4), (X + 4, -4), (X + 4, 4)].iter().all(|(x, z)| state.block(*x, GROUND, *z).is_some())
-    })
-    .await?;
+    steve
+        .until("they see everything around them", |state| {
+            [(X - 4, -4), (X - 4, 4), (X + 4, -4), (X + 4, 4)]
+                .iter()
+                .all(|(x, z)| state.block(*x, GROUND, *z).is_some())
+        })
+        .await?;
     live.command(&format!("fill {} {GROUND} -4 {} {} 4 minecraft:air", X - 4, X + 4, GROUND + 3)).await?;
     // Of an earlier run, if there is one
     live.paper.run(&format!("kill @e[type=oak_boat,x={X},y={GROUND},z=0,distance=..10]")).await?;
@@ -305,7 +308,12 @@ pub async fn lodestone_compass(live: &Live) -> Result<()> {
     live.give(&steve, 0, "minecraft:compass").await?;
     steve.hold(0).await?;
     steve.click_block(X, GROUND, 3).await?;
-    live.has(&steve, 0, &format!("components:{{\"minecraft:lodestone_tracker\":{{target:{{pos:[I;{X},{GROUND},3]}}}}}}")).await?;
+    live.has(
+        &steve,
+        0,
+        &format!("components:{{\"minecraft:lodestone_tracker\":{{target:{{pos:[I;{X},{GROUND},3]}}}}}}"),
+    )
+    .await?;
     let handle_in = |state: &ClientState, slot: usize| {
         let item = state.item(INVENTORY, slot).filter(|it| state.item_name(it) == "minecraft:lodestone_compass")?;
         let tag: HashMap<String, Value> = nbtx::from_le_bytes(&mut Cursor::new(&item.nbt_data)).ok()?;
@@ -315,11 +323,17 @@ pub async fn lodestone_compass(live: &Live) -> Result<()> {
         }
     };
     let handle = |slot: usize| handle_in(&steve.state(), slot);
-    steve.until("they have the lodestone compass", |state| state.slot(INVENTORY, 0).0 == "minecraft:lodestone_compass").await?;
+    steve
+        .until("they have the lodestone compass", |state| state.slot(INVENTORY, 0).0 == "minecraft:lodestone_compass")
+        .await?;
     let answer = async |handle: i32| -> Result<PositionTrackingDBServerBroadcastPacket> {
         let since = steve.now();
         steve.send(&PositionTrackingDBClientRequestPacket::new(handle)).await?;
-        steve.packet(since, "they hear about the lodestone", |it: &PositionTrackingDBServerBroadcastPacket| it.tracking_id == handle).await
+        steve
+            .packet(since, "they hear about the lodestone", |it: &PositionTrackingDBServerBroadcastPacket| {
+                it.tracking_id == handle
+            })
+            .await
     };
     let position = async |handle: i32| -> Result<String> {
         let answer = answer(handle).await?;
@@ -334,7 +348,8 @@ pub async fn lodestone_compass(live: &Live) -> Result<()> {
         ensure!(seen == wanted, "the lodestone is at {seen} instead of {wanted}");
     }
     // Another one, in another dimension
-    let nether = "minecraft:compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:\"minecraft:the_nether\"},tracked:0b}]";
+    let nether =
+        "minecraft:compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:\"minecraft:the_nether\"},tracked:0b}]";
     live.give(&steve, 1, nether).await?;
     let second = handle(1).context("the second compass has no number")?;
     ensure!(second != first, "both compasses have the number {first}");
@@ -343,9 +358,7 @@ pub async fn lodestone_compass(live: &Live) -> Result<()> {
 
     // Without its lodestone, a compass does not know where to point
     live.command(&format!("setblock {X} {GROUND} 3 minecraft:air")).await?;
-    steve
-        .until("the compass lost its lodestone", |state| handle_in(state, 0) == Some(0))
-        .await?;
+    steve.until("the compass lost its lodestone", |state| handle_in(state, 0) == Some(0)).await?;
     let lost = answer(0).await?;
     ensure!(lost.action == BroadcastAction::NotFound, "a lodestone that is gone is {:?}", lost.action);
     steve.leave().await;
@@ -444,7 +457,12 @@ pub async fn eat_and_drink(live: &Live) -> Result<()> {
         // Nobody eats it who is not hungry, which they are not after the honey
         (3, "minecraft:rabbit_stew", "minecraft:rabbit_stew", "minecraft:bowl"),
         (1, "minecraft:honey_bottle", "minecraft:honey_bottle", "minecraft:glass_bottle"),
-        (2, "minecraft:potion[minecraft:potion_contents=\"minecraft:swiftness\"]", "minecraft:potion", "minecraft:glass_bottle"),
+        (
+            2,
+            "minecraft:potion[minecraft:potion_contents=\"minecraft:swiftness\"]",
+            "minecraft:potion",
+            "minecraft:glass_bottle",
+        ),
         (4, "minecraft:milk_bucket", "minecraft:milk_bucket", "minecraft:bucket"),
     ] {
         live.give(&steve, slot, item).await?;

@@ -147,7 +147,9 @@ fn of_a_client(random: &mut StdRng) -> Vec<(String, Bytes, i32)> {
     let codec = codec(DEFAULT_BEDROCK_PROTOCOL).expect("our own version");
     let mut packets = Vec::new();
     // Not the packets of the login
-    for definition in codec.definitions().filter(|it| it.recipient != PacketRecipient::Client && ![1, 193].contains(&it.id)) {
+    for definition in
+        codec.definitions().filter(|it| it.recipient != PacketRecipient::Client && ![1, 193].contains(&it.id))
+    {
         let found = readable(random, setting("GEYSERITE_FUZZ_ROUNDS", 100), |data| {
             codec.try_decode(data, definition.id).is_ok()
         });

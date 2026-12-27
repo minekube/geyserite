@@ -18,9 +18,7 @@ use bedrock_protocol_rs::packet::PositionTrackingDBClientRequestPacket;
 /// an UPDATE (position found) or NOT_FOUND broadcast packet.
 pub struct BedrockPositionTrackingDbClientRequestTranslator;
 
-impl PacketTranslator<PositionTrackingDBClientRequestPacket>
-    for BedrockPositionTrackingDbClientRequestTranslator
-{
+impl PacketTranslator<PositionTrackingDBClientRequestPacket> for BedrockPositionTrackingDbClientRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: PositionTrackingDBClientRequestPacket) {
         let tracking_id = packet.tracking_id;
 

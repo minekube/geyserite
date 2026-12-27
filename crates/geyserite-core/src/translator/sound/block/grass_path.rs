@@ -18,9 +18,10 @@ pub struct GrassPathInteractionTranslator;
 impl SoundInteractionTranslator<BlockState> for GrassPathInteractionTranslator {
     fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: BlockState) {
         let extra_data = session.bedrock_block_id(state.java_id()) as i32;
-        let packet = LevelSoundEventPacket::new(sound_events::ITEM_USE_ON, Vector3f::new(position.0, position.1, position.2))
-            .with_extra_data(extra_data)
-            .with_identifier(":");
+        let packet =
+            LevelSoundEventPacket::new(sound_events::ITEM_USE_ON, Vector3f::new(position.0, position.1, position.2))
+                .with_extra_data(extra_data)
+                .with_identifier(":");
         session.send_packet(&packet);
     }
 }

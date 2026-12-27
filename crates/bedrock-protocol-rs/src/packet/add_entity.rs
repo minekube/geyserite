@@ -1,9 +1,9 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AddEntityPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AddEntityPacket.java
 
-use crate::wire::prelude::*;
 use crate::packet::set_entity_link::EntityLinkData;
 use crate::types::EntityDataMap;
+use crate::wire::prelude::*;
 
 /// An attribute of a new entity. Unlike in `UpdateAttributesPacket` the value is in the middle.
 #[derive(Wire, Debug, Clone, Default, PartialEq)]

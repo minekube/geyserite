@@ -34,13 +34,13 @@ pub mod r#type;
 mod types;
 
 pub use bedrock_blocks::{BedrockBlock, BedrockBlockStates, BlockMappings, CustomBlockStates};
+pub use bedrock_items::{ItemMapping, ItemMappings, ItemPackets};
 pub use biome::{vanilla_biomes, BiomeIdentifiers};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
-pub use populator::BlockRegistryPopulator;
 pub use effect::sound_level_event;
-pub use bedrock_items::{ItemMapping, ItemMappings, ItemPackets};
 pub use item::ItemRegistries;
 pub use particle::particle_mapping;
+pub use populator::BlockRegistryPopulator;
 pub use registries::{Registries, ResourcePackRegistry};
 pub use sound::SoundRegistries;
 pub use types::*;
@@ -70,18 +70,12 @@ pub struct MappedRegistry<K: Eq + Hash, V> {
 impl<K: Eq + Hash, V> MappedRegistry<K, V> {
     /// Create a new empty mapped registry
     pub fn new() -> Self {
-        Self {
-            data: RwLock::new(HashMap::new()),
-            loaded: RwLock::new(false),
-        }
+        Self { data: RwLock::new(HashMap::new()), loaded: RwLock::new(false) }
     }
 
     /// Create a mapped registry with initial data
     pub fn with_data(data: HashMap<K, V>) -> Self {
-        Self {
-            data: RwLock::new(data),
-            loaded: RwLock::new(true),
-        }
+        Self { data: RwLock::new(data), loaded: RwLock::new(true) }
     }
 
     /// Get a value by key
@@ -159,18 +153,12 @@ pub struct ListRegistry<T> {
 impl<T> ListRegistry<T> {
     /// Create a new empty list registry
     pub fn new() -> Self {
-        Self {
-            data: RwLock::new(Vec::new()),
-            loaded: RwLock::new(false),
-        }
+        Self { data: RwLock::new(Vec::new()), loaded: RwLock::new(false) }
     }
 
     /// Create a list registry with initial data
     pub fn with_data(data: Vec<T>) -> Self {
-        Self {
-            data: RwLock::new(data),
-            loaded: RwLock::new(true),
-        }
+        Self { data: RwLock::new(data), loaded: RwLock::new(true) }
     }
 
     /// Get a value by index
@@ -232,10 +220,7 @@ pub struct VersionedRegistry<T> {
 impl<T> VersionedRegistry<T> {
     /// Create a new empty versioned registry
     pub fn new() -> Self {
-        Self {
-            versions: RwLock::new(BTreeMap::new()),
-            loaded: RwLock::new(false),
-        }
+        Self { versions: RwLock::new(BTreeMap::new()), loaded: RwLock::new(false) }
     }
 
     /// The data of the newest version at or below the given one

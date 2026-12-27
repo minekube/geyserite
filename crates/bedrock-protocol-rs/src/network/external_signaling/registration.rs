@@ -10,8 +10,9 @@ use serde_json::{json, Map, Value};
 use super::admission::AdmissionKey;
 use super::client::{Provider, Registration};
 use super::contract::{extensions, require, text, whole, CHALLENGE, DISCOVERY, REGISTRATION};
-use super::crypto::{context_digest, digest, meets_difficulty, proof, rotation, MachineKey, MAX_DIFFICULTY, PROTOCOL,
-    SIGNATURE};
+use super::crypto::{
+    context_digest, digest, meets_difficulty, proof, rotation, MachineKey, MAX_DIFFICULTY, PROTOCOL, SIGNATURE,
+};
 use super::exchange::{new_intent, Call, PENDING};
 use super::failure::Failure;
 use super::helper::Helper;
@@ -137,7 +138,11 @@ impl Provider {
     }
 
     fn authorization_scheme(&self) -> &'static str {
-        if self.config.token.is_some() { BEARER } else { ANONYMOUS }
+        if self.config.token.is_some() {
+            BEARER
+        } else {
+            ANONYMOUS
+        }
     }
 
     async fn load_state(&mut self) -> Result<(), Failure> {
@@ -260,7 +265,8 @@ impl Provider {
                 return Ok(());
             }
             // Nothing was created, so the same challenge can still be answered
-            challenge = Some(saved).filter(|saved| whole(saved, "expiresAt").is_ok_and(|expiry| expiry > unix_millis()));
+            challenge =
+                Some(saved).filter(|saved| whole(saved, "expiresAt").is_ok_and(|expiry| expiry > unix_millis()));
         }
         let challenge = match challenge {
             Some(challenge) => challenge,
@@ -383,7 +389,11 @@ impl Provider {
         // Reading a key is what refuses a broken one, so that comes before anything is written
         let read = |key: &Value| -> Result<AdmissionKey, String> {
             let retire_after = if key.get("retireAfter").is_some() { whole(key, "retireAfter")? } else { u64::MAX };
-            Ok(AdmissionKey { id: text(key, "keyId")?.to_owned(), secret: text(key, "secret")?.to_owned(), retire_after })
+            Ok(AdmissionKey {
+                id: text(key, "keyId")?.to_owned(),
+                secret: text(key, "secret")?.to_owned(),
+                retire_after,
+            })
         };
         let keys = retained.iter().map(read).collect::<Result<Vec<_>, _>>()?;
         if keys.is_empty() {

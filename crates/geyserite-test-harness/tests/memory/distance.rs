@@ -2,7 +2,6 @@
 //!
 //! A client far away has more on its way to it, and answers later. That needs memory in the proxy.
 
-
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::sleep_until;

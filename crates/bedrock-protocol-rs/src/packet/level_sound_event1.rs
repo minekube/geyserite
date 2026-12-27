@@ -50,11 +50,7 @@ impl LevelSoundEvent1Packet {
 
     /// Create a new LevelSoundEvent1Packet
     pub fn new(sound: u8, position: Vector3f) -> Self {
-        Self {
-            sound,
-            position,
-            ..Default::default()
-        }
+        Self { sound, position, ..Default::default() }
     }
 
     /// Create a sound event at a position
@@ -110,14 +106,7 @@ impl VersionedPacket for LevelSoundEvent1Packet {
         let baby_sound = buf.get_u8() != 0;
         let relative_volume_disabled = buf.get_u8() != 0;
 
-        Ok(Self {
-            sound,
-            position,
-            extra_data,
-            pitch,
-            baby_sound,
-            relative_volume_disabled,
-        })
+        Ok(Self { sound, position, extra_data, pitch, baby_sound, relative_volume_disabled })
     }
 }
 

@@ -9,11 +9,11 @@
 use std::sync::LazyLock;
 
 use crate::packets::clientbound::*;
-use crate::packets::serverbound::*;
-use crate::packets::login::*;
 use crate::packets::debug::*;
 use crate::packets::handshake::*;
+use crate::packets::login::*;
 use crate::packets::plain::*;
+use crate::packets::serverbound::*;
 use crate::packets::status::*;
 use crate::protocol_codec::ProtocolCodec;
 use crate::registry::MinecraftPacketRegistryBuilder;
@@ -32,26 +32,11 @@ pub static MINECRAFT_CODEC: LazyLock<ProtocolCodec> = LazyLock::new(|| {
     ProtocolCodec::builder()
         .protocol_version(PROTOCOL_VERSION)
         .minecraft_version(MINECRAFT_VERSION)
-        .state(
-            ProtocolState::Handshake,
-            handshake_state_registry(),
-        )
-        .state(
-            ProtocolState::Login,
-            login_state_registry(),
-        )
-        .state(
-            ProtocolState::Status,
-            status_state_registry(),
-        )
-        .state(
-            ProtocolState::Configuration,
-            configuration_state_registry(),
-        )
-        .state(
-            ProtocolState::Game,
-            game_state_registry(),
-        )
+        .state(ProtocolState::Handshake, handshake_state_registry())
+        .state(ProtocolState::Login, login_state_registry())
+        .state(ProtocolState::Status, status_state_registry())
+        .state(ProtocolState::Configuration, configuration_state_registry())
+        .state(ProtocolState::Game, game_state_registry())
         .build()
 });
 

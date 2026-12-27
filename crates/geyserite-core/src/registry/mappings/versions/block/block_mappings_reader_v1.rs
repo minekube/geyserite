@@ -3,21 +3,20 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 
-use crate::level::block::JavaBlock;
-use crate::level::block::BlockState;
 use crate::item::exception::InvalidCustomMappingsFileException;
-use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
-use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
-use crate::registry::mappings::CustomBlockMapping;
+use crate::level::block::BlockState;
+use crate::level::block::JavaBlock;
+use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::physics::BoundingBox;
 use crate::registry::loader::block_boxes;
+use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
+use crate::registry::mappings::CustomBlockMapping;
 use crate::util::block_utils::BlockUtils;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
     BoxComponent, CustomBlockComponents, GeometryComponent, MaterialInstance, PlacementConditions,
-    PlacementConditionsBlockFilterType as BlockFilterType, PlacementConditionsFace as Face,
-    TransformationComponent,
+    PlacementConditionsBlockFilterType as BlockFilterType, PlacementConditionsFace as Face, TransformationComponent,
 };
 use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::Identifier;
@@ -50,14 +49,10 @@ impl MappingsReader<String, CustomBlockMapping> for BlockMappingsReaderV1 {
 }
 
 impl BlockMappingsReaderV1 {
-    fn read_block_mapping_entry(
-        &self,
-        identifier: &str,
-        element: &JsonValue,
-    ) -> Result<CustomBlockMapping> {
-        let object = element
-            .as_object()
-            .ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid block mappings entry: {element}")))?;
+    fn read_block_mapping_entry(&self, identifier: &str, element: &JsonValue) -> Result<CustomBlockMapping> {
+        let object = element.as_object().ok_or_else(|| {
+            InvalidCustomMappingsFileException::new(format!("Invalid block mappings entry: {element}"))
+        })?;
         let name = object.get("name").map(as_string).transpose()?.filter(|name| !name.is_empty());
         let name = &*name.ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
         let flag = |key| object.get(key).map_or(Ok(false), as_bool);
@@ -81,10 +76,8 @@ impl BlockMappingsReaderV1 {
 
         if BlockState::by_identifier(identifier).is_some() {
             let components = self.create_custom_block_components_mapping(element, identifier, name)?;
-            let data = block_data_builder
-                .components(components)
-                .build()
-                .map_err(InvalidCustomMappingsFileException::new)?;
+            let data =
+                block_data_builder.components(components).build().map_err(InvalidCustomMappingsFileException::new)?;
             return Ok(CustomBlockMapping {
                 states: HashMap::from([(identifier.to_owned(), data.default_block_state())]),
                 data,
@@ -102,10 +95,8 @@ impl BlockMappingsReaderV1 {
                         "Unknown Java block state: {state} for state_overrides."
                     )));
                 }
-                components_by_state.insert(
-                    state.clone(),
-                    self.create_custom_block_components_mapping(override_value, &state, name)?,
-                );
+                components_by_state
+                    .insert(state.clone(), self.create_custom_block_components_mapping(override_value, &state, name)?);
             }
         }
         if components_by_state.is_empty() && only_override_states {
@@ -114,13 +105,11 @@ impl BlockMappingsReaderV1 {
             )));
         }
         if !only_override_states {
-            let block = JavaBlock::by_identifier(identifier)
-                .filter(|block| block.identifier() == identifier);
+            let block = JavaBlock::by_identifier(identifier).filter(|block| block.identifier() == identifier);
             for state in block.into_iter().flat_map(JavaBlock::states) {
                 let state = state.to_string();
                 if !components_by_state.contains_key(&state) {
-                    let components =
-                        self.create_custom_block_components_mapping(element, &state, name)?;
+                    let components = self.create_custom_block_components_mapping(element, &state, name)?;
                     components_by_state.insert(state, components);
                 }
             }
@@ -129,7 +118,12 @@ impl BlockMappingsReaderV1 {
             return Err(InvalidCustomMappingsFileException::new(format!("Unknown Java block: {identifier}")));
         };
         let default_components = self.create_custom_block_components_mapping(element, first_state, name)?;
-        self.create_custom_block_mapping(block_data_builder.components(default_components), components_by_state, identifier, !only_override_states)
+        self.create_custom_block_mapping(
+            block_data_builder.components(default_components),
+            components_by_state,
+            identifier,
+            !only_override_states,
+        )
     }
 
     fn create_custom_block_mapping(
@@ -150,10 +144,7 @@ impl BlockMappingsReaderV1 {
                 let (property, value) = pair.split_once('=').ok_or_else(|| {
                     InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}"))
                 })?;
-                values_by_property
-                    .entry(property.to_owned())
-                    .or_default()
-                    .insert(value.to_owned());
+                values_by_property.entry(property.to_owned()).or_default().insert(value.to_owned());
                 conditions.push(format!("q.block_property('{property}') == '{value}'"));
                 properties.push((property.to_owned(), value.to_owned()));
             }
@@ -163,10 +154,7 @@ impl BlockMappingsReaderV1 {
         for (property, values) in values_by_property {
             builder = builder.string_property(property, values.into_iter().collect());
         }
-        let data = builder
-            .permutations(permutations)
-            .build()
-            .map_err(InvalidCustomMappingsFileException::new)?;
+        let data = builder.permutations(permutations).build().map_err(InvalidCustomMappingsFileException::new)?;
         let mut states = HashMap::new();
         for (state, properties) in state_properties {
             let mut state_builder = data.block_state_builder();
@@ -188,9 +176,8 @@ impl BlockMappingsReaderV1 {
         let invalid = |error: String| InvalidCustomMappingsFileException::new(error);
         let id = BlockState::by_identifier(state_key).map_or(-1, |state| state.java_id());
         let mut collision_boxes = Self::create_collision_boxes(id);
-        let mut builder = GeyserCustomBlockComponents::builder()
-            .selection_box(Self::create_selection_box(id))
-            .map_err(invalid)?;
+        let mut builder =
+            GeyserCustomBlockComponents::builder().selection_box(Self::create_selection_box(id)).map_err(invalid)?;
         let Some(node) = element.as_object() else {
             return Ok(builder.collision_boxes(collision_boxes).map_err(invalid)?.build());
         };
@@ -239,12 +226,14 @@ impl BlockMappingsReaderV1 {
             builder = builder.transformation(transformation).map_err(invalid)?;
         }
         if node.contains_key("unit_cube") {
-            builder = builder.geometry(GeometryComponent::builder().identifier("minecraft:geometry.full_block".to_owned()).build());
+            builder = builder
+                .geometry(GeometryComponent::builder().identifier("minecraft:geometry.full_block".to_owned()).build());
         }
         if let Some(materials) = node.get("material_instances").and_then(JsonValue::as_object) {
             for (key, material) in materials {
                 if let Some(material) = material.as_object() {
-                    builder = builder.material_instance(key.clone(), Self::create_material_instance_component(material)?);
+                    builder =
+                        builder.material_instance(key.clone(), Self::create_material_instance_component(material)?);
                 }
             }
         }
@@ -339,11 +328,8 @@ impl BlockMappingsReaderV1 {
 
     fn create_transformation_component(element: &JsonValue) -> Result<TransformationComponent> {
         let object = element.as_object().ok_or_else(|| not_a(element, "an object"))?;
-        let numbers = |key, default| {
-            object.get(key).map_or(Ok([default; 3]), |values| as_three(values, as_f32))
-        };
-        let [rx, ry, rz] =
-            object.get("rotation").map_or(Ok([0; 3]), |values| as_three(values, as_i32))?;
+        let numbers = |key, default| object.get(key).map_or(Ok([default; 3]), |values| as_three(values, as_f32));
+        let [rx, ry, rz] = object.get("rotation").map_or(Ok([0; 3]), |values| as_three(values, as_i32))?;
         let [sx, sy, sz] = numbers("scale", 1.0)?;
         let [tx, ty, tz] = numbers("translation", 0.0)?;
         Ok(TransformationComponent::new(rx, ry, rz, sx, sy, sz, tx, ty, tz))
@@ -391,8 +377,11 @@ impl BlockMappingsReaderV1 {
     }
 
     fn split_state_string(state: &str) -> Result<Vec<&str>> {
-        let open = state.find('[').ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}")))?;
-        let states = state.get(open + 1..state.len().saturating_sub(1))
+        let open = state
+            .find('[')
+            .ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}")))?;
+        let states = state
+            .get(open + 1..state.len().saturating_sub(1))
             .ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}")))?;
         Ok(states.split(',').collect())
     }
@@ -416,8 +405,7 @@ fn corners(java: &BoundingBox) -> Corners {
 /// Bedrock doesn't allow boxes outside of the block, only collisions can be a bit higher
 fn bedrock_box((min, max): Corners, highest: f32) -> BoxComponent {
     let [min_x, min_y, min_z] = min.map(|it| it.clamp(0.0, 1.0));
-    let (max_x, max_y, max_z) =
-        (max[0].clamp(0.0, 1.0), max[1].clamp(0.0, highest), max[2].clamp(0.0, 1.0));
+    let (max_x, max_y, max_z) = (max[0].clamp(0.0, 1.0), max[1].clamp(0.0, highest), max[2].clamp(0.0, 1.0));
     BoxComponent {
         // For some odd reason X is mirrored on Bedrock
         origin_x: 16.0 * (1.0 - max_x) - 8.0,
@@ -479,12 +467,12 @@ fn as_three<T>(value: &JsonValue, read: fn(&JsonValue) -> Result<T>) -> Result<[
 #[cfg(test)]
 mod tests {
     use super::{BlockMappingsReaderV1, CustomBlockMapping};
-    use crate::level::block::JavaBlock;
-    use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
+    use crate::level::block::JavaBlock;
     use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
     use crate::registry::mappings::mappings_reader::read_all;
     use crate::registry::mappings::MappingsType;
+    use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
     use serde_json::json;
 
     #[test]
@@ -602,24 +590,21 @@ mod tests {
     /// The boxes of a Java state that a mapping doesn't say anything about
     fn default_boxes(state: &str) -> (BoxComponent, Vec<BoxComponent>) {
         crate::registry::Registries::load();
-        let components = BlockMappingsReaderV1
-            .create_custom_block_components_mapping(&json!({}), state, "test")
-            .unwrap();
+        let components =
+            BlockMappingsReaderV1.create_custom_block_components_mapping(&json!({}), state, "test").unwrap();
         (*components.selection_box().unwrap(), components.collision_boxes().to_vec())
     }
 
     #[test]
     fn custom_blocks_have_the_shape_of_the_java_block() {
-        let (outline, collision) = default_boxes(
-            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
-        );
+        let (outline, collision) =
+            default_boxes("minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]");
         assert_eq!(outline, BoxComponent::FULL_BOX);
         assert_eq!(collision.len(), 2, "you can walk up: {collision:?}");
         assert!(collision.contains(&BoxComponent::new(-8.0, 0.0, -8.0, 16.0, 8.0, 16.0)));
 
-        let (outline, collision) = default_boxes(
-            "minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]",
-        );
+        let (outline, collision) =
+            default_boxes("minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]");
         assert_eq!(collision, [BoxComponent::new(-2.0, 0.0, -2.0, 4.0, 24.0, 4.0)]);
         assert_eq!(outline, BoxComponent::new(-2.0, 0.0, -2.0, 4.0, 16.0, 4.0));
 

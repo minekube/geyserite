@@ -4,14 +4,11 @@
 
 use std::sync::Arc;
 
-use geyserite_api::block::custom::component::{
-    BoxComponent, GeometryComponent, TransformationComponent,
-};
+use geyserite_api::block::custom::component::{BoxComponent, GeometryComponent, TransformationComponent};
 use geyserite_api::block::custom::CustomBlockPermutation;
 
 use crate::level::block::{
-    GeyserCustomBlockComponents, GeyserCustomBlockComponentsBuilder, GeyserCustomBlockData,
-    GeyserMaterialInstance,
+    GeyserCustomBlockComponents, GeyserCustomBlockComponentsBuilder, GeyserCustomBlockData, GeyserMaterialInstance,
 };
 
 const BITS_A: &str = "geyser_skull:bits_a";
@@ -99,8 +96,7 @@ fn state(a: i32, b: i32) -> String {
 
 fn components_of(model: &str, rotation: i32) -> Result<GeyserCustomBlockComponentsBuilder, String> {
     let geometry = GeometryComponent::new(format!("geometry.geyser.player_skull_{model}"), None);
-    let transformation =
-        TransformationComponent::new(0, rotation, 0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+    let transformation = TransformationComponent::new(0, rotation, 0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
     GeyserCustomBlockComponents::builder().geometry(geometry).transformation(transformation)
 }
 
@@ -111,13 +107,8 @@ fn with_box(
     components.selection_box(shape)?.collision_boxes(vec![shape])
 }
 
-fn permutation(
-    a: i32,
-    b: i32,
-    components: GeyserCustomBlockComponentsBuilder,
-) -> CustomBlockPermutation {
-    let condition =
-        format!("query.block_property('{BITS_A}') == {a} && query.block_property('{BITS_B}') == {b}");
+fn permutation(a: i32, b: i32, components: GeyserCustomBlockComponentsBuilder) -> CustomBlockPermutation {
+    let condition = format!("query.block_property('{BITS_A}') == {a} && query.block_property('{BITS_B}') == {b}");
     CustomBlockPermutation::new(Box::new(components.build()), condition)
 }
 

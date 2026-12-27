@@ -21,8 +21,11 @@ pub fn on_session_disconnect(reason: &Value, locale: &str) -> Option<String> {
         return None;
     };
     let original = convert_message(&reason.to_string(), locale);
-    let original =
-        GeyserLocale::get_player_locale_string("geyser.network.remote.original_disconnect_message", locale, &[&original]);
+    let original = GeyserLocale::get_player_locale_string(
+        "geyser.network.remote.original_disconnect_message",
+        locale,
+        &[&original],
+    );
     Some(format!("{advice}\n{original}"))
 }
 

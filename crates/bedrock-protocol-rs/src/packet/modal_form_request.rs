@@ -34,18 +34,12 @@ pub struct ModalFormRequestPacket {
 impl ModalFormRequestPacket {
     /// Create a new form request
     pub fn new(form_id: u32, form_data: impl Into<String>) -> Self {
-        Self {
-            form_id,
-            form_data: form_data.into(),
-        }
+        Self { form_id, form_data: form_data.into() }
     }
 
     /// Create a simple button form
     pub fn simple_form(form_id: u32, title: &str, content: &str, buttons: &[&str]) -> Self {
-        let buttons_json: Vec<String> = buttons
-            .iter()
-            .map(|b| format!(r#"{{"text":"{b}"}}"#))
-            .collect();
+        let buttons_json: Vec<String> = buttons.iter().map(|b| format!(r#"{{"text":"{b}"}}"#)).collect();
 
         let form_data = format!(
             r#"{{"type":"form","title":"{}","content":"{}","buttons":[{}]}}"#,
@@ -58,13 +52,7 @@ impl ModalFormRequestPacket {
     }
 
     /// Create a modal (yes/no) form
-    pub fn modal_form(
-        form_id: u32,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-    ) -> Self {
+    pub fn modal_form(form_id: u32, title: &str, content: &str, button1: &str, button2: &str) -> Self {
         let form_data = format!(
             r#"{{"type":"modal","title":"{title}","content":"{content}","button1":"{button1}","button2":"{button2}"}}"#
         );
@@ -95,8 +83,7 @@ mod tests {
 
     #[test]
     fn test_simple_form_helper() {
-        let form =
-            ModalFormRequestPacket::simple_form(1, "Choose", "Pick an option:", &["Option 1", "Option 2"]);
+        let form = ModalFormRequestPacket::simple_form(1, "Choose", "Pick an option:", &["Option 1", "Option 2"]);
 
         assert_eq!(form.form_id, 1);
         assert!(form.form_data.contains("\"type\":\"form\""));

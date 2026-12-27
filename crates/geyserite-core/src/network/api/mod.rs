@@ -18,6 +18,6 @@ mod tests;
 
 pub use geyser_network::GeyserNetwork;
 pub use packet_access::{any_bedrock_channel, any_java_channel, bedrock_channel, java_channel};
-pub(crate) use session_network::{define_network_channels, log_failure};
 #[cfg(test)]
 pub(crate) use session_network::define_event;
+pub(crate) use session_network::{define_network_channels, log_failure};

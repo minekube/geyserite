@@ -18,9 +18,9 @@ pub mod minecraft_locale;
 mod translations;
 
 pub use chat_color::{
-    chat_color_for, color_display_order, strip_color, to_ansi, TeamColor, AQUA, BLACK, BLUE, BOLD,
-    DARK_AQUA, DARK_BLUE, DARK_GRAY, DARK_GREEN, DARK_PURPLE, DARK_RED, ESCAPE, GOLD, GRAY, GREEN,
-    ITALIC, LIGHT_PURPLE, OBFUSCATED, RED, RESET, STRIKETHROUGH, UNDERLINE, WHITE, YELLOW,
+    chat_color_for, color_display_order, strip_color, to_ansi, TeamColor, AQUA, BLACK, BLUE, BOLD, DARK_AQUA,
+    DARK_BLUE, DARK_GRAY, DARK_GREEN, DARK_PURPLE, DARK_RED, ESCAPE, GOLD, GRAY, GREEN, ITALIC, LIGHT_PURPLE,
+    OBFUSCATED, RED, RESET, STRIKETHROUGH, UNDERLINE, WHITE, YELLOW,
 };
 pub use geyser_locale::GeyserLocale;
 pub use limited::{brief, Limited};

@@ -81,7 +81,18 @@ impl Paper {
             Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", "--build", server.service]).await?;
+        docker(&[
+            "compose",
+            "-p",
+            &server.container(),
+            "-f",
+            &compose.to_string_lossy(),
+            "up",
+            "-d",
+            "--build",
+            server.service,
+        ])
+        .await?;
         Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? })
     }
 
@@ -287,7 +298,11 @@ pub enum Program<'a> {
     /// An image of Docker on this machine. The limits are written as for `docker run`. The one of the
     /// memory is hard: there is no swap, and the system ends the container if it needs more. Its health check
     /// runs as usual. It can only write to the directory.
-    Image { name: &'a str, memory: &'a str, processors: &'a str },
+    Image {
+        name: &'a str,
+        memory: &'a str,
+        processors: &'a str,
+    },
 }
 
 /// The proxy under test, in a process of its own
@@ -352,12 +367,7 @@ advanced:
         Self::run(program, directory, config, &[own_limit(&program), variables].concat()).await
     }
 
-    async fn run(
-        program: Program<'_>,
-        directory: &Path,
-        settings: &str,
-        variables: &[(&str, &str)],
-    ) -> Result<Self> {
+    async fn run(program: Program<'_>, directory: &Path, settings: &str, variables: &[(&str, &str)]) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
         let bedrock = format!(
@@ -438,7 +448,8 @@ advanced:
     }
 
     pub fn save_log(&self, file: &Path) -> Result<()> {
-        std::fs::write(file, self.log_since(0).join("\n")).with_context(|| format!("{} can not be written", file.display()))
+        std::fs::write(file, self.log_since(0).join("\n"))
+            .with_context(|| format!("{} can not be written", file.display()))
     }
 
     /// The lines of the log after the first ones
@@ -539,7 +550,9 @@ advanced:
             return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
         }
         // A line that starts with an f for each of them, without the program and its libraries
-        let output = std::process::Command::new("lsof").args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"]).output()?;
+        let output = std::process::Command::new("lsof")
+            .args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"])
+            .output()?;
         let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
         ensure!(files > 0, "lsof does not know the proxy");
         Ok(files)
@@ -603,7 +616,8 @@ impl JavaBuild {
     fn of_this_version() -> Result<Self> {
         match geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION {
             "26.4.1" => Ok(Self {
-                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
+                url:
+                    "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
                 sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
                 config_version: 12,
                 // It believes that no item exists in 26.70 and 26.71, and gives all of them a name: see
@@ -673,12 +687,32 @@ config-version: {config_version}
         let volume = format!("{}:/geyser", directory.canonicalize()?.display());
         let published = format!("127.0.0.1:{port}:19132/udp");
         docker(&[
-            "run", "-d", "--name", &java_geyser_container(), "--cpus", "2", "--memory", "1500m", "-v", &volume, "-w", "/geyser",
-            "-p", &published, "--add-host", "host.docker.internal:host-gateway",
+            "run",
+            "-d",
+            "--name",
+            &java_geyser_container(),
+            "--cpus",
+            "2",
+            "--memory",
+            "1500m",
+            "-v",
+            &volume,
+            "-w",
+            "/geyser",
+            "-p",
+            &published,
+            "--add-host",
+            "host.docker.internal:host-gateway",
             // The image of the Paper server, so there is nothing else to download
-            "--entrypoint", "java", "itzg/minecraft-server:java25", "-Xmx1g",
+            "--entrypoint",
+            "java",
+            "itzg/minecraft-server:java25",
+            "-Xmx1g",
             // As for our proxy, all players come from the same address
-            "-DGeyser.RakRateLimitingDisabled=true", "-jar", "geyser.jar", "--nogui",
+            "-DGeyser.RakRateLimitingDisabled=true",
+            "-jar",
+            "geyser.jar",
+            "--nogui",
         ])
         .await?;
         let deadline = Instant::now() + PAPER_PATIENCE;

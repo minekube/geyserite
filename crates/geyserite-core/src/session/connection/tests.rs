@@ -2,11 +2,13 @@
 
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{
-    DisconnectPacket, VersionedPacket,
-    ModalFormRequestPacket, ModalFormResponsePacket, PlayerListAction, PlayerListPacket, TransferPacket,
+    DisconnectPacket, ModalFormRequestPacket, ModalFormResponsePacket, PlayerListAction, PlayerListPacket,
+    TransferPacket, VersionedPacket,
 };
 use geyserite_api::network::message::{ByteBufMessageBuffer, HandlerState, Message};
-use geyserite_api::{api, BoxError, DefineNetworkChannelsState, GeyserApi, MessageDirection, NetworkChannel, PlatformType};
+use geyserite_api::{
+    api, BoxError, DefineNetworkChannelsState, GeyserApi, MessageDirection, NetworkChannel, PlatformType,
+};
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
 use parking_lot::Mutex;
@@ -81,7 +83,8 @@ async fn the_answer_of_a_form_comes_with_the_connection() {
     let request = session.wait_for_sent::<ModalFormRequestPacket>().await;
     assert!(request.form_data.contains("Shop"), "{}", request.form_data);
 
-    let response = ModalFormResponsePacket { form_id: request.form_id, form_data: Some("1".to_owned()), ..Default::default() };
+    let response =
+        ModalFormResponsePacket { form_id: request.form_id, form_data: Some("1".to_owned()), ..Default::default() };
     session.form_cache().handle_response(&session, &response);
     assert_eq!(*got.lock(), Some((connection.uuid(), Some(1))));
     assert!(!connection.has_form_open());
@@ -204,7 +207,9 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
         let connection = connection.clone();
         let channel = bedrock_channel::<TransferPacket>("test");
         let handler = define_event(&session, DefineNetworkChannelsState::LoggedIn).define_packet(&channel);
-        handler.clientbound(move |_| Ok(if connection.is_connected() { HandlerState::Unhandled } else { HandlerState::Handled }))
+        handler.clientbound(move |_| {
+            Ok(if connection.is_connected() { HandlerState::Unhandled } else { HandlerState::Handled })
+        })
     };
     let ping = |session: &Arc<GeyserSession>| {
         let captured = session.clone();
@@ -296,7 +301,9 @@ async fn a_player_hears_why_they_have_to_leave_with_handlers_too() {
             loop {
                 for (id, mut data) in client.recv().await.expect("the client hears it before the end") {
                     if id == DisconnectPacket::packet_id() {
-                        return DisconnectPacket::deserialize(&mut data, session.protocol_version()).unwrap().kick_message;
+                        return DisconnectPacket::deserialize(&mut data, session.protocol_version())
+                            .unwrap()
+                            .kick_message;
                     }
                 }
             }

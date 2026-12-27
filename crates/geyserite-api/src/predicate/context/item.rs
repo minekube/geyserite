@@ -26,8 +26,12 @@ impl ChargedProjectile {
         Ok(Self { charge_type, count })
     }
 
-    pub fn charge_type(&self) -> ChargeType { self.charge_type }
-    pub fn count(&self) -> u32 { self.count }
+    pub fn charge_type(&self) -> ChargeType {
+        self.charge_type
+    }
+    pub fn count(&self) -> u32 {
+        self.count
+    }
 }
 
 /// Runtime item view used by custom-item predicates.

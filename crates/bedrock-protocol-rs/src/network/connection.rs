@@ -119,13 +119,9 @@ impl Connection {
     #[doc(hidden)]
     pub async fn for_test() -> Self {
         let socket = Arc::new(
-            tokio::net::UdpSocket::bind("127.0.0.1:0")
-                .await
-                .expect("test Connection must bind a loopback UDP socket"),
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.expect("test Connection must bind a loopback UDP socket"),
         );
-        let peer: SocketAddr = "127.0.0.1:9"
-            .parse()
-            .expect("test peer socket address must parse");
+        let peer: SocketAddr = "127.0.0.1:9".parse().expect("test peer socket address must parse");
         Self::from_rak(RakConnection::established(socket, peer, 576))
     }
 
@@ -250,9 +246,7 @@ impl Connection {
         if self.uses_bedrock_encryption() {
             return Ok(());
         }
-        Err(ConnectionError::EncryptionError(
-            "NetherNet has no Bedrock encryption".to_owned(),
-        ))
+        Err(ConnectionError::EncryptionError("NetherNet has no Bedrock encryption".to_owned()))
     }
 
     /// Enable bidirectional Bedrock AES-CTR batch encryption after the handshake.
@@ -360,11 +354,7 @@ impl Connection {
     /// This also enables prefixed mode - after NetworkSettings negotiation,
     /// all packets must include the compression header byte prefix.
     pub fn enable_compression(&self, threshold: usize, level: u32) {
-        lock(&self.codec).enable_compression(
-            super::packet_codec::CompressionAlgorithm::Zlib,
-            threshold,
-            level,
-        );
+        lock(&self.codec).enable_compression(super::packet_codec::CompressionAlgorithm::Zlib, threshold, level);
         debug!(threshold, level, "Enabled Bedrock compression");
     }
 
@@ -374,10 +364,7 @@ impl Connection {
     }
 
     /// Send a batch of packets
-    pub async fn send_batch<P: VersionedPacket>(
-        &self,
-        packets: &[&P],
-    ) -> Result<(), ConnectionError> {
+    pub async fn send_batch<P: VersionedPacket>(&self, packets: &[&P]) -> Result<(), ConnectionError> {
         if self.is_closed() {
             return Err(ConnectionError::Closed);
         }
@@ -393,9 +380,7 @@ impl Connection {
             buf.write_unsigned_var_int(P::packet_id());
 
             // Serialize packet data
-            packet
-                .serialize(&mut buf, version)
-                .map_err(|e| ConnectionError::EncodeError(e.to_string()))?;
+            packet.serialize(&mut buf, version).map_err(|e| ConnectionError::EncodeError(e.to_string()))?;
 
             serialized_packets.push(buf.freeze());
         }
@@ -429,13 +414,11 @@ impl Connection {
 
     /// Writes the final plaintext handshake and enables encryption without permitting an
     /// interleaving outbound frame. Callers must use this transition instead of send+enable.
-    pub async fn send_raw_and_enable_encryption(
-        &self,
-        packet: Bytes,
-        key: [u8; 32],
-    ) -> Result<(), ConnectionError> {
+    pub async fn send_raw_and_enable_encryption(&self, packet: Bytes, key: [u8; 32]) -> Result<(), ConnectionError> {
         self.require_bedrock_encryption()?;
-        let result = self.hand_over(Some(key), contents(std::slice::from_ref(&packet)), |codec, message| codec.append_batch(&[packet], message));
+        let result = self.hand_over(Some(key), contents(std::slice::from_ref(&packet)), |codec, message| {
+            codec.append_batch(&[packet], message)
+        });
         self.finish(result).await
     }
 
@@ -592,16 +575,11 @@ impl Connection {
             return Ok(Vec::new());
         }
         let codec = *lock(&self.codec);
-        let packets = codec
-            .decode_batch(batch)
-            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+        let packets = codec.decode_batch(batch).map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
         let (size, count) = contents(&packets);
         self.traffic.received.add(0, size, count);
 
-        trace!(
-            packet_count = packets.len(),
-            "Received Bedrock game packet batch"
-        );
+        trace!(packet_count = packets.len(), "Received Bedrock game packet batch");
         Ok(packets)
     }
 
@@ -628,9 +606,7 @@ impl Connection {
             }
 
             // Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/packet/BedrockPacketCodec_v3.java
-            let header = packet
-                .read_unsigned_var_int()
-                .map_err(|e| ConnectionError::DecodeError(e.to_string()))?;
+            let header = packet.read_unsigned_var_int().map_err(|e| ConnectionError::DecodeError(e.to_string()))?;
             let target = header >> 12 & 3;
             if target == 0 {
                 result.push((header & 0x3ff, packet));
@@ -783,10 +759,9 @@ mod tests {
         let (connection, client) = connected().await;
         let handshake = Bytes::from_static(b"\x03handshake");
         connection.send_raw_and_enable_encryption(handshake.clone(), KEY).await.unwrap();
-        for result in [
-            connection.send_raw_and_enable_encryption(handshake.clone(), KEY).await,
-            connection.enable_encryption(KEY),
-        ] {
+        for result in
+            [connection.send_raw_and_enable_encryption(handshake.clone(), KEY).await, connection.enable_encryption(KEY)]
+        {
             assert!(matches!(result, Err(ConnectionError::EncryptionError(_))));
         }
         // Nothing of the second one was sent or counted, and the connection goes on

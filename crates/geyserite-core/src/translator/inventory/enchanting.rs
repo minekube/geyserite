@@ -30,11 +30,7 @@ pub fn translator() -> BlockTranslator {
     BlockTranslator {
         update_property,
         special_request,
-        ..BlockTranslator::new(
-            block,
-            Updater::Ui,
-            named_slots([(EnchantingInput, 14), (EnchantingMaterial, 15)]),
-        )
+        ..BlockTranslator::new(block, Updater::Ui, named_slots([(EnchantingInput, 14), (EnchantingMaterial, 15)]))
     }
 }
 
@@ -70,8 +66,7 @@ fn special_request(
     holder: &Arc<InventoryHolder>,
     request: &ItemStackRequest,
 ) -> Option<Outcome> {
-    let Some(ItemStackRequestAction::CraftRecipe { recipe_network_id, .. }) = request.actions.first()
-    else {
+    let Some(ItemStackRequestAction::CraftRecipe { recipe_network_id, .. }) = request.actions.first() else {
         return None;
     };
     let button = {
@@ -144,19 +139,12 @@ fn build_enchant_option(
     } else if option.bedrock_enchant_index == -1 {
         vec![EnchantData::new(BedrockEnchantment::INVALID as u32, 1)]
     } else {
-        vec![EnchantData::new(
-            option.bedrock_enchant_index as u32,
-            option.level as u8,
-        )]
+        vec![EnchantData::new(option.bedrock_enchant_index as u32, option.level as u8)]
     };
     let name = if option.bedrock_enchant_index == -1 {
         "eclipselikesshells".to_string()
     } else {
-        ENCHANT_NAMES
-            .get(option.bedrock_enchant_index as usize)
-            .copied()
-            .unwrap_or("eclipselikesshells")
-            .to_string()
+        ENCHANT_NAMES.get(option.bedrock_enchant_index as usize).copied().unwrap_or("eclipselikesshells").to_string()
     };
     EnchantOptionData::new(
         option.xp_cost as u32,
@@ -165,10 +153,6 @@ fn build_enchant_option(
         enchants,
         vec![],
         name,
-        if option.level == -1 {
-            0
-        } else {
-            session.next_item_net_id() as u32
-        },
+        if option.level == -1 { 0 } else { session.next_item_net_id() as u32 },
     )
 }

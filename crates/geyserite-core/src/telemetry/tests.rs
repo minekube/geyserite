@@ -1,7 +1,6 @@
 //! What is sent for sessions, and what happens without a collector. `geyserite-standalone/tests/telemetry.rs` does the
 //! same with the whole program and real clients.
 
-
 use bedrock_protocol_rs::network::{RakNetStats as Statistics, Traffic};
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
@@ -258,5 +257,8 @@ async fn a_player_needs_little() {
     let report = peak(|| size = exporter.telemetry.metrics().len());
     let always = 2 * size_of::<Traffic>() + size_of::<Statistics>() + size_of::<SessionTelemetry>();
     println!("{once} bytes, {each} for each player, {always} without telemetry, {report} for a report with {size}");
-    assert!(each <= 400 && always <= 200 && report <= 128 * 1024 && once <= 1 << 20, "{once}, {each}, {always}, {report}");
+    assert!(
+        each <= 400 && always <= 200 && report <= 128 * 1024 && once <= 1 << 20,
+        "{once}, {each}, {always}, {report}"
+    );
 }

@@ -1,8 +1,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AddItemEntityPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AddItemEntityPacket.java
 
-use crate::wire::prelude::*;
 use crate::types::{EntityDataMap, ItemData};
+use crate::wire::prelude::*;
 
 /// Spawns a dropped item
 #[derive(BedrockPacket, Debug, Clone, Default)]

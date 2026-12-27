@@ -26,33 +26,12 @@ pub struct BoundingBox {
 
 impl BoundingBox {
     /// Create a new bounding box
-    pub fn new(
-        middle_x: f64,
-        middle_y: f64,
-        middle_z: f64,
-        size_x: f64,
-        size_y: f64,
-        size_z: f64,
-    ) -> Self {
-        Self {
-            middle_x,
-            middle_y,
-            middle_z,
-            size_x,
-            size_y,
-            size_z,
-        }
+    pub fn new(middle_x: f64, middle_y: f64, middle_z: f64, size_x: f64, size_y: f64, size_z: f64) -> Self {
+        Self { middle_x, middle_y, middle_z, size_x, size_y, size_z }
     }
 
     /// Create a bounding box from min/max corners
-    pub fn from_min_max(
-        min_x: f64,
-        min_y: f64,
-        min_z: f64,
-        max_x: f64,
-        max_y: f64,
-        max_z: f64,
-    ) -> Self {
+    pub fn from_min_max(min_x: f64, min_y: f64, min_z: f64, max_x: f64, max_y: f64, max_z: f64) -> Self {
         Self {
             middle_x: (min_x + max_x) / 2.0,
             middle_y: (min_y + max_y) / 2.0,
@@ -82,11 +61,7 @@ impl BoundingBox {
 
     /// Get the bottom center point
     pub fn bottom_center(&self) -> (f64, f64, f64) {
-        (
-            self.middle_x,
-            self.middle_y - self.size_y / 2.0,
-            self.middle_z,
-        )
+        (self.middle_x, self.middle_y - self.size_y / 2.0, self.middle_z)
     }
 
     // Getters
@@ -256,18 +231,10 @@ impl BoundingBox {
     /// Check if this bounding box (offset by the given position) intersects with another
     ///
     /// Ported from: BoundingBox.checkIntersection(double, double, double, BoundingBox)
-    pub fn check_intersection(
-        &self,
-        offset_x: f64,
-        offset_y: f64,
-        offset_z: f64,
-        other: &BoundingBox,
-    ) -> bool {
+    pub fn check_intersection(&self, offset_x: f64, offset_y: f64, offset_z: f64, other: &BoundingBox) -> bool {
         ((self.middle_x + offset_x) - other.middle_x).abs() * 2.0 < (self.size_x + other.size_x)
-            && ((self.middle_y + offset_y) - other.middle_y).abs() * 2.0
-                < (self.size_y + other.size_y)
-            && ((self.middle_z + offset_z) - other.middle_z).abs() * 2.0
-                < (self.size_z + other.size_z)
+            && ((self.middle_y + offset_y) - other.middle_y).abs() * 2.0 < (self.size_y + other.size_y)
+            && ((self.middle_z + offset_z) - other.middle_z).abs() * 2.0 < (self.size_z + other.size_z)
     }
 
     /// Check if this bounding box (offset by integer position) intersects with another
@@ -277,14 +244,7 @@ impl BoundingBox {
 
     /// Get a bounding box for a block at the given position
     pub fn for_block(x: i32, y: i32, z: i32) -> Self {
-        Self::from_min_max(
-            x as f64,
-            y as f64,
-            z as f64,
-            (x + 1) as f64,
-            (y + 1) as f64,
-            (z + 1) as f64,
-        )
+        Self::from_min_max(x as f64, y as f64, z as f64, (x + 1) as f64, (y + 1) as f64, (z + 1) as f64)
     }
 
     /// Expand the bounding box with potentially different amounts in each direction.
@@ -332,13 +292,7 @@ impl BoundingBox {
     /// How far `moving` can go along `axis` before it hits this box, which stands at `position`
     ///
     /// Ported from: `BoundingBox.getMaxOffset`
-    pub fn max_offset(
-        &self,
-        position: (f64, f64, f64),
-        moving: &BoundingBox,
-        axis: Axis,
-        offset: f64,
-    ) -> f64 {
+    pub fn max_offset(&self, position: (f64, f64, f64), moving: &BoundingBox, axis: Axis, offset: f64) -> f64 {
         /// Boxes that touch by less than this do not overlap
         const EPSILON: f64 = 1.0E-7;
 

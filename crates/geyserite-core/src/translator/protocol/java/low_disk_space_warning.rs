@@ -18,10 +18,7 @@ pub struct JavaLowDiskSpaceWarningTranslator;
 
 impl PacketTranslator<ClientboundLowDiskSpaceWarningPacket> for JavaLowDiskSpaceWarningTranslator {
     fn translate(&self, session: &GeyserSession, _packet: ClientboundLowDiskSpaceWarningPacket) {
-        session.send_toast(
-            &session.convert_text(LOW_DISK_SPACE),
-            &session.convert_text(LOW_DISK_SPACE_DESCRIPTION),
-        );
+        session.send_toast(&session.convert_text(LOW_DISK_SPACE), &session.convert_text(LOW_DISK_SPACE_DESCRIPTION));
     }
 }
 

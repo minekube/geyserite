@@ -25,7 +25,9 @@ impl VehicleKind {
         Some(match kind {
             T::Pig => Self::Pig,
             T::Strider => Self::Strider,
-            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Llama | T::TraderLlama => Self::Horse,
+            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Llama | T::TraderLlama => {
+                Self::Horse
+            }
             T::Camel | T::CamelHusk => Self::Camel,
             T::Nautilus | T::ZombieNautilus => Self::Nautilus,
             T::HappyGhast => Self::HappyGhast,

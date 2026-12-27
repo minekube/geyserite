@@ -230,45 +230,32 @@ fn book_tag(
         // There is *a* book here, but... no book component?
         return (get_base_lectern_tag(position, true), None);
     }
-    let (nbt, pages) =
-        translated_lectern_book(session, book).unwrap_or_else(|| (empty_book_nbt(), 0));
+    let (nbt, pages) = translated_lectern_book(session, book).unwrap_or_else(|| (empty_book_nbt(), 0));
     let page = clamp_book_page(page, pages);
     (create_lectern_tag(position, Some(nbt), page, pages), Some(pages))
 }
 
 /// Translate the lectern's Java book into the nested Bedrock item compound and return its
 /// Java page count.
-fn translated_lectern_book(
-    session: &GeyserSession,
-    book: &GeyserItemStack,
-) -> Option<(nbtx::Value, i32)> {
+fn translated_lectern_book(session: &GeyserSession, book: &GeyserItemStack) -> Option<(nbtx::Value, i32)> {
     let mapping = session.item_mappings().get_mapping(book.java_id())?;
-    let components = book.gather_components(
-        mapping.java_identifier,
-        &session.component_cache().read(),
-    );
+    let components = book.gather_components(mapping.java_identifier, &session.component_cache().read());
     let pages = components
         .get_written_book()
         .map(|content| content.pages.len())
-        .or_else(|| {
-            components
-                .get_writable_book()
-                .map(|content| content.pages.len())
-        })
+        .or_else(|| components.get_writable_book().map(|content| content.pages.len()))
         .unwrap_or(0) as i32;
 
     let item = ItemTranslator::translate_to_bedrock(session, book);
-    let item_nbt = create_item_nbt(
-        mapping.bedrock_identifier,
-        item.count as i32,
-        item.damage as i32,
-    );
+    let item_nbt = create_item_nbt(mapping.bedrock_identifier, item.count as i32, item.damage as i32);
     let nbtx::Value::Compound(mut nested) = item_nbt else { unreachable!("create_item_nbt always returns a compound") };
     if let Some(nbt) = item.nbt.as_ref().filter(|nbt| !nbt.is_empty()) {
         let mut encoded = nbt.as_slice();
         match nbtx::from_le_bytes::<nbtx::Value, _>(&mut encoded) {
             Ok(nbtx::Value::Compound(mut tag)) => {
-                if let Some(pages) = tag.get_mut("pages").filter(|pages| matches!(pages, nbtx::Value::List(list) if list.is_empty())) {
+                if let Some(pages) =
+                    tag.get_mut("pages").filter(|pages| matches!(pages, nbtx::Value::List(list) if list.is_empty()))
+                {
                     // Reading forgets what isn't in it
                     *pages = nbtx::Value::EmptyList(nbtx::FieldType::Compound);
                 }
@@ -386,10 +373,7 @@ mod tests {
             assert_eq!(compound.get("totalPages"), Some(&nbtx::Value::Int(0)));
             match compound.get("book") {
                 Some(nbtx::Value::Compound(book)) => {
-                    assert_eq!(
-                        book.get("Name"),
-                        Some(&nbtx::Value::String("minecraft:writable_book".to_string()))
-                    );
+                    assert_eq!(book.get("Name"), Some(&nbtx::Value::String("minecraft:writable_book".to_string())));
                 }
                 other => panic!("Expected book compound, got {other:?}"),
             }
@@ -443,11 +427,7 @@ mod tests {
     fn test_content_hash_never_zero() {
         for id in 0..50 {
             let item = GeyserItemStack::new(id, 1);
-            assert_ne!(
-                item.content_hash(),
-                0,
-                "content_hash for java_id={id} must not collide with the sentinel"
-            );
+            assert_ne!(item.content_hash(), 0, "content_hash for java_id={id} must not collide with the sentinel");
         }
     }
 

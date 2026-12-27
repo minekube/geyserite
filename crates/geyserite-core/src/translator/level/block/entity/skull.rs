@@ -15,13 +15,7 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct SkullBlockEntityTranslator;
 
 impl BlockEntityTranslator for SkullBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        _: Option<&Compound>,
-        state: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, _: Option<&Compound>, state: BlockState) {
         // Could be a wall skull block otherwise, which has rotation in its Bedrock state
         if let Some(rotation) = state.number("rotation") {
             bedrock.insert("Rotation".into(), Value::Float(rotation as f32 * 22.5));
@@ -40,12 +34,7 @@ impl BlockEntityTranslator for SkullBlockEntityTranslator {
 /// state, if the server owner has defined one for this head.
 ///
 /// Ported from: `SkullBlockEntityTranslator.translateSkull`
-pub fn translate_skull(
-    session: &GeyserSession,
-    java: &Compound,
-    position: Position,
-    state: BlockState,
-) -> Option<u32> {
+pub fn translate_skull(session: &GeyserSession, java: &Compound, position: Position, state: BlockState) -> Option<u32> {
     if !java.contains_key("profile") || !session.preferences_cache().read().show_custom_skulls() {
         return None;
     }
@@ -111,8 +100,7 @@ mod tests {
     }
 
     fn textures(texture: &str) -> Value {
-        let property =
-            [("name", string("textures")), ("value", string(&textures_property(texture)))];
+        let property = [("name", string("textures")), ("value", string(&textures_property(texture)))];
         compound([("properties", Value::List(vec![compound(property)]))])
     }
 

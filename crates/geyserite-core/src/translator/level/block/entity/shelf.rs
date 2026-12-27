@@ -3,8 +3,8 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::BlockState;
 use crate::item::parser::java_item_stack_to_bedrock;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::item::item_details::item_nbt;
 use crate::util::nbt_map::{Compound, NbtMapExt};
@@ -14,13 +14,7 @@ const SLOT_COUNT: usize = 3;
 pub struct ShelfBlockEntityTranslator;
 
 impl BlockEntityTranslator for ShelfBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        session: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, session: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         // Bedrock determines the position of an item by its list index, so the empty slots need an
         // item, too
@@ -43,21 +37,14 @@ mod tests {
     #[tokio::test]
     async fn empty_slots_are_there() {
         let tag = translate("oak_shelf", &[], Some(map([]))).await;
-        let empty = compound([
-            ("Name", string("")),
-            ("Count", Value::Byte(0)),
-            ("Damage", Value::Short(0)),
-        ]);
+        let empty = compound([("Name", string("")), ("Count", Value::Byte(0)), ("Damage", Value::Short(0))]);
         assert_eq!(tag, map([("Items", Value::List(vec![empty; 3]))]));
     }
 
     #[tokio::test]
     async fn items_are_where_they_were() {
-        let sword = compound([
-            ("Slot", Value::Byte(1)),
-            ("id", string("minecraft:diamond_sword")),
-            ("count", Value::Int(1)),
-        ]);
+        let sword =
+            compound([("Slot", Value::Byte(1)), ("id", string("minecraft:diamond_sword")), ("count", Value::Int(1))]);
         let java = map([("Items", Value::List(vec![sword]))]);
         let tag = translate("oak_shelf", &[], Some(java)).await;
         let names: Vec<_> = tag.compounds("Items").map(|item| item.string("Name")).collect();

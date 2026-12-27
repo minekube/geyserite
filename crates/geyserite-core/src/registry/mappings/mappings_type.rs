@@ -70,9 +70,6 @@ impl MappingsType<Identifier, Arc<dyn CustomWaypointStyle>> {
 impl MappingsType<Identifier, Arc<dyn geyserite_api::CustomItemDefinition>> {
     /// The legacy and current custom-item mapping schemas.
     pub fn items() -> Self {
-        Self::new(
-            "items",
-            [(1, Box::new(ItemMappingsReaderV1) as _), (2, Box::new(ItemMappingsReaderV2) as _)],
-        )
+        Self::new("items", [(1, Box::new(ItemMappingsReaderV1) as _), (2, Box::new(ItemMappingsReaderV2) as _)])
     }
 }

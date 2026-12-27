@@ -28,7 +28,9 @@ pub async fn every_item(stage: &Stage<'_>) -> Result<()> {
 /// Commands that fill the inventory
 fn put(items: &[impl AsRef<str>]) -> Vec<String> {
     let slot = |slot: usize| if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
-    let put = |(index, item): (usize, _)| format!("item replace entity Steve {} with {}", slot(index), AsRef::<str>::as_ref(item));
+    let put = |(index, item): (usize, _)| {
+        format!("item replace entity Steve {} with {}", slot(index), AsRef::<str>::as_ref(item))
+    };
     items.iter().enumerate().map(put).collect()
 }
 
@@ -92,13 +94,52 @@ pub async fn with_components(stage: &Stage<'_>) -> Result<()> {
         items.push(format!("goat_horn[instrument=\"minecraft:{instrument}_goat_horn\"]"));
     }
     for potion in [
-        "water", "mundane", "thick", "awkward", "night_vision", "long_night_vision", "invisibility", "long_invisibility",
-        "leaping", "long_leaping", "strong_leaping", "fire_resistance", "long_fire_resistance", "swiftness",
-        "long_swiftness", "strong_swiftness", "slowness", "long_slowness", "strong_slowness", "turtle_master",
-        "long_turtle_master", "strong_turtle_master", "water_breathing", "long_water_breathing", "healing",
-        "strong_healing", "harming", "strong_harming", "poison", "long_poison", "strong_poison", "regeneration",
-        "long_regeneration", "strong_regeneration", "strength", "long_strength", "strong_strength", "weakness",
-        "long_weakness", "luck", "slow_falling", "long_slow_falling", "wind_charged", "weaving", "oozing", "infested",
+        "water",
+        "mundane",
+        "thick",
+        "awkward",
+        "night_vision",
+        "long_night_vision",
+        "invisibility",
+        "long_invisibility",
+        "leaping",
+        "long_leaping",
+        "strong_leaping",
+        "fire_resistance",
+        "long_fire_resistance",
+        "swiftness",
+        "long_swiftness",
+        "strong_swiftness",
+        "slowness",
+        "long_slowness",
+        "strong_slowness",
+        "turtle_master",
+        "long_turtle_master",
+        "strong_turtle_master",
+        "water_breathing",
+        "long_water_breathing",
+        "healing",
+        "strong_healing",
+        "harming",
+        "strong_harming",
+        "poison",
+        "long_poison",
+        "strong_poison",
+        "regeneration",
+        "long_regeneration",
+        "strong_regeneration",
+        "strength",
+        "long_strength",
+        "strong_strength",
+        "weakness",
+        "long_weakness",
+        "luck",
+        "slow_falling",
+        "long_slow_falling",
+        "wind_charged",
+        "weaving",
+        "oozing",
+        "infested",
     ] {
         for item in ["potion", "splash_potion", "lingering_potion", "tipped_arrow"] {
             items.push(format!("{item}[potion_contents={{potion:\"minecraft:{potion}\"}}]"));
@@ -128,14 +169,17 @@ pub async fn containers(stage: &Stage<'_>) -> Result<()> {
         ("stonecutter", 0), ("cartography_table", 0), ("loom", 0), ("beacon", 1), ("crafter", 3),
         ("lectern[has_book=true]{Book:{id:\"minecraft:written_book\",count:1,components:{\"minecraft:written_book_content\":{title:\"T\",author:\"A\",pages:[\"one\",\"two\"]}}},Page:1}", 0),
     ];
-    let filling = ["apple 3", "diamond_sword[damage=5]", "stick[custom_name=\"S\"]", "blaze_powder 2", "blaze_powder 4"];
+    let filling =
+        ["apple 3", "diamond_sword[damage=5]", "stick[custom_name=\"S\"]", "blaze_powder 2", "blaze_powder 4"];
     stage.command("item replace entity Steve hotbar.4 with minecraft:emerald 7").await?;
     for (index, (block, slots)) in (0..).zip(blocks) {
         let (x, z) = (SHOP - 4 + index % 8, 2 - index / 8);
         stage.command(&format!("setblock {x} {GROUND} {z} minecraft:air")).await?;
         stage.command(&format!("setblock {x} {GROUND} {z} minecraft:{block}")).await?;
         for (slot, item) in filling.iter().enumerate().take(slots) {
-            stage.command(&format!("item replace block {x} {GROUND} {z} container.{slot} with minecraft:{item}")).await?;
+            stage
+                .command(&format!("item replace block {x} {GROUND} {z} container.{slot} with minecraft:{item}"))
+                .await?;
         }
         stage.end_step(&steve, &format!("puts {block}")).await?;
         steve.click_block(x, GROUND, z).await?;
@@ -173,7 +217,10 @@ pub async fn of_entities(stage: &Stage<'_>) -> Result<()> {
         ("oak_chest_boat", "Items:[{Slot:4b,id:\"minecraft:apple\",count:3}]", true),
     ];
     for (kind, data, sneaks) in entities {
-        let summon = format!("summon minecraft:{kind} {}.5 {GROUND} 1.5 {{NoAI:1b,Silent:1b,Tags:[\"shop\"],{data}}}", SHOP + 200);
+        let summon = format!(
+            "summon minecraft:{kind} {}.5 {GROUND} 1.5 {{NoAI:1b,Silent:1b,Tags:[\"shop\"],{data}}}",
+            SHOP + 200
+        );
         let since = steve.now();
         let answer = stage.command(&summon).await?;
         ensure!(answer.contains("Summoned"), "{kind}: {answer}");

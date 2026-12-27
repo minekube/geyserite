@@ -57,26 +57,11 @@ mod tests {
 
     #[test]
     fn test_from_java_identifier() {
-        assert_eq!(
-            FireworkExplosionShape::from_java_identifier("small_ball"),
-            Some(FireworkExplosionShape::SmallBall)
-        );
-        assert_eq!(
-            FireworkExplosionShape::from_java_identifier("large_ball"),
-            Some(FireworkExplosionShape::LargeBall)
-        );
-        assert_eq!(
-            FireworkExplosionShape::from_java_identifier("star"),
-            Some(FireworkExplosionShape::Star)
-        );
-        assert_eq!(
-            FireworkExplosionShape::from_java_identifier("creeper"),
-            Some(FireworkExplosionShape::Creeper)
-        );
-        assert_eq!(
-            FireworkExplosionShape::from_java_identifier("burst"),
-            Some(FireworkExplosionShape::Burst)
-        );
+        assert_eq!(FireworkExplosionShape::from_java_identifier("small_ball"), Some(FireworkExplosionShape::SmallBall));
+        assert_eq!(FireworkExplosionShape::from_java_identifier("large_ball"), Some(FireworkExplosionShape::LargeBall));
+        assert_eq!(FireworkExplosionShape::from_java_identifier("star"), Some(FireworkExplosionShape::Star));
+        assert_eq!(FireworkExplosionShape::from_java_identifier("creeper"), Some(FireworkExplosionShape::Creeper));
+        assert_eq!(FireworkExplosionShape::from_java_identifier("burst"), Some(FireworkExplosionShape::Burst));
         assert_eq!(FireworkExplosionShape::from_java_identifier("unknown"), None);
     }
 

@@ -81,7 +81,10 @@ impl Running {
         };
         *CURRENT.write() = Some(exporter.telemetry.clone());
         // Not where, as the address can have a password in it
-        tracing::info!("Telemetry is on. It goes to an OpenTelemetry collector every {:?}", exporter.telemetry.settings.interval);
+        tracing::info!(
+            "Telemetry is on. It goes to an OpenTelemetry collector every {:?}",
+            exporter.telemetry.settings.interval
+        );
         Some(Self { task: tokio::spawn(exporter.clone().run()), exporter })
     }
 
@@ -159,7 +162,9 @@ impl Exporter {
             };
             match outcome {
                 // A login has several spans
-                Outcome::Sent { rejected } => self.telemetry.done(signal, count, lost_before, rejected.min(count as u64)),
+                Outcome::Sent { rejected } => {
+                    self.telemetry.done(signal, count, lost_before, rejected.min(count as u64))
+                }
                 Outcome::Refused => self.telemetry.done(signal, count, lost_before, count as u64),
                 Outcome::Failed => return,
             }
@@ -167,7 +172,9 @@ impl Exporter {
     }
 
     async fn send(&self, signal: Signal, message: Vec<u8>) -> Outcome {
-        let Some(target) = &self.telemetry.settings.targets[signal as usize] else { return Outcome::Sent { rejected: 0 } };
+        let Some(target) = &self.telemetry.settings.targets[signal as usize] else {
+            return Outcome::Sent { rejected: 0 };
+        };
         let (outcome, problem) = match self.post(target, message).await {
             Ok((status, answer)) if status.is_success() => match otlp::rejected(&answer) {
                 0 => (Outcome::Sent { rejected: 0 }, None),
@@ -268,7 +275,11 @@ impl Telemetry {
         let gone = usize::try_from(*lost_sum - lost_before).unwrap_or(usize::MAX);
         *lost_sum += lost;
         let left = count.saturating_sub(gone);
-        if signal == Signal::Traces { _ = state.logins.drain(..left) } else { _ = state.ends.drain(..left) }
+        if signal == Signal::Traces {
+            _ = state.logins.drain(..left)
+        } else {
+            _ = state.ends.drain(..left)
+        }
     }
 
     /// Adds up what is new for each session
@@ -313,10 +324,15 @@ impl Telemetry {
 
     fn write_players(&self, metrics: &mut Metrics, clients: &[(Client, bool)]) {
         const PLAYERS: Metric = metric("geyserite.players", "{player}", "Players in the game");
-        const JOINING: Metric = metric("geyserite.players.joining", "{player}", "Connections that aren't in the game yet");
+        const JOINING: Metric =
+            metric("geyserite.players.joining", "{player}", "Connections that aren't in the game yet");
         const CLIENTS: Metric = metric("geyserite.clients", "{player}", "Players in the game by what they use");
         const JOINS: Metric = metric("geyserite.joins", "{player}", "Players who got into the game");
-        const FAILED: Metric = metric("geyserite.joins.failed", "{player}", "Connections that ended before that, by why and in which step");
+        const FAILED: Metric = metric(
+            "geyserite.joins.failed",
+            "{player}",
+            "Connections that ended before that, by why and in which step",
+        );
         const DISCONNECTS: Metric = metric("geyserite.disconnects", "{player}", "Players who left the game, by why");
 
         // A collector goes on with the last number for minutes if there is none anymore, so those that left count as 0
@@ -348,8 +364,10 @@ impl Telemetry {
     }
 
     fn write_counts(&self, metrics: &mut Metrics) {
-        const LOST: Metric = metric("geyserite.telemetry.lost", "{record}", "Logins and ends of sessions that the collector never got");
-        const FAILED: Metric = metric("geyserite.telemetry.failed", "{request}", "Requests to the collector that failed");
+        const LOST: Metric =
+            metric("geyserite.telemetry.lost", "{record}", "Logins and ends of sessions that the collector never got");
+        const FAILED: Metric =
+            metric("geyserite.telemetry.failed", "{request}", "Requests to the collector that failed");
 
         let (Counts(counts), lost, failed) = {
             let state = self.state.lock();
@@ -372,8 +390,10 @@ impl Telemetry {
 
     fn write_durations(&self, metrics: &mut Metrics) {
         const TICKS: Metric = metric("geyserite.tick.duration", "s", "How long the ticks of the sessions take");
-        const TRANSLATIONS: Metric = metric("geyserite.translation.duration", "s", "How long it takes to translate a packet of the Java server");
-        const ROUND_TRIPS: Metric = metric("geyserite.client.round_trip", "s", "The way to the clients and back, once for each and export");
+        const TRANSLATIONS: Metric =
+            metric("geyserite.translation.duration", "s", "How long it takes to translate a packet of the Java server");
+        const ROUND_TRIPS: Metric =
+            metric("geyserite.client.round_trip", "s", "The way to the clients and back, once for each and export");
         const LENGTHS: Metric = metric("geyserite.session.duration", "s", "How long players stayed");
         const STEPS: Metric = metric("geyserite.login.step.duration", "s", "How long the steps of a login take");
 
@@ -387,7 +407,10 @@ impl Telemetry {
             metrics.durations(metric, [(&[][..], histogram.durations())]);
         }
         let labels = LoginStep::ALL.map(|step| [label_of(step)]);
-        metrics.durations(&STEPS, labels.iter().zip(&self.steps).map(|(labels, histogram)| (&labels[..], histogram.durations())));
+        metrics.durations(
+            &STEPS,
+            labels.iter().zip(&self.steps).map(|(labels, histogram)| (&labels[..], histogram.durations())),
+        );
     }
 }
 
@@ -410,19 +433,50 @@ fn write_process(metrics: &mut Metrics, process: &ProcessStatistics) {
     let amounts = [
         (metric("process.memory.usage", "By", "Memory that the process has"), process.resident_bytes),
         (metric("geyserite.memory.peak", "By", "The most it ever had"), peak_bytes()),
-        (metric("geyserite.memory.limit", "By", "What it may have, usually as the limit of its container"), memory.map(|it| it.limit)),
+        (
+            metric("geyserite.memory.limit", "By", "What it may have, usually as the limit of its container"),
+            memory.map(|it| it.limit),
+        ),
         (metric("geyserite.memory.limited", "By", "What counts for that limit"), memory.map(|it| it.used)),
         (metric("geyserite.chunks.cached", "{chunk}", "Chunks that sessions remember"), Some(process.chunks as u64)),
-        (metric("geyserite.chunks.memory", "By", "Memory for their blocks"), Some(process.chunk_bytes.in_memory as u64)),
-        (metric("geyserite.chunks.file", "By", "Their blocks that are in the file, as nobody reads them"), Some(process.chunk_bytes.in_file as u64)),
-        (metric("geyserite.stored.memory", "By", "Memory for what else is stored, mostly batches that wait for slow clients"), Some(process.other_bytes.in_memory as u64)),
+        (
+            metric("geyserite.chunks.memory", "By", "Memory for their blocks"),
+            Some(process.chunk_bytes.in_memory as u64),
+        ),
+        (
+            metric("geyserite.chunks.file", "By", "Their blocks that are in the file, as nobody reads them"),
+            Some(process.chunk_bytes.in_file as u64),
+        ),
+        (
+            metric(
+                "geyserite.stored.memory",
+                "By",
+                "Memory for what else is stored, mostly batches that wait for slow clients",
+            ),
+            Some(process.other_bytes.in_memory as u64),
+        ),
         (metric("geyserite.stored.file", "By", "The same in the file"), Some(process.other_bytes.in_file as u64)),
-        (metric("geyserite.file.size", "By", "The length of the file with both. It can have holes"), Some(process.file_bytes.into())),
+        (
+            metric("geyserite.file.size", "By", "The length of the file with both. It can have holes"),
+            Some(process.file_bytes.into()),
+        ),
         (metric("geyserite.entities", "{entity}", "Entities that sessions know"), Some(process.entities as u64)),
-        (metric("geyserite.bedrock.waiting", "By", "What waits for the clients"), Some(process.queued_bytes_to_clients as u64)),
-        (metric("geyserite.bedrock.waiting.packets", "{packet}", "The same in packets"), Some(process.queued_to_clients as u64)),
-        (metric("geyserite.translation.waiting", "By", "What waits to be translated"), Some(process.waiting_bytes as u64)),
-        (metric("geyserite.java.waiting.packets", "{packet}", "What waits for the Java servers"), Some(process.queued_to_servers as u64)),
+        (
+            metric("geyserite.bedrock.waiting", "By", "What waits for the clients"),
+            Some(process.queued_bytes_to_clients as u64),
+        ),
+        (
+            metric("geyserite.bedrock.waiting.packets", "{packet}", "The same in packets"),
+            Some(process.queued_to_clients as u64),
+        ),
+        (
+            metric("geyserite.translation.waiting", "By", "What waits to be translated"),
+            Some(process.waiting_bytes as u64),
+        ),
+        (
+            metric("geyserite.java.waiting.packets", "{packet}", "What waits for the Java servers"),
+            Some(process.queued_to_servers as u64),
+        ),
     ];
     for (metric, bytes) in &amounts {
         if let Some(bytes) = bytes {
@@ -501,7 +555,8 @@ fn write_end(scope: &mut Message, end: &End) {
         ("server.address", end.server.as_str().into()),
         ("server.port", Value::Number(end.port.into())),
     ]);
-    attributes.extend(COUNTERS.iter().zip(end.counts.0).map(|(counter, count)| (counter.attribute, Value::Number(count))));
+    attributes
+        .extend(COUNTERS.iter().zip(end.counts.0).map(|(counter, count)| (counter.attribute, Value::Number(count))));
     match &end.player {
         Player::Unnamed => {}
         Player::Uuid(uuid) => attributes.push(("geyserite.player.uuid", Value::Text(uuid.to_string()))),

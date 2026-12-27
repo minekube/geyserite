@@ -20,27 +20,10 @@ use crate::util::Identifier;
 /// bounds, and enum domains instead of reducing a definition to identifiers.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EntityPropertyDescriptor {
-    Boolean {
-        identifier: Identifier,
-        default: bool,
-    },
-    Int {
-        identifier: Identifier,
-        default: i32,
-        min: i32,
-        max: i32,
-    },
-    Float {
-        identifier: Identifier,
-        default: f32,
-        min: f32,
-        max: f32,
-    },
-    Enum {
-        identifier: Identifier,
-        default: String,
-        values: Vec<String>,
-    },
+    Boolean { identifier: Identifier, default: bool },
+    Int { identifier: Identifier, default: i32, min: i32, max: i32 },
+    Float { identifier: Identifier, default: f32, min: f32, max: f32 },
+    Enum { identifier: Identifier, default: String, values: Vec<String> },
 }
 
 impl EntityPropertyDescriptor {
@@ -57,12 +40,8 @@ impl EntityPropertyDescriptor {
     pub fn accepts(&self, value: &EntityPropertyValue) -> bool {
         match (self, value) {
             (Self::Boolean { .. }, EntityPropertyValue::Boolean(_)) => true,
-            (Self::Int { min, max, .. }, EntityPropertyValue::Int(value)) => {
-                (*min..=*max).contains(value)
-            }
-            (Self::Float { min, max, .. }, EntityPropertyValue::Float(value)) => {
-                value >= min && value <= max
-            }
+            (Self::Int { min, max, .. }, EntityPropertyValue::Int(value)) => (*min..=*max).contains(value),
+            (Self::Float { min, max, .. }, EntityPropertyValue::Float(value)) => value >= min && value <= max,
             (Self::Enum { values, .. }, EntityPropertyValue::Enum(value)) => values.contains(value),
             _ => false,
         }

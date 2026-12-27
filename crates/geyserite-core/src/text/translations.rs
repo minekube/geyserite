@@ -35,7 +35,10 @@ pub(super) struct Translations {
 
 #[derive(Debug)]
 enum Content {
-    File { file: File, has_failed: AtomicBool },
+    File {
+        file: File,
+        has_failed: AtomicBool,
+    },
     /// If nothing can be written
     Memory(Vec<u8>),
 }
@@ -271,7 +274,15 @@ fn read_from_page_cache(file: &File, start: u64, bytes: &mut [u8]) -> Option<usi
     let (buffers, low, high): (libc::c_long, _, libc::c_long) = (1, start as libc::c_long, 0);
     // SAFETY: `part` is one buffer, which stays borrowed until the call is over
     let count = unsafe {
-        libc::syscall(libc::SYS_preadv2, file.as_raw_fd(), std::ptr::from_ref(&part), buffers, low, high, libc::RWF_NOWAIT)
+        libc::syscall(
+            libc::SYS_preadv2,
+            file.as_raw_fd(),
+            std::ptr::from_ref(&part),
+            buffers,
+            low,
+            high,
+            libc::RWF_NOWAIT,
+        )
     };
     usize::try_from(count).ok().filter(|count| *count > 0)
 }

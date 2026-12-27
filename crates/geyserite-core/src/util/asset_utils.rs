@@ -79,7 +79,10 @@ pub async fn prepare_locales(config_folder: &Path) {
         Ok(client) => client,
         Err(error) => {
             let reason = format!("{error:#}");
-            tracing::error!("{}", GeyserLocale::get_locale_string_log_args("geyser.locale.fail.asset_cache", &[&reason]));
+            tracing::error!(
+                "{}",
+                GeyserLocale::get_locale_string_log_args("geyser.locale.fail.asset_cache", &[&reason])
+            );
             return;
         }
     };
@@ -120,12 +123,12 @@ async fn run_client_jar_tasks(config_folder: &Path, client: &Download) -> anyhow
         let path = MinecraftLocale::get_locale_path(config_folder, name);
         (format!("assets/minecraft/lang/{name}.json"), path)
     });
-    let files: Vec<_> =
-        locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
+    let files: Vec<_> = locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
     let (sha1, paths) = (client.sha1.clone(), files.iter().map(|(_, path)| path.clone()).collect::<Vec<_>>());
     let read_hash = hash_file.clone();
     let current = in_background(move || {
-        std::fs::read_to_string(read_hash).is_ok_and(|hash| hash.trim() == sha1) && paths.iter().all(|path| path.exists())
+        std::fs::read_to_string(read_hash).is_ok_and(|hash| hash.trim() == sha1)
+            && paths.iter().all(|path| path.exists())
     });
     if !current.await? {
         tracing::info!("{}", GeyserLocale::get_locale_string_log("geyser.locale.download.en_us"));

@@ -28,10 +28,24 @@ pub enum Pose {
 
 impl Pose {
     const VALUES: [Self; 18] = [
-        Self::Standing, Self::FallFlying, Self::Sleeping, Self::Swimming, Self::SpinAttack,
-        Self::Sneaking, Self::LongJumping, Self::Dying, Self::Croaking, Self::UsingTongue,
-        Self::Sitting, Self::Roaring, Self::Sniffing, Self::Emerging, Self::Digging,
-        Self::Sliding, Self::Shooting, Self::Inhaling,
+        Self::Standing,
+        Self::FallFlying,
+        Self::Sleeping,
+        Self::Swimming,
+        Self::SpinAttack,
+        Self::Sneaking,
+        Self::LongJumping,
+        Self::Dying,
+        Self::Croaking,
+        Self::UsingTongue,
+        Self::Sitting,
+        Self::Roaring,
+        Self::Sniffing,
+        Self::Emerging,
+        Self::Digging,
+        Self::Sliding,
+        Self::Shooting,
+        Self::Inhaling,
     ];
 
     pub fn from_id(id: i32) -> Option<Self> {

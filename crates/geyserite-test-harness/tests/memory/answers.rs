@@ -32,7 +32,9 @@ impl Answers {
 
     /// Prints a line every second as long as somebody plays
     pub async fn print(self: Arc<Self>) {
-        println!("late: time players, how long the oldest question waits: middle, longest, players above 1 s, above 15 s");
+        println!(
+            "late: time players, how long the oldest question waits: middle, longest, players above 1 s, above 15 s"
+        );
         let mut seconds = interval(Duration::from_secs(1));
         loop {
             seconds.tick().await;

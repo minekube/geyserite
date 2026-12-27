@@ -89,13 +89,7 @@ mod tests {
 
     #[test]
     fn test_custom_objective() {
-        let original = SetDisplayObjectivePacket::new(
-            "belowname",
-            "health",
-            "Health",
-            "health",
-            1,
-        );
+        let original = SetDisplayObjectivePacket::new("belowname", "health", "Health", "health", 1);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 291).unwrap();

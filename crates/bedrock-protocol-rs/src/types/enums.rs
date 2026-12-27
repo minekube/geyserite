@@ -149,10 +149,7 @@ fn is_java_constant(variant: impl std::fmt::Debug, name: &str) -> bool {
 impl ParticleType {
     /// Resolves the name of a Cloudburst `ParticleType` constant, like Java's `valueOf`.
     pub fn value_of(name: &str) -> Option<Self> {
-        particle_type_map(i32::MAX)
-            .iter()
-            .copied()
-            .find(|particle| is_java_constant(particle, name))
+        particle_type_map(i32::MAX).iter().copied().find(|particle| is_java_constant(particle, name))
     }
 
     /// Resolves this semantic value to its protocol-local particle type ID.
@@ -160,18 +157,13 @@ impl ParticleType {
     /// This mirrors `TypeMap.getId` in the Java serializers. `None` means the
     /// particle does not exist in that protocol's particle type map.
     pub fn id(self, version: i32) -> Option<i32> {
-        particle_type_map(version)
-            .iter()
-            .position(|&particle_type| particle_type == self)
-            .map(|id| id as i32)
+        particle_type_map(version).iter().position(|&particle_type| particle_type == self).map(|id| id as i32)
     }
 
     /// Resolves a protocol-local particle type ID using the exact negotiated
     /// Cloudburst type map.
     pub fn from_id(version: i32, id: i32) -> Option<Self> {
-        usize::try_from(id)
-            .ok()
-            .and_then(|id| particle_type_map(version).get(id).copied())
+        usize::try_from(id).ok().and_then(|id| particle_type_map(version).get(id).copied())
     }
 }
 

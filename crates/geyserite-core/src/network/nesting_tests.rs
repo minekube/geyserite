@@ -147,9 +147,8 @@ fn entities_end_before_the_stack_does() {
 fn recipes_and_trades_end_before_the_stack_does() {
     on_a_small_stack(|server| {
         // Composites in each other, and an item in the last one
-        let display = |depth: usize, items: usize| {
-            [&[10, 1].repeat(depth - 1)[..], &[5], &item(BundleContents, items)].concat()
-        };
+        let display =
+            |depth: usize, items: usize| [&[10, 1].repeat(depth - 1)[..], &[5], &item(BundleContents, items)].concat();
         let half = MAX_NESTING / 2;
         let limits = [(half, half, true), (half, half + 1, false), (MAX_NESTING - 1, 1, true), (5000, 1, false)];
         for (depth, items, readable) in limits {

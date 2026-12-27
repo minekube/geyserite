@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
-use crate::inventory::RecipeCache;
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPE_IDS;
 use crate::inventory::updater::container_id;
+use crate::inventory::RecipeCache;
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolderRef};
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::GeyserSession;
@@ -207,9 +207,7 @@ pub fn accepts_as_input(
             if contents.len() == 1 {
                 return accepts_as_input(registries, &contents[0], item_stack);
             }
-            contents
-                .iter()
-                .any(|display| accepts_as_input(registries, display, item_stack))
+            contents.iter().any(|display| accepts_as_input(registries, display, item_stack))
         }
         SlotDisplay::WithRemainder { input, .. } => accepts_as_input(registries, input, item_stack),
         SlotDisplay::Item(item_id) => item_stack.java_id() == *item_id,
@@ -217,17 +215,12 @@ pub fn accepts_as_input(
             // Amount check might be flimsy? (matches Java's own comment)
             item_stack.java_id() == other.item_id
                 && item_stack.amount() >= other.count
-                && item_stack.component_patch().as_ref()
-                    == Some(&other.data_components).filter(|it| !it.is_empty())
+                && item_stack.component_patch().as_ref() == Some(&other.data_components).filter(|it| !it.is_empty())
         }
         SlotDisplay::Tag(tag) => registries.is_in_set(JavaRegistries::ITEM, tag, item_stack.java_id()),
-        SlotDisplay::OnlyWithComponent {
-            source,
-            component_id,
-        } => {
+        SlotDisplay::OnlyWithComponent { source, component_id } => {
             let has_component =
-                DataComponentType::from_id(*component_id)
-                    .is_some_and(|component| item_stack.has_component(component));
+                DataComponentType::from_id(*component_id).is_some_and(|component| item_stack.has_component(component));
             has_component && accepts_as_input(registries, source, item_stack)
         }
         // The dye is an output transformation; inputs match the target display.
@@ -244,16 +237,8 @@ pub fn accepts_as_input(
                 expected.data_components.remove(DataComponentType::PotionContents);
                 let mut actual = patch.unwrap_or_default();
                 actual.remove(DataComponentType::PotionContents);
-                let actual = GeyserItemStack::with_data_components(
-                    item_stack.java_id(),
-                    item_stack.amount(),
-                    actual,
-                );
-                accepts_as_input(
-                    registries,
-                    &SlotDisplay::ItemStack(expected),
-                    &actual,
-                )
+                let actual = GeyserItemStack::with_data_components(item_stack.java_id(), item_stack.amount(), actual);
+                accepts_as_input(registries, &SlotDisplay::ItemStack(expected), &actual)
             }
             other => accepts_as_input(registries, other, item_stack),
         },
@@ -304,10 +289,7 @@ pub fn get_valid_recipe(
                     }
                 }
                 let ingredients = &shaped.ingredients;
-                if shaped.width != width
-                    || shaped.height != height
-                    || (width * height) as usize != ingredients.len()
-                {
+                if shaped.width != width || shaped.height != height || (width * height) as usize != ingredients.len() {
                     continue;
                 }
 
@@ -416,9 +398,7 @@ mod tests {
     use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, ResourceKey};
 
     use super::*;
-    use crate::inventory::recipe::{
-        GeyserShapedRecipe, GeyserShapelessRecipe,
-    };
+    use crate::inventory::recipe::{GeyserShapedRecipe, GeyserShapelessRecipe};
 
     #[test]
     fn test_magic_constant() {
@@ -428,7 +408,8 @@ mod tests {
     /// Ported from: org/geysermc/geyser/inventory/recipe/RecipeNetIdTest.java
     #[test]
     fn cartography_recipes_take_the_first_net_ids() {
-        let ids: Vec<_> = crate::inventory::recipe_util::CARTOGRAPHY_RECIPES.iter().map(|recipe| recipe.net_id as i32).collect();
+        let ids: Vec<_> =
+            crate::inventory::recipe_util::CARTOGRAPHY_RECIPES.iter().map(|recipe| recipe.net_id as i32).collect();
         assert_eq!(ids, (1..=LAST_RECIPE_NET_ID).collect::<Vec<_>>());
     }
 
@@ -437,70 +418,31 @@ mod tests {
     #[test]
     fn test_accepts_empty_slot_display() {
         let registries = JavaRegistryProvider::default();
-        assert!(accepts_as_input(
-            &registries,
-            &SlotDisplay::Empty,
-            &GeyserItemStack::EMPTY
-        ));
-        assert!(!accepts_as_input(
-            &registries,
-            &SlotDisplay::Empty,
-            &GeyserItemStack::new(1, 1)
-        ));
+        assert!(accepts_as_input(&registries, &SlotDisplay::Empty, &GeyserItemStack::EMPTY));
+        assert!(!accepts_as_input(&registries, &SlotDisplay::Empty, &GeyserItemStack::new(1, 1)));
     }
 
     #[test]
     fn test_accepts_item_matches_by_id_only() {
         let registries = JavaRegistryProvider::default();
         let display = SlotDisplay::Item(5);
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 1)
-        ));
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 64)
-        ));
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(6, 1)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 1)));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 64)));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(6, 1)));
     }
 
     #[test]
     fn test_accepts_item_stack_checks_id_count_and_components() {
         let registries = JavaRegistryProvider::default();
-        let display = SlotDisplay::ItemStack(ItemStackTemplate {
-                item_id: 5,
-                count: 2,
-                data_components: DataComponents::new(),
-            });
+        let display =
+            SlotDisplay::ItemStack(ItemStackTemplate { item_id: 5, count: 2, data_components: DataComponents::new() });
         // Same id, enough count, matching (absent) components.
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 2)
-        ));
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 3)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 2)));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 3)));
         // Not enough count.
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 1)
-        ));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 1)));
         // Wrong id.
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(6, 2)
-        ));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(6, 2)));
 
         // Components must match too.
         let mut components = DataComponents::new();
@@ -508,43 +450,24 @@ mod tests {
         let named_stack = GeyserItemStack::with_data_components(5, 2, components.clone());
         assert!(!accepts_as_input(&registries, &display, &named_stack));
 
-        let display_with_components = SlotDisplay::ItemStack(ItemStackTemplate {
-                item_id: 5,
-                count: 2,
-                data_components: components,
-            });
-        assert!(accepts_as_input(
-            &registries,
-            &display_with_components,
-            &named_stack
-        ));
+        let display_with_components =
+            SlotDisplay::ItemStack(ItemStackTemplate { item_id: 5, count: 2, data_components: components });
+        assert!(accepts_as_input(&registries, &display_with_components, &named_stack));
     }
 
     #[test]
     fn test_accepts_composite_any_match() {
         let registries = JavaRegistryProvider::default();
         let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1), SlotDisplay::Item(2)]);
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(2, 1)
-        ));
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(3, 1)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(2, 1)));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(3, 1)));
     }
 
     #[test]
     fn test_accepts_composite_single_content_unwraps() {
         let registries = JavaRegistryProvider::default();
         let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1)]);
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(1, 1)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(1, 1)));
     }
 
     #[test]
@@ -554,16 +477,8 @@ mod tests {
             input: Box::new(SlotDisplay::Item(1)),
             remainder: Box::new(SlotDisplay::Item(999)),
         };
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(1, 1)
-        ));
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(999, 1)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(1, 1)));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(999, 1)));
     }
 
     #[test]
@@ -574,16 +489,8 @@ mod tests {
         let registries = cache.get();
 
         let display = SlotDisplay::Tag(HolderSet::Tag("minecraft:planks".to_string()));
-        assert!(accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(11, 1)
-        ));
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(99, 1)
-        ));
+        assert!(accepts_as_input(&registries, &display, &GeyserItemStack::new(11, 1)));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(99, 1)));
     }
 
     #[test]
@@ -595,11 +502,7 @@ mod tests {
         };
 
         // Right item id, but the component isn't present.
-        assert!(!accepts_as_input(
-            &registries,
-            &display,
-            &GeyserItemStack::new(5, 1)
-        ));
+        assert!(!accepts_as_input(&registries, &display, &GeyserItemStack::new(5, 1)));
 
         // Component present, but wrong item id (source doesn't match).
         let mut components = DataComponents::new();
@@ -615,10 +518,7 @@ mod tests {
     #[test]
     fn test_accepts_only_with_component_unknown_id_never_matches() {
         let registries = JavaRegistryProvider::default();
-        let display = SlotDisplay::OnlyWithComponent {
-            source: Box::new(SlotDisplay::Item(5)),
-            component_id: 999_999,
-        };
+        let display = SlotDisplay::OnlyWithComponent { source: Box::new(SlotDisplay::Item(5)), component_id: 999_999 };
         let mut components = DataComponents::new();
         components.set_custom_name("Named".to_string());
         let stack = GeyserItemStack::with_data_components(5, 1, components);
@@ -631,28 +531,21 @@ mod tests {
     fn test_accepts_dyed_and_with_any_potion() {
         let registries = JavaRegistryProvider::default();
 
-        let dyed = SlotDisplay::Dyed {
-            dye: Box::new(SlotDisplay::Item(1)),
-            target: Box::new(SlotDisplay::Item(2)),
-        };
+        let dyed = SlotDisplay::Dyed { dye: Box::new(SlotDisplay::Item(1)), target: Box::new(SlotDisplay::Item(2)) };
         assert!(accepts_as_input(&registries, &dyed, &GeyserItemStack::new(2, 1)));
 
         let mut required = DataComponents::new();
         required.set_custom_name("custom".to_string());
         required.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(1));
         let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack(ItemStackTemplate {
-                item_id: 3,
-                count: 1,
-                data_components: required,
-            })));
+            item_id: 3,
+            count: 1,
+            data_components: required,
+        })));
         let mut actual = DataComponents::new();
         actual.set_custom_name("custom".to_string());
         actual.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(25));
-        assert!(accepts_as_input(
-            &registries,
-            &with_any_potion,
-            &GeyserItemStack::with_data_components(3, 1, actual)
-        ));
+        assert!(accepts_as_input(&registries, &with_any_potion, &GeyserItemStack::with_data_components(3, 1, actual)));
     }
 
     /// Vanilla's recipe of tipped arrows has no components. The client has to learn another one with
@@ -683,11 +576,7 @@ mod tests {
     /// report empty, matching `Inventory::get_item`'s out-of-bounds behavior).
     fn grid(items: Vec<(i32, GeyserItemStack)>) -> impl Fn(i32) -> GeyserItemStack {
         move |slot: i32| {
-            items
-                .iter()
-                .find(|(s, _)| *s == slot)
-                .map(|(_, item)| item.clone())
-                .unwrap_or(GeyserItemStack::EMPTY)
+            items.iter().find(|(s, _)| *s == slot).map(|(_, item)| item.clone()).unwrap_or(GeyserItemStack::EMPTY)
         }
     }
 
@@ -704,19 +593,12 @@ mod tests {
     fn test_get_valid_recipe_shaped_exact_match() {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
-        let recipe = GeyserShapedRecipe::new(
-            2,
-            1,
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapedRecipe::new(2, 1, vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shaped(recipe));
 
         // 2x2 grid (grid_dimensions=2), only row 0 populated: slot1=item1, slot2=item2.
-        let inv = grid(vec![
-            (1, GeyserItemStack::new(1, 1)),
-            (2, GeyserItemStack::new(2, 1)),
-        ]);
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1)), (2, GeyserItemStack::new(2, 1))]);
         let result = get_valid_recipe(&cache, &registries, None, inv, 2, 0, 1, 0, 2);
         assert!(matches!(result.as_deref(), Some(RecipeData::Shaped(_))));
     }
@@ -726,19 +608,12 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         // Asymmetric recipe: [Item(1), Item(2)] != its mirror [Item(2), Item(1)].
-        let recipe = GeyserShapedRecipe::new(
-            2,
-            1,
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapedRecipe::new(2, 1, vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shaped(recipe));
 
         // Grid holds the *mirrored* placement: slot1=item2, slot2=item1.
-        let inv = grid(vec![
-            (1, GeyserItemStack::new(2, 1)),
-            (2, GeyserItemStack::new(1, 1)),
-        ]);
+        let inv = grid(vec![(1, GeyserItemStack::new(2, 1)), (2, GeyserItemStack::new(1, 1))]);
         let result = get_valid_recipe(&cache, &registries, None, inv, 2, 0, 1, 0, 2);
         assert!(result.is_some(), "mirrored placement should still match");
     }
@@ -747,12 +622,8 @@ mod tests {
     fn test_get_valid_recipe_shaped_rejects_wrong_shape() {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
-        let recipe = GeyserShapedRecipe::new(
-            2,
-            1,
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapedRecipe::new(2, 1, vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shaped(recipe));
 
         // Only one item placed - grid bounding box is 1x1, recipe needs 2x1.
@@ -765,17 +636,12 @@ mod tests {
     fn test_get_valid_recipe_shapeless_matches_any_position() {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
-        let recipe = GeyserShapelessRecipe::new(
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapelessRecipe::new(vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shapeless(recipe));
 
         // Swapped placement relative to ingredient declaration order - still valid, shapeless.
-        let inv = grid(vec![
-            (1, GeyserItemStack::new(2, 1)),
-            (2, GeyserItemStack::new(1, 1)),
-        ]);
+        let inv = grid(vec![(1, GeyserItemStack::new(2, 1)), (2, GeyserItemStack::new(1, 1))]);
         let result = get_valid_recipe(&cache, &registries, None, inv, 2, 0, 1, 0, 2);
         assert!(matches!(result.as_deref(), Some(RecipeData::Shapeless(_))));
     }
@@ -784,10 +650,8 @@ mod tests {
     fn test_get_valid_recipe_shapeless_rejects_wrong_item_count() {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
-        let recipe = GeyserShapelessRecipe::new(
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapelessRecipe::new(vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shapeless(recipe));
 
         // Only one non-empty slot, but the recipe requires 2 ingredients.
@@ -800,29 +664,18 @@ mod tests {
     fn test_get_valid_recipe_filters_by_output() {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
-        let recipe = GeyserShapedRecipe::new(
-            2,
-            1,
-            vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
-            SlotDisplay::Item(100),
-        );
+        let recipe =
+            GeyserShapedRecipe::new(2, 1, vec![SlotDisplay::Item(1), SlotDisplay::Item(2)], SlotDisplay::Item(100));
         cache.learn(1, RecipeData::Shaped(recipe));
 
-        let inv = grid(vec![
-            (1, GeyserItemStack::new(1, 1)),
-            (2, GeyserItemStack::new(2, 1)),
-        ]);
+        let inv = grid(vec![(1, GeyserItemStack::new(1, 1)), (2, GeyserItemStack::new(2, 1))]);
 
         // Output matches the recipe's declared result (item 100).
         let matching_output = GeyserItemStack::new(100, 1);
-        assert!(
-            get_valid_recipe(&cache, &registries, Some(&matching_output), &inv, 2, 0, 1, 0, 2).is_some()
-        );
+        assert!(get_valid_recipe(&cache, &registries, Some(&matching_output), &inv, 2, 0, 1, 0, 2).is_some());
 
         // Output does not match - should not report this recipe as already known.
         let other_output = GeyserItemStack::new(200, 1);
-        assert!(
-            get_valid_recipe(&cache, &registries, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none()
-        );
+        assert!(get_valid_recipe(&cache, &registries, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none());
     }
 }

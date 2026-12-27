@@ -13,8 +13,7 @@
 
 pub const AXOLOTL: &[&str] = &["lucy", "wild", "gold", "cyan", "blue"];
 pub const FOX: &[&str] = &["red", "snow"];
-pub const HORSE: &[&str] =
-    &["white", "creamy", "chestnut", "brown", "black", "gray", "dark_brown"];
+pub const HORSE: &[&str] = &["white", "creamy", "chestnut", "brown", "black", "gray", "dark_brown"];
 pub const LLAMA: &[&str] = &["creamy", "white", "brown", "gray"];
 pub const MOOSHROOM: &[&str] = &["red", "brown"];
 pub const PARROT: &[&str] = &["red_blue", "blue", "green", "yellow_blue", "gray"];

@@ -4,8 +4,8 @@
 
 use bedrock_protocol_rs::packet::{PlayerAuthInputData, PlayerAuthInputPacket};
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
-    ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
+    ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket, ServerboundMovePlayerRotPacket,
+    ServerboundMovePlayerStatusOnlyPacket,
 };
 
 use crate::entity::player::PLAYER_OFFSET;
@@ -71,10 +71,7 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
 
     player.set_colliding_vertically(has(PlayerAuthInputData::VerticalCollision));
     // Something stops the client from going down. The collision is not right in a vehicle.
-    let on_ground = !has_vehicle
-        && !session.no_clip()
-        && player.is_colliding_vertically()
-        && last_velocity.y < 0.0;
+    let on_ground = !has_vehicle && !session.no_clip() && player.is_colliding_vertically() && last_velocity.y < 0.0;
 
     if new_position.y - PLAYER_OFFSET < (session.bedrock_dimension_type().min_y - VOID_DEPTH) as f32 {
         // Lets the player fall through the floor. They still can land on something like a boat.
@@ -93,11 +90,7 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
     if send_position {
         let teleported = has(PlayerAuthInputData::HandleTeleport);
         let position = is_valid_move(player.bedrock_position(session), new_position)
-            .then(|| {
-                session
-                    .collision_manager()
-                    .adjust_bedrock_position(session, new_position, on_ground, teleported)
-            })
+            .then(|| session.collision_manager().adjust_bedrock_position(session, new_position, on_ground, teleported))
             .flatten();
         if let Some(result) = position {
             let (x, y, z) = (result.corrected_x, result.corrected_y, result.corrected_z);
@@ -107,15 +100,12 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
             player.set_position_from_bedrock(session, new_position);
             if turned {
                 session.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
-                    ServerboundMovePlayerPosRotPacket::new(
-                        x, y, z, java_yaw, pitch, on_ground, horizontal_collision,
-                    )
-                    .encode(buf);
+                    ServerboundMovePlayerPosRotPacket::new(x, y, z, java_yaw, pitch, on_ground, horizontal_collision)
+                        .encode(buf);
                 });
             } else {
                 session.send_java(ServerboundMovePlayerPosPacket::PACKET_ID, |buf| {
-                    ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, horizontal_collision)
-                        .encode(buf);
+                    ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, horizontal_collision).encode(buf);
                 });
             }
             session.input_cache().mark_position_packet_sent();
@@ -127,8 +117,7 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
     } else if turned {
         turn();
         session.send_java(ServerboundMovePlayerRotPacket::PACKET_ID, |buf| {
-            ServerboundMovePlayerRotPacket::new(java_yaw, pitch, on_ground, horizontal_collision)
-                .encode(buf);
+            ServerboundMovePlayerRotPacket::new(java_yaw, pitch, on_ground, horizontal_collision).encode(buf);
         });
         if has_vehicle {
             // Chunks load around the player
@@ -182,10 +171,10 @@ fn lands_on_entity(session: &GeyserSession, velocity: Vec3f) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::block::java_block::JavaBlock;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
         encoded, place, spawn, standing, standing_player, tick,
     };
-    use crate::level::block::java_block::JavaBlock;
     use bytes::Bytes;
     use geyserite_protocol_java::data::{EntityType, ResourceKey};
     use std::collections::HashMap;
@@ -264,8 +253,7 @@ mod tests {
         let climbable = HashMap::from([(ResourceKey::minecraft("climbable"), vec![ladder])]);
         let tags = HashMap::from([(ResourceKey::minecraft("block"), climbable)]);
         session.java_registry_cache().load_tags(tags);
-        let in_the_air =
-            encoded(|buf| ServerboundMovePlayerStatusOnlyPacket::new(false, false).encode(buf));
+        let in_the_air = encoded(|buf| ServerboundMovePlayerStatusOnlyPacket::new(false, false).encode(buf));
         assert_eq!(
             moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])),
             [(ServerboundMovePlayerStatusOnlyPacket::PACKET_ID, in_the_air)]

@@ -9,20 +9,18 @@
 use std::sync::Arc;
 
 use geyserite_api::{
-    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder,
-    CustomItemIcons, Identifier, PredicateStrategy, RangeDispatchProperty,
+    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder, CustomItemIcons, Identifier,
+    PredicateStrategy, RangeDispatchProperty,
 };
 use serde_json::Value;
 
 use super::data_component_reader::read_data_component;
 use super::item_predicate_reader::read_predicate;
 use super::util::node_reader::{
-    boolean, creative_category, geyser_identifier, hex_int, identifier, int, non_empty_string,
-    non_negative_int, one_of, MappingResult, Node,
+    boolean, creative_category, geyser_identifier, hex_int, identifier, int, non_empty_string, non_negative_int,
+    one_of, MappingResult, Node,
 };
-use crate::item::custom_v2::{
-    GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder,
-};
+use crate::item::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
 use crate::item::GeyserRangeDispatchPredicate;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message_raw;
@@ -34,11 +32,8 @@ enum DefinitionType {
     Legacy,
 }
 
-const DEFINITION_TYPES: &[(&str, DefinitionType)] = &[
-    ("definition", DefinitionType::Single),
-    ("group", DefinitionType::Group),
-    ("legacy", DefinitionType::Legacy),
-];
+const DEFINITION_TYPES: &[(&str, DefinitionType)] =
+    &[("definition", DefinitionType::Single), ("group", DefinitionType::Group), ("legacy", DefinitionType::Legacy)];
 
 const PREDICATE_STRATEGIES: &[(&str, PredicateStrategy)] =
     &[("and", PredicateStrategy::And), ("or", PredicateStrategy::Or)];
@@ -73,8 +68,7 @@ pub fn read_definition(
         DefinitionType::Single => {
             let (identifier, context) = read_bedrock_identifier(node.value, "single")?;
             let node = Node::new(node.value, context.clone());
-            let model =
-                model(context)?.ok_or_else(|| node.error("reading item model", "no model present"))?;
+            let model = model(context)?.ok_or_else(|| node.error("reading item model", "no model present"))?;
             let builder = GeyserCustomItemDefinitionBuilder::new(identifier, model);
             consumer(read_base(builder, &node)?);
         }
@@ -116,8 +110,7 @@ fn read_base(
         builder.display_name(convert_message_raw(&name.to_string(), &locale));
     }
 
-    let strategy =
-        node.optional("predicate_strategy", one_of("PredicateStrategy", PREDICATE_STRATEGIES))?;
+    let strategy = node.optional("predicate_strategy", one_of("PredicateStrategy", PREDICATE_STRATEGIES))?;
     if let Some(strategy) = strategy {
         builder.predicate_strategy(strategy);
     }
@@ -139,9 +132,7 @@ fn read_base(
 
     if let Some(options) = definition.get("bedrock_options") {
         let options = read_bedrock_options(&node.inside(options, "bedrock options"), node)?;
-        builder
-            .bedrock_options(options)
-            .map_err(|error| node.error("reading bedrock options", &error))?;
+        builder.bedrock_options(options).map_err(|error| node.error("reading bedrock options", &error))?;
     }
     match definition.get("components") {
         None => {}
@@ -155,10 +146,7 @@ fn read_base(
     Box::new(builder).build().map_err(|error| node.error("building definition", &error.to_string()))
 }
 
-fn read_bedrock_options(
-    node: &Node,
-    definition: &Node,
-) -> MappingResult<Box<dyn CustomItemBedrockOptionsBuilder>> {
+fn read_bedrock_options(node: &Node, definition: &Node) -> MappingResult<Box<dyn CustomItemBedrockOptionsBuilder>> {
     let mut options = Box::new(GeyserCustomItemBedrockOptionsBuilder::default());
     if let Some(allow_offhand) = node.optional("allow_offhand", boolean)? {
         options.allow_offhand(allow_offhand);
@@ -204,8 +192,7 @@ fn read_bedrock_options(
 
 /// Whether Java can read it as a text component
 fn is_component(value: &Value) -> bool {
-    const CONTENTS: [&str; 7] =
-        ["text", "translate", "score", "selector", "keybind", "nbt", "sprite"];
+    const CONTENTS: [&str; 7] = ["text", "translate", "score", "selector", "keybind", "nbt", "sprite"];
     match value {
         Value::Null => false,
         Value::Array(components) => !components.is_empty() && components.iter().all(is_component),
@@ -218,8 +205,7 @@ fn is_component(value: &Value) -> bool {
 mod tests {
     use geyserite_api::item::custom::v2::component::java;
     use geyserite_api::{
-        ChargeType, ChargedProjectile, CreativeCategory, Holders, ItemPredicateContext,
-        MinecraftPredicateContext,
+        ChargeType, ChargedProjectile, CreativeCategory, Holders, ItemPredicateContext, MinecraftPredicateContext,
     };
     use serde_json::json;
 
@@ -354,9 +340,8 @@ mod tests {
 
     #[test]
     fn items_can_have_another_icon_when_dyed() {
-        let options = |options: Value| {
-            read(json!({ "bedrock_identifier": "hat", "model": "hat", "bedrock_options": options }))
-        };
+        let options =
+            |options: Value| read(json!({ "bedrock_identifier": "hat", "model": "hat", "bedrock_options": options }));
         let (definitions, _) = options(json!({
             "icons": { "default": "hat", "dyed": "hat_dyed" }, "dyeable": { "default_color": "#A06540" }
         }));
@@ -382,8 +367,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_those_of_java() {
-        let definition =
-            read_one(json!({ "bedrock_identifier": "a:b/c", "model": "stick", "display_name": 5 }));
+        let definition = read_one(json!({ "bedrock_identifier": "a:b/c", "model": "stick", "display_name": 5 }));
         assert_eq!(definition.icon(), "a.b_c");
         assert_eq!(definition.display_name(), "5");
         assert!(definition.bedrock_options().allow_offhand());
@@ -430,10 +414,7 @@ mod tests {
     #[test]
     fn conditions_can_be_negated() {
         let condition = |property: &str, expected: bool, context: &Context| {
-            matches(
-                json!({ "type": "condition", "property": property, "expected": expected }),
-                context,
-            )
+            matches(json!({ "type": "condition", "property": property, "expected": expected }), context)
         };
         let mut context = Context::default();
         assert!(condition("damaged", true, &context) && !condition("damaged", false, &context));
@@ -441,13 +422,9 @@ mod tests {
         context.damage = 9;
         assert!(condition("broken", true, &context));
         assert!(condition("fishing_rod_cast", false, &context));
-        assert!(matches(
-            json!({ "type": "condition", "property": "custom_model_data", "index": 1 }),
-            &context
-        ));
+        assert!(matches(json!({ "type": "condition", "property": "custom_model_data", "index": 1 }), &context));
         let has = |component: &str| {
-            let predicate =
-                json!({ "type": "condition", "property": "has_component", "component": component });
+            let predicate = json!({ "type": "condition", "property": "has_component", "component": component });
             matches(predicate, &context)
         };
         assert!(has("food") && has("minecraft:food") && !has("minecraft:tool"));
@@ -579,18 +556,13 @@ mod tests {
         );
         assert_eq!(
             error("predicate", json!({ "type": "maybe" })),
-            format!(
-                "While reading predicate in maybe predicate in {ITEM}: unknown predicate type maybe"
-            )
+            format!("While reading predicate in maybe predicate in {ITEM}: unknown predicate type maybe")
         );
         assert!(error("predicate", json!("condition")).starts_with("While reading predicates in"));
         assert!(error("display_name", json!({})).starts_with("While reading display name in"));
         assert!(error("bedrock_options", json!({ "icon": "" })).contains("in bedrock options in"));
         let (_, error) = read(json!({ "bedrock_identifier": "wand" }));
-        assert_eq!(
-            error.unwrap(),
-            format!("While reading item model in {ITEM}: no model present")
-        );
+        assert_eq!(error.unwrap(), format!("While reading item model in {ITEM}: no model present"));
         let (_, error) = read(json!({ "name": "wand", "model": "wand" }));
         assert_eq!(
             error.unwrap(),

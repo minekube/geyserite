@@ -25,7 +25,9 @@ pub async fn there_and_back(stage: &Stage) -> Result<()> {
         stage.command(Server::Two, &format!("execute in geyserite:low run tp {name} 8.5 4 8.5")).await?;
         steve
             .until("they stand on the ground of the low dimension", |state| {
-                !state.changes_dimension && (state.feet().y - 4.0).abs() < 0.01 && state.block(8, 3, 8) == Some("minecraft:prismarine")
+                !state.changes_dimension
+                    && (state.feet().y - 4.0).abs() < 0.01
+                    && state.block(8, 3, 8) == Some("minecraft:prismarine")
             })
             .await?;
         stage.command(Server::Two, &format!("execute in minecraft:overworld run tp {name} 8.5 {GROUND} 8.5")).await?;
@@ -51,7 +53,9 @@ pub async fn over_nethernet(stage: &Stage) -> Result<()> {
 /// The view distances of the servers are 4 and 8, but a square of chunks for Java and a circle for Bedrock.
 async fn looks(client: &Client, name: &str, game_type: i32, view_distance: i32) -> Result<()> {
     client.until(&format!("they are in {name}"), |state| state.game_type == game_type).await?;
-    client.until(&format!("they see {view_distance} chunks far"), |state| state.screen.view_distance == view_distance).await
+    client
+        .until(&format!("they see {view_distance} chunks far"), |state| state.screen.view_distance == view_distance)
+        .await
 }
 
 /// Walks, talks and changes a block, and the server knows of all of it.
@@ -67,7 +71,9 @@ async fn plays(stage: &Stage, on: Server, client: &Client, round: i32) -> Result
     client.until("they have gold", |state| state.slot(INVENTORY, 2).0 == "minecraft:gold_block").await?;
     client.hold(2).await?;
     client.click_block(block.0, block.1 - 1, block.2).await?;
-    client.until("they placed the gold", |state| state.block(block.0, block.1, block.2) == Some("minecraft:gold_block")).await?;
+    client
+        .until("they placed the gold", |state| state.block(block.0, block.1, block.2) == Some("minecraft:gold_block"))
+        .await?;
     stage.says(on, &format!("execute if block 12 {GROUND} 8 minecraft:gold_block"), "Test passed").await?;
     stage.command(on, &format!("clear {name}")).await?;
     client.until("their gold is gone", |state| state.slot(INVENTORY, 2).0 == "minecraft:air").await?;
@@ -93,7 +99,11 @@ pub async fn leaves_nothing_behind(stage: &Stage) -> Result<()> {
     }
     let hidden = hide_everything(stage, &stage.name(&steve)).await;
     result.and(hidden)?;
-    steve.until("everything is gone", |it| it.screen.effects.is_empty() && it.screen.boss_bars.is_empty() && !it.screen.rains).await?;
+    steve
+        .until("everything is gone", |it| {
+            it.screen.effects.is_empty() && it.screen.boss_bars.is_empty() && !it.screen.rains
+        })
+        .await?;
     steve.leave().await;
     Ok(())
 }
@@ -170,15 +180,23 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     {
         let (old, new) = (steve.state(), fresh.state());
         // The titles go away on their own
-        let screen = |it: &Screen| format!("{:#?}", Screen { title: String::new(), subtitle: String::new(), action_bar: String::new(), ..it.clone() });
+        let screen = |it: &Screen| {
+            format!(
+                "{:#?}",
+                Screen { title: String::new(), subtitle: String::new(), action_bar: String::new(), ..it.clone() }
+            )
+        };
         let attributes = |it: &ClientState| {
             let mut all: Vec<_> = it.attributes.iter().map(|(name, value)| format!("{name}={value}")).collect();
             all.sort();
             all.join(" ")
         };
-        let has = |it: &ClientState| format!("{:?}", (0..36).map(|slot| it.slot(INVENTORY, slot).0.to_owned()).collect::<Vec<_>>());
+        let has = |it: &ClientState| {
+            format!("{:?}", (0..36).map(|slot| it.slot(INVENTORY, slot).0.to_owned()).collect::<Vec<_>>())
+        };
         let entities = |it: &ClientState| {
-            let mut all: Vec<_> = it.entities.values().map(|it| format!("{} {}", it.identifier, it.name_tag())).collect();
+            let mut all: Vec<_> =
+                it.entities.values().map(|it| format!("{} {}", it.identifier, it.name_tag())).collect();
             all.retain(|it| !it.starts_with("minecraft:player"));
             all.sort();
             all.join(", ")
@@ -243,7 +261,9 @@ fn is_operator(state: &ClientState) -> bool {
 pub async fn with_everything_open(stage: &Stage) -> Result<()> {
     let steve = stage.join("Steve").await?;
     let name = stage.name(&steve);
-    for (from, item) in [(Server::One, "minecraft:apple"), (Server::Two, "minecraft:bread"), (Server::One, "minecraft:apple")] {
+    for (from, item) in
+        [(Server::One, "minecraft:apple"), (Server::Two, "minecraft:bread"), (Server::One, "minecraft:apple")]
+    {
         stage.teleport(from, &steve, 20, GROUND, 8).await?;
         stage.command(from, &format!("setblock 20 {GROUND} 10 minecraft:chest")).await?;
         stage.command(from, &format!("item replace block 20 {GROUND} 10 container.4 with {item} 7")).await?;
@@ -318,7 +338,11 @@ pub async fn while_dead(stage: &Stage) -> Result<()> {
         // Nobody can die on Paper before their game says that it has loaded
         for _ in 0..20 {
             stage.command(on, &format!("kill {name}")).await?;
-            if steve.until_within(Duration::from_millis(500), "they are dead", |state| health(state) == 0.0).await.is_ok() {
+            if steve
+                .until_within(Duration::from_millis(500), "they are dead", |state| health(state) == 0.0)
+                .await
+                .is_ok()
+            {
                 break;
             }
         }
@@ -346,7 +370,8 @@ pub async fn between_dimensions(stage: &Stage) -> Result<()> {
         [("minecraft:overworld", 0), ("minecraft:the_nether", 1), ("minecraft:the_end", 2)];
     let steve = stage.join("Steve").await?;
     let name = stage.name(&steve);
-    let block = |server: Server| if server == Server::One { "minecraft:quartz_block" } else { "minecraft:emerald_block" };
+    let block =
+        |server: Server| if server == Server::One { "minecraft:quartz_block" } else { "minecraft:emerald_block" };
     for server in [Server::One, Server::Two] {
         for (dimension, _) in DIMENSIONS {
             let run = format!("execute in {dimension} run");
@@ -357,7 +382,10 @@ pub async fn between_dimensions(stage: &Stage) -> Result<()> {
         }
     }
     let stands = |state: &ClientState, server: Server, id: i32| {
-        !state.changes_dimension && state.dimension == id && (state.feet().y - 100.0).abs() < 0.01 && state.block(72, 99, 8) == Some(block(server))
+        !state.changes_dimension
+            && state.dimension == id
+            && (state.feet().y - 100.0).abs() < 0.01
+            && state.block(72, 99, 8) == Some(block(server))
     };
     for (one, one_id) in DIMENSIONS {
         stage.command(Server::One, &format!("execute in {one} run tp {name} 72.5 100 8.5")).await?;
@@ -367,16 +395,20 @@ pub async fn between_dimensions(stage: &Stage) -> Result<()> {
             stage.says(Server::Two, "list", &name).await?;
             stage.command(Server::Two, &format!("execute in {two} run tp {name} 72.5 100 8.5")).await?;
             steve
-                .until_within(SWITCH_PATIENCE, &format!("they came from {one} to {two}"), |state| stands(state, Server::Two, two_id))
+                .until_within(SWITCH_PATIENCE, &format!("they came from {one} to {two}"), |state| {
+                    stands(state, Server::Two, two_id)
+                })
                 .await?;
             // Now they come from where they were the last time
             for server in [Server::One, Server::Two, Server::One] {
                 let (dimension, id) = if server == Server::One { (one, one_id) } else { (two, two_id) };
                 steve.run(&format!("/server {}", server.name())).await?;
                 steve
-                    .until_within(SWITCH_PATIENCE, &format!("they are in {dimension} of {} again", server.name()), |state| {
-                        stands(state, server, id)
-                    })
+                    .until_within(
+                        SWITCH_PATIENCE,
+                        &format!("they are in {dimension} of {} again", server.name()),
+                        |state| stands(state, server, id),
+                    )
                     .await?;
             }
         }
@@ -428,7 +460,11 @@ pub async fn quickly(stage: &Stage) -> Result<()> {
                     if stage.says_within(Duration::from_secs(2), to, "list", &name).await.is_ok() {
                         break;
                     }
-                    ensure!(asked.elapsed() < SWITCH_PATIENCE, "they do not get to the server {} with pauses of {pause} ms", to.name());
+                    ensure!(
+                        asked.elapsed() < SWITCH_PATIENCE,
+                        "they do not get to the server {} with pauses of {pause} ms",
+                        to.name()
+                    );
                 }
                 sleep(Duration::from_millis(pause)).await;
             }

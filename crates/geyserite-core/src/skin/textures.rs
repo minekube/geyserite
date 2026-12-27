@@ -181,7 +181,8 @@ mod tests {
 
     #[test]
     fn reads_model_and_cape_with_or_without_padding() {
-        let json = r#"{"textures":{"SKIN":{"url":"http://a/b","metadata":{"model":"slim"}},"CAPE":{"url":"http://a/c"}}}"#;
+        let json =
+            r#"{"textures":{"SKIN":{"url":"http://a/b","metadata":{"model":"slim"}},"CAPE":{"url":"http://a/c"}}}"#;
         let padded = base64::engine::general_purpose::STANDARD.encode(json);
         for value in [padded.as_str(), padded.trim_end_matches('=')] {
             let textures = Textures::parse(value).unwrap();
@@ -206,7 +207,9 @@ mod tests {
         ] {
             assert_eq!(skin(json), Ok(Some("ab12".to_string())), "{json}");
         }
-        for json in ["", "{}", "null", r#"{"textures":null}"#, r#"{"textures":{"SKIN":{}}}"#, r#"{"textures":{"SKIN":null}}"#] {
+        for json in
+            ["", "{}", "null", r#"{"textures":null}"#, r#"{"textures":{"SKIN":{}}}"#, r#"{"textures":{"SKIN":null}}"#]
+        {
             assert_eq!(skin(json), Ok(None), "{json}");
         }
         for json in [

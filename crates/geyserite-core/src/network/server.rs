@@ -623,7 +623,9 @@ mod tests {
     #[test]
     fn hosts_can_route_a_service_on_its_own() {
         let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
-        for (given, port) in [(None, 19132), (Some(""), 19132), (Some("8080"), 8080), (Some("0"), 19132), (Some("65536"), 19132)] {
+        for (given, port) in
+            [(None, 19132), (Some(""), 19132), (Some("8080"), 8080), (Some("0"), 19132), (Some("65536"), 19132)]
+        {
             let address = own_port(bedrock, RAKNET_PORT, |name| {
                 assert_eq!(name, "GEYSER_RAKNET_PORT");
                 given.map(str::to_owned)

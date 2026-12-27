@@ -191,7 +191,8 @@ async fn docker(arguments: &[&str]) -> Result<String> {
 
 /// Runs a command and returns everything it says.
 async fn run(command: &mut Command) -> Result<String> {
-    let output = command.output().await.with_context(|| format!("{:?} can not be started", command.as_std().get_program()))?;
+    let output =
+        command.output().await.with_context(|| format!("{:?} can not be started", command.as_std().get_program()))?;
     let said = [output.stdout, output.stderr].map(|it| String::from_utf8_lossy(&it).into_owned()).concat();
     ensure!(output.status.success(), "{:?}: {}", command.as_std(), said.trim());
     Ok(said)

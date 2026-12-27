@@ -4,9 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use bedrock_protocol_rs::packet::{
-    InputInteractionModel, InputMode, PlayerAuthInputData, PlayerAuthInputPacket,
-};
+use bedrock_protocol_rs::packet::{InputInteractionModel, InputMode, PlayerAuthInputData, PlayerAuthInputPacket};
 use geyserite_protocol_java::packets::serverbound::ServerboundPlayerInputPacket;
 use parking_lot::Mutex;
 
@@ -90,8 +88,7 @@ impl InputCache {
         } else if sneaking {
             // The shield goes up again after its cooldown, without sneaking again
             let player = session.player_entity();
-            let is_busy = player.base().get_flag(EntityFlag::Blocking)
-                || player.base().get_flag(EntityFlag::UsingItem);
+            let is_busy = player.base().get_flag(EntityFlag::Blocking) || player.base().get_flag(EntityFlag::UsingItem);
             if !is_busy && session.attempt_to_block() {
                 player.update_bedrock_metadata(session);
             }
@@ -101,7 +98,12 @@ impl InputCache {
         if old_keys != keys {
             session.send_java(ServerboundPlayerInputPacket::PACKET_ID, |buf| {
                 ServerboundPlayerInputPacket::new(
-                    keys.forward, keys.backward, keys.left, keys.right, keys.jump, keys.shift,
+                    keys.forward,
+                    keys.backward,
+                    keys.left,
+                    keys.right,
+                    keys.jump,
+                    keys.shift,
                     keys.sprint,
                 )
                 .encode(buf);
@@ -197,8 +199,7 @@ fn directions(packet: &PlayerAuthInputPacket) -> (bool, bool, bool, bool) {
 }
 
 pub fn has_classic_touch_controls(packet: &PlayerAuthInputPacket) -> bool {
-    packet.input_mode == InputMode::Touch
-        && packet.input_interaction_model == InputInteractionModel::Classic
+    packet.input_mode == InputMode::Touch && packet.input_interaction_model == InputInteractionModel::Classic
 }
 
 /// The `Sneaking` input can't be used, it stays on if a player opens a chest while they sneak

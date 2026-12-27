@@ -139,7 +139,11 @@ impl Request {
             Self::LookUp(server) => {
                 let found = server.look_up().await.map_err(|error| error.to_string());
                 Outcome::Resolved(found.and_then(|found| {
-                    if found.is_empty() { Err("the name has no address".to_owned()) } else { Ok(found) }
+                    if found.is_empty() {
+                        Err("the name has no address".to_owned())
+                    } else {
+                        Ok(found)
+                    }
                 }))
             }
             Self::Ask(server) => Outcome::Mapped(server, mux.mapped_address(server).await),
@@ -203,8 +207,13 @@ impl Observer {
     fn due(&mut self, now: Instant) -> Vec<Request> {
         self.mappings.retain(|mapping| now.duration_since(mapping.answered) < MAX_AGE);
         let looked_up = self.look_up.is_none() && !self.asked.is_empty();
-        if looked_up && self.server.is_name() && self.mappings.is_empty() && now.duration_since(self.opened) >= MAX_AGE {
-            debug!("STUN discovery through {} found no mapping in {} s, looking it up again", self.server, MAX_AGE.as_secs());
+        if looked_up && self.server.is_name() && self.mappings.is_empty() && now.duration_since(self.opened) >= MAX_AGE
+        {
+            debug!(
+                "STUN discovery through {} found no mapping in {} s, looking it up again",
+                self.server,
+                MAX_AGE.as_secs()
+            );
             self.asked.clear();
             self.look_up = Some(now);
         }
@@ -318,7 +327,8 @@ impl Observer {
                 warn_unless_covered(format!("STUN discovery through {server} has no current mapping anymore"));
             } else {
                 let moved = usable.iter().any(|endpoint| endpoint.port() != self.ice_port);
-                let moved = if moved { format!(", a different port than udp/{}", self.ice_port) } else { String::new() };
+                let moved =
+                    if moved { format!(", a different port than udp/{}", self.ice_port) } else { String::new() };
                 info!("STUN discovery through {server} maps this host to {}{moved}", listed(&usable));
             }
             self.announced = usable;
@@ -467,7 +477,9 @@ mod tests {
         assert_eq!(read("stun:stun.example.com").unwrap(), "stun.example.com:3478");
         assert_eq!(read(" STUN:stun.example.com:19302 ").unwrap(), "stun.example.com:19302");
         assert_eq!(read("stun:[2001:db8::1]:3479").unwrap(), "[2001:db8::1]:3479");
-        for refused in ["", "stun:", "stun.example.com", "turn:a.example.com", "stuns:a.example.com", "stun:a:0", "stun:a?b"] {
+        for refused in
+            ["", "stun:", "stun.example.com", "turn:a.example.com", "stuns:a.example.com", "stun:a:0", "stun:a?b"]
+        {
             assert!(read(refused).unwrap_err().ends_with(refused), "{refused}");
         }
         let twice = ["stun:a.example.com".to_owned(), "stun:a.example.com:3478".to_owned()];

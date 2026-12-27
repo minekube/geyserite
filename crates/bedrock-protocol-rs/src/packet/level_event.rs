@@ -61,22 +61,14 @@ impl VersionedPacket for LevelEventPacket {
         let position = Vector3f { x, y, z };
         let data = buf.read_var_int()?;
 
-        Ok(Self {
-            event_type,
-            position,
-            data,
-        })
+        Ok(Self { event_type, position, data })
     }
 }
 
 impl LevelEventPacket {
     /// Create a new level event packet
     pub fn new(event_type: i32, position: Vector3f, data: i32) -> Self {
-        Self {
-            event_type,
-            position,
-            data,
-        }
+        Self { event_type, position, data }
     }
 
     /// Create a particle effect at a position
@@ -102,13 +94,7 @@ impl LevelEventPacket {
                 "particle type {particle_type:?} is unavailable in Bedrock protocol {version}"
             ))
         })?;
-        Ok(Self::particle(
-            LEVEL_EVENT_PARTICLE_TYPE + particle_id,
-            x,
-            y,
-            z,
-            data,
-        ))
+        Ok(Self::particle(LEVEL_EVENT_PARTICLE_TYPE + particle_id, x, y, z, data))
     }
 
     /// Resolves a particle event through the exact particle type map for the
@@ -212,7 +198,6 @@ pub mod level_events {
     pub const PARTICLE_BREAK_BLOCK_SOUTH: i32 = 3606;
     pub const PARTICLE_BREAK_BLOCK_WEST: i32 = 3607;
     pub const PARTICLE_BREAK_BLOCK_EAST: i32 = 3608;
-
 }
 
 #[cfg(test)]
@@ -244,11 +229,7 @@ mod tests {
 
     #[test]
     fn test_sound_event() {
-        let original = LevelEventPacket::new(
-            level_events::SOUND_DOOR_OPEN,
-            Vector3f::new(10.0, 20.0, 30.0),
-            0,
-        );
+        let original = LevelEventPacket::new(level_events::SOUND_DOOR_OPEN, Vector3f::new(10.0, 20.0, 30.0), 0);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 291).unwrap();
@@ -275,28 +256,17 @@ mod tests {
 
     #[test]
     fn particle_type_map_has_the_v975_sulfur_cube_boundary() {
-        assert!(
-            LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 924,)
-                .is_err()
-        );
+        assert!(LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 924,).is_err());
 
-        let packet =
-            LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 975)
-                .unwrap();
+        let packet = LevelEventPacket::particle_type(ParticleType::SulfurCube, 1.0, 2.0, 3.0, 4, 975).unwrap();
         assert_eq!(packet.event_type, LEVEL_EVENT_PARTICLE_TYPE + 101);
         assert_eq!(packet.particle_type_for_version(924), None);
-        assert_eq!(
-            packet.particle_type_for_version(975),
-            Some(ParticleType::SulfurCube)
-        );
+        assert_eq!(packet.particle_type_for_version(975), Some(ParticleType::SulfurCube));
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 975).unwrap();
         let mut read_buf = buf.freeze();
         let decoded = LevelEventPacket::deserialize(&mut read_buf, 975).unwrap();
-        assert_eq!(
-            decoded.particle_type_for_version(975),
-            Some(ParticleType::SulfurCube)
-        );
+        assert_eq!(decoded.particle_type_for_version(975), Some(ParticleType::SulfurCube));
     }
 }

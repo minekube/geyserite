@@ -26,8 +26,8 @@ use crate::inventory::{GeyserItemStack, InventoryHolderRef, PlayerInventory};
 use crate::level::block::java_block::{BlockClass, JavaBlock};
 use crate::level::block::BlockState;
 use crate::registry::BlockRegistries;
-use crate::session::GeyserSession;
 use crate::session::cache::tags::ItemTag;
+use crate::session::GeyserSession;
 use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
 use crate::skin::Avatar;
 use crate::translator::item::ItemTranslator;
@@ -135,8 +135,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     let block = &packet.block_position;
     let clicked: BlockPos = (block.x, block.y, block.z);
     let (x, y, z) = clicked;
-    let face = block_utils::Direction::from_ordinal(packet.block_face)
-        .unwrap_or(block_utils::Direction::Down);
+    let face = block_utils::Direction::from_ordinal(packet.block_face).unwrap_or(block_utils::Direction::Down);
     let placed = get_block_position_on_face(clicked.into(), face);
     // The client already placed a block there, or thinks it used up an item
     let undo = || {
@@ -216,8 +215,17 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     let [cursor_x, cursor_y, cursor_z] = cursor;
     session.send_java(ServerboundUseItemOnPacket::PACKET_ID, |buf| {
         ServerboundUseItemOnPacket::new(
-            Hand::MainHand, x, y, z, java_direction(face), cursor_x, cursor_y, cursor_z, false,
-            false, sequence,
+            Hand::MainHand,
+            x,
+            y,
+            z,
+            java_direction(face),
+            cursor_x,
+            cursor_y,
+            cursor_z,
+            false,
+            false,
+            sequence,
         )
         .encode(buf);
     });
@@ -295,8 +303,7 @@ fn use_item_after_click(
     let (stack, held_item) = held_item(session);
     if stack.amount() > 1 && matches!(held_item, "minecraft:bucket" | "minecraft:glass_bottle") {
         // It put the filled one into the first empty slot
-        let slot = hotbar_and_storage()
-            .find(|slot| session.player_inventory().read().get_item(*slot).is_empty());
+        let slot = hotbar_and_storage().find(|slot| session.player_inventory().read().get_item(*slot).is_empty());
         if let Some(slot) = slot {
             InventoryHolderRef::Player.update_slot(session, slot as i32);
         }
@@ -307,11 +314,8 @@ fn use_item_after_click(
             states.get().is_some_and(|states| states.binary_search(&state.java_id()).is_ok())
         };
         let game_mode = session.game_mode();
-        let may_build = [GameMode::Survival, GameMode::Creative]
-            .iter()
-            .any(|mode| game_mode == mode.id() as u32);
-        if has_state(BlockRegistries::interactive())
-            || may_build && has_state(BlockRegistries::interactive_may_build())
+        let may_build = [GameMode::Survival, GameMode::Creative].iter().any(|mode| game_mode == mode.id() as u32);
+        if has_state(BlockRegistries::interactive()) || may_build && has_state(BlockRegistries::interactive_may_build())
         {
             return false;
         }
@@ -340,10 +344,7 @@ fn rotation_towards(eyes: Vec3f, block: BlockPos, cursor: [f32; 3]) -> Rotation 
     let dx = f64::from(block.0 as f32 + x - eyes.x);
     let dy = f64::from(block.1 as f32 + y - eyes.y);
     let dz = f64::from(block.2 as f32 + z - eyes.z);
-    Rotation {
-        yaw: (-dx).atan2(dz).to_degrees() as f32,
-        pitch: (-dy).atan2(dx.hypot(dz)).to_degrees() as f32,
-    }
+    Rotation { yaw: (-dx).atan2(dz).to_degrees() as f32, pitch: (-dy).atan2(dx.hypot(dz)).to_degrees() as f32 }
 }
 
 /// Where the server puts a player who sleeps in this bed
@@ -385,19 +386,13 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     let (stack, held_item) = held_item(session);
     // As long as the client doesn't know that the crossbow is loaded, it doesn't mean to fire it
     if !holds_expected_item(session, packet)
-        || held_item == "minecraft:crossbow"
-            && stack.has_charged_projectiles()
-            && !is_loaded(&packet.item_in_hand)
+        || held_item == "minecraft:crossbow" && stack.has_charged_projectiles() && !is_loaded(&packet.item_in_hand)
     {
         update_hotbar_slot(session, packet.hotbar_slot);
         return;
     }
     // Sneaking raises the shield, and the click on the block already used the others
-    if held_item == "minecraft:shield"
-        || is_bucket(item)
-        || is_spawn_egg(item)
-        || item == "minecraft:glass_bottle"
-    {
+    if held_item == "minecraft:shield" || is_bucket(item) || is_spawn_egg(item) || item == "minecraft:glass_bottle" {
         return;
     }
     session.remember_current_book(&packet.item_in_hand);
@@ -444,11 +439,8 @@ fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTr
 
 /// The server only tells the other players about the sound
 fn play_goat_horn(session: &GeyserSession, horn: &GeyserItemStack) {
-    let component = horn.get_component(
-        "minecraft:goat_horn",
-        &session.component_cache().read(),
-        DataComponentType::Instrument,
-    );
+    let component =
+        horn.get_component("minecraft:goat_horn", &session.component_cache().read(), DataComponentType::Instrument);
     let Some(DataComponentValue::Instrument(holder)) = component else { return };
     let Some(instrument) = GeyserInstrument::from_component(&session.java_registries(), &holder) else { return };
     let position = session.player_entity().bedrock_position(session).into();
@@ -513,10 +505,8 @@ fn is_spectator(session: &GeyserSession) -> bool {
 /// The stack in the hand on the server and its Java identifier
 fn held_item(session: &GeyserSession) -> (GeyserItemStack, &str) {
     let stack = session.player_inventory().read().item_in_hand().clone();
-    let identifier = session
-        .item_mappings()
-        .get_mapping(stack.java_id())
-        .map_or("minecraft:air", |mapping| mapping.java_identifier);
+    let identifier =
+        session.item_mappings().get_mapping(stack.java_id()).map_or("minecraft:air", |mapping| mapping.java_identifier);
     (stack, identifier)
 }
 
@@ -537,8 +527,7 @@ fn update_hotbar_slot(session: &GeyserSession, slot: i32) {
 
 /// The slots of the player in the order in which new items fill them
 fn hotbar_and_storage() -> impl Iterator<Item = usize> {
-    (PlayerInventory::HOTBAR_START..PlayerInventory::HOTBAR_START + HOTBAR_SIZE)
-        .chain(9..PlayerInventory::HOTBAR_START)
+    (PlayerInventory::HOTBAR_START..PlayerInventory::HOTBAR_START + HOTBAR_SIZE).chain(9..PlayerInventory::HOTBAR_START)
 }
 
 fn clicked_bedrock_block(session: &GeyserSession, runtime_id: u32) -> &'static str {
@@ -573,8 +562,7 @@ fn java_direction(direction: block_utils::Direction) -> Direction {
 }
 
 fn is_scaffolding_disabled() -> bool {
-    crate::geyser::Geyser::try_instance()
-        .is_some_and(|geyser| geyser.config().gameplay.disable_bedrock_scaffolding)
+    crate::geyser::Geyser::try_instance().is_some_and(|geyser| geyser.config().gameplay.disable_bedrock_scaffolding)
 }
 
 /// Whether the player walks backwards towards the block that is placed, which only Bedrock allows
@@ -602,9 +590,8 @@ pub fn can_interact_with_block(
 
     // ViaVersion sends this 1.20.5+ attribute also, so older servers will have correct range
     // checks.
-    let block_interaction_range = session
-        .player_entity()
-        .attribute_value(GeyserAttributeType::BlockInteractionRange) as f64;
+    let block_interaction_range =
+        session.player_entity().attribute_value(GeyserAttributeType::BlockInteractionRange) as f64;
 
     is_within_interaction_range(player_position, block_position, block_interaction_range)
 }
@@ -658,11 +645,7 @@ fn is_cursor_on_block(cursor: [f32; 3]) -> bool {
 /// Java clients try the off hand too if the entity doesn't care about the item in the main hand.
 ///
 /// Ported from: `BedrockInventoryTransactionTranslator.processEntityInteraction`
-fn interact_with_entity(
-    session: &GeyserSession,
-    packet: &InventoryTransactionPacket,
-    entity: &dyn Entity,
-) {
+fn interact_with_entity(session: &GeyserSession, packet: &InventoryTransactionPacket, entity: &dyn Entity) {
     let position = entity.position();
     if !session.world_border().is_inside_boundaries(position.x, position.z) {
         return;
@@ -688,10 +671,7 @@ fn interact_with_entity(
     session.send_entity_interaction_sequence(entity.entity_id(), click, hands);
 }
 
-fn relative_entity_click(
-    click: (f32, f32, f32),
-    bedrock_position: Vec3f,
-) -> (f64, f64, f64) {
+fn relative_entity_click(click: (f32, f32, f32), bedrock_position: Vec3f) -> (f64, f64, f64) {
     (
         f64::from(click.0 - bedrock_position.x),
         f64::from(click.1 - bedrock_position.y),
@@ -704,12 +684,14 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use crate::session::cache::BundleData;
-    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySlotPacket, InventorySource};
+    use bedrock_protocol_rs::packet::{
+        InventoryActionData, InventoryContentPacket, InventorySlotPacket, InventorySource,
+    };
     use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
-        ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
-        ServerboundPunchPacket, ServerboundSpectatorActionPacket, ServerboundUseItemPacket,
+        ServerboundContainerClickPacket, ServerboundPlayerActionPacket, ServerboundPunchPacket,
+        ServerboundSpectatorActionPacket, ServerboundUseItemPacket,
     };
 
     #[test]
@@ -905,10 +887,8 @@ mod tests {
         click_block(&session, STONE);
 
         let expected = encoded(|buf| {
-            ServerboundUseItemOnPacket::new(
-                Hand::MainHand, 1, 0, 1, Direction::Up, 0.5, 1.0, 0.5, false, false, 1,
-            )
-            .encode(buf);
+            ServerboundUseItemOnPacket::new(Hand::MainHand, 1, 0, 1, Direction::Up, 0.5, 1.0, 0.5, false, false, 1)
+                .encode(buf);
         });
         assert_eq!(*session.sent_java_packets.lock(), [(USE_ON, expected)]);
         assert_eq!(session.last_block_place_position(), Some((1, 1, 1)));
@@ -996,8 +976,7 @@ mod tests {
         let eyes = Vec3f::new(0.0, session.player_entity().base().position().y + session.eye_height(), 0.0);
         let Rotation { yaw, pitch } = rotation_towards(eyes, (1, 0, 1), [0.5, 1.0, 0.5]);
         assert!((yaw + 45.0).abs() < 0.01, "{yaw}");
-        let expected =
-            encoded(|buf| ServerboundUseItemPacket::new(Hand::MainHand, 2, yaw, pitch).encode(buf));
+        let expected = encoded(|buf| ServerboundUseItemPacket::new(Hand::MainHand, 2, yaw, pitch).encode(buf));
         assert_eq!(session.sent_java_packets.lock()[1], (USE, expected));
     }
 
@@ -1006,11 +985,9 @@ mod tests {
     fn rotation_towards_aims_at_the_clicked_point() {
         let eyes = Vec3f::new(0.3, 65.62, -0.8);
         // Points on the top, side and bottom of blocks around the player
-        for (block, click) in [
-            ((2, 63, 3), [0.25, 1.0, 0.75]),
-            ((-4, 65, 0), [1.0, 0.5, 0.2]),
-            ((1, 68, -2), [0.6, 0.0, 0.4]),
-        ] {
+        for (block, click) in
+            [((2, 63, 3), [0.25, 1.0, 0.75]), ((-4, 65, 0), [1.0, 0.5, 0.2]), ((1, 68, -2), [0.6, 0.0, 0.4])]
+        {
             let Rotation { yaw, pitch } = rotation_towards(eyes, block, click);
             let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
             // Java's view vector, from Entity#calculateViewVector
@@ -1121,10 +1098,7 @@ mod tests {
         let contents = vec![GeyserItemStack::new(id(STONE), 3)];
         bundle.set_bundle_data(Some(BundleData::with_contents(contents)));
         session.set_player_inventory_item(36, bundle);
-        let packet = InventoryTransactionPacket {
-            action_type: 1,
-            ..held(&session, InventoryTransactionType::ItemUse)
-        };
+        let packet = InventoryTransactionPacket { action_type: 1, ..held(&session, InventoryTransactionType::ItemUse) };
         assert_eq!(session.take_sent::<InventoryContentPacket>().len(), 1);
 
         BedrockInventoryTransactionTranslator.translate(&session, packet);
@@ -1169,10 +1143,7 @@ mod tests {
 
     #[test]
     fn entity_click_is_relative_to_bedrock_offset_position() {
-        let relative = relative_entity_click(
-            (10.0, 65.0, -3.0),
-            Vec3f::new(8.5, 64.25, -5.0),
-        );
+        let relative = relative_entity_click((10.0, 65.0, -3.0), Vec3f::new(8.5, 64.25, -5.0));
         assert_eq!(relative, (1.5, 0.75, 2.0));
     }
 }

@@ -23,10 +23,7 @@ pub struct MappingsConfigReader;
 
 impl MappingsConfigReader {
     /// Loads the mappings of one type from every JSON file below `custom_mappings`
-    pub fn load_custom_mappings_from_json<K, V>(
-        mapping_type: &MappingsType<K, V>,
-        consumer: Consumer<'_, K, V>,
-    ) {
+    pub fn load_custom_mappings_from_json<K, V>(mapping_type: &MappingsType<K, V>, consumer: Consumer<'_, K, V>) {
         let directory = GeyserImpl::instance().config_folder().join("custom_mappings");
         Self::load_custom_mappings_from_directory(mapping_type, &directory, consumer);
     }
@@ -43,10 +40,7 @@ impl MappingsConfigReader {
         }
         let mut files = Vec::new();
         if let Err(error) = collect_json_files(directory, &mut files) {
-            tracing::error!(
-                "Failed to gather custom mappings files in directory {}: {error}",
-                directory.display()
-            );
+            tracing::error!("Failed to gather custom mappings files in directory {}: {error}", directory.display());
             return;
         }
         // The same files have to give the same result everywhere
@@ -57,11 +51,7 @@ impl MappingsConfigReader {
     }
 
     /// Reads one file. If it is broken, only that file is skipped.
-    fn read_custom_mappings<K, V>(
-        mapping_type: &MappingsType<K, V>,
-        file: &Path,
-        consumer: Consumer<'_, K, V>,
-    ) {
+    fn read_custom_mappings<K, V>(mapping_type: &MappingsType<K, V>, file: &Path, consumer: Consumer<'_, K, V>) {
         let name = mapping_type.name();
         let path = file.display();
         let root = match mappings_root(file) {
@@ -85,9 +75,7 @@ impl MappingsConfigReader {
             return;
         };
         let Some(reader) = mapping_type.reader(version) else {
-            tracing::error!(
-                "Mappings file {path} has an unsupported format version ({version}) for {name} mappings"
-            );
+            tracing::error!("Mappings file {path} has an unsupported format version ({version}) for {name} mappings");
             return;
         };
         let pack_uuid = match pack_uuid(&root) {

@@ -324,7 +324,9 @@ mod tests {
         const ROOM: usize = 50 * (BYTES + OVERHEAD);
         let start = Instant::now();
         let mut repeated = Repeated::default();
-        let known = |repeated: &Repeated| (0..=255).filter(|number| repeated.kept.contains_key(&[*number; 32])).collect::<Vec<u8>>();
+        let known = |repeated: &Repeated| {
+            (0..=255).filter(|number| repeated.kept.contains_key(&[*number; 32])).collect::<Vec<u8>>()
+        };
         for number in 0..100u8 {
             assert!(!repeated.ask_for(&[number; 32]));
             assert!(repeated.ask_for(&[number; 32]));
@@ -382,7 +384,8 @@ mod tests {
         append(&packet, 78, &mut output, |blocks| {
             blocks.push(3);
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(output, [3]);
     }
 

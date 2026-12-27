@@ -5,9 +5,9 @@
 //!
 //! Packet ID: 154
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Action type for position tracking requests
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -48,10 +48,7 @@ impl PositionTrackingDBClientRequestPacket {
 
     /// Create a new PositionTrackingDBClientRequestPacket
     pub fn new(tracking_id: i32) -> Self {
-        Self {
-            action: PositionTrackingAction::Query,
-            tracking_id,
-        }
+        Self { action: PositionTrackingAction::Query, tracking_id }
     }
 }
 

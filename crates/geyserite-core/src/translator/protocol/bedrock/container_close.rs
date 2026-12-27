@@ -26,9 +26,9 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
 
         let current = session.current_inventory();
         if let Some(holder) = current.as_ref().filter(|_| bedrock_id == -1) {
-            let is_merchant = holder.container().is_some_and(|container| {
-                container.inventory().container_type() == Some(ContainerType::Merchant)
-            });
+            let is_merchant = holder
+                .container()
+                .is_some_and(|container| container.inventory().container_type() == Some(ContainerType::Merchant));
             // 1.16.200 - window ID is always -1 sent from Bedrock for merchant containers
             if is_merchant {
                 bedrock_id = holder.bedrock_id();

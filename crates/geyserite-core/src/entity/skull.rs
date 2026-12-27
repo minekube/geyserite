@@ -109,8 +109,7 @@ impl SkullPlayerEntity {
 
     fn set_visible(&self, session: &GeyserSession, visible: bool) {
         if self.visible.swap(visible, Ordering::AcqRel) != visible {
-            let packet =
-                SetEntityDataPacket::new(self.geyser_id).with_metadata(visibility(visible));
+            let packet = SetEntityDataPacket::new(self.geyser_id).with_metadata(visibility(visible));
             session.send_packet(&packet);
         }
     }
@@ -135,15 +134,7 @@ impl SkullPlayerEntity {
         position.y += PLAYER_OFFSET;
         // Teleports ignore the rotation of the head, so it's sent again as a normal move
         for teleported in [true, false] {
-            session.send_packet(&build_move_player_packet(
-                self.geyser_id,
-                position,
-                0.0,
-                yaw,
-                yaw,
-                true,
-                teleported,
-            ));
+            session.send_packet(&build_move_player_packet(self.geyser_id, position, 0.0, yaw, yaw, true, teleported));
         }
     }
 }

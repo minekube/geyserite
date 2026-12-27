@@ -129,7 +129,13 @@ mod tests {
         let zero = [0; 12];
         let (one, none) = ([0x3f, 0x80, 0, 0], [0; 4]);
         let duration = [5, 0, 0, 0, 0, 0, 0, 0];
-        assert_eq!(bytes(&cube, 2169), [&[2, 0, 0, 0, 1, b't'][..], &zero, &one, &none, &none, &one, &duration].concat());
-        assert_eq!(bytes(&cube, 2225), [&[18][..], b"adddebugmarkercube", &[1, 1, b't'], &zero, &[0, 0, 0xff, 0xff], &duration].concat());
+        assert_eq!(
+            bytes(&cube, 2169),
+            [&[2, 0, 0, 0, 1, b't'][..], &zero, &one, &none, &none, &one, &duration].concat()
+        );
+        assert_eq!(
+            bytes(&cube, 2225),
+            [&[18][..], b"adddebugmarkercube", &[1, 1, b't'], &zero, &[0, 0, 0xff, 0xff], &duration].concat()
+        );
     }
 }

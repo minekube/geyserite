@@ -33,7 +33,10 @@ impl SavedAuthChains {
             Ok(json) => serde_json::from_str(&json).unwrap_or_else(|error| {
                 // Its text could contain a login
                 let (line, column) = (error.line(), error.column());
-                tracing::error!("Cannot load saved user tokens! {:?} in line {line}, column {column}", error.classify());
+                tracing::error!(
+                    "Cannot load saved user tokens! {:?} in line {line}, column {column}",
+                    error.classify()
+                );
                 keep_broken(&file);
                 HashMap::new()
             }),
@@ -85,7 +88,8 @@ fn keep_broken(file: &Path) {
         1 => format!("{SAVED_AUTH_CHAINS_FILE}.broken"),
         _ => format!("{SAVED_AUTH_CHAINS_FILE}.broken-{number}"),
     });
-    let kept = free.map(|name| file.with_file_name(name)).find(|path| !path.exists()).expect("there is always a free number");
+    let kept =
+        free.map(|name| file.with_file_name(name)).find(|path| !path.exists()).expect("there is always a free number");
     match fs::rename(file, &kept) {
         Ok(()) => tracing::error!("It is now {}. Once it is repaired, give it its old name again", kept.display()),
         Err(error) => tracing::error!("Unable to keep it under another name! {error}"),

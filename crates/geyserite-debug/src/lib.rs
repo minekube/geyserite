@@ -22,6 +22,6 @@ pub use error::{CaptureError, CaptureResult};
 pub use recorder::PacketRecorder;
 pub use security::{scan_for_secrets, SecretKind};
 pub use timeline::{
-    Direction, PacketData, PacketEntry, PacketTimeline, PayloadClassification, Protocol,
-    RedactionKind, TRACE_V2_SCHEMA, TRACE_V2_VERSION,
+    Direction, PacketData, PacketEntry, PacketTimeline, PayloadClassification, Protocol, RedactionKind,
+    TRACE_V2_SCHEMA, TRACE_V2_VERSION,
 };

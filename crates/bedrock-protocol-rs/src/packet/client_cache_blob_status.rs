@@ -3,7 +3,6 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 
-
 use bytes::{Bytes, BytesMut};
 
 use super::VersionedPacket;
@@ -46,10 +45,7 @@ impl VersionedPacket for ClientCacheBlobStatusPacket {
         } else {
             let naks_len = checked_len(buf.read_unsigned_var_int()?, "naks")?;
             let acks_len = checked_len(buf.read_unsigned_var_int()?, "acks")?;
-            (
-                read_hash_body(buf, naks_len)?,
-                read_hash_body(buf, acks_len)?,
-            )
+            (read_hash_body(buf, naks_len)?, read_hash_body(buf, acks_len)?)
         };
         Ok(Self { acks, naks })
     }
@@ -76,7 +72,8 @@ fn checked_len(value: u32, name: &str) -> Result<usize, ProtocolError> {
     let len = value as usize;
     if len > limits::LIST {
         return Err(ProtocolError::DeserializeError(format!(
-            "cache blob {name} list contains {len} entries, maximum is {}", limits::LIST
+            "cache blob {name} list contains {len} entries, maximum is {}",
+            limits::LIST
         )));
     }
     Ok(len)
@@ -95,10 +92,7 @@ mod tests {
     use super::*;
 
     fn packet() -> ClientCacheBlobStatusPacket {
-        ClientCacheBlobStatusPacket {
-            acks: vec![0x1122_3344_5566_7788, -7],
-            naks: vec![9],
-        }
+        ClientCacheBlobStatusPacket { acks: vec![0x1122_3344_5566_7788, -7], naks: vec![9] }
     }
 
     #[test]

@@ -11,9 +11,8 @@ use uuid::Uuid;
 use super::wire::{packet, Bool, Long, Text, VarInt, Wire};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{
-    read_byte_array_max, read_key, read_list, read_nullable, read_string, read_string_max, read_uuid,
-    read_varint, rest, write_byte_array, write_list, write_nullable, write_string, write_uuid,
-    write_varint,
+    read_byte_array_max, read_key, read_list, read_nullable, read_string, read_string_max, read_uuid, read_varint,
+    rest, write_byte_array, write_list, write_nullable, write_string, write_uuid, write_varint,
 };
 use crate::registry::MinecraftPacket;
 
@@ -224,9 +223,7 @@ impl MinecraftPacket for ClientboundLoginDisconnectPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self {
-            reason: read_string_max(buf, Self::MAX_REASON_LENGTH)?,
-        })
+        Ok(Self { reason: read_string_max(buf, Self::MAX_REASON_LENGTH)? })
     }
 }
 
@@ -263,13 +260,7 @@ impl ClientboundLoginFinishedPacket {
         session_id: Uuid,
         options: ConnectionOptions,
     ) -> Self {
-        Self {
-            profile_id,
-            username,
-            properties,
-            session_id,
-            options,
-        }
+        Self { profile_id, username, properties, session_id, options }
     }
 }
 
@@ -299,13 +290,7 @@ impl MinecraftPacket for ClientboundLoginFinishedPacket {
         let session_id = read_uuid(buf)?;
         let options = ConnectionOptions::read(buf)?;
 
-        Ok(Self {
-            profile_id,
-            username,
-            properties,
-            session_id,
-            options,
-        })
+        Ok(Self { profile_id, username, properties, session_id, options })
     }
 }
 

@@ -119,11 +119,12 @@ impl TestExtension {
         for (name, description, arguments, case) in CASES {
             let extension = self.clone();
             let permission = format!("exttest.{name}");
-            let command = extension_command(self, name, description, &permission, Some(TriState::True), move |context| {
-                let Some(connection) = context.source.connection() else { return };
-                let answer = case(&extension, &connection, context.argument);
-                connection.send_message(&answer.unwrap_or_else(|error| format!("§c{error}")));
-            });
+            let command =
+                extension_command(self, name, description, &permission, Some(TriState::True), move |context| {
+                    let Some(connection) = context.source.connection() else { return };
+                    let answer = case(&extension, &connection, context.argument);
+                    connection.send_message(&answer.unwrap_or_else(|error| format!("§c{error}")));
+                });
             event.register(command.arguments(arguments).bedrock_only());
         }
     }
@@ -324,7 +325,8 @@ fn fog(_: &TestExtension, connection: &Connection, what: &str) -> Result<String>
         "remove" => camera.remove_fog(&[FOG]),
         _ => bail!("There is no fog case \"{what}\"."),
     }
-    let look = if camera.fog_effects().contains(FOG) { "The distance is in dark red fog." } else { "The red fog is gone." };
+    let look =
+        if camera.fog_effects().contains(FOG) { "The distance is in dark red fog." } else { "The red fog is gone." };
     Ok(look.to_owned())
 }
 
@@ -360,7 +362,8 @@ fn dialog(_: &TestExtension, connection: &Connection, what: &str) -> Result<Stri
 fn transfer(_: &TestExtension, connection: &Connection, target: &str) -> Result<String> {
     let mut words = target.split_whitespace();
     let address = words.next().unwrap_or_default();
-    let port = words.next().map_or(Ok(19132), str::parse).map_err(|_| anyhow!("The port isn't a number up to 65535."))?;
+    let port =
+        words.next().map_or(Ok(19132), str::parse).map_err(|_| anyhow!("The port isn't a number up to 65535."))?;
     connection.transfer(address, port).map_err(Error::msg)?;
     Ok(format!("You leave this server and join {address} on port {port}."))
 }
@@ -369,9 +372,18 @@ fn info(_: &TestExtension, connection: &Connection, _: &str) -> Result<String> {
     let unknown = || "unknown".to_owned();
     let joined = connection.join_address().zip(connection.join_port());
     let lines = [
-        format!("Names: {} on Bedrock, {} on Java", connection.bedrock_username(), connection.java_username().unwrap_or_else(unknown)),
+        format!(
+            "Names: {} on Bedrock, {} on Java",
+            connection.bedrock_username(),
+            connection.java_username().unwrap_or_else(unknown)
+        ),
         format!("UUID on Java: {}, XUID: {}", connection.uuid(), connection.xuid().unwrap_or_else(unknown)),
-        format!("Client: {} on {}, protocol {}", connection.version(), connection.platform(), connection.protocol_version()),
+        format!(
+            "Client: {} on {}, protocol {}",
+            connection.version(),
+            connection.platform(),
+            connection.protocol_version()
+        ),
         format!("Input mode: {:?}, UI profile: {:?}", connection.input_mode(), connection.ui_profile()),
         format!("Language: {}, ping: {} ms", connection.language_code(), connection.ping()),
         format!("Joined with: {}", joined.map_or_else(unknown, |(address, port)| format!("{address} on port {port}"))),

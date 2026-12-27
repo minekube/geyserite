@@ -36,8 +36,18 @@ struct Line {
     download: bool,
 }
 
-const LINE: Line =
-    Line { rate: |_| 250.0 * KB, way: |_| 100, buffer: 64.0 * KB, loss: (0.0, 0.0), jitter: 0.0, load: 0, stop: (0, 0), gap: (0, 0), players: 1, download: false };
+const LINE: Line = Line {
+    rate: |_| 250.0 * KB,
+    way: |_| 100,
+    buffer: 64.0 * KB,
+    loss: (0.0, 0.0),
+    jitter: 0.0,
+    load: 0,
+    stop: (0, 0),
+    gap: (0, 0),
+    players: 1,
+    download: false,
+};
 
 /// Far less than the line takes
 const GAME: Line = Line { rate: |_| 1000.0 * KB, load: 30_000, ..LINE };
@@ -110,8 +120,16 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
     let session = || Session::new(1400, ip, 0);
     let player = || Player { server: session(), client: session(), received: 0, last: 0 };
     let mut players: Vec<_> = (0..line.players).map(|_| player()).collect();
-    let mut other =
-        Download { window: 10.0, in_flight: 0.0, is_starting: true, next: 0, expected: 0, recovers_until: 0, acknowledged: 0, last: 0 };
+    let mut other = Download {
+        window: 10.0,
+        in_flight: 0.0,
+        is_starting: true,
+        next: 0,
+        expected: 0,
+        recovers_until: 0,
+        acknowledged: 0,
+        last: 0,
+    };
     let (mut down, mut up) = (VecDeque::new(), VecDeque::new());
     let (mut last_down, mut last_up, mut free_at) = (0, 0, 0f64);
     let (mut waited, mut sent, mut outcome) = (Vec::new(), 0f64, Outcome::default());
@@ -157,7 +175,9 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
             if (now + index as i64) % 10 == 5 {
                 player.client.tick(now);
             }
-            leaving.extend(std::iter::from_fn(|| player.server.poll_transmit()).map(|datagram| Packet::Of(index, datagram)));
+            leaving.extend(
+                std::iter::from_fn(|| player.server.poll_transmit()).map(|datagram| Packet::Of(index, datagram)),
+            );
             for datagram in std::iter::from_fn(|| player.client.poll_transmit()) {
                 if random.next() >= line.loss.1 && !is_gone {
                     last_up = last_up.max(now + (line.way)(now) + (random.next() * line.jitter) as i64);
@@ -194,7 +214,8 @@ fn run(line: Line, seconds: i64, seed: u64) -> Outcome {
             }
             free_at = free_at.max(now as f64) + size / rate;
             if random.next() >= line.loss.0 && !is_gone {
-                last_down = last_down.max(free_at.ceil() as i64 + (line.way)(now) + (random.next() * line.jitter) as i64);
+                last_down =
+                    last_down.max(free_at.ceil() as i64 + (line.way)(now) + (random.next() * line.jitter) as i64);
                 down.push_back((last_down, packet));
             }
         }
@@ -219,7 +240,10 @@ const LINES: &[(&str, Line)] = &[
     ("no loss", LINE),
     ("1 % loss, jitter 60 ms", Line { loss: (0.01, 0.01), jitter: 60.0, ..LINE }),
     ("1 MB/s, 100 ms, 0.2 %", Line { rate: |_| 1000.0 * KB, way: |_| 50, loss: (0.002, 0.002), ..LINE }),
-    ("1 MB/s, 80 ms, 0.2 %, jitter 60 ms", Line { rate: |_| 1000.0 * KB, way: |_| 40, loss: (0.002, 0.002), jitter: 60.0, ..LINE }),
+    (
+        "1 MB/s, 80 ms, 0.2 %, jitter 60 ms",
+        Line { rate: |_| 1000.0 * KB, way: |_| 40, loss: (0.002, 0.002), jitter: 60.0, ..LINE },
+    ),
     ("30 KB/s, 1 %", Line { rate: |_| 30.0 * KB, loss: (0.01, 0.01), ..LINE }),
     ("20 KB/s, no loss", Line { rate: |_| 20.0 * KB, ..LINE }),
     ("250 KB/s, buffer 512 KB", Line { buffer: 512.0 * KB, ..LINE }),
@@ -227,14 +251,59 @@ const LINES: &[(&str, Line)] = &[
     ("60 KB/s, 100 ms, buffer 256 KB", Line { rate: |_| 60.0 * KB, way: |_| 50, buffer: 256.0 * KB, ..LINE }),
     ("100 KB/s, 100 ms, buffer 1 MB", Line { rate: |_| 100.0 * KB, way: |_| 50, buffer: 1000.0 * KB, ..LINE }),
     ("20 KB/s, 100 ms, buffer 256 KB", Line { rate: |_| 20.0 * KB, way: |_| 50, buffer: 256.0 * KB, ..LINE }),
-    ("500, then 50 KB/s, 100 ms, 1 %", Line { rate: |now| if now > 30_000 { 50.0 * KB } else { 500.0 * KB }, way: |_| 50, loss: (0.01, 0.01), ..LINE }),
-    ("500, then 50 KB/s, buffer 512 KB", Line { rate: |now| if now > 30_000 { 50.0 * KB } else { 500.0 * KB }, way: |_| 50, buffer: 512.0 * KB, ..LINE }),
-    ("50, then 500 KB/s, 100 ms, 1 %", Line { rate: |now| if now > 30_000 { 500.0 * KB } else { 50.0 * KB }, way: |_| 50, loss: (0.01, 0.01), ..LINE }),
-    ("5 MB/s, then 100 KB/s, buffer 256 KB", Line { rate: |now| if now > 15_000 { 100.0 * KB } else { 5000.0 * KB }, way: |_| 10, buffer: 256.0 * KB, jitter: 10.0, loss: (0.002, 0.002), ..LINE }),
-    ("5 MB/s, then 100 KB/s, buffer 512 KB", Line { rate: |now| if now > 15_000 { 100.0 * KB } else { 5000.0 * KB }, way: |_| 10, buffer: 512.0 * KB, jitter: 10.0, loss: (0.002, 0.002), ..LINE }),
-    ("2 MB/s, then 50 KB/s, buffer 128 KB", Line { rate: |now| if now > 15_000 { 50.0 * KB } else { 2000.0 * KB }, way: |_| 10, buffer: 128.0 * KB, jitter: 10.0, loss: (0.002, 0.002), ..LINE }),
-    ("5 MB/s, then 20 KB/s, buffer 33 KB", Line { rate: |now| if now > 15_000 { 20.0 * KB } else { 5000.0 * KB }, way: |_| 5, buffer: 33.0 * KB, ..LINE }),
-    ("10 ms, then 1 s, 5 MB/s, buffer 512 KB", Line { rate: |_| 5000.0 * KB, way: |now| if now > 30_000 { 500 } else { 5 }, buffer: 512.0 * KB, ..LINE }),
+    (
+        "500, then 50 KB/s, 100 ms, 1 %",
+        Line { rate: |now| if now > 30_000 { 50.0 * KB } else { 500.0 * KB }, way: |_| 50, loss: (0.01, 0.01), ..LINE },
+    ),
+    (
+        "500, then 50 KB/s, buffer 512 KB",
+        Line { rate: |now| if now > 30_000 { 50.0 * KB } else { 500.0 * KB }, way: |_| 50, buffer: 512.0 * KB, ..LINE },
+    ),
+    (
+        "50, then 500 KB/s, 100 ms, 1 %",
+        Line { rate: |now| if now > 30_000 { 500.0 * KB } else { 50.0 * KB }, way: |_| 50, loss: (0.01, 0.01), ..LINE },
+    ),
+    (
+        "5 MB/s, then 100 KB/s, buffer 256 KB",
+        Line {
+            rate: |now| if now > 15_000 { 100.0 * KB } else { 5000.0 * KB },
+            way: |_| 10,
+            buffer: 256.0 * KB,
+            jitter: 10.0,
+            loss: (0.002, 0.002),
+            ..LINE
+        },
+    ),
+    (
+        "5 MB/s, then 100 KB/s, buffer 512 KB",
+        Line {
+            rate: |now| if now > 15_000 { 100.0 * KB } else { 5000.0 * KB },
+            way: |_| 10,
+            buffer: 512.0 * KB,
+            jitter: 10.0,
+            loss: (0.002, 0.002),
+            ..LINE
+        },
+    ),
+    (
+        "2 MB/s, then 50 KB/s, buffer 128 KB",
+        Line {
+            rate: |now| if now > 15_000 { 50.0 * KB } else { 2000.0 * KB },
+            way: |_| 10,
+            buffer: 128.0 * KB,
+            jitter: 10.0,
+            loss: (0.002, 0.002),
+            ..LINE
+        },
+    ),
+    (
+        "5 MB/s, then 20 KB/s, buffer 33 KB",
+        Line { rate: |now| if now > 15_000 { 20.0 * KB } else { 5000.0 * KB }, way: |_| 5, buffer: 33.0 * KB, ..LINE },
+    ),
+    (
+        "10 ms, then 1 s, 5 MB/s, buffer 512 KB",
+        Line { rate: |_| 5000.0 * KB, way: |now| if now > 30_000 { 500 } else { 5 }, buffer: 512.0 * KB, ..LINE },
+    ),
     ("40, then 200 ms, 1 %", Line { way: |now| if now > 30_000 { 100 } else { 20 }, loss: (0.01, 0.01), ..LINE }),
     ("game, 20 ms", Line { way: |_| 10, ..GAME }),
     ("game, 20, then 80 ms", Line { way: |now| if now > 10_000 { 40 } else { 10 }, ..GAME }),
@@ -244,16 +313,34 @@ const LINES: &[(&str, Line)] = &[
     ("game, 20, then 3000 ms", Line { way: |now| if now > 10_000 { 1500 } else { 10 }, ..GAME }),
     ("game, 20, then 80 ms, 1 %", Line { way: |now| if now > 10_000 { 40 } else { 10 }, loss: (0.01, 0.01), ..GAME }),
     ("game, 20 ms, the server stops for 2 s", Line { way: |_| 10, stop: (10_000, 12_000), ..GAME }),
-    ("game, 20 ms, 2 s, then 300 ms", Line { way: |now| if now > 10_000 { 150 } else { 10 }, stop: (10_000, 12_000), ..GAME }),
-    ("game, 20 ms, nothing for 0.5 s, then 400 ms", Line { way: |now| if now > 10_000 { 200 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
-    ("game, 20 ms, nothing for 0.5 s, then 600 ms", Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
-    ("game, 20 ms, nothing for 0.5 s, then 1000 ms", Line { way: |now| if now > 10_000 { 500 } else { 10 }, gap: (10_000, 10_500), ..GAME }),
-    ("game, 20 ms, nothing for 3 s, then 600 ms", Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 13_000), ..GAME }),
+    (
+        "game, 20 ms, 2 s, then 300 ms",
+        Line { way: |now| if now > 10_000 { 150 } else { 10 }, stop: (10_000, 12_000), ..GAME },
+    ),
+    (
+        "game, 20 ms, nothing for 0.5 s, then 400 ms",
+        Line { way: |now| if now > 10_000 { 200 } else { 10 }, gap: (10_000, 10_500), ..GAME },
+    ),
+    (
+        "game, 20 ms, nothing for 0.5 s, then 600 ms",
+        Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 10_500), ..GAME },
+    ),
+    (
+        "game, 20 ms, nothing for 0.5 s, then 1000 ms",
+        Line { way: |now| if now > 10_000 { 500 } else { 10 }, gap: (10_000, 10_500), ..GAME },
+    ),
+    (
+        "game, 20 ms, nothing for 3 s, then 600 ms",
+        Line { way: |now| if now > 10_000 { 300 } else { 10 }, gap: (10_000, 13_000), ..GAME },
+    ),
     ("two players", Line { players: 2, ..LINE }),
     ("two players, 1 %", Line { players: 2, loss: (0.01, 0.01), ..LINE }),
     ("two players, 500 KB/s, buffer 512 KB", Line { rate: |_| 500.0 * KB, players: 2, buffer: 512.0 * KB, ..LINE }),
     ("with a download, 60 ms", Line { rate: |_| 1000.0 * KB, way: |_| 30, buffer: 64.0 * KB, download: true, ..LINE }),
-    ("with a download, 60 ms, buffer 512 KB", Line { rate: |_| 1000.0 * KB, way: |_| 30, buffer: 512.0 * KB, download: true, ..LINE }),
+    (
+        "with a download, 60 ms, buffer 512 KB",
+        Line { rate: |_| 1000.0 * KB, way: |_| 30, buffer: 512.0 * KB, download: true, ..LINE },
+    ),
     ("good: 10 MB/s, 20 ms", Line { rate: |_| 10_000.0 * KB, way: |_| 10, buffer: 512.0 * KB, ..LINE }),
     ("good: 10 MB/s, 80 ms", Line { rate: |_| 10_000.0 * KB, way: |_| 40, buffer: 512.0 * KB, ..LINE }),
 ];
@@ -261,7 +348,8 @@ const LINES: &[(&str, Line)] = &[
 /// Runs these lines, all at the same time
 fn outcomes(names: &[&str], seconds: i64) -> Vec<(&'static str, Outcome)> {
     let lines = names.iter().map(|wanted| LINES.iter().find(|(name, _)| name == wanted).expect("the name of a line"));
-    let threads: Vec<_> = lines.map(|&(name, line)| (name, std::thread::spawn(move || run(line, seconds, 1)))).collect();
+    let threads: Vec<_> =
+        lines.map(|&(name, line)| (name, std::thread::spawn(move || run(line, seconds, 1)))).collect();
     threads.into_iter().map(|(name, thread)| (name, thread.join().unwrap())).collect()
 }
 
@@ -279,7 +367,10 @@ fn a_game_goes_on_when_its_round_trip_gets_longer() {
         ("game, 20 ms, 2 s, then 300 ms", 27.0),
     ];
     for ((name, outcome), (_, least)) in outcomes(&least.map(|line| line.0), 40).into_iter().zip(least) {
-        assert!(outcome.speeds[0] > least && outcome.longest_pause < 4.0 && outcome.ended.is_empty(), "{name}: {outcome:?}");
+        assert!(
+            outcome.speeds[0] > least && outcome.longest_pause < 4.0 && outcome.ended.is_empty(),
+            "{name}: {outcome:?}"
+        );
     }
 }
 
@@ -294,7 +385,10 @@ fn a_game_goes_on_after_a_gap_and_with_a_longer_round_trip() {
         ("game, 20 ms, nothing for 3 s, then 600 ms", 12.0),
     ];
     for ((name, outcome), (_, least)) in outcomes(&least.map(|line| line.0), 40).into_iter().zip(least) {
-        assert!(outcome.speeds[0] > least && outcome.longest_pause < 5.0 && outcome.ended.is_empty(), "{name}: {outcome:?}");
+        assert!(
+            outcome.speeds[0] > least && outcome.longest_pause < 5.0 && outcome.ended.is_empty(),
+            "{name}: {outcome:?}"
+        );
     }
 }
 
@@ -313,7 +407,10 @@ fn no_line_stands_still_however_long_it_takes() {
         "5 MB/s, then 20 KB/s, buffer 33 KB",
     ];
     for (name, outcome) in outcomes(&lines, 40) {
-        assert!(outcome.speeds[0] > 10.0 && outcome.longest_pause < 15.0 && outcome.ended.is_empty(), "{name}: {outcome:?}");
+        assert!(
+            outcome.speeds[0] > 10.0 && outcome.longest_pause < 15.0 && outcome.ended.is_empty(),
+            "{name}: {outcome:?}"
+        );
     }
 }
 
@@ -338,8 +435,16 @@ fn how_fast_all_lines_are() {
                     mean(&|outcome| outcome.waited.0),
                     mean(&|outcome| outcome.waited.1),
                     outcomes.iter().map(|outcome| outcome.longest_pause).fold(0.0, f64::max),
-                    if line.download { format!(", the download {:.0} KB/s", mean(&|outcome| outcome.download)) } else { String::new() },
-                    if ended > 0 { format!(", {ended} ENDED {:?}", outcomes.iter().flat_map(|outcome| &outcome.ended).next()) } else { String::new() },
+                    if line.download {
+                        format!(", the download {:.0} KB/s", mean(&|outcome| outcome.download))
+                    } else {
+                        String::new()
+                    },
+                    if ended > 0 {
+                        format!(", {ended} ENDED {:?}", outcomes.iter().flat_map(|outcome| &outcome.ended).next())
+                    } else {
+                        String::new()
+                    },
                 )
             })
         })
@@ -416,7 +521,9 @@ fn a_full_buffer_gets_empty_again() {
 #[ignore = "prints a table"]
 fn how_a_full_buffer_gets_empty_again() {
     let cases = [6400, 1600, 400].into_iter().flat_map(|buffer| [5000, 8000, 12_000].map(|rate| (buffer, rate)));
-    let threads: Vec<_> = cases.map(|(buffer, rate)| (buffer, rate, std::thread::spawn(move || after_a_stop(100, buffer, rate)))).collect();
+    let threads: Vec<_> = cases
+        .map(|(buffer, rate)| (buffer, rate, std::thread::spawn(move || after_a_stop(100, buffer, rate))))
+        .collect();
     for (buffer, rate, thread) in threads {
         println!("room for {buffer:5}, {rate:6} per second: {:4.0?} %", thread.join().unwrap());
     }

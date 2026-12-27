@@ -10,11 +10,11 @@
 
 use std::borrow::Cow;
 
-use serde::Deserialize;
 use base64::alphabet;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
+use serde::Deserialize;
 
 /// Takes images with and without padding, as `Base64.getDecoder()` does in Java.
 const IMAGE_BASE64: GeneralPurpose = GeneralPurpose::new(
@@ -399,7 +399,8 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
     }
 
     // Decode payload (second part)
-    let payload_bytes = URL_SAFE_NO_PAD.decode(parts[1])
+    let payload_bytes = URL_SAFE_NO_PAD
+        .decode(parts[1])
         .map_err(|e| ClientDataError::InvalidJwt(format!("Base64 decode failed: {e}")))?;
 
     let payload_str = String::from_utf8(payload_bytes)
@@ -423,7 +424,8 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         geometry_data: decode_text(payload.skin_geometry_data),
         geometry_data_engine_version: payload.skin_geometry_data_engine_version.unwrap_or_default(),
         animation_data: payload.skin_animation_data.unwrap_or_default(),
-        animations: payload.animation_image_data
+        animations: payload
+            .animation_image_data
             .unwrap_or_default()
             .into_iter()
             .map(|a| SkinAnimation {
@@ -440,7 +442,8 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         cape_on_classic_skin: payload.cape_on_classic_skin,
         skin_color: payload.skin_color.unwrap_or_default(),
         arm_size: payload.arm_size.unwrap_or_default(),
-        persona_pieces: payload.persona_pieces
+        persona_pieces: payload
+            .persona_pieces
             .unwrap_or_default()
             .into_iter()
             .map(|p| PersonaPiece {
@@ -451,7 +454,8 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
                 product_id: p.product_id.unwrap_or_default(),
             })
             .collect(),
-        piece_tint_colors: payload.piece_tint_colors
+        piece_tint_colors: payload
+            .piece_tint_colors
             .unwrap_or_default()
             .into_iter()
             .map(|t| PieceTintColor {
@@ -468,7 +472,10 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         device_model: payload.device_model.unwrap_or_default(),
         device_id: payload.device_id.unwrap_or_default(),
         game_version: payload.game_version.unwrap_or_default(),
-        language_code: payload.language_code.filter(|code| is_language_code(code)).unwrap_or_else(|| "en_US".to_owned()),
+        language_code: payload
+            .language_code
+            .filter(|code| is_language_code(code))
+            .unwrap_or_else(|| "en_US".to_owned()),
         current_input_mode: InputMode::from_i32(payload.current_input_mode),
         default_input_mode: InputMode::from_i32(payload.default_input_mode),
         ui_profile: UIProfile::from_i32(payload.ui_profile),
@@ -493,13 +500,13 @@ fn is_language_code(code: &str) -> bool {
 
 /// Decode base64 skin data
 fn decode_skin_data(data: Option<LargeText>) -> Vec<u8> {
-    data.and_then(|text| IMAGE_BASE64.decode(&*text.0).ok())
-        .unwrap_or_default()
+    data.and_then(|text| IMAGE_BASE64.decode(&*text.0).ok()).unwrap_or_default()
 }
 
 /// The geometry is base64 as well, but text
 fn decode_text(data: Option<LargeText>) -> String {
-    String::from_utf8(decode_skin_data(data)).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+    String::from_utf8(decode_skin_data(data))
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
 /// Client data parsing errors
@@ -522,7 +529,10 @@ mod tests {
         let read = |json| serde_json::from_str::<ClientDataPayload>(json).unwrap().skin_data.unwrap().0;
         assert!(matches!(read(r#"{"SkinData":"AB+/"}"#), Cow::Borrowed("AB+/")));
         assert!(matches!(read(r#"{"SkinData":"AB+\/"}"#), Cow::Owned(text) if text == "AB+/"));
-        assert_eq!(parse_client_data(&jwt(r#"{"SkinData":"AB+\/","CapeData":null}"#)).unwrap().skin.skin_data, [0, 31, 191]);
+        assert_eq!(
+            parse_client_data(&jwt(r#"{"SkinData":"AB+\/","CapeData":null}"#)).unwrap().skin.skin_data,
+            [0, 31, 191]
+        );
     }
 
     #[test]
@@ -546,7 +556,8 @@ mod tests {
 
     #[test]
     fn only_the_name_of_a_language_is_one() {
-        let language = |code: &str| parse_client_data(&jwt(&format!(r#"{{"LanguageCode":"{code}"}}"#))).unwrap().language_code;
+        let language =
+            |code: &str| parse_client_data(&jwt(&format!(r#"{{"LanguageCode":"{code}"}}"#))).unwrap().language_code;
         for code in ["de_DE", "nb_NO", "fil_PHL"] {
             assert_eq!(language(code), code);
         }

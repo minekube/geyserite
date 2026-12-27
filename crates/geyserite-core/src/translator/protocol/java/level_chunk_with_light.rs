@@ -12,12 +12,12 @@ use geyserite_protocol_java::data::level::BlockEntityInfo;
 use geyserite_protocol_java::packets::ClientboundLevelChunkWithLightPacket;
 
 use crate::level::block::java_block::JavaBlock;
-use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::refresh_item_frame;
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, PackedChunk, BLOCK_STORAGE_SIZE};
-use crate::registry::BlockMappings;
 use crate::registry::java::JavaRegistries;
+use crate::registry::BlockMappings;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
@@ -99,22 +99,17 @@ fn translate_chunk(
     // Sections outside the bounds accepted by the Bedrock client are left out
     let mut sections: Vec<Option<GeyserChunkSection>> = Vec::new();
     sections.resize_with(bedrock_size, || None);
-    let mut block_entities =
-        BlockEntities { mappings, chunk: (packet.x << 4, packet.z << 4), data: BytesMut::new() };
+    let mut block_entities = BlockEntities { mappings, chunk: (packet.x << 4, packet.z << 4), data: BytesMut::new() };
 
     let chunk_data = Bytes::from(packet.chunk_data);
     let mut data = chunk_data.clone();
     for index in 0..chunk_size {
-        let java_section =
-            ChunkSection::read(&mut data, JavaBlock::total_states(), biome_registry_size)?;
+        let java_section = ChunkSection::read(&mut data, JavaBlock::total_states(), biome_registry_size)?;
         let section_y = index as i32 + y_offset;
-        let section = usize::try_from(section_y - bedrock_y_offset)
-            .ok()
-            .and_then(|index| sections.get_mut(index));
+        let section = usize::try_from(section_y - bedrock_y_offset).ok().and_then(|index| sections.get_mut(index));
         // No need to encode an empty section...
         if let Some(section) = section.filter(|_| !java_section.is_block_count_empty()) {
-            let storages =
-                translate_blocks(mappings, java_section.block_data(), section_y, &mut block_entities);
+            let storages = translate_blocks(mappings, java_section.block_data(), section_y, &mut block_entities);
             *section = Some(GeyserChunkSection::with_storage(storages, section_y as u8));
         }
         let (blocks, biomes) = java_section.into_data();
@@ -126,9 +121,9 @@ fn translate_chunk(
         for block_entity in &packet.block_entities {
             let y = i32::from(block_entity.y);
             let java_section = usize::try_from((y >> 4) - y_offset).ok();
-            let state = java_section.and_then(|index| java_blocks.get(index)).map_or(0, |blocks| {
-                blocks.get(block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into())
-            });
+            let state = java_section
+                .and_then(|index| java_blocks.get(index))
+                .map_or(0, |blocks| blocks.get(block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into()));
             let state = BlockState::from_java_id(state);
             let Some(custom_block) = block_entities.add_java(session, block_entity, state) else {
                 continue;
@@ -155,8 +150,7 @@ fn translate_chunk(
             Some(section) => section.write_to_network(&mut output),
             None => {
                 let section_y = index as i32 + bedrock_y_offset;
-                GeyserChunkSection::with_storage(Vec::new(), section_y as u8)
-                    .write_to_network(&mut output);
+                GeyserChunkSection::with_storage(Vec::new(), section_y as u8).write_to_network(&mut output);
             }
         }
     }
@@ -176,8 +170,7 @@ fn translate_chunk(
             Ok(index) => match java_biomes.get(index) {
                 Some(biomes) => {
                     let same = last.take().filter(|(last, _)| *last == biomes);
-                    let (_, bedrock) =
-                        last.insert(same.unwrap_or_else(|| (biomes, translator.to_bedrock(biomes))));
+                    let (_, bedrock) = last.insert(same.unwrap_or_else(|| (biomes, translator.to_bedrock(biomes))));
                     bedrock.write_to_network(&mut output);
                 }
                 // Above the height of the Java world
@@ -243,15 +236,13 @@ fn translate_blocks(
 
     let bits = (usize::BITS - java_palette.len().leading_zeros()) as u8;
     let version = BitArrayVersion::for_bits_ceil(bits).unwrap_or(BitArrayVersion::V16);
-    let data = version
-        .create_array_from(BLOCK_STORAGE_SIZE, |xzy| palette_id(ids[index_xzy_to_yzx(xzy)]) as u32);
+    let data = version.create_array_from(BLOCK_STORAGE_SIZE, |xzy| palette_id(ids[index_xzy_to_yzx(xzy)]) as u32);
     let mut layers = vec![BlockStorage::from_parts(data, bedrock_palette)];
 
     let waterlogged: Vec<bool> = java_palette.iter().map(|id| is_waterlogged(*id)).collect();
     if waterlogged.contains(&true) {
-        let data = BitArrayVersion::V1.create_array_from(BLOCK_STORAGE_SIZE, |xzy| {
-            waterlogged[palette_id(ids[index_xzy_to_yzx(xzy)])].into()
-        });
+        let data = BitArrayVersion::V1
+            .create_array_from(BLOCK_STORAGE_SIZE, |xzy| waterlogged[palette_id(ids[index_xzy_to_yzx(xzy)])].into());
         // Air - see BlockStorage's constructor for more information
         layers.push(BlockStorage::from_parts(data, vec![air, water]));
     }
@@ -326,12 +317,7 @@ impl BlockEntities<'_> {
     }
 
     /// Returns the Bedrock block of a head that the server owner has made a block of its own
-    fn add_java(
-        &mut self,
-        session: &GeyserSession,
-        block_entity: &BlockEntityInfo,
-        state: BlockState,
-    ) -> Option<u32> {
+    fn add_java(&mut self, session: &GeyserSession, block_entity: &BlockEntityInfo, state: BlockState) -> Option<u32> {
         // As an example: ViaVersion will send -1 if it cannot find the block entity type
         // Vanilla Minecraft gracefully handles this
         let java_type = block_entity.block_entity_type?;
@@ -360,11 +346,11 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use crate::util::chunk::index_yzx_to_xzy;
     use crate::level::block::java_block::state;
     use crate::session::cache::custom_biome_cache::tests::custom_biomes;
     use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
     use crate::skin::web::testing::textures_property;
+    use crate::util::chunk::index_yzx_to_xzy;
     use geyserite_protocol_java::data::chunk::BitStorage;
     use geyserite_protocol_java::packet::write_varint;
 
@@ -390,9 +376,7 @@ mod tests {
     /// A chunk with a section at y 64 and nothing else
     fn chunk(section_4: Vec<u8>, block_entities: Vec<BlockEntityInfo>) -> ClientboundLevelChunkWithLightPacket {
         let air = [0, 0, 0, 0, 0, 0, 0, 0];
-        let chunk_data = (-4..20)
-            .flat_map(|y| if y == 4 { section_4.clone() } else { air.to_vec() })
-            .collect();
+        let chunk_data = (-4..20).flat_map(|y| if y == 4 { section_4.clone() } else { air.to_vec() }).collect();
         ClientboundLevelChunkWithLightPacket {
             x: 2,
             z: -3,
@@ -480,13 +464,7 @@ mod tests {
     async fn block_entities_need_the_right_block() {
         let session = GeyserSession::for_test().await;
         let chest = state("chest", &[]).java_id();
-        let entity = |x| BlockEntityInfo {
-            x,
-            z: 0,
-            y: 64,
-            block_entity_type: Some(BlockEntityType::Chest),
-            nbt: None,
-        };
+        let entity = |x| BlockEntityInfo { x, z: 0, y: 64, block_entity_type: Some(BlockEntityType::Chest), nbt: None };
         let packet = chunk(section(&[0, chest], &[((1, 0, 0), 1)]), vec![entity(1), entity(2)]);
 
         let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
@@ -509,7 +487,9 @@ mod tests {
         let text = geyserite_protocol_java::data::NbtComponentSerializer::json_component_to_tag(&text);
         let mut nbt = HashMap::from([("CustomName".to_string(), text)]);
         // Without these the server hides what is in the block
-        nbt.extend(["auto", "powered", "conditionMet", "TrackOutput"].map(|key| (key.to_string(), nbtx::Value::Byte(0))));
+        nbt.extend(
+            ["auto", "powered", "conditionMet", "TrackOutput"].map(|key| (key.to_string(), nbtx::Value::Byte(0))),
+        );
         let nbt = nbtx::Value::Compound(nbt);
         let entity = |x, z| BlockEntityInfo {
             x,
@@ -595,8 +575,7 @@ mod tests {
     /// The tags of a section at y 80, in a chunk that starts at 160, 64
     fn bedrock_only_tags(blocks: &DataPalette) -> Vec<Compound> {
         let mappings = BlockMappings::default();
-        let mut block_entities =
-            BlockEntities { mappings: &mappings, chunk: (160, 64), data: BytesMut::new() };
+        let mut block_entities = BlockEntities { mappings: &mappings, chunk: (160, 64), data: BytesMut::new() };
         translate_blocks(&mappings, blocks, 5, &mut block_entities);
         tags(&block_entities.data)
     }
@@ -629,14 +608,12 @@ mod tests {
     #[test]
     fn blocks_keep_their_position() {
         let mappings = BlockMappings::default();
-        let mut block_entities =
-            BlockEntities { mappings: &mappings, chunk: (0, 0), data: BytesMut::new() };
+        let mut block_entities = BlockEntities { mappings: &mappings, chunk: (0, 0), data: BytesMut::new() };
         let mut blocks = DataPalette::create_for_block_state(0, JavaBlock::total_states());
         blocks.set(1, 3, 2, 1);
         let layers = translate_blocks(&mappings, &blocks, 0, &mut block_entities);
         assert_eq!(layers.len(), 1);
-        let set: Vec<_> =
-            (0..BLOCK_STORAGE_SIZE).filter(|xzy| layers[0].bit_array().get(*xzy) != 0).collect();
+        let set: Vec<_> = (0..BLOCK_STORAGE_SIZE).filter(|xzy| layers[0].bit_array().get(*xzy) != 0).collect();
         assert_eq!(set, [(1 << 8) | (2 << 4) | 3]);
     }
 
@@ -696,8 +673,7 @@ mod tests {
                     };
                     blocks.set(yzx & 0xF, yzx >> 8, (yzx >> 4) & 0xF, java_id);
                 }
-                let mut block_entities =
-                    BlockEntities { mappings: &mappings, chunk: (0, 0), data: BytesMut::new() };
+                let mut block_entities = BlockEntities { mappings: &mappings, chunk: (0, 0), data: BytesMut::new() };
                 let written = |layers: Vec<BlockStorage>| {
                     let mut data = BytesMut::new();
                     GeyserChunkSection::with_storage(layers, 0).write_to_network(&mut data);

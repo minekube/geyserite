@@ -4,8 +4,7 @@ use crate::config::{CaptureConfig, CaptureMode};
 use crate::error::{CaptureError, CaptureResult};
 use crate::security::scan_for_secrets;
 use crate::timeline::{
-    ClientInfo, Direction, PacketData, PacketEntry, PayloadClassification, Protocol,
-    TRACE_V2_SCHEMA, TRACE_V2_VERSION,
+    ClientInfo, Direction, PacketData, PacketEntry, PayloadClassification, Protocol, TRACE_V2_SCHEMA, TRACE_V2_VERSION,
 };
 use crate::writer::PacketWriter;
 use chrono::Utc;
@@ -46,11 +45,7 @@ pub struct PacketRecorder {
 
 impl PacketRecorder {
     /// Create a new packet recorder
-    pub fn new(
-        session_id: String,
-        client_info: ClientInfo,
-        config: CaptureConfig,
-    ) -> CaptureResult<Arc<Self>> {
+    pub fn new(session_id: String, client_info: ClientInfo, config: CaptureConfig) -> CaptureResult<Arc<Self>> {
         if !config.enabled {
             return Err(CaptureError::Disabled);
         }
@@ -65,18 +60,14 @@ impl PacketRecorder {
             ));
         }
         if client_info.protocol_version <= 0 {
-            return Err(CaptureError::InvalidConfig(
-                "bedrock protocol version must be greater than zero".to_owned(),
-            ));
+            return Err(CaptureError::InvalidConfig("bedrock protocol version must be greater than zero".to_owned()));
         }
         if !safe_session_id(&session_id) {
             return Err(CaptureError::InvalidConfig(
                 "session_id must be 1-64 ASCII letters, digits, underscores, or hyphens".to_owned(),
             ));
         }
-        scan_for_secrets(&session_id).map_err(|kind| CaptureError::SecretDetected {
-            kind: kind.as_str(),
-        })?;
+        scan_for_secrets(&session_id).map_err(|kind| CaptureError::SecretDetected { kind: kind.as_str() })?;
 
         // Generate a collision-resistant file name without copying the caller's
         // session identifier into a filesystem artifact.
@@ -101,75 +92,23 @@ impl PacketRecorder {
     }
 
     /// Record a Bedrock packet from client to proxy
-    pub fn record_bedrock_ingress(
-        &self,
-        packet_id: u32,
-        packet_name: &str,
-        session_state: &str,
-        data: &[u8],
-    ) {
-        self.record_packet(
-            Direction::ClientToProxy,
-            Protocol::Bedrock,
-            packet_id,
-            packet_name,
-            session_state,
-            data,
-        );
+    pub fn record_bedrock_ingress(&self, packet_id: u32, packet_name: &str, session_state: &str, data: &[u8]) {
+        self.record_packet(Direction::ClientToProxy, Protocol::Bedrock, packet_id, packet_name, session_state, data);
     }
 
     /// Record a Bedrock packet from proxy to client
-    pub fn record_bedrock_egress(
-        &self,
-        packet_id: u32,
-        packet_name: &str,
-        session_state: &str,
-        data: &[u8],
-    ) {
-        self.record_packet(
-            Direction::ProxyToClient,
-            Protocol::Bedrock,
-            packet_id,
-            packet_name,
-            session_state,
-            data,
-        );
+    pub fn record_bedrock_egress(&self, packet_id: u32, packet_name: &str, session_state: &str, data: &[u8]) {
+        self.record_packet(Direction::ProxyToClient, Protocol::Bedrock, packet_id, packet_name, session_state, data);
     }
 
     /// Record a Java packet from server to proxy
-    pub fn record_java_ingress(
-        &self,
-        packet_id: u32,
-        packet_name: &str,
-        session_state: &str,
-        data: &[u8],
-    ) {
-        self.record_packet(
-            Direction::ServerToProxy,
-            Protocol::Java,
-            packet_id,
-            packet_name,
-            session_state,
-            data,
-        );
+    pub fn record_java_ingress(&self, packet_id: u32, packet_name: &str, session_state: &str, data: &[u8]) {
+        self.record_packet(Direction::ServerToProxy, Protocol::Java, packet_id, packet_name, session_state, data);
     }
 
     /// Record a Java packet from proxy to server
-    pub fn record_java_egress(
-        &self,
-        packet_id: u32,
-        packet_name: &str,
-        session_state: &str,
-        data: &[u8],
-    ) {
-        self.record_packet(
-            Direction::ProxyToServer,
-            Protocol::Java,
-            packet_id,
-            packet_name,
-            session_state,
-            data,
-        );
+    pub fn record_java_egress(&self, packet_id: u32, packet_name: &str, session_state: &str, data: &[u8]) {
+        self.record_packet(Direction::ProxyToServer, Protocol::Java, packet_id, packet_name, session_state, data);
     }
 
     /// Record a packet (internal implementation)
@@ -260,17 +199,12 @@ impl PacketRecorder {
 fn safe_session_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+        && value.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
 }
 
 impl Drop for PacketRecorder {
     fn drop(&mut self) {
-        tracing::debug!(
-            "Packet recorder closing ({} packets recorded)",
-            self.packet_count()
-        );
+        tracing::debug!("Packet recorder closing ({} packets recorded)", self.packet_count());
     }
 }
 
@@ -287,10 +221,7 @@ mod tests {
         // may survive in the trace-v2 JSONL.
         let output_dir = std::env::temp_dir().join(format!(
             "geyserite-recorder-sink-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ));
         let config = CaptureConfig {
             enabled: true,
@@ -329,11 +260,8 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let contents = contents.expect("production async sink must flush two JSONL records");
-        let entries: Vec<serde_json::Value> = contents
-            .lines()
-            .map(serde_json::from_str)
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let entries: Vec<serde_json::Value> =
+            contents.lines().map(serde_json::from_str).collect::<Result<_, _>>().unwrap();
         assert_eq!(entries.len(), 2, "each egress capture appears exactly once");
         assert_eq!(entries[0]["schema"], TRACE_V2_SCHEMA);
         assert_eq!(entries[0]["v"], TRACE_V2_VERSION);
@@ -352,10 +280,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
 
         drop(recorder);
@@ -366,10 +291,7 @@ mod tests {
     async fn one_rejection_latches_the_recorder_and_invalidates_flush() {
         let output_dir = std::env::temp_dir().join(format!(
             "geyserite-recorder-latch-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ));
         let recorder = PacketRecorder::new(
             "safe-session".to_owned(),
@@ -393,10 +315,7 @@ mod tests {
         recorder.record_bedrock_ingress(2, "Login", "Login", b"y");
         assert_eq!(recorder.rejected_count(), 1);
         assert_eq!(recorder.packet_count(), 0);
-        assert!(matches!(
-            recorder.flush(),
-            Err(CaptureError::UnsafeMetadata)
-        ));
+        assert!(matches!(recorder.flush(), Err(CaptureError::UnsafeMetadata)));
 
         drop(recorder);
         let _ = std::fs::remove_dir_all(output_dir);
@@ -406,10 +325,7 @@ mod tests {
     fn unsafe_modes_and_session_ids_fail_before_a_writer_is_created() {
         let root = std::env::temp_dir().join(format!(
             "geyserite-recorder-policy-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ));
         let client = ClientInfo {
             username: Some("must-not-persist".to_owned()),
@@ -420,34 +336,21 @@ mod tests {
         };
 
         for mode in [CaptureMode::Raw, CaptureMode::Full] {
-            let config = CaptureConfig {
-                enabled: true,
-                mode,
-                output_dir: root.clone(),
-                ..Default::default()
-            };
+            let config = CaptureConfig { enabled: true, mode, output_dir: root.clone(), ..Default::default() };
             assert!(matches!(
                 PacketRecorder::new("safe-session".to_owned(), client.clone(), config),
                 Err(CaptureError::InvalidConfig(_))
             ));
         }
 
-        let config = CaptureConfig {
-            enabled: true,
-            mode: CaptureMode::Summary,
-            output_dir: root.clone(),
-            ..Default::default()
-        };
+        let config =
+            CaptureConfig { enabled: true, mode: CaptureMode::Summary, output_dir: root.clone(), ..Default::default() };
         assert!(matches!(
             PacketRecorder::new("../escape".to_owned(), client, config),
             Err(CaptureError::InvalidConfig(_))
         ));
-        let config = CaptureConfig {
-            enabled: true,
-            mode: CaptureMode::Summary,
-            output_dir: root.clone(),
-            ..Default::default()
-        };
+        let config =
+            CaptureConfig { enabled: true, mode: CaptureMode::Summary, output_dir: root.clone(), ..Default::default() };
         assert!(matches!(
             PacketRecorder::new(
                 "2535000000000001".to_owned(),
@@ -460,13 +363,8 @@ mod tests {
                 },
                 config
             ),
-            Err(CaptureError::SecretDetected {
-                kind: "long-numeric-identifier"
-            })
+            Err(CaptureError::SecretDetected { kind: "long-numeric-identifier" })
         ));
-        assert!(
-            !root.exists(),
-            "policy rejection must happen before disk I/O"
-        );
+        assert!(!root.exists(), "policy rejection must happen before disk I/O");
     }
 }

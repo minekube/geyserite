@@ -124,12 +124,7 @@ impl Scoreboard {
         let Some(objective) = self.objectives.get_mut(name) else { return };
         let handle = SlotHandle::new(self.ids.next_display(), position);
         objective.add_display_slot(handle.clone());
-        let mut context = SlotContext {
-            session,
-            objective,
-            ids: &mut self.ids,
-            player_to_team: &self.player_to_team,
-        };
+        let mut context = SlotContext { session, objective, ids: &mut self.ids, player_to_team: &self.player_to_team };
         let slot = DisplaySlot::new(handle, name, &mut context);
         self.objective_slots.insert(position, slot);
     }
@@ -288,12 +283,7 @@ impl Scoreboard {
     ) {
         let Some(slot) = self.objective_slots.get_mut(&position) else { return };
         let Some(objective) = self.objectives.get(slot.objective()) else { return };
-        let mut context = SlotContext {
-            session,
-            objective,
-            ids: &mut self.ids,
-            player_to_team: &self.player_to_team,
-        };
+        let mut context = SlotContext { session, objective, ids: &mut self.ids, player_to_team: &self.player_to_team };
         slot.render(&mut context, added, removed);
     }
 
@@ -311,12 +301,8 @@ impl Scoreboard {
     fn for_slots(&mut self, session: &GeyserSession, action: impl Fn(&mut DisplaySlot, &mut SlotContext)) {
         for slot in self.objective_slots.values_mut() {
             let Some(objective) = self.objectives.get(slot.objective()) else { continue };
-            let mut context = SlotContext {
-                session,
-                objective,
-                ids: &mut self.ids,
-                player_to_team: &self.player_to_team,
-            };
+            let mut context =
+                SlotContext { session, objective, ids: &mut self.ids, player_to_team: &self.player_to_team };
             action(slot, &mut context);
         }
     }

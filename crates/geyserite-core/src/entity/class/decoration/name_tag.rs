@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
 use super::super::{Cx, Field, Rotation};
-use crate::entity::{EntityDefinition, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS, JavaEntityType};
+use crate::entity::{EntityDefinition, JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::util::nbt_map::Compound;
 
 #[derive(Default)]

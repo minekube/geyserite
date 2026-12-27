@@ -34,7 +34,8 @@ impl Form {
 
     /// Waits for a form with a title.
     pub async fn shown(client: &Client, since: Moment, title: &str) -> Result<Self> {
-        let is_it = |it: &ModalFormRequestPacket| Self::new(it.form_id, &it.form_data).is_ok_and(|it| it.title() == title);
+        let is_it =
+            |it: &ModalFormRequestPacket| Self::new(it.form_id, &it.form_data).is_ok_and(|it| it.title() == title);
         let packet = client.packet(since, &format!("the form \"{title}\" is shown"), is_it).await?;
         Self::new(packet.form_id, &packet.form_data)
     }
@@ -80,7 +81,8 @@ impl Form {
     /// Presses a button and returns the form that follows.
     async fn press(&self, client: &Client, button: &str, title: &str) -> Result<Self> {
         let index = self.buttons().iter().position(|it| *it == button);
-        let index = index.with_context(|| format!("\"{}\" has no button {button}, but {:?}", self.title(), self.buttons()))?;
+        let index =
+            index.with_context(|| format!("\"{}\" has no button {button}, but {:?}", self.title(), self.buttons()))?;
         let since = client.now();
         self.answer(client, &index.to_string()).await?;
         Self::shown(client, since, title).await
@@ -154,7 +156,11 @@ pub async fn advancements(live: &Live) -> Result<()> {
     ensure!(next.contains("Earned: No"), "they have the next one already: {}", next.text());
     let category = next.press(&steve, "Back", "Minecraft").await?;
     let earned = category.press(&steve, "Stone Age", "Stone Age").await?;
-    ensure!(earned.contains("Mine Stone with your new Pickaxe") && earned.contains("Earned: Yes"), "it says: {}", earned.text());
+    ensure!(
+        earned.contains("Mine Stone with your new Pickaxe") && earned.contains("Earned: Yes"),
+        "it says: {}",
+        earned.text()
+    );
     let category = earned.press(&steve, "Back", "Minecraft").await?;
     let categories = category.press(&steve, "Back", "Advancements").await?;
     categories.close(&steve).await?;
@@ -168,17 +174,30 @@ pub async fn settings(live: &Live) -> Result<()> {
     let since = steve.now();
     steve.run("/geyser settings").await?;
     let form = Form::shown(&steve, since, "Settings").await?;
-    ensure!(form.defaults() == [Value::Null, true.into(), 0.into(), true.into()], "the settings are {:?}", form.defaults());
+    ensure!(
+        form.defaults() == [Value::Null, true.into(), 0.into(), true.into()],
+        "the settings are {:?}",
+        form.defaults()
+    );
     let since = steve.now();
     form.answer(&steve, "[null,false,2,false]").await?;
     shows_coordinates(&steve, since, false).await?;
 
     let (since, asked) = (steve.now(), Instant::now());
     steve.send(&ServerSettingsRequestPacket).await?;
-    let page = steve.packet::<ServerSettingsResponsePacket>(since, "they get the settings of the server", |_| true).await?;
-    ensure!(asked.elapsed() >= Duration::from_secs(1), "the client ignores settings that come after {:?}", asked.elapsed());
+    let page =
+        steve.packet::<ServerSettingsResponsePacket>(since, "they get the settings of the server", |_| true).await?;
+    ensure!(
+        asked.elapsed() >= Duration::from_secs(1),
+        "the client ignores settings that come after {:?}",
+        asked.elapsed()
+    );
     let page = Form::new(page.form_id, &page.form_data)?;
-    ensure!(page.defaults() == [Value::Null, false.into(), 2.into(), false.into()], "they became {:?}", page.defaults());
+    ensure!(
+        page.defaults() == [Value::Null, false.into(), 2.into(), false.into()],
+        "they became {:?}",
+        page.defaults()
+    );
     let since = steve.now();
     page.answer(&steve, "[null,true,0,true]").await?;
     shows_coordinates(&steve, since, true).await?;
@@ -202,7 +221,8 @@ async fn shows_coordinates(client: &Client, since: Moment, shown: bool) -> Resul
     client
         .packet::<GameRulesChangedPacket>(since, &what, |it| {
             it.game_rules.iter().any(|rule| {
-                rule.name.eq_ignore_ascii_case("showcoordinates") && matches!(rule.value, GameRuleValue::Bool(it) if it == shown)
+                rule.name.eq_ignore_ascii_case("showcoordinates")
+                    && matches!(rule.value, GameRuleValue::Bool(it) if it == shown)
             })
         })
         .await?;

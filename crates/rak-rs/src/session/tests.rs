@@ -1,7 +1,7 @@
 use super::*;
+use crate::protocol::{MAXIMUM_MTU, MAXIMUM_RECEIVED_SPLIT_COUNT};
 use crate::ticks::{Ticks, TICK};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
-use crate::protocol::{MAXIMUM_MTU, MAXIMUM_RECEIVED_SPLIT_COUNT};
 
 const REMOTE: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 
@@ -86,7 +86,9 @@ fn sent_frames(datagram: &Bytes) -> Vec<Frame> {
 fn delivers_everything_once_and_in_order_whatever_gets_lost() {
     let mut pair = Pair::new();
     let messages: Vec<Vec<u8>> = (0..60u8)
-        .map(|index| (0..usize::from(index) * 1500 + 1).map(|at| if at == 0 { index | 0x20 } else { at as u8 }).collect())
+        .map(|index| {
+            (0..usize::from(index) * 1500 + 1).map(|at| if at == 0 { index | 0x20 } else { at as u8 }).collect()
+        })
         .collect();
     for message in &messages {
         pair.send(message.clone());
@@ -648,9 +650,14 @@ fn nothing_a_peer_sends_panics() {
             let mut bytes = match random.gen_range(0..3) {
                 0 => (0..random.gen_range(0..200)).map(|_| random.gen()).collect::<Vec<u8>>(),
                 1 => {
-                    let part = Part { count: random.gen_range(0..5), id: random.gen_range(0..3), index: random.gen_range(0..5) };
+                    let part = Part {
+                        count: random.gen_range(0..5),
+                        id: random.gen_range(0..3),
+                        index: random.gen_range(0..5),
+                    };
                     let content = (0..random.gen_range(0..20)).map(|_| random.gen_range(0..32)).collect();
-                    let frame = Frame { part: random.gen::<bool>().then_some(part), ..ordered(small, small / 2, content) };
+                    let frame =
+                        Frame { part: random.gen::<bool>().then_some(part), ..ordered(small, small / 2, content) };
                     datagram(small, vec![frame.clone(), frame]).to_vec()
                 }
                 _ => {
@@ -764,11 +771,15 @@ impl RoughNetwork {
     /// Sends a burst from both sides and waits until everything arrived. Returns how long the first message took.
     fn burst(&mut self, sizes: &[usize], patience: i64) -> Result<i64, String> {
         let began = self.now;
-        let messages: Vec<Bytes> = sizes.iter().enumerate().map(|(number, size)| {
-            let mut message = vec![0xfe; *size];
-            message[1..5].copy_from_slice(&(number as u32).to_be_bytes());
-            message.into()
-        }).collect();
+        let messages: Vec<Bytes> = sizes
+            .iter()
+            .enumerate()
+            .map(|(number, size)| {
+                let mut message = vec![0xfe; *size];
+                message[1..5].copy_from_slice(&(number as u32).to_be_bytes());
+                message.into()
+            })
+            .collect();
         for message in &messages {
             for session in &mut self.sessions {
                 session.send(self.now, message.clone(), Reliability::ReliableOrdered, Priority::Normal).unwrap();
@@ -786,7 +797,11 @@ impl RoughNetwork {
             let ended = self.sessions.each_ref().map(Session::closed);
             if ended != [None; 2] || self.now - began > patience {
                 let received = self.received.each_ref().map(Vec::len);
-                return Err(format!("{ended:?} after {} ms, {received:?} of {} arrived", self.now - began, messages.len()));
+                return Err(format!(
+                    "{ended:?} after {} ms, {received:?} of {} arrived",
+                    self.now - began,
+                    messages.len()
+                ));
             }
         }
         for received in &mut self.received {

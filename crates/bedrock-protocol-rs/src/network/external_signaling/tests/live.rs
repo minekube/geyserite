@@ -211,15 +211,13 @@ async fn a_recovered_start_keeps_what_an_old_acknowledgement_said() {
         let (announcer, path) = (server.announcer.clone(), home.path().join("provider-state.json"));
         let between = Arc::new(Mutex::new(None));
         let seen_between = between.clone();
-        provider.state().on_heartbeat = Some(Box::new(move |state| {
-            match state.heartbeats.len() - before {
-                1 => {
-                    announcer.move_away();
-                    state.retirements = None;
-                }
-                2 => *between.lock().unwrap() = serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).ok(),
-                _ => {}
+        provider.state().on_heartbeat = Some(Box::new(move |state| match state.heartbeats.len() - before {
+            1 => {
+                announcer.move_away();
+                state.retirements = None;
             }
+            2 => *between.lock().unwrap() = serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).ok(),
+            _ => {}
         }));
         assert_eq!(server.registered().await.unwrap().generation, 2);
         let between = seen_between.lock().unwrap().take().unwrap();

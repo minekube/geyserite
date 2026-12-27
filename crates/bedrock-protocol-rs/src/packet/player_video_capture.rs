@@ -4,14 +4,17 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/PlayerVideoCapturePacket.java
 
 use crate::types::{ProtocolResult, VarIntRead};
-use bytes::{BufMut, Bytes, BytesMut};
 use crate::wire::prelude::*;
+use bytes::{BufMut, Bytes, BytesMut};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum VideoCaptureAction {
     #[default]
     Stop,
-    Start { frame_rate: i32, file_prefix: String },
+    Start {
+        frame_rate: i32,
+        file_prefix: String,
+    },
     /// Every other id, like in Java
     Unknown,
 }

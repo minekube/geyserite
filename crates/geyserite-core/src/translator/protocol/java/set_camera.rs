@@ -37,10 +37,8 @@ impl PacketTranslator<ClientboundSetCameraPacket> for JavaSetCameraTranslator {
             return;
         }
 
-        let target: Option<Arc<dyn Entity>> = session
-            .entity_cache()
-            .read()
-            .get_entity_by_java_id(packet.camera_entity_id);
+        let target: Option<Arc<dyn Entity>> =
+            session.entity_cache().read().get_entity_by_java_id(packet.camera_entity_id);
 
         match target {
             Some(target) => EntitySpectateHelper::start(session, target),

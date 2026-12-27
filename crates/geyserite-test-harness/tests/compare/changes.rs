@@ -75,9 +75,18 @@ pub async fn frames(stage: &Stage<'_>) -> Result<()> {
         "execute as $ at @s run tp @s ~ ~1 ~",
         "{Item:{id:\"minecraft:apple\",count:1}}",
     ];
-    let facings = ["Facing:0b,Fixed:1b", "Facing:1b,Fixed:1b", "Facing:2b,Fixed:1b", "Facing:3b,Fixed:1b", "Facing:4b,Fixed:1b", "Facing:5b,Fixed:1b"];
-    let lives: Vec<Life> =
-        ["item_frame", "glow_item_frame"].iter().flat_map(|kind| facings.iter().map(|facing| (*kind, *facing, CHANGES))).collect();
+    let facings = [
+        "Facing:0b,Fixed:1b",
+        "Facing:1b,Fixed:1b",
+        "Facing:2b,Fixed:1b",
+        "Facing:3b,Fixed:1b",
+        "Facing:4b,Fixed:1b",
+        "Facing:5b,Fixed:1b",
+    ];
+    let lives: Vec<Life> = ["item_frame", "glow_item_frame"]
+        .iter()
+        .flat_map(|kind| facings.iter().map(|facing| (*kind, *facing, CHANGES)))
+        .collect();
     live(stage, &lives).await
 }
 
@@ -274,15 +283,24 @@ pub async fn together(stage: &Stage<'_>) -> Result<()> {
         ("two pigs", vec![pig(YARD - 1, 1), pig(YARD + 1, 2)]),
         ("a leash", vec!["data merge entity @e[tag=pig1,limit=1] {leash:{UUID:[I;5,5,5,2]}}".to_owned()]),
         ("no leash", vec!["data remove entity @e[tag=pig1,limit=1] leash".to_owned()]),
-        ("a leash to a fence", vec![
-            format!("setblock {fence} minecraft:oak_fence"),
-            format!("data merge entity @e[tag=pig1,limit=1] {{leash:[I;{YARD},{GROUND},6]}}"),
-        ]),
+        (
+            "a leash to a fence",
+            vec![
+                format!("setblock {fence} minecraft:oak_fence"),
+                format!("data merge entity @e[tag=pig1,limit=1] {{leash:[I;{YARD},{GROUND},6]}}"),
+            ],
+        ),
         ("no fence", vec![format!("setblock {fence} minecraft:air")]),
         ("a leash again", vec!["data merge entity @e[tag=pig1,limit=1] {leash:{UUID:[I;5,5,5,2]}}".to_owned()]),
         ("the holder dies", vec!["kill @e[tag=pig2]".to_owned()]),
         ("nobody", vec!["kill @e[type=!minecraft:player]".to_owned()]),
-        ("a crystal", vec![format!("summon minecraft:end_crystal {YARD}.5 {GROUND} 6.5 {{beam_target:[I;{YARD},{},9]}}", GROUND + 5)]),
+        (
+            "a crystal",
+            vec![format!(
+                "summon minecraft:end_crystal {YARD}.5 {GROUND} 6.5 {{beam_target:[I;{YARD},{},9]}}",
+                GROUND + 5
+            )],
+        ),
         ("no crystal", vec!["kill @e[type=!minecraft:player]".to_owned()]),
     ] {
         stage.step(&steve, name, &commands).await?;
@@ -294,11 +312,23 @@ pub async fn together(stage: &Stage<'_>) -> Result<()> {
 pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
     let steve = arrive(stage).await?;
     for (name, commands) in [
-        ("more hearts", vec!["attribute Steve minecraft:max_health base set 30", "effect give Steve minecraft:instant_health 1 10 true"]),
+        (
+            "more hearts",
+            vec![
+                "attribute Steve minecraft:max_health base set 30",
+                "effect give Steve minecraft:instant_health 1 10 true",
+            ],
+        ),
         ("a wound", vec!["damage Steve 5 minecraft:generic"]),
         ("the usual hearts", vec!["attribute Steve minecraft:max_health base reset"]),
         ("few hearts", vec!["attribute Steve minecraft:max_health base set 5"]),
-        ("the usual hearts again", vec!["attribute Steve minecraft:max_health base reset", "effect give Steve minecraft:instant_health 1 10 true"]),
+        (
+            "the usual hearts again",
+            vec![
+                "attribute Steve minecraft:max_health base reset",
+                "effect give Steve minecraft:instant_health 1 10 true",
+            ],
+        ),
         ("absorption", vec!["effect give Steve minecraft:absorption 100 4"]),
         ("a wound of the absorption", vec!["damage Steve 5 minecraft:generic"]),
         ("no absorption", vec!["effect clear Steve"]),
@@ -307,7 +337,8 @@ pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
     }
 
     let answer = stage.command("data get entity Steve UUID").await?;
-    let owner = answer.find('[').and_then(|start| answer.get(start..)).with_context(|| format!("no UUID in {answer}"))?;
+    let owner =
+        answer.find('[').and_then(|start| answer.get(start..)).with_context(|| format!("no UUID in {answer}"))?;
     let parrot = format!("summon minecraft:parrot {YARD}.5 {GROUND} 0.5 {{Silent:1b,Variant:2,Owner:{owner}}}");
     stage.command(&parrot).await?;
     // It only sits down after five seconds, and how it moves until then is random
@@ -330,7 +361,13 @@ pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
     steve.respawn().await?;
     stage.all_chunks(&steve).await;
     stage.end_step(&steve, "alive again").await?;
-    stage.step(&steve, "the usual size", &["attribute Steve minecraft:scale base reset", "kill @e[type=!minecraft:player]"]).await?;
+    stage
+        .step(
+            &steve,
+            "the usual size",
+            &["attribute Steve minecraft:scale base reset", "kill @e[type=!minecraft:player]"],
+        )
+        .await?;
 
     stage.step(&steve, "a spectator", &["gamemode spectator Steve"]).await?;
     stage.log_out(steve).await?;

@@ -100,12 +100,7 @@ fn sip_hash(data: &[u8], k0: u64, k1: u64) -> u64 {
         }
     }
 
-    let mut v = [
-        0x736f6d6570736575 ^ k0,
-        0x646f72616e646f6d ^ k1,
-        0x6c7967656e657261 ^ k0,
-        0x7465646279746573 ^ k1,
-    ];
+    let mut v = [0x736f6d6570736575 ^ k0, 0x646f72616e646f6d ^ k1, 0x6c7967656e657261 ^ k0, 0x7465646279746573 ^ k1];
     let mut absorb = |word: u64| {
         v[3] ^= word;
         rounds(&mut v, 2);

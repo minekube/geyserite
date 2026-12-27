@@ -200,11 +200,19 @@ impl EntityClass for ChestBoatEntity {
     inherit!();
 
     fn test_interaction(&self, cx: Cx, hand: Hand) -> InteractiveTag {
-        if opens_chest(cx) { InteractiveTag::OpenContainer } else { self.parent.test_interaction(cx, hand) }
+        if opens_chest(cx) {
+            InteractiveTag::OpenContainer
+        } else {
+            self.parent.test_interaction(cx, hand)
+        }
     }
 
     fn interact(&self, cx: Cx, hand: Hand) -> InteractionResult {
-        if opens_chest(cx) { InteractionResult::Success } else { self.parent.interact(cx, hand) }
+        if opens_chest(cx) {
+            InteractionResult::Success
+        } else {
+            self.parent.interact(cx, hand)
+        }
     }
 }
 

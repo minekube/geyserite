@@ -2062,12 +2062,7 @@ block.cactus_flower.place
 
 fn keys() -> &'static Vec<&'static str> {
     static KEYS: OnceLock<Vec<&'static str>> = OnceLock::new();
-    KEYS.get_or_init(|| {
-        BUILTIN_SOUND_KEYS
-            .lines()
-            .filter(|key| !key.is_empty())
-            .collect()
-    })
+    KEYS.get_or_init(|| BUILTIN_SOUND_KEYS.lines().filter(|key| !key.is_empty()).collect())
 }
 
 /// Resolves a zero-based Java built-in sound ID to its registry key.

@@ -36,7 +36,9 @@ mod tests {
     #[test]
     fn takes_every_kind_of_description() {
         let parse = |json| serde_json::from_str::<GeyserPingInfo>(json).unwrap();
-        let info = parse(r#"{"version":{"name":"1.21"},"players":{"max":20,"online":5,"sample":[]},"description":{"text":"Hi"}}"#);
+        let info = parse(
+            r#"{"version":{"name":"1.21"},"players":{"max":20,"online":5,"sample":[]},"description":{"text":"Hi"}}"#,
+        );
         assert_eq!(info.description.as_deref(), Some(r#"{"text":"Hi"}"#));
         assert_eq!(info.players, Some(Players { max: 20, online: 5 }));
         assert_eq!(parse(r#"{"description":"Hi"}"#).description.as_deref(), Some("Hi"));

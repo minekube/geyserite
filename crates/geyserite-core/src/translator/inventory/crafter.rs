@@ -116,11 +116,7 @@ impl InventoryTranslator for CrafterTranslator {
             } else {
                 inventory.set_crafter_slot(key, value == SLOT_ENABLED);
             }
-            (
-                inventory.crafter_triggered,
-                inventory.crafter_disabled_slots(),
-                inventory.holder_position(),
-            )
+            (inventory.crafter_triggered, inventory.crafter_disabled_slots(), inventory.holder_position())
         };
         // BDS sends neither the position nor the id. Some large amount of ticks is enough since
         // it'll be sent again as 0 when Java updates as not triggered.

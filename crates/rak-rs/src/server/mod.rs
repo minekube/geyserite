@@ -28,8 +28,8 @@ use self::limits::RateLimiter;
 pub use self::limits::{Throttle, Throttled};
 use crate::connection::{self, now, Accepted, Connection, DATAGRAM_QUEUE};
 use crate::protocol::{
-    id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT,
-    DEFAULT_PACKET_LIMIT, MAGIC, MAXIMUM_MTU, MINIMUM_MTU, PROTOCOL_VERSION, SESSION_TIMEOUT, UDP_HEADER_SIZE,
+    id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT, DEFAULT_PACKET_LIMIT,
+    MAGIC, MAXIMUM_MTU, MINIMUM_MTU, PROTOCOL_VERSION, SESSION_TIMEOUT, UDP_HEADER_SIZE,
 };
 use crate::proxy_protocol;
 
@@ -257,7 +257,11 @@ enum Offline {
     Reply(BytesMut),
     /// A session begins, but only after the reply. The session sends a ping at once, and a client that gets that first
     /// gives up, as it can't know what it is.
-    Open { reply: BytesMut, mtu: u16, guid: u64 },
+    Open {
+        reply: BytesMut,
+        mtu: u16,
+        guid: u64,
+    },
     Ignore,
     /// It is no such message
     Other,
@@ -287,11 +291,7 @@ struct Server {
 }
 
 impl Server {
-    async fn run(
-        mut self,
-        mut ended: mpsc::UnboundedReceiver<(SocketAddr, u64)>,
-        mut stop: oneshot::Receiver<()>,
-    ) {
+    async fn run(mut self, mut ended: mpsc::UnboundedReceiver<(SocketAddr, u64)>, mut stop: oneshot::Receiver<()>) {
         let mut buffer = vec![0; 65_535];
         loop {
             tokio::select! {
@@ -444,12 +444,7 @@ impl Server {
     }
 
     /// Agrees on the RakNet version and an MTU.
-    fn first_request(
-        &self,
-        mut message: Bytes,
-        sender: SocketAddr,
-        client: SocketAddr,
-    ) -> Result<BytesMut, Malformed> {
+    fn first_request(&self, mut message: Bytes, sender: SocketAddr, client: SocketAddr) -> Result<BytesMut, Malformed> {
         if !guarded(|| self.handler.accepts(sender, client)).unwrap_or(false) {
             return Ok(self.refusal(id::CONNECTION_BANNED));
         }

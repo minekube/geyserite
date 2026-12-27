@@ -38,13 +38,7 @@ mod tests {
 
     #[test]
     fn test_packet_creation() {
-        let packet = ClientboundMoveVehiclePacket {
-            x: 0.0,
-            y: 64.0,
-            z: 0.0,
-            y_rot: 45.0,
-            x_rot: 10.0,
-        };
+        let packet = ClientboundMoveVehiclePacket { x: 0.0, y: 64.0, z: 0.0, y_rot: 45.0, x_rot: 10.0 };
         assert_eq!(packet.y, 64.0);
         assert_eq!(packet.y_rot, 45.0);
         assert_eq!(packet.x_rot, 10.0);

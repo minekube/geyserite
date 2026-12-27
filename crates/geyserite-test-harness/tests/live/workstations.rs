@@ -2,8 +2,8 @@
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
-    ContainerType, CraftingDataType, ItemDescriptor, ItemStackRequestAction, PlayerEnchantOptionsPacket,
-    RecipeData, UpdateTradePacket,
+    ContainerType, CraftingDataType, ItemDescriptor, ItemStackRequestAction, PlayerEnchantOptionsPacket, RecipeData,
+    UpdateTradePacket,
 };
 use bedrock_protocol_rs::types::{ContainerSlotType as Type, ItemData};
 use geyserite_test_harness::client::{own, result, Client, ClientState, EntityClick, Slot, CURSOR, RESULT};
@@ -28,7 +28,11 @@ pub async fn anvil(live: &Live) -> Result<()> {
 
     // An item that already has a name keeps it
     live.open_again_with_all_items(&steve, X, ContainerType::Anvil).await?;
-    ensure!(shown_name(&steve, own(0)).contains("Excalibur"), "the client sees the name {:?}", shown_name(&steve, own(0)));
+    ensure!(
+        shown_name(&steve, own(0)).contains("Excalibur"),
+        "the client sees the name {:?}",
+        shown_name(&steve, own(0))
+    );
     steve.move_stack(own(0), ANVIL).await?;
     steve.close_container().await?;
     // Whoever clicks with something else in the hand than the proxy knows has their click ignored, as in Java
@@ -55,7 +59,8 @@ pub async fn anvil_with_a_book(live: &Live) -> Result<()> {
     const X: i32 = 4100;
     let steve = live.join_at("Steve", X, 0).await?;
     live.command("experience set Steve 10 levels").await?;
-    let book = "minecraft:written_book[minecraft:written_book_content={title:\"Diary\",author:\"Alex\",pages:[\"Hello\"]}]";
+    let book =
+        "minecraft:written_book[minecraft:written_book_content={title:\"Diary\",author:\"Alex\",pages:[\"Hello\"]}]";
     live.give(&steve, 0, book).await?;
     live.open(&steve, X, "anvil", ContainerType::Anvil).await?;
     steve.move_stack(own(0), ANVIL).await?;
@@ -63,7 +68,8 @@ pub async fn anvil_with_a_book(live: &Live) -> Result<()> {
     ensure!(shown.contains("Diary"), "the client sees the name {shown:?}");
     take_renamed(&steve, "minecraft:written_book", "Diary 2").await?;
     live.has(&steve, 0, "id:\"minecraft:written_book\",components:{\"minecraft:custom_name\":\"Diary 2\"}").await?;
-    live.has_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:written_book_content\"{author:\"Alex\"}").await?;
+    live.has_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:written_book_content\"{author:\"Alex\"}")
+        .await?;
     steve.until("they paid a level", |state| levels(state) == 9.0).await?;
     steve.close_container().await?;
     steve.leave().await;
@@ -113,7 +119,8 @@ pub async fn smithing(live: &Live) -> Result<()> {
         })
         .await?;
     steve.order(|it| it.move_items(1, CURSOR, own(20))).await?;
-    live.has(&steve, 20, "id:\"minecraft:netherite_sword\",count:1,components:{\"minecraft:custom_name\":\"Sharp\"}").await?;
+    live.has(&steve, 20, "id:\"minecraft:netherite_sword\",count:1,components:{\"minecraft:custom_name\":\"Sharp\"}")
+        .await?;
 
     steve.move_stack(MATERIAL, own(2)).await?;
     live.has(&steve, 2, "id:\"minecraft:netherite_ingot\",count:2").await?;
@@ -137,7 +144,11 @@ pub async fn smithing(live: &Live) -> Result<()> {
     // The template comes back into the hand. A click with something else than the proxy knows there is ignored.
     steve.until("they have the template again", |state| state.has(own(0)).1 > 0).await?;
     live.open_again_with_all_items(&steve, X, ContainerType::SmithingTable).await?;
-    ensure!(steve.state().has(own(20)) == ("minecraft:netherite_sword", 1), "the client has {:?}", steve.state().has(own(20)));
+    ensure!(
+        steve.state().has(own(20)) == ("minecraft:netherite_sword", 1),
+        "the client has {:?}",
+        steve.state().has(own(20))
+    );
     let chestplate = steve.state().item_in(own(21));
     let nbt = format!("{:?}", nbt_of(&chestplate));
     ensure!(nbt.contains("coast") && nbt.contains("emerald"), "the client does not see the trim: {nbt}");
@@ -153,7 +164,9 @@ pub async fn brewing(live: &Live) -> Result<()> {
     let bottle = |slot| (Type::BrewingResult, slot);
     let steve = live.join_at("Steve", X, 0).await?;
     let water = "minecraft:potion[minecraft:potion_contents={potion:\"minecraft:water\"}]";
-    for (slot, item) in (0..).zip([water, water, "minecraft:nether_wart 5", "minecraft:blaze_powder 2", "minecraft:breeze_rod"]) {
+    for (slot, item) in
+        (0..).zip([water, water, "minecraft:nether_wart 5", "minecraft:blaze_powder 2", "minecraft:breeze_rod"])
+    {
         live.give(&steve, slot, item).await?;
     }
     // Whatever Java brews with, and nothing else
@@ -167,7 +180,8 @@ pub async fn brewing(live: &Live) -> Result<()> {
         ("minecraft:bone", false),
     ] {
         let state = steve.state();
-        let has = state.potion_mixes.iter().any(|it| state.item_names.get(&it.reagent_id).is_some_and(|name| name == item));
+        let has =
+            state.potion_mixes.iter().any(|it| state.item_names.get(&it.reagent_id).is_some_and(|name| name == item));
         ensure!(has == brews, "the client may {}brew with {item}", if has { "" } else { "not " });
     }
     live.open(&steve, X, "brewing_stand", ContainerType::BrewingStand).await?;
@@ -188,15 +202,14 @@ pub async fn brewing(live: &Live) -> Result<()> {
     steve.move_stack(own(2), INGREDIENT).await?;
     steve.until("it brews", |state| state.window_data.get(&0).is_some_and(|left| (1..=400).contains(left))).await?;
     let left = steve.state().window_data[&0];
-    steve
-        .until("the bar moves", |state| state.window_data.get(&0).is_some_and(|now| *now > 0 && *now < left))
-        .await?;
+    steve.until("the bar moves", |state| state.window_data.get(&0).is_some_and(|now| *now > 0 && *now < left)).await?;
     ensure!(steve.state().window_data.get(&1) == Some(&19), "the fuel is at {:?}", steve.state().window_data.get(&1));
     // Nobody wants to wait for the rest
     live.command(&format!("data merge block {X} {GROUND} 2 {{BrewTime:10s}}")).await?;
     steve.until("it is done", |state| state.window_data.get(&0) == Some(&0) && state.has(INGREDIENT).1 == 4).await?;
     for slot in [0, 2] {
-        let potion = "id:\"minecraft:potion\",components:{\"minecraft:potion_contents\":{potion:\"minecraft:awkward\"}}";
+        let potion =
+            "id:\"minecraft:potion\",components:{\"minecraft:potion_contents\":{potion:\"minecraft:awkward\"}}";
         live.has_data(&format!("block {X} {GROUND} 2 Items[{{Slot:{slot}b,{potion}}}]")).await?;
     }
     // Bedrock numbers the potions: 4 is awkward
@@ -257,7 +270,9 @@ pub async fn beacon(live: &Live) -> Result<()> {
     steve
         .until("they see the effects of the beacon", |state| {
             let beacon = state.block_entities.get(&(big, GROUND, 2));
-            beacon.is_some_and(|it| (it.get_int("primary"), it.get_int("secondary")) == (Some(STRENGTH), Some(REGENERATION)))
+            beacon.is_some_and(|it| {
+                (it.get_int("primary"), it.get_int("secondary")) == (Some(STRENGTH), Some(REGENERATION))
+            })
         })
         .await?;
     closes_by_itself(&steve).await?;
@@ -328,9 +343,7 @@ pub async fn stonecutter(live: &Live) -> Result<()> {
 
 fn cuts(client: &Client, item: &str) -> Result<RecipeData> {
     recipe(client, &format!("{item} from stone"), |state, it| {
-        let is_stone = |descriptor: &ItemDescriptor| {
-            matches!(descriptor, ItemDescriptor::Default { identifier: Some(name), aux_value: 0, .. } if name == "minecraft:stone")
-        };
+        let is_stone = |descriptor: &ItemDescriptor| matches!(descriptor, ItemDescriptor::Default { identifier: Some(name), aux_value: 0, .. } if name == "minecraft:stone");
         it.tag == "stonecutter" && makes(state, it, item) && it.inputs.iter().any(|input| is_stone(&input.descriptor))
     })
 }
@@ -372,7 +385,11 @@ pub async fn cartography(live: &Live) -> Result<()> {
     live.has(&steve, 2, "id:\"minecraft:map\",count:2").await?;
     steve.close_container().await?;
     live.open_again_with_all_items(&steve, X, ContainerType::Cartography).await?;
-    ensure!(steve.state().has(own(20)) == ("minecraft:filled_map", 2), "the client has {:?}", steve.state().has(own(20)));
+    ensure!(
+        steve.state().has(own(20)) == ("minecraft:filled_map", 2),
+        "the client has {:?}",
+        steve.state().has(own(20))
+    );
     steve.close_container().await?;
     steve.leave().await;
     Ok(())
@@ -481,10 +498,8 @@ pub async fn enchanting(live: &Live) -> Result<()> {
         .await?;
     let option = offered.options.first().context("no option")?;
     ensure!(!option.enchants1.is_empty() && !option.enchant_name.is_empty(), "the option says nothing: {option:?}");
-    let enchant = ItemStackRequestAction::CraftRecipe {
-        recipe_network_id: option.enchant_net_id,
-        number_of_requested_crafts: 1,
-    };
+    let enchant =
+        ItemStackRequestAction::CraftRecipe { recipe_network_id: option.enchant_net_id, number_of_requested_crafts: 1 };
     steve.order(|it| it.action(enchant)).await?;
     steve
         .until("the sword is enchanted", |state| format!("{:?}", nbt_of(&state.item_in(ITEM))).contains("ench"))
@@ -495,7 +510,11 @@ pub async fn enchanting(live: &Live) -> Result<()> {
     let offered = &option.enchants1[0];
     let nbt = format!("{:?}", nbt_of(&steve.state().item_in(own(0))));
     // Sweeping Edge only exists on Java, so the client is offered an enchantment that it does not know
-    let shown = if offered.enchant_type < BEDROCK_ENCHANTMENTS { format!("Short({})", offered.enchant_type) } else { "Lore".to_owned() };
+    let shown = if offered.enchant_type < BEDROCK_ENCHANTMENTS {
+        format!("Short({})", offered.enchant_type)
+    } else {
+        "Lore".to_owned()
+    };
     ensure!(nbt.contains(&shown), "the client was offered {offered:?} and got {nbt}");
     live.has_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:enchantments\"").await?;
     steve.close_container().await?;
@@ -576,7 +595,8 @@ pub async fn trade(live: &Live) -> Result<()> {
 
     // The second trade has the net id 2. Its price comes out of the inventory, as the client does it
     // before it takes the result.
-    let trade = |crafts| ItemStackRequestAction::CraftRecipe { recipe_network_id: 2, number_of_requested_crafts: crafts };
+    let trade =
+        |crafts| ItemStackRequestAction::CraftRecipe { recipe_network_id: 2, number_of_requested_crafts: crafts };
     steve.move_some(10, own(0), FIRST).await?;
     steve
         .order(|it| {
@@ -627,7 +647,12 @@ impl Live {
 
 fn recipe(client: &Client, what: &str, check: impl Fn(&ClientState, &RecipeData) -> bool) -> Result<RecipeData> {
     let state = client.state();
-    state.recipes.iter().find(|it| check(&state, it)).cloned().with_context(|| format!("the client does not know {what}"))
+    state
+        .recipes
+        .iter()
+        .find(|it| check(&state, it))
+        .cloned()
+        .with_context(|| format!("the client does not know {what}"))
 }
 
 fn makes(state: &ClientState, recipe: &RecipeData, item: &str) -> bool {

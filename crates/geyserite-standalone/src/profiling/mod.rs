@@ -21,9 +21,8 @@ use geyserite_core::statistics::ProcessStatistics;
 
 /// The numbers of this moment, one line each
 fn statistics() -> String {
-    let allocated = heap::allocated_bytes().map_or(String::new(), |bytes| {
-        format!("Allocated: {:.1} MiB\n", bytes as f64 / (1024.0 * 1024.0))
-    });
+    let allocated = heap::allocated_bytes()
+        .map_or(String::new(), |bytes| format!("Allocated: {:.1} MiB\n", bytes as f64 / (1024.0 * 1024.0)));
     format!("{allocated}{}", ProcessStatistics::now())
 }
 

@@ -108,9 +108,11 @@ impl Home {
         let observe = {
             let (players, name) = (players.clone(), name.clone());
             Arc::new(move || Observation {
-                status: name.lock().unwrap().ok_or("nobody answered".to_owned()).and_then(|name| {
-                    ListedStatus::new(name.to_owned(), "world".to_owned(), 40, 0)
-                }),
+                status: name
+                    .lock()
+                    .unwrap()
+                    .ok_or("nobody answered".to_owned())
+                    .and_then(|name| ListedStatus::new(name.to_owned(), "world".to_owned(), 40, 0)),
                 players: players.load(Ordering::Relaxed),
             })
         };
@@ -532,7 +534,8 @@ async fn a_refusal_for_now_is_waited_out() {
     let body = json!({"code": "capacity_reached", "message": "Full for now."});
     provider.state().refuse("register", 1, 403, body, Some("1"));
     let mut server = Home::new().open(&provider).await;
-    let warning = "The signaling service cannot register this server yet: Full for now. (403 capacity_reached). Trying \
+    let warning =
+        "The signaling service cannot register this server yet: Full for now. (403 capacity_reached). Trying \
         again in 10 seconds.";
     until(|| !server.logged.at(Level::WARN, warning).is_empty()).await;
     clock.pass(Duration::from_secs(9)).await;
@@ -741,7 +744,10 @@ async fn has_the_operators_link_when_the_provider_offers_one() {
     let home = Home::new();
     let server = home.started(&provider).await;
     let action = server.client.operator_action().await.unwrap().unwrap();
-    assert_eq!((action.url.as_str(), action.text.as_str()), ("https://panel.example/claim/first", "Claim this server."));
+    assert_eq!(
+        (action.url.as_str(), action.text.as_str()),
+        ("https://panel.example/claim/first", "Claim this server.")
+    );
     assert_eq!(provider.state().operator_requests, 0, "the first one is still good");
     assert!(!home.state().to_string().contains("panel.example"));
     server.stop().await;

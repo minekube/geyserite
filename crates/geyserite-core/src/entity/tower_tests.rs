@@ -6,8 +6,8 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::SetEntityDataPacket;
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundRemoveEntitiesPacket, ClientboundSetEntityLinkPacket, ClientboundUpdateAttributesPacket, EntityAttribute,
-    EntityMetadataEntry, EntityMetadataValue,
+    ClientboundRemoveEntitiesPacket, ClientboundSetEntityLinkPacket, ClientboundUpdateAttributesPacket,
+    EntityAttribute, EntityMetadataEntry, EntityMetadataValue,
 };
 use geyserite_protocol_java::packets::{ClientboundSetEntityDataPacket, ClientboundSetPassengersPacket};
 

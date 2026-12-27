@@ -101,9 +101,7 @@ impl SessionSkinApplyEvent {
 
     /// Change the geometry with name and data
     pub fn set_geometry_named(&mut self, geometry_name: &str, geometry_data: &str) {
-        let geometry_json = format!(
-            r#"{{"geometry" :{{"default" :"{geometry_name}"}}}}"#
-        );
+        let geometry_json = format!(r#"{{"geometry" :{{"default" :"{geometry_name}"}}}}"#);
         self.skin_data.geometry = SkinGeometry::new(geometry_json, geometry_data);
     }
 }
@@ -118,15 +116,8 @@ mod tests {
         let cape = Cape::new("", "", Vec::new());
         let geometry = SkinGeometry::new("geometry.humanoid", "{}");
         let skin_data = SkinData::new(skin, cape, geometry);
-        
-        let event = SessionSkinApplyEvent::new(
-            1,
-            "TestPlayer",
-            Uuid::new_v4(),
-            false,
-            true,
-            skin_data,
-        );
+
+        let event = SessionSkinApplyEvent::new(1, "TestPlayer", Uuid::new_v4(), false, true, skin_data);
 
         assert_eq!(event.username(), "TestPlayer");
         assert!(!event.slim());

@@ -109,11 +109,7 @@ impl CommandEnumData {
         for v in values {
             map.insert(v, HashSet::new());
         }
-        Self {
-            name: name.into(),
-            values: map,
-            is_soft: true,
-        }
+        Self { name: name.into(), values: map, is_soft: true }
     }
 
     /// Create a new hard enum with the given name and values
@@ -122,11 +118,7 @@ impl CommandEnumData {
         for v in values {
             map.insert(v, HashSet::new());
         }
-        Self {
-            name: name.into(),
-            values: map,
-            is_soft: false,
-        }
+        Self { name: name.into(), values: map, is_soft: false }
     }
 
     /// Equal enums have the same hash. The order of the values doesn't matter for either.
@@ -158,11 +150,7 @@ impl CommandEnumData {
             let value = buf.read_string()?;
             values.insert(value, HashSet::new());
         }
-        Ok(Self {
-            name,
-            values,
-            is_soft: true,
-        })
+        Ok(Self { name, values, is_soft: true })
     }
 }
 
@@ -190,10 +178,7 @@ impl UpdateSoftEnumPacket {
 
     /// Create a new UpdateSoftEnumPacket
     pub fn new(soft_enum: CommandEnumData, update_type: SoftEnumUpdateType) -> Self {
-        Self {
-            soft_enum,
-            update_type,
-        }
+        Self { soft_enum, update_type }
     }
 
     /// Create an ADD update for the given soft enum
@@ -235,13 +220,10 @@ impl VersionedPacket for UpdateSoftEnumPacket {
             return Err(ProtocolError::BufferUnderflow);
         }
         let type_id = buf.get_u8();
-        let update_type = SoftEnumUpdateType::from_id(type_id)
-            .ok_or(ProtocolError::InvalidEnumValue(type_id as i32))?;
+        let update_type =
+            SoftEnumUpdateType::from_id(type_id).ok_or(ProtocolError::InvalidEnumValue(type_id as i32))?;
 
-        Ok(Self {
-            soft_enum,
-            update_type,
-        })
+        Ok(Self { soft_enum, update_type })
     }
 }
 

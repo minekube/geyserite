@@ -3,9 +3,9 @@
 //! Ported from: org/geysermc/geyser/item/hashing/DataComponentHashers.java
 //! Ported from: org/geysermc/geyser/item/hashing/data/ItemContainerSlot.java
 
+use geyserite_protocol_java::data::component::*;
 use geyserite_protocol_java::data::DataComponentType as Type;
 use geyserite_protocol_java::data::DataComponentValue as Value;
-use geyserite_protocol_java::data::component::*;
 use geyserite_protocol_java::data::Sound;
 use geyserite_protocol_java::packets::serverbound::HashedStack;
 
@@ -22,8 +22,18 @@ use crate::text::brief;
 const NOT_HASHED: [Type; 3] = [Type::CreativeSlotLock, Type::MapPostProcessing, Type::AdditionalTradeCost];
 
 const ITEM_USE_ANIMATIONS: &[&str] = &[
-    "none", "eat", "drink", "block", "bow", "trident", "crossbow", "spyglass", "toot_horn", "brush",
-    "bundle", "spear",
+    "none",
+    "eat",
+    "drink",
+    "block",
+    "bow",
+    "trident",
+    "crossbow",
+    "spyglass",
+    "toot_horn",
+    "brush",
+    "bundle",
+    "spear",
 ];
 const SWING_ANIMATIONS: &[&str] = &["none", "whack", "stab"];
 const RARITIES: &[&str] = &["common", "uncommon", "rare", "epic"];
@@ -109,12 +119,8 @@ impl RegistryHasher<'_> {
                 Type::DamageResistant => {
                     map.accept("types", self.holder_set(JavaRegistries::DAMAGE_TYPE, holders)?).build()
                 }
-                Type::Repairable => {
-                    map.accept("items", self.holder_set(JavaRegistries::ITEM, holders)?).build()
-                }
-                Type::ProvidesBannerPatterns => {
-                    self.holder_set(JavaRegistries::BANNER_PATTERN, holders)?
-                }
+                Type::Repairable => map.accept("items", self.holder_set(JavaRegistries::ITEM, holders)?).build(),
+                Type::ProvidesBannerPatterns => self.holder_set(JavaRegistries::BANNER_PATTERN, holders)?,
                 _ => return None,
             },
             Value::ItemStack(item) => self.item_stack(item)?,
@@ -124,9 +130,7 @@ impl RegistryHasher<'_> {
                 for (slot, item) in slots.iter().enumerate() {
                     if let Some(item) = item {
                         let item = self.item_stack(item)?;
-                        hashes.push(
-                            MapHasher::new().accept("slot", slot as i32).accept("item", item).build(),
-                        );
+                        hashes.push(MapHasher::new().accept("slot", slot as i32).accept("item", item).build());
                     }
                 }
                 hash_list(hashes)
@@ -158,18 +162,12 @@ impl RegistryHasher<'_> {
                 .build(),
             Value::Consumable(consumable) => map
                 .optional("consume_seconds", consumable.consume_seconds, 1.6)
-                .optional(
-                    "animation",
-                    by_id(ITEM_USE_ANIMATIONS, consumable.animation)?,
-                    "eat".hash_code(),
-                )
+                .optional("animation", by_id(ITEM_USE_ANIMATIONS, consumable.animation)?, "eat".hash_code())
                 .nullable("sound", optional_sound(&consumable.sound)?)
                 .optional("has_consume_particles", consumable.has_consume_particles, true)
                 .list("on_consume_effects", all(&consumable.on_consume_effects, consume_effect)?)
                 .build(),
-            Value::ConsumeEffects(effects) => {
-                map.list("death_effects", all(effects, consume_effect)?).build()
-            }
+            Value::ConsumeEffects(effects) => map.list("death_effects", all(effects, consume_effect)?).build(),
             Value::Tool(tool) => map
                 .accept("rules", hash_list(all(&tool.rules, |rule| self.tool_rule(rule))?))
                 .optional("default_mining_speed", tool.default_mining_speed, 1.0)
@@ -196,9 +194,8 @@ impl RegistryHasher<'_> {
                 .nullable("hit_sound", optional_sound(&weapon.hit_sound)?)
                 .build(),
             Value::KineticWeapon(weapon) => {
-                let condition = |condition: &Option<KineticWeaponCondition>| {
-                    condition.as_ref().map(kinetic_weapon_condition)
-                };
+                let condition =
+                    |condition: &Option<KineticWeaponCondition>| condition.as_ref().map(kinetic_weapon_condition);
                 map.optional("contact_cooldown_ticks", weapon.contact_cooldown_ticks, 10)
                     .optional("delay_ticks", weapon.delay_ticks, 0)
                     .nullable("dismount_conditions", condition(&weapon.dismount_conditions))
@@ -239,9 +236,7 @@ impl RegistryHasher<'_> {
                     .build()
             }
             Value::Enchantments(enchantments) => self.enchantments(enchantments)?,
-            Value::AttributeModifiers(attributes) => {
-                hash_list(all(&attributes.modifiers, attribute_modifier)?)
-            }
+            Value::AttributeModifiers(attributes) => hash_list(all(&attributes.modifiers, attribute_modifier)?),
             Value::WritableBookContent(book) => {
                 let pages = book.pages.iter();
                 map.list("pages", pages.map(|page| filterable(&page.raw, page.filtered.as_ref()))).build()
@@ -290,8 +285,7 @@ impl RegistryHasher<'_> {
                     EquipmentSlot::Body => "body",
                     EquipmentSlot::Saddle => "saddle",
                 };
-                let entities =
-                    self.optional_holder_set(JavaRegistries::ENTITY_TYPE, &equippable.allowed_entities)?;
+                let entities = self.optional_holder_set(JavaRegistries::ENTITY_TYPE, &equippable.allowed_entities)?;
                 map.accept("slot", slot)
                     .nullable("equip_sound", optional_sound(&equippable.equip_sound)?)
                     .nullable("asset_id", equippable.model.as_deref().map(key))
@@ -318,15 +312,11 @@ impl RegistryHasher<'_> {
                     .build()
             }
             Value::SuspiciousStewEffects(effects) => hash_list(all(effects, suspicious_stew_effect)?),
-            Value::Instrument(instrument) => {
-                self.holder(JavaRegistries::INSTRUMENT, instrument, direct_instrument)?
-            }
+            Value::Instrument(instrument) => self.holder(JavaRegistries::INSTRUMENT, instrument, direct_instrument)?,
             Value::ProvidesTrimMaterial(material) => {
                 self.holder(JavaRegistries::TRIM_MATERIAL, material, direct_trim_material)?
             }
-            Value::JukeboxPlayable(song) => {
-                self.holder(JavaRegistries::JUKEBOX_SONG, song, direct_jukebox_song)?
-            }
+            Value::JukeboxPlayable(song) => self.holder(JavaRegistries::JUKEBOX_SONG, song, direct_jukebox_song)?,
             Value::TypedEntityData(data) if component == Type::EntityData => self.entity_data(data)?,
             Value::TypedEntityData(data) => block_entity_data(data)?,
             Value::LodestoneTracker(tracker) => {
@@ -344,14 +334,12 @@ impl RegistryHasher<'_> {
                 .list("explosions", all(&fireworks.explosions, firework_explosion)?)
                 .build(),
             Value::BannerPatterns(layers) => hash_list(all(layers, |layer| self.banner_layer(layer))?),
-            Value::BlockState(properties) => hash_map(
-                properties.iter().map(|(name, value)| (name.hash_code(), value.hash_code())),
-            ),
+            Value::BlockState(properties) => {
+                hash_map(properties.iter().map(|(name, value)| (name.hash_code(), value.hash_code())))
+            }
             Value::Bees(bees) => hash_list(all(bees, |bee| self.beehive_occupant(bee))?),
             // The hash of a painting that is in no registry is not possible, on Java neither
-            Value::PaintingVariant(painting) => {
-                self.entry(JavaRegistries::PAINTING_VARIANT, painting.id()?)?
-            }
+            Value::PaintingVariant(painting) => self.entry(JavaRegistries::PAINTING_VARIANT, painting.id()?)?,
             Value::Compostable(layers) => map.accept("layers", resolvable(layers)).build(),
             Value::CookingFuel(fuel) => map
                 .accept("burn_time", resolvable(&fuel.burn_time))
@@ -389,9 +377,7 @@ impl RegistryHasher<'_> {
             Type::BlockTransformer => self.entry(JavaRegistries::BLOCK_TRANSFORMER, value),
             Type::ProvidesPotteryPattern => self.entry(JavaRegistries::DECORATED_POT_PATTERN, value),
             Type::Rarity => by_id(RARITIES, value),
-            Type::VillagerVariant => {
-                variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key)
-            }
+            Type::VillagerVariant => variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key),
             Type::FoxVariant => by_id(variant::FOX, value),
             Type::SalmonSize => by_id(variant::SALMON, value),
             Type::ParrotVariant => by_id(variant::PARROT, value),
@@ -400,9 +386,7 @@ impl RegistryHasher<'_> {
             Type::LlamaVariant => by_id(variant::LLAMA, value),
             Type::AxolotlVariant => by_id(variant::AXOLOTL, value),
             Type::RabbitVariant => variant::rabbit(value).map(MinecraftHash::hash_code),
-            Type::TropicalFishPattern => {
-                variant::tropical_fish_pattern(value).map(MinecraftHash::hash_code)
-            }
+            Type::TropicalFishPattern => variant::tropical_fish_pattern(value).map(MinecraftHash::hash_code),
             Type::Dye
             | Type::BaseColor
             | Type::WolfCollar
@@ -546,19 +530,17 @@ mod tests {
 
     #[test]
     fn attribute_modifiers() {
-        let modifier = |attribute: AttributeType, id: &str, amount, operation, slot, display| {
-            ItemAttributeModifierEntry {
+        let modifier =
+            |attribute: AttributeType, id: &str, amount, operation, slot, display| ItemAttributeModifierEntry {
                 attribute: attribute.id() as i32,
                 id: id.into(),
                 amount,
                 operation,
                 slot,
                 display,
-            }
-        };
-        let hash = |modifiers| {
-            hash(Type::AttributeModifiers, Value::AttributeModifiers(ItemAttributeModifiers { modifiers }))
-        };
+            };
+        let hash =
+            |modifiers| hash(Type::AttributeModifiers, Value::AttributeModifiers(ItemAttributeModifiers { modifiers }));
         use AttributeModifierDisplay as Display;
         use AttributeModifierOperation as Operation;
         use EquipmentSlotGroup as Slot;
@@ -615,10 +597,7 @@ mod tests {
             };
             hash(Type::CustomModelData, Value::CustomModelData(Box::new(data)))
         };
-        assert_eq!(
-            hash(&[5.0, 3.0, -1.0], &[false, true, false], &["1", "3", "2"], &[3424, -123, 345]),
-            1947635619
-        );
+        assert_eq!(hash(&[5.0, 3.0, -1.0], &[false, true, false], &["1", "3", "2"], &[3424, -123, 345]), 1947635619);
         assert_eq!(hash(&[5.03, 3.0, -1.11], &[true, true, false], &["2", "5", "7"], &[]), -512419908);
     }
 
@@ -693,15 +672,13 @@ mod tests {
     #[test]
     fn tools() {
         let tool = |rules, default_mining_speed, damage_per_block, can_destroy_blocks_in_creative| {
-            let tool =
-                ToolData { rules, default_mining_speed, damage_per_block, can_destroy_blocks_in_creative };
+            let tool = ToolData { rules, default_mining_speed, damage_per_block, can_destroy_blocks_in_creative };
             hash(Type::Tool, Value::Tool(Box::new(tool)))
         };
         assert_eq!(tool(vec![], 5.0, 3, false), -1789071928);
         assert_eq!(tool(vec![], 3.0, 1, true), -7422944);
-        let blocks = |names: &[&str]| {
-            HolderSet::Direct(names.iter().map(|name| id(JavaRegistries::BLOCK, name)).collect())
-        };
+        let blocks =
+            |names: &[&str]| HolderSet::Direct(names.iter().map(|name| id(JavaRegistries::BLOCK, name)).collect());
         let rule = |blocks, speed, correct_for_drops| ToolRule { blocks, speed, correct_for_drops };
         let rules = vec![
             rule(HolderSet::Tag("minecraft:acacia_logs".into()), None, None),
@@ -782,14 +759,8 @@ mod tests {
     fn potions() {
         let contents = |potion_id, custom_color, effect: Option<(Effect, [i32; 2], [bool; 3])>, name: Option<&str>| {
             let effects = effect.map(|(effect, [amplifier, duration], [ambient, show_particles, show_icon])| {
-                let details = MobEffectDetails {
-                    amplifier,
-                    duration,
-                    ambient,
-                    show_particles,
-                    show_icon,
-                    hidden_effect: None,
-                };
+                let details =
+                    MobEffectDetails { amplifier, duration, ambient, show_particles, show_icon, hidden_effect: None };
                 MobEffectInstance { effect, details }
             });
             let contents = PotionContents {
@@ -802,14 +773,8 @@ mod tests {
         };
         let fire_resistance = Potion::FireResistance.to_component().potion_id;
         assert_eq!(contents(fire_resistance, -1, None, None), -772576502);
-        assert_eq!(
-            contents(-1, 20, Some((Effect::ConduitPower, [0, 0], [false, true, true])), None),
-            -902075187
-        );
-        assert_eq!(
-            contents(-1, 96, Some((Effect::JumpBoost, [57, 17], [true, false, false])), None),
-            -17231244
-        );
+        assert_eq!(contents(-1, 20, Some((Effect::ConduitPower, [0, 0], [false, true, true])), None), -902075187);
+        assert_eq!(contents(-1, 96, Some((Effect::JumpBoost, [57, 17], [true, false, false])), None), -17231244);
         assert_eq!(
             contents(-1, 87, Some((Effect::Speed, [29, 1004], [false, true, true])), Some("testing")),
             2007296036
@@ -856,17 +821,14 @@ mod tests {
         assert_eq!(hash(Type::FoxVariant, Value::Int(1)), "snow".hash_code().0);
         assert_eq!(hash(Type::SheepColor, Value::Int(3)), "light_blue".hash_code().0);
 
-        let enchantments = ItemEnchantments {
-            enchantments: vec![Enchantment { id: 2, level: 3 }, Enchantment { id: 0, level: 1 }],
-        };
+        let enchantments =
+            ItemEnchantments { enchantments: vec![Enchantment { id: 2, level: 3 }, Enchantment { id: 0, level: 1 }] };
         let expected = MapHasher::new().accept("minecraft:third", 3).accept("minecraft:first", 1).build();
         assert_eq!(hash(Type::Enchantments, Value::Enchantments(enchantments)), expected.0);
 
         let trim = ArmorTrim { material: Holder::RegistryId(0), pattern: Holder::RegistryId(1) };
-        let expected = MapHasher::new()
-            .accept("material", "minecraft:first")
-            .accept("pattern", "minecraft:second")
-            .build();
+        let expected =
+            MapHasher::new().accept("material", "minecraft:first").accept("pattern", "minecraft:second").build();
         assert_eq!(hash(Type::Trim, Value::Trim(Box::new(trim))), expected.0);
     }
 
@@ -933,10 +895,7 @@ mod tests {
         stone.data_components.mark_removed(Type::MaxStackSize);
         let components = MapHasher::new().accept("!minecraft:max_stack_size", unit()).build();
         let expected = MapHasher::new().accept("id", "minecraft:stone").accept("components", components);
-        assert_eq!(
-            hash(Type::UseRemainder, Value::ItemStack(Box::new(stone))),
-            expected.build().0
-        );
+        assert_eq!(hash(Type::UseRemainder, Value::ItemStack(Box::new(stone))), expected.build().0);
     }
 
     #[test]
@@ -947,17 +906,13 @@ mod tests {
             nbt,
             components: DataComponentMatchers::default(),
         };
-        let hash = |predicates| {
-            hash(Type::CanBreak, Value::AdventureModePredicate(AdventureModePredicate { predicates }))
-        };
+        let hash =
+            |predicates| hash(Type::CanBreak, Value::AdventureModePredicate(AdventureModePredicate { predicates }));
         let flowers = MapHasher::new().accept("blocks", "#minecraft:flowers").build();
         let air = MapHasher::new().accept("blocks", "#minecraft:air").accept("nbt", "{a:1b}").build();
         let nbt = (&compound([("a", nbtx::Value::Byte(1))])).into();
         assert_eq!(hash(vec![predicate("flowers", None)]), flowers.0);
-        assert_eq!(
-            hash(vec![predicate("flowers", None), predicate("air", Some(nbt))]),
-            hash_list([flowers, air]).0
-        );
+        assert_eq!(hash(vec![predicate("flowers", None), predicate("air", Some(nbt))]), hash_list([flowers, air]).0);
     }
 
     #[test]
@@ -1021,10 +976,7 @@ mod tests {
         patch.mark_removed(Type::Lore);
         let hashed = hash_stack(&REGISTRIES, &GeyserItemStack::with_data_components(1, 1, patch)).unwrap();
         let added: HashMap<_, _> = hashed.added_components.into_iter().collect();
-        assert_eq!(
-            added,
-            HashMap::from([(Type::Damage as i32, 1211405277), (Type::CustomName as i32, 950545066)])
-        );
+        assert_eq!(added, HashMap::from([(Type::Damage as i32, 1211405277), (Type::CustomName as i32, 950545066)]));
         assert_eq!(hashed.removed_components, [Type::Lore as i32]);
     }
 

@@ -19,16 +19,23 @@ wire_enum! {
     }
 }
 
-
 /// An int before 2168
 struct Category;
 impl Codec<CreativeItemCategory> for Category {
     fn write(value: &CreativeItemCategory, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { U8::write(value, buf, version) } else { I32Le::write(value, buf, version) }
+        if version >= 2168 {
+            U8::write(value, buf, version)
+        } else {
+            I32Le::write(value, buf, version)
+        }
     }
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<CreativeItemCategory> {
-        if version >= 2168 { U8::read(buf, version) } else { I32Le::read(buf, version) }
+        if version >= 2168 {
+            U8::read(buf, version)
+        } else {
+            I32Le::read(buf, version)
+        }
     }
 }
 

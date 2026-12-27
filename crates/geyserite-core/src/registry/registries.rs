@@ -17,9 +17,7 @@ use parking_lot::{RwLock, RwLockReadGuard};
 use uuid::Uuid;
 
 use super::populator::DataComponentRegistryPopulator;
-use super::{
-    BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries,
-};
+use super::{BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries};
 use crate::pack::{ResourcePackHolder, ResourcePacks};
 use crate::registry::loader::WaypointStyleLoader;
 use crate::registry::mappings::MappingsType;
@@ -35,10 +33,7 @@ pub struct ResourcePackRegistry {
 
 impl ResourcePackRegistry {
     pub(crate) fn new() -> Self {
-        Self {
-            packs: RwLock::default(),
-            loaded: AtomicBool::new(false),
-        }
+        Self { packs: RwLock::default(), loaded: AtomicBool::new(false) }
     }
 
     pub fn insert(&self, holder: ResourcePackHolder) {
@@ -70,8 +65,7 @@ impl ResourcePackRegistry {
     }
 }
 
-static RESOURCE_PACK_REGISTRY: LazyLock<ResourcePackRegistry> =
-    LazyLock::new(ResourcePackRegistry::new);
+static RESOURCE_PACK_REGISTRY: LazyLock<ResourcePackRegistry> = LazyLock::new(ResourcePackRegistry::new);
 
 /// Standalone custom waypoint styles loaded from `custom_mappings`.
 static WAYPOINT_STYLE_MAPPINGS: LazyLock<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =

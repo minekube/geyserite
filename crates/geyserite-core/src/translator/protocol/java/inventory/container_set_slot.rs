@@ -151,7 +151,8 @@ pub(crate) fn update_crafting_grid(
         let geyser_recipe = GeyserShapedRecipe::new(width, height, java_ingredients, item.as_result_display());
         // The Java server doesn't know the recipe, so it has no number there. A negative one keeps what the client
         // calls it unique.
-        let recipe_data = geyser_recipe.as_recipe_data(&session, -new_recipe_id, new_recipe_id, &mut Default::default());
+        let recipe_data =
+            geyser_recipe.as_recipe_data(&session, -new_recipe_id, new_recipe_id, &mut Default::default());
         session.recipe_cache().learn(new_recipe_id, RecipeData::Shaped(geyser_recipe));
 
         let Some(first_recipe) = recipe_data.into_iter().next() else {
@@ -205,11 +206,10 @@ pub(crate) fn update_smithing_table_output(
         let template = holder.item(&session, smithing::TEMPLATE);
         let input = holder.item(&session, smithing::INPUT);
         let material = holder.item(&session, smithing::MATERIAL);
-        if let Some((net_id, recipe)) =
-            add_discovered_recipe(&session, &template, &input, &material, &output_item)
-        {
+        if let Some((net_id, recipe)) = add_discovered_recipe(&session, &template, &input, &material, &output_item) {
             let mut craft_packet = CraftingDataPacket::new();
-            craft_packet.crafting_data = recipe.as_recipe_data(&session, rand::random(), net_id, &mut Default::default());
+            craft_packet.crafting_data =
+                recipe.as_recipe_data(&session, rand::random(), net_id, &mut Default::default());
             session.send_packet(&craft_packet);
         }
 

@@ -10,9 +10,7 @@
 
 use bedrock_protocol_rs::packet::{InventoryContentPacket, InventorySlotPacket, ItemData};
 
-use super::anvil_inventory_updater::{
-    get_target_slot, hijack_repair_cost, is_renaming, update_inventory_state,
-};
+use super::anvil_inventory_updater::{get_target_slot, hijack_repair_cost, is_renaming, update_inventory_state};
 use crate::inventory::InventoryHolder;
 use crate::session::GeyserSession;
 use crate::translator::inventory::player::unusable_space_block;
@@ -38,7 +36,9 @@ pub enum Updater {
     /// Among the slots of Bedrock's UI, as with most workstations
     Ui,
     /// In a container that Bedrock only knows with the given amount of slots
-    Chest { padded_size: usize },
+    Chest {
+        padded_size: usize,
+    },
     Crafter,
     Anvil,
 }
@@ -89,9 +89,8 @@ impl Updater {
             Self::Container => send_contents(own_contents(translator.size())),
             Self::Chest { padded_size } => {
                 let mut contents = own_contents(translator.size());
-                contents.resize_with(padded_size, || {
-                    unusable_space_block(session, "geyser.inventory.unusable_item.slot")
-                });
+                contents
+                    .resize_with(padded_size, || unusable_space_block(session, "geyser.inventory.unusable_item.slot"));
                 send_contents(contents);
             }
             Self::Crafter => {

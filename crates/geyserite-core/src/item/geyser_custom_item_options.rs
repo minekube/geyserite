@@ -26,12 +26,7 @@ impl GeyserCustomItemOptions {
         damage_predicate: Option<i32>,
         default_item: bool,
     ) -> Self {
-        Self {
-            unbreakable,
-            custom_model_data,
-            damage_predicate,
-            default_item,
-        }
+        Self { unbreakable, custom_model_data, damage_predicate, default_item }
     }
 
     /// Create a builder for GeyserCustomItemOptions
@@ -69,12 +64,7 @@ pub struct Builder {
 impl Builder {
     /// Create a new builder
     pub fn new() -> Self {
-        Self {
-            unbreakable: TriState::NotSet,
-            custom_model_data: None,
-            damage_predicate: None,
-            default_item: false,
-        }
+        Self { unbreakable: TriState::NotSet, custom_model_data: None, damage_predicate: None, default_item: false }
     }
 
     /// Set unbreakable
@@ -107,12 +97,7 @@ impl Builder {
 
     /// Build the CustomItemOptions
     pub fn build(&self) -> GeyserCustomItemOptions {
-        GeyserCustomItemOptions::new(
-            self.unbreakable,
-            self.custom_model_data,
-            self.damage_predicate,
-            self.default_item,
-        )
+        GeyserCustomItemOptions::new(self.unbreakable, self.custom_model_data, self.damage_predicate, self.default_item)
     }
 }
 

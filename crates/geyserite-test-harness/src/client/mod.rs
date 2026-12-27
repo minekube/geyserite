@@ -168,8 +168,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state =
-            ClientState::new(options.version, options.keeps, options.keeps_blocks, options.is_original);
+        let mut state = ClientState::new(options.version, options.keeps, options.keeps_blocks, options.is_original);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {
@@ -193,7 +192,12 @@ impl Client {
             holds_answers_back: AtomicBool::new(false),
             route: Mutex::default(),
         });
-        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs), answers_at_once: options.answers_at_once };
+        let session = Session {
+            shared: shared.clone(),
+            player: player.clone(),
+            packs: Packs::new(options.downloads_packs),
+            answers_at_once: options.answers_at_once,
+        };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
         Ok(Self { player, shared, tasks })
     }
@@ -478,7 +482,8 @@ fn summary(state: &ClientState, since: Moment) -> String {
         let mut counts = BTreeMap::<&str, usize>::new();
         received.iter().for_each(|(name, _)| *counts.entry(name).or_default() += 1);
         let counts: Vec<String> = counts.iter().map(|(name, count)| format!("{count} {name}")).collect();
-        let _ = write!(text, " and only got {}", if counts.is_empty() { "nothing".to_owned() } else { counts.join(", ") });
+        let _ =
+            write!(text, " and only got {}", if counts.is_empty() { "nothing".to_owned() } else { counts.join(", ") });
     }
     text
 }

@@ -2,8 +2,8 @@
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
-    BlockEntityDataPacket, ContainerType, RemoveObjectivePacket, SetDisplayObjectivePacket, SetScorePacket, StartGamePacket, TextPacket,
-    TextType,
+    BlockEntityDataPacket, ContainerType, RemoveObjectivePacket, SetDisplayObjectivePacket, SetScorePacket,
+    StartGamePacket, TextPacket, TextType,
 };
 use geyserite_core::network::protocol::all_supported_versions;
 use geyserite_test_harness::client::{
@@ -26,7 +26,13 @@ pub async fn play_with_each(live: &Live) -> Result<()> {
 
 async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     // What some versions do not have is something else there
-    let new = |since: i32, native: &'static str, fallback: &'static str| if version.protocol >= since { native } else { fallback };
+    let new = |since: i32, native: &'static str, fallback: &'static str| {
+        if version.protocol >= since {
+            native
+        } else {
+            fallback
+        }
+    };
     live.command(&format!("fill {} {GROUND} 2 {} {GROUND} 4 minecraft:air", X - 2, X + 6)).await?;
     live.command(&format!("setblock {} {GROUND} 4 minecraft:red_wool_stairs", X + 2)).await?;
     live.command(&format!("setblock {} {GROUND} 4 minecraft:snow_bricks", X + 3)).await?;
@@ -45,7 +51,8 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     block(X + 3, GROUND, 4, new(2259, "minecraft:snow_bricks", "minecraft:quartz_bricks")).await?;
     alex.until("they see Steve", |state| state.player("Steve").is_some()).await?;
     steve.until("they see Alex", |state| state.player("Alex").is_some()).await?;
-    live.command(&format!("summon minecraft:frostbite {} {GROUND} 6 {{NoAI:1b,Silent:1b,Tags:[\"guest\"]}}", X + 5)).await?;
+    live.command(&format!("summon minecraft:frostbite {} {GROUND} 6 {{NoAI:1b,Silent:1b,Tags:[\"guest\"]}}", X + 5))
+        .await?;
     let mob = new(2259, "minecraft:frostbite", "minecraft:zombie");
     alex.until(&format!("they see the {mob}"), |state| state.entities_of(mob).next().is_some()).await?;
     live.command("kill @e[tag=guest]").await?;
@@ -61,7 +68,8 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     let chest = open_chest(&alex, at).await?;
     alex.until("they see the apples", |state| state.slot(chest, 4) == ("minecraft:apple", 7)).await?;
     alex.move_stack(own(3), chest_slot(26)).await?;
-    let moved = format!("block {} {} {} Items[{{Slot:26b,id:\"minecraft:red_wool_stairs\",count:2}}]", at.0, at.1, at.2);
+    let moved =
+        format!("block {} {} {} Items[{{Slot:26b,id:\"minecraft:red_wool_stairs\",count:2}}]", at.0, at.1, at.2);
     live.server_says(&format!("execute if data {moved}"), "Test passed").await?;
     alex.close_container().await?;
     let chest = open_chest(&alex, at).await?;
@@ -75,12 +83,17 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     live.command("item replace entity Alex hotbar.1 with minecraft:oak_planks 3").await?;
     alex.until("they have planks", |state| state.slot(INVENTORY, 1).0 == "minecraft:oak_planks").await?;
     alex.click_block(X + 4, GROUND - 1, 2).await?;
-    steve.until("Alex placed the planks", |state| state.block(X + 4, GROUND, 2) == Some("minecraft:oak_planks")).await?;
+    steve
+        .until("Alex placed the planks", |state| state.block(X + 4, GROUND, 2) == Some("minecraft:oak_planks"))
+        .await?;
     alex.break_block(X + 4, GROUND, 2, 80);
     steve.until("Alex broke the planks", |state| state.block(X + 4, GROUND, 2) == Some("minecraft:air")).await?;
     let since = alex.now();
-    live.command(&format!("setblock {} {GROUND} 2 minecraft:oak_sign{{front_text:{{messages:[\"Later\",\"\",\"\",\"\"]}}}}", X + 5))
-        .await?;
+    live.command(&format!(
+        "setblock {} {GROUND} 2 minecraft:oak_sign{{front_text:{{messages:[\"Later\",\"\",\"\",\"\"]}}}}",
+        X + 5
+    ))
+    .await?;
     alex.packet::<BlockEntityDataPacket>(since, "they can read the sign", |it| it.block_position.x == X + 5).await?;
 
     // Moves of both
@@ -121,10 +134,12 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     live.command("scoreboard objectives setdisplay sidebar points").await?;
     let shown = |it: &SetDisplayObjectivePacket| it.display_slot == "sidebar" && it.display_name.contains("Points");
     alex.packet(since, "the points are shown", shown).await?;
-    alex.packet::<SetScorePacket>(since, "they have 7 points", |it| it.infos.iter().any(|info| info.score == 7)).await?;
+    alex.packet::<SetScorePacket>(since, "they have 7 points", |it| it.infos.iter().any(|info| info.score == 7))
+        .await?;
     let since = alex.now();
     live.command("scoreboard players set Alex points 8").await?;
-    alex.packet::<SetScorePacket>(since, "they have 8 points", |it| it.infos.iter().any(|info| info.score == 8)).await?;
+    alex.packet::<SetScorePacket>(since, "they have 8 points", |it| it.infos.iter().any(|info| info.score == 8))
+        .await?;
     live.command("scoreboard objectives remove points").await?;
     alex.packet::<RemoveObjectivePacket>(since, "the points are gone", |_| true).await?;
 
@@ -142,7 +157,8 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
 
 async fn open_chest(client: &Client, (x, y, z): (i32, i32, i32)) -> Result<u32> {
     client.click_block(x, y, z).await?;
-    let is_open = |open: &bedrock_protocol_rs::packet::ContainerOpenPacket| open.container_type == ContainerType::Container;
+    let is_open =
+        |open: &bedrock_protocol_rs::packet::ContainerOpenPacket| open.container_type == ContainerType::Container;
     client.until("the chest is open", |state| state.open_container.as_ref().is_some_and(is_open)).await?;
     let id = client.state().open_container.as_ref().context("the chest closed again")?.id;
     Ok(u32::try_from(id)?)

@@ -1,9 +1,9 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/SetEntityDataPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/SetEntityDataPacket.java
 
-use crate::wire::prelude::*;
 use crate::packet::add_entity::EntityProperties;
 use crate::types::EntityDataMap;
+use crate::wire::prelude::*;
 
 /// Changes the metadata and the properties of an entity
 #[derive(BedrockPacket, Debug, Clone, Default)]

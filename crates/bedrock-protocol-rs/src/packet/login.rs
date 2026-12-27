@@ -75,10 +75,7 @@ pub enum AuthPayload {
     /// Contains a list of JWT strings forming the certificate chain.
     ///
     /// Ported from: org/cloudburstmc/protocol/bedrock/data/auth/CertificateChainPayload.java
-    CertificateChain {
-        chain: Vec<String>,
-        auth_type: AuthType,
-    },
+    CertificateChain { chain: Vec<String>, auth_type: AuthType },
     /// Token payload (split screen / guest authentication).
     /// Contains a single token string.
     ///
@@ -88,10 +85,7 @@ pub enum AuthPayload {
 
 impl Default for AuthPayload {
     fn default() -> Self {
-        AuthPayload::CertificateChain {
-            chain: Vec::new(),
-            auth_type: AuthType::Unknown,
-        }
+        AuthPayload::CertificateChain { chain: Vec::new(), auth_type: AuthType::Unknown }
     }
 }
 
@@ -106,10 +100,7 @@ impl AuthPayload {
 
     /// Create a CertificateChain payload with Unknown auth type (for legacy v291).
     pub fn certificate_chain_legacy(chain: Vec<String>) -> Self {
-        AuthPayload::CertificateChain {
-            chain,
-            auth_type: AuthType::Unknown,
-        }
+        AuthPayload::CertificateChain { chain, auth_type: AuthType::Unknown }
     }
 
     /// Create a CertificateChain payload with specified auth type (for v818+).
@@ -159,24 +150,12 @@ impl LoginPacket {
 
     /// Create a new LoginPacket with a CertificateChain payload (most common).
     pub fn new(protocol_version: i32, chain: Vec<String>, client_data_jwt: String) -> Self {
-        Self {
-            protocol_version,
-            auth_payload: AuthPayload::certificate_chain_legacy(chain),
-            client_data_jwt,
-        }
+        Self { protocol_version, auth_payload: AuthPayload::certificate_chain_legacy(chain), client_data_jwt }
     }
 
     /// Create a new LoginPacket with a specific auth payload.
-    pub fn with_auth_payload(
-        protocol_version: i32,
-        auth_payload: AuthPayload,
-        client_data_jwt: String,
-    ) -> Self {
-        Self {
-            protocol_version,
-            auth_payload,
-            client_data_jwt,
-        }
+    pub fn with_auth_payload(protocol_version: i32, auth_payload: AuthPayload, client_data_jwt: String) -> Self {
+        Self { protocol_version, auth_payload, client_data_jwt }
     }
 }
 
@@ -201,15 +180,16 @@ impl VersionedPacket for LoginPacket {
 
         let (auth_payload, client_data_jwt) = read_jwts(buf, version)?;
 
-        Ok(Self {
-            protocol_version,
-            auth_payload,
-            client_data_jwt,
-        })
+        Ok(Self { protocol_version, auth_payload, client_data_jwt })
     }
 }
 
-fn write_jwts(auth_payload: &AuthPayload, client_data_jwt: &str, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+fn write_jwts(
+    auth_payload: &AuthPayload,
+    client_data_jwt: &str,
+    buf: &mut BytesMut,
+    version: i32,
+) -> Result<(), ProtocolError> {
     let auth_json = if version >= V818_PROTOCOL_VERSION {
         write_auth_jwt_v818(auth_payload)?
     } else {
@@ -241,7 +221,11 @@ fn read_jwts(buf: &mut Bytes, version: i32) -> Result<(AuthPayload, String), Pro
 /// The rest of a login after the version, which is all that a [`SubClientLoginPacket`](super::SubClientLoginPacket) has
 pub(super) struct Jwts;
 impl Codec<(AuthPayload, String)> for Jwts {
-    fn write((auth_payload, client_data_jwt): &(AuthPayload, String), buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+    fn write(
+        (auth_payload, client_data_jwt): &(AuthPayload, String),
+        buf: &mut BytesMut,
+        version: i32,
+    ) -> Result<(), ProtocolError> {
         write_jwts(auth_payload, client_data_jwt, buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> Result<(AuthPayload, String), ProtocolError> {
@@ -295,8 +279,7 @@ fn parse_json(json: &str) -> Result<serde_json::Value, ProtocolError> {
             _ => {}
         }
     }
-    serde_json::from_str(json)
-        .map_err(|e| ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {e}")))
+    serde_json::from_str(json).map_err(|e| ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {e}")))
 }
 
 // ============================================================================
@@ -308,13 +291,12 @@ fn write_auth_jwt_v291(payload: &AuthPayload) -> Result<String, ProtocolError> {
     match payload {
         AuthPayload::CertificateChain { chain, .. } => {
             let json = serde_json::json!({ "chain": chain });
-            serde_json::to_string(&json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize auth chain: {e}"))
-            })
+            serde_json::to_string(&json)
+                .map_err(|e| ProtocolError::SerializeError(format!("Failed to serialize auth chain: {e}")))
         }
-        AuthPayload::Token { .. } => Err(ProtocolError::SerializeError(
-            "TokenPayload is not supported in v291 format".to_string(),
-        )),
+        AuthPayload::Token { .. } => {
+            Err(ProtocolError::SerializeError("TokenPayload is not supported in v291 format".to_string()))
+        }
     }
 }
 
@@ -325,18 +307,14 @@ fn read_auth_jwt_v291(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     let chain = json
         .get("chain")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| {
-            ProtocolError::DeserializeError("Invalid login chain: missing 'chain' array".to_string())
-        })?;
+        .ok_or_else(|| ProtocolError::DeserializeError("Invalid login chain: missing 'chain' array".to_string()))?;
 
     let chain: Vec<String> = chain
         .iter()
         .map(|v| {
             v.as_str()
                 .map(ToString::to_string)
-                .ok_or_else(|| {
-                    ProtocolError::DeserializeError("Expected String in login chain".to_string())
-                })
+                .ok_or_else(|| ProtocolError::DeserializeError("Expected String in login chain".to_string()))
         })
         .collect::<Result<_, _>>()?;
 
@@ -358,21 +336,18 @@ fn read_auth_jwt_v291(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
 fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
     let auth_type = payload.auth_type();
     if auth_type == AuthType::Unknown {
-        return Err(ProtocolError::SerializeError(
-            "v818 requires non-UNKNOWN AuthType for login".to_string(),
-        ));
+        return Err(ProtocolError::SerializeError("v818 requires non-UNKNOWN AuthType for login".to_string()));
     }
 
-    let auth_type_ordinal = auth_type.to_wire_ordinal().ok_or_else(|| {
-        ProtocolError::SerializeError("Invalid auth type for v818 format".to_string())
-    })?;
+    let auth_type_ordinal = auth_type
+        .to_wire_ordinal()
+        .ok_or_else(|| ProtocolError::SerializeError("Invalid auth type for v818 format".to_string()))?;
 
     let json = match payload {
         AuthPayload::CertificateChain { chain, .. } => {
             let cert_json = serde_json::json!({ "chain": chain });
-            let cert_str = serde_json::to_string(&cert_json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {e}"))
-            })?;
+            let cert_str = serde_json::to_string(&cert_json)
+                .map_err(|e| ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {e}")))?;
             serde_json::json!({
                 "AuthenticationType": auth_type_ordinal,
                 "Certificate": cert_str,
@@ -388,9 +363,8 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
         }
     };
 
-    serde_json::to_string(&json).map_err(|e| {
-        ProtocolError::SerializeError(format!("Failed to serialize auth payload: {e}"))
-    })
+    serde_json::to_string(&json)
+        .map_err(|e| ProtocolError::SerializeError(format!("Failed to serialize auth payload: {e}")))
 }
 
 /// Read auth JWT in v818 format.
@@ -410,14 +384,11 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     let auth_type_ordinal = json
         .get("AuthenticationType")
         .and_then(serde_json::Value::as_i64)
-        .ok_or_else(|| {
-            ProtocolError::DeserializeError("Missing AuthenticationType in JWT".to_string())
-        })? as i32;
+        .ok_or_else(|| ProtocolError::DeserializeError("Missing AuthenticationType in JWT".to_string()))?
+        as i32;
 
     let auth_type = AuthType::from_wire_ordinal(auth_type_ordinal).ok_or_else(|| {
-        ProtocolError::DeserializeError(format!(
-            "Invalid AuthenticationType ordinal: {auth_type_ordinal}"
-        ))
+        ProtocolError::DeserializeError(format!("Invalid AuthenticationType ordinal: {auth_type_ordinal}"))
     })?;
 
     // Token takes precedence over Certificate.
@@ -440,13 +411,16 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
             let chain = cert_json
                 .get("chain")
                 .and_then(|v| v.as_array())
-                .ok_or_else(|| {
-                    ProtocolError::DeserializeError("Invalid Certificate chain in JWT".to_string())
-                })?;
+                .ok_or_else(|| ProtocolError::DeserializeError("Invalid Certificate chain in JWT".to_string()))?;
 
-            let chain: Result<Vec<String>, ProtocolError> = chain.iter().map(|value| {
-                value.as_str().map(str::to_owned).ok_or_else(|| ProtocolError::DeserializeError("Certificate chain contains a non-string entry".to_owned()))
-            }).collect();
+            let chain: Result<Vec<String>, ProtocolError> = chain
+                .iter()
+                .map(|value| {
+                    value.as_str().map(str::to_owned).ok_or_else(|| {
+                        ProtocolError::DeserializeError("Certificate chain contains a non-string entry".to_owned())
+                    })
+                })
+                .collect();
 
             return Ok(AuthPayload::certificate_chain(chain?, auth_type));
         }
@@ -459,12 +433,10 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
 
 fn legacy_v818_self_signed(legacy: AuthPayload) -> Result<AuthPayload, ProtocolError> {
     match legacy {
-        AuthPayload::CertificateChain { chain, .. } => {
-            Ok(AuthPayload::certificate_chain(chain, AuthType::SelfSigned))
+        AuthPayload::CertificateChain { chain, .. } => Ok(AuthPayload::certificate_chain(chain, AuthType::SelfSigned)),
+        AuthPayload::Token { .. } => {
+            Err(ProtocolError::DeserializeError("Legacy v818 login fallback requires a certificate chain".to_string()))
         }
-        AuthPayload::Token { .. } => Err(ProtocolError::DeserializeError(
-            "Legacy v818 login fallback requires a certificate chain".to_string(),
-        )),
     }
 }
 
@@ -475,11 +447,7 @@ mod tests {
     #[test]
     fn test_roundtrip_v291() {
         let chain = vec!["eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzM4NCJ9".to_string()];
-        let packet = LoginPacket::new(
-            649,
-            chain.clone(),
-            "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzM4NCJ9".to_string(),
-        );
+        let packet = LoginPacket::new(649, chain.clone(), "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzM4NCJ9".to_string());
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 291).unwrap();
@@ -489,10 +457,7 @@ mod tests {
 
         assert_eq!(decoded.protocol_version, 649);
         match &decoded.auth_payload {
-            AuthPayload::CertificateChain {
-                chain: decoded_chain,
-                auth_type,
-            } => {
+            AuthPayload::CertificateChain { chain: decoded_chain, auth_type } => {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Unknown);
             }
@@ -503,9 +468,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v818_certificate() {
-        let chain = vec![
-            "eyJhbGciOiJFUzM4NCIsIng1dSI6Ik1IWXdFQVlIS29aSXpqMENBUVlGSzRFRUFDSURZZ0FFIn0".to_string(),
-        ];
+        let chain = vec!["eyJhbGciOiJFUzM4NCIsIng1dSI6Ik1IWXdFQVlIS29aSXpqMENBUVlGSzRFRUFDSURZZ0FFIn0".to_string()];
         let packet = LoginPacket::with_auth_payload(
             818,
             AuthPayload::certificate_chain(chain.clone(), AuthType::Full),
@@ -520,10 +483,7 @@ mod tests {
 
         assert_eq!(decoded.protocol_version, 818);
         match &decoded.auth_payload {
-            AuthPayload::CertificateChain {
-                chain: decoded_chain,
-                auth_type,
-            } => {
+            AuthPayload::CertificateChain { chain: decoded_chain, auth_type } => {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Full);
             }
@@ -558,12 +518,18 @@ mod tests {
 
     #[test]
     fn cloudburst_v818_token_precedence_and_malformed_chain_vectors() {
-        let token_first = r#"{"AuthenticationType":2,"Token":"self-signed-token","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
-        assert!(matches!(read_auth_jwt_v818(token_first).unwrap(), AuthPayload::Token { token, auth_type: AuthType::SelfSigned } if token == "self-signed-token"));
+        let token_first =
+            r#"{"AuthenticationType":2,"Token":"self-signed-token","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
+        assert!(
+            matches!(read_auth_jwt_v818(token_first).unwrap(), AuthPayload::Token { token, auth_type: AuthType::SelfSigned } if token == "self-signed-token")
+        );
         let non_string_chain = r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\",7]}"}"#;
         assert!(read_auth_jwt_v818(non_string_chain).is_err());
-        let certificate_fallback = r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
-        assert!(matches!(read_auth_jwt_v818(certificate_fallback).unwrap(), AuthPayload::CertificateChain { chain, auth_type: AuthType::Full } if chain == vec!["certificate"]));
+        let certificate_fallback =
+            r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
+        assert!(
+            matches!(read_auth_jwt_v818(certificate_fallback).unwrap(), AuthPayload::CertificateChain { chain, auth_type: AuthType::Full } if chain == vec!["certificate"])
+        );
     }
 
     #[test]
@@ -579,11 +545,9 @@ mod tests {
 
     #[test]
     fn v818_legacy_fallback_rejects_a_token_without_panicking() {
-        let err = legacy_v818_self_signed(AuthPayload::token(
-            "not-a-certificate-chain".to_string(),
-            AuthType::SelfSigned,
-        ))
-        .unwrap_err();
+        let err =
+            legacy_v818_self_signed(AuthPayload::token("not-a-certificate-chain".to_string(), AuthType::SelfSigned))
+                .unwrap_err();
         assert!(matches!(
             err,
             ProtocolError::DeserializeError(message)

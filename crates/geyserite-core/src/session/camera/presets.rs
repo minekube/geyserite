@@ -10,8 +10,8 @@ use std::sync::{Arc, LazyLock};
 use bedrock_protocol_rs::packet::{self, CameraAudioListener, ControlScheme};
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_api::{
-    BoomPreset, CameraControlScheme, CameraError, CameraPreset, CameraPresetData, FreePreset, Identifier,
-    OrbitPreset, PerspectivePreset,
+    BoomPreset, CameraControlScheme, CameraError, CameraPreset, CameraPresetData, FreePreset, Identifier, OrbitPreset,
+    PerspectivePreset,
 };
 use indexmap::IndexMap;
 
@@ -266,7 +266,10 @@ mod tests {
         }
         assert_eq!(sent[FIRST_PERSON as usize].identifier, "minecraft:first_person");
         let spectator = &sent[SPECTATOR as usize];
-        assert_eq!((spectator.identifier.as_str(), spectator.parent_preset.as_str()), ("geysermc:spectator", "minecraft:free"));
+        assert_eq!(
+            (spectator.identifier.as_str(), spectator.parent_preset.as_str()),
+            ("geysermc:spectator", "minecraft:free")
+        );
         assert_eq!((sent[4].listener, sent[4].play_effect), (Some(CameraAudioListener::Player), Some(false)));
         assert_eq!((sent[5].listener, sent[5].play_effect), (Some(CameraAudioListener::Camera), Some(true)));
     }
@@ -340,8 +343,10 @@ mod tests {
             Err(CameraAnimationRegisterError::AlreadyRegistered(id("flight")))
         );
         for preset in [free("missing"), free("free").with_rotation(10.0, 0.0).unwrap()] {
-            let unknown =
-                CameraAnimationRegisterError::UnknownPreset { animation: id("lost"), preset: preset.identifier().clone() };
+            let unknown = CameraAnimationRegisterError::UnknownPreset {
+                animation: id("lost"),
+                preset: preset.identifier().clone(),
+            };
             assert_eq!(event.register_animation(id("lost"), animation(preset)), Err(unknown));
         }
         assert_eq!(event.animations().len(), 2);

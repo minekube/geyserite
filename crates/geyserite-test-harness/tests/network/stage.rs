@@ -81,7 +81,15 @@ advanced:
         let proxy = Geyserite::start_with_config(binary, directory, &config, &[]).await?;
         let relay = Relay::start(proxy.address).await?;
         let other = (binary.to_owned(), directory.with_file_name("other-key"), config);
-        let stage = Self { network, front, proxy, relay, other, joined: Mutex::default(), packets: directory.with_file_name("packets") };
+        let stage = Self {
+            network,
+            front,
+            proxy,
+            relay,
+            other,
+            joined: Mutex::default(),
+            packets: directory.with_file_name("packets"),
+        };
         // Only what a scenario does may change the worlds
         for server in [Server::One, Server::Two] {
             for command in [
@@ -130,9 +138,7 @@ advanced:
         }
         // Some scenarios stop servers, which is an error in the log for Java, too
         let is_gone = |line: &String| line.contains("Connection refused") || line.contains("doesn't answer anymore");
-        let is_error = |line: &String| {
-            (line.contains(" ERROR] ") || line.contains("panicked at")) && !is_gone(line)
-        };
+        let is_error = |line: &String| (line.contains(" ERROR] ") || line.contains("panicked at")) && !is_gone(line);
         let log = self.proxy.log_since(log_start);
         problems.extend(log.into_iter().filter(is_error).map(|line| format!("proxy: {line}")));
         if !matches!(self.proxy.is_running(), Ok(true)) {
@@ -230,7 +236,9 @@ advanced:
     /// Runs a command on a server that has to work.
     pub async fn command(&self, server: Server, command: &str) -> Result<String> {
         let answer = self.paper(server).run(command).await?;
-        for failure in ["Unknown or incomplete", "Incorrect argument", "<--[HERE]", "No entity was found", "No player was found"] {
+        for failure in
+            ["Unknown or incomplete", "Incorrect argument", "<--[HERE]", "No entity was found", "No player was found"]
+        {
             ensure!(!answer.contains(failure), "the server {} does not run \"{command}\": {answer}", server.name());
         }
         Ok(answer)
@@ -262,7 +270,9 @@ advanced:
         client
             .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
                 let at = state.feet();
-                (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
+                (at.x - to_x).abs() < 0.1
+                    && (at.y - y as f32).abs() < 0.1
+                    && (at.z - to_z).abs() < 0.1
                     && state.block(x, y - 1, z).is_some()
             })
             .await

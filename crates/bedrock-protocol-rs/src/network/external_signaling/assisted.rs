@@ -46,9 +46,8 @@ pub(super) async fn assist(
     let login = join.login.ok_or("Diagnostic purpose requires diagnostic gate")?;
     let (offer, candidates) = join.transport()?;
     let place = host.assisted.clone().try_acquire_owned();
-    let place = place.ok().filter(|_| {
-        is_current() && host.identity.fingerprint.eq_ignore_ascii_case(&join.host_fingerprint)
-    });
+    let place =
+        place.ok().filter(|_| is_current() && host.identity.fingerprint.eq_ignore_ascii_case(&join.host_fingerprint));
     let place = place.ok_or("Assisted admission unavailable")?;
     let reservation = host.reserve(join.id.as_str().into(), join.expires_at, candidates[0], now)?;
 
@@ -206,7 +205,8 @@ mod tests {
             assert_eq!(timeout(SOON, player.received.recv()).await.unwrap().unwrap(), b"\0\x07welcome");
             assert_eq!(connection.verify_transport_identity(&login.to_base64()), Ok(()));
 
-            let told: Vec<_> = arrivals.host.take_events(9).into_iter().map(|e| (e.stage, e.reason, e.remote)).collect();
+            let told: Vec<_> =
+                arrivals.host.take_events(9).into_iter().map(|e| (e.stage, e.reason, e.remote)).collect();
             assert_eq!(
                 told,
                 [
@@ -256,7 +256,9 @@ mod tests {
         assert_eq!(refused(&|join| join.expires_at = 1, always()).await, "Assisted deadline");
         assert_eq!(refused(&|join| join.expires_at += 20_000, always()).await, "Assisted deadline");
         assert_eq!(refused(&|_| {}, Arc::new(|| false)).await, "Assisted admission unavailable");
-        assert!(refused(&|join| join.host_fingerprint = "sha-256 00".to_owned(), always()).await.contains("unavailable"));
+        assert!(refused(&|join| join.host_fingerprint = "sha-256 00".to_owned(), always())
+            .await
+            .contains("unavailable"));
 
         // It counts until the player logged in
         let current = Arc::new(AtomicBool::new(true));
@@ -281,7 +283,8 @@ mod tests {
         // others only have their places.
         assert_eq!(host.assisted.available_permits(), 32);
         let others = host.assisted.acquire_many(31).await.unwrap();
-        let offers = [Dialer::new("127.0.0.1:0").await.offer("typ host"), Dialer::new("127.0.0.1:0").await.offer("typ host")];
+        let offers =
+            [Dialer::new("127.0.0.1:0").await.offer("typ host"), Dialer::new("127.0.0.1:0").await.offer("typ host")];
 
         assist(host, &join(&arrivals, ID, &offers[0], login, 1500), &help, always()).await.unwrap();
         assert_eq!(host.assisted.available_permits(), 0);

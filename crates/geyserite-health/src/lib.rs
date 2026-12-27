@@ -96,8 +96,8 @@ fn check_signaling(mut address: SocketAddr, healthy: &[u8; 3]) -> Result<(), Str
     if address.ip().is_unspecified() {
         address.set_ip(if address.is_ipv4() { Ipv4Addr::LOCALHOST.into() } else { Ipv6Addr::LOCALHOST.into() });
     }
-    let status = ask(address)
-        .map_err(|error| format!("Geyserite takes no players, nothing answers on {address}: {error}"))?;
+    let status =
+        ask(address).map_err(|error| format!("Geyserite takes no players, nothing answers on {address}: {error}"))?;
     if status != *healthy {
         let status = String::from_utf8_lossy(&status);
         return Err(format!("Geyserite takes no players, signaling answers with status {status:?}"));

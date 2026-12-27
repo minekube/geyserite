@@ -26,13 +26,7 @@ impl BlockEntityTranslator for VaultBlockEntityTranslator {
         tag
     }
 
-    fn translate_tag(
-        &self,
-        session: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, session: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         let empty = Compound::new();
         let shared = java.compound("shared_data").unwrap_or(&empty);

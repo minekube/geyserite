@@ -16,9 +16,7 @@ use bedrock_protocol_rs::types::{entity_data_id, LevelEvent, Vector3f};
 use geyserite_api::CameraData;
 
 use crate::entity::class::{Cx, Rotation};
-use crate::entity::{
-    send_dirty_entity_data, Entity, EntityFlag, NetworkEntity, SpawnContext, Vec3f, BORDER_COLLISION,
-};
+use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, NetworkEntity, SpawnContext, Vec3f, BORDER_COLLISION};
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
 use crate::util::math::{ceil, clamp, floor};
@@ -119,7 +117,11 @@ impl Area {
             return self.to;
         }
         let left = (self.lerp_duration - self.lerp_progress) as f64 / self.lerp_duration as f64;
-        if left < 1.0 { self.to + left * (self.from - self.to) } else { self.to }
+        if left < 1.0 {
+            self.to + left * (self.from - self.to)
+        } else {
+            self.to
+        }
     }
 }
 
@@ -258,11 +260,7 @@ impl WorldBorder {
     /// Stops a movement at the border. A box that is already outside can move freely.
     ///
     /// Ported from: `WorldBorder.correctMovement`
-    pub fn correct_movement(
-        &self,
-        bounding_box: &BoundingBox,
-        (x, y, z): (f64, f64, f64),
-    ) -> (f64, f64, f64) {
+    pub fn correct_movement(&self, bounding_box: &BoundingBox, (x, y, z): (f64, f64, f64)) -> (f64, f64, f64) {
         let (min_x, min_z, max_x, max_z) = self.boundaries();
         let limit_axis = |movement: f64, box_min: f64, box_max: f64, min: f64, max: f64| {
             // A border that is NaN is at 0 then, as in Java
@@ -433,10 +431,7 @@ impl WorldBorder {
     /// Ported from: `WorldBorder.isInsideBorderZone()`.
     pub fn is_inside_border_zone(&self, session: &GeyserSession) -> bool {
         let player_base = session.player_entity().base();
-        let bb_max = player_base
-            .bounding_box_width()
-            .max(player_base.bounding_box_height())
-            .max(1.0) as f64;
+        let bb_max = player_base.bounding_box_width().max(player_base.bounding_box_height()).max(1.0) as f64;
         let position = player_base.position();
         self.is_inside_border_zone_at(position.x as f64, position.z as f64, bb_max)
     }
@@ -689,14 +684,7 @@ impl WorldBorder {
 }
 
 /// Five blocks high and six blocks wide, but not further than the border itself
-fn draw_wall(
-    y: f32,
-    along: f32,
-    min: f64,
-    max: f64,
-    position: impl Fn(f32, f32) -> Vector3f,
-    session: &GeyserSession,
-) {
+fn draw_wall(y: f32, along: f32, min: f64, max: f64, position: impl Fn(f32, f32) -> Vector3f, session: &GeyserSession) {
     let y = (y - 1.0) as i32;
     let along = along as i32;
     for y in y..y + 5 {
@@ -857,7 +845,7 @@ mod collision_tests {
     #[test]
     fn test_can_spawn_x_collision_threshold() {
         let border = centered_border(200.0); // min_x=-100, max_x=100
-                                              // Deep inside (well past WORLD_BORDER_COLLISION_RANGE=30 from either edge): no need.
+                                             // Deep inside (well past WORLD_BORDER_COLLISION_RANGE=30 from either edge): no need.
         assert!(!border.can_spawn_x_collision(0.0));
         // Within 30 blocks of the east edge (100): needed.
         assert!(border.can_spawn_x_collision(80.0));

@@ -36,16 +36,20 @@ struct Scene {
 
 pub async fn every_event(live: &Live) -> Result<()> {
     let file = std::fs::read_to_string(FILE)?;
-    let mut scenes: Vec<Scene> = file.split("\n\n").scan(1, |line, text| {
-        let scene = read(*line, text);
-        *line += text.lines().count() + 1;
-        Some(scene)
-    }).collect();
+    let mut scenes: Vec<Scene> = file
+        .split("\n\n")
+        .scan(1, |line, text| {
+            let scene = read(*line, text);
+            *line += text.lines().count() + 1;
+            Some(scene)
+        })
+        .collect();
     let records = std::env::var_os("GEYSERITE_LIVE_RECORD").is_some();
     let only = std::env::var("GEYSERITE_LIVE_SCENE").ok();
     let steve = live.join_at("Steve", X, 0).await?;
     let log_start = live.proxy.log_length();
-    for command in ["time set midnight", "gamerule minecraft:mob_drops false", "gamerule minecraft:mob_griefing false"] {
+    for command in ["time set midnight", "gamerule minecraft:mob_drops false", "gamerule minecraft:mob_griefing false"]
+    {
         live.command(command).await?;
     }
     clean(live).await?;
@@ -97,7 +101,13 @@ impl Scene {
 
     /// What does not fit to what the player saw
     fn differences(&self, seen: &BTreeSet<String>) -> String {
-        let missing = |it: &&String| if self.awaited.contains(it) { !seen.iter().any(|seen| seen.contains(&***it)) } else { !seen.contains(&***it) };
+        let missing = |it: &&String| {
+            if self.awaited.contains(it) {
+                !seen.iter().any(|seen| seen.contains(&***it))
+            } else {
+                !seen.contains(&***it)
+            }
+        };
         let mut text = String::new();
         self.awaited.iter().chain(&self.expected).filter(missing).for_each(|it| text.push_str(&format!("  - {it}\n")));
         if self.awaited.is_empty() {
@@ -110,8 +120,14 @@ impl Scene {
 }
 
 async fn play(live: &Live, steve: &Client, scene: &mut Scene, records: bool) -> Result<()> {
-    for command in ["gamemode survival Steve", "effect clear Steve", "clear Steve", "experience set Steve 0 points", "experience set Steve 0 levels",
-        "attribute Steve minecraft:max_health base set 1000"] {
+    for command in [
+        "gamemode survival Steve",
+        "effect clear Steve",
+        "clear Steve",
+        "experience set Steve 0 points",
+        "experience set Steve 0 levels",
+        "attribute Steve minecraft:max_health base set 1000",
+    ] {
         live.paper.run(command).await?;
     }
     live.paper.run("effect give Steve minecraft:instant_health 1 20 true").await?;
@@ -123,7 +139,9 @@ async fn play(live: &Live, steve: &Client, scene: &mut Scene, records: bool) -> 
         let (entity, data) = summoned.split_once(" {").context("there is no data")?;
         let comma = if data == "}" { "" } else { "," };
         let z = 2 + 2 * index;
-        let command = format!("summon minecraft:{entity} {X}.5 {GROUND} {z}.5 {{Tags:[\"live\",\"e{index}\"],Silent:1b{comma}{data}");
+        let command = format!(
+            "summon minecraft:{entity} {X}.5 {GROUND} {z}.5 {{Tags:[\"live\",\"e{index}\"],Silent:1b{comma}{data}"
+        );
         live.command(&command).await?;
     }
     let count = scene.summoned.iter().filter(|it| !it.starts_with('#')).count();
@@ -188,7 +206,9 @@ async fn clean(live: &Live) -> Result<()> {
 
 /// Does something. What does not start with `you` is a command, in which `@0` is the first entity.
 async fn act(live: &Live, steve: &Client, action: &str) -> Result<()> {
-    let first = |state: &ClientState| state.entities.iter().min_by(|a, b| a.1.position.z.total_cmp(&b.1.position.z)).map(|it| *it.0);
+    let first = |state: &ClientState| {
+        state.entities.iter().min_by(|a, b| a.1.position.z.total_cmp(&b.1.position.z)).map(|it| *it.0)
+    };
     match action.split_once(' ') {
         Some(("you", "hit it")) => {
             let id = first(&steve.state()).context("there is nobody to hit")?;
@@ -313,7 +333,11 @@ impl Story {
             if known.entries.insert(id, value.clone()).as_ref() != Some(value) {
                 // These count, and how far they come is a matter of time
                 let value = match id {
-                    id::AIR_SUPPLY | id::FUSE_TIME | id::HURT_TICKS | id::STRUCTURAL_INTEGRITY | id::DATA_LIFETIME_TICKS => "some".to_owned(),
+                    id::AIR_SUPPLY
+                    | id::FUSE_TIME
+                    | id::HURT_TICKS
+                    | id::STRUCTURAL_INTEGRITY
+                    | id::DATA_LIFETIME_TICKS => "some".to_owned(),
                     _ => show(state, value),
                 };
                 told.push(format!("{name} {}={value}", metadata_name(id)));
@@ -328,7 +352,13 @@ impl Story {
                 told.push(format!("{name} {}{flag:?}", if is { "+" } else { "-" }));
             }
         }
-        told.extend(packet.properties.int_properties.iter().map(|it| format!("{name} property {}", state.show_property(name, it.index, it.value))));
+        told.extend(
+            packet
+                .properties
+                .int_properties
+                .iter()
+                .map(|it| format!("{name} property {}", state.show_property(name, it.index, it.value))),
+        );
         told
     }
 }

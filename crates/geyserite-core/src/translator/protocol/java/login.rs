@@ -10,18 +10,14 @@ use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
 use geyserite_api::{AuthType, CameraData};
 use geyserite_protocol_java::packets::clientbound::ClientboundLoginPacket;
 
-use crate::downstream_lifecycle_diagnostic::{
-    record_downstream_lifecycle, DownstreamLifecycleEvent,
-};
+use crate::downstream_lifecycle_diagnostic::{record_downstream_lifecycle, DownstreamLifecycleEvent};
 use crate::erosion;
 use crate::level::bedrock_dimension::is_custom_bedrock_nether_id;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::custom_payload::channels;
 use crate::translator::PacketTranslator;
 use crate::util::chunk::load_dimension;
-use crate::util::dimension::{
-    fast_switch_dimension, get_temporary_dimension, switch_dimension, BEDROCK_FOG_HELL,
-};
+use crate::util::dimension::{fast_switch_dimension, get_temporary_dimension, switch_dimension, BEDROCK_FOG_HELL};
 
 /// Brings the player into the world of a Java server, the first one or another one
 pub struct JavaLoginTranslator;
@@ -88,10 +84,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
 
         // Send if client should show respawn screen
         session.send_packet(&GameRulesChangedPacket {
-            game_rules: vec![GameRuleData::bool_rule(
-                "doimmediaterespawn",
-                !packet.enable_respawn_screen,
-            )],
+            game_rules: vec![GameRuleData::bool_rule("doimmediaterespawn", !packet.enable_respawn_screen)],
         });
 
         session.set_reduced_debug_info(packet.reduced_debug_info);

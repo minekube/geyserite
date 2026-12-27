@@ -23,21 +23,26 @@ pub struct ItemDataComponent<T> {
 
 impl<T> std::fmt::Debug for ItemDataComponent<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ItemDataComponent").field("identifier", &self.identifier).field("vanilla", &self.vanilla).finish()
+        f.debug_struct("ItemDataComponent")
+            .field("identifier", &self.identifier)
+            .field("vanilla", &self.vanilla)
+            .finish()
     }
 }
 
 impl<T> ItemDataComponent<T> {
-    pub fn new(
-        identifier: Identifier,
-        validator: impl Fn(&T) -> bool + Send + Sync + 'static,
-        vanilla: bool,
-    ) -> Self {
+    pub fn new(identifier: Identifier, validator: impl Fn(&T) -> bool + Send + Sync + 'static, vanilla: bool) -> Self {
         Self { identifier, vanilla, validator: Arc::new(validator) }
     }
-    pub fn identifier(&self) -> &Identifier { &self.identifier }
-    pub fn vanilla(&self) -> bool { self.vanilla }
-    pub fn validates(&self, value: &T) -> bool { (self.validator)(value) }
+    pub fn identifier(&self) -> &Identifier {
+        &self.identifier
+    }
+    pub fn vanilla(&self) -> bool {
+        self.vanilla
+    }
+    pub fn validates(&self, value: &T) -> bool {
+        (self.validator)(value)
+    }
 }
 
 /// Heterogeneous item component map with typed reads matching Java's API.
@@ -48,14 +53,14 @@ pub struct ItemDataComponentMap {
 
 impl std::fmt::Debug for ItemDataComponentMap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ItemDataComponentMap")
-            .field("keys", &self.values.keys().collect::<Vec<_>>())
-            .finish()
+        f.debug_struct("ItemDataComponentMap").field("keys", &self.values.keys().collect::<Vec<_>>()).finish()
     }
 }
 
 impl ItemDataComponentMap {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn get<T: Any + Send + Sync>(&self, component: &ItemDataComponent<T>) -> Option<&T> {
         self.values.get(component.identifier()).and_then(|value| value.downcast_ref::<T>())
     }
@@ -69,11 +74,19 @@ impl ItemDataComponentMap {
         self.values.insert(component.identifier().clone(), Arc::new(value));
         Ok(())
     }
-    pub fn key_set(&self) -> impl Iterator<Item = &Identifier> { self.values.keys() }
-    pub fn contains_identifier(&self, identifier: &Identifier) -> bool { self.values.contains_key(identifier) }
-    pub fn raw_value(&self, identifier: &Identifier) -> Option<&ComponentValue> { self.values.get(identifier) }
+    pub fn key_set(&self) -> impl Iterator<Item = &Identifier> {
+        self.values.keys()
+    }
+    pub fn contains_identifier(&self, identifier: &Identifier) -> bool {
+        self.values.contains_key(identifier)
+    }
+    pub fn raw_value(&self, identifier: &Identifier) -> Option<&ComponentValue> {
+        self.values.get(identifier)
+    }
     /// Inserts a pre-validated value at the provider boundary.
-    pub fn insert_raw(&mut self, identifier: Identifier, value: ComponentValue) { self.values.insert(identifier, value); }
+    pub fn insert_raw(&mut self, identifier: Identifier, value: ComponentValue) {
+        self.values.insert(identifier, value);
+    }
 }
 
 /// Zero-sized helper used by the Geyser marker components.

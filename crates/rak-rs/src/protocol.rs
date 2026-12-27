@@ -59,9 +59,8 @@ pub mod id {
 }
 
 /// Sets offline messages apart from everything else.
-pub const MAGIC: [u8; 16] = [
-    0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78,
-];
+pub const MAGIC: [u8; 16] =
+    [0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78];
 
 const AF_INET6: u16 = 23;
 
@@ -96,10 +95,7 @@ impl Reliability {
     }
 
     pub fn is_reliable(self) -> bool {
-        matches!(
-            self,
-            Self::Reliable | Self::ReliableOrdered | Self::ReliableSequenced | Self::ReliableWithAckReceipt
-        )
+        matches!(self, Self::Reliable | Self::ReliableOrdered | Self::ReliableSequenced | Self::ReliableWithAckReceipt)
     }
 
     pub fn is_ordered(self) -> bool {
@@ -107,10 +103,7 @@ impl Reliability {
     }
 
     pub fn is_sequenced(self) -> bool {
-        matches!(
-            self,
-            Self::UnreliableSequenced | Self::ReliableSequenced | Self::UnreliableSequencedWithAckReceipt
-        )
+        matches!(self, Self::UnreliableSequenced | Self::ReliableSequenced | Self::UnreliableSequencedWithAckReceipt)
     }
 
     /// Bytes its indices take in the header of a message.

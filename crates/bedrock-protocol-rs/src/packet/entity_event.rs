@@ -183,12 +183,7 @@ impl EntityEventPacket {
 
     /// Create a new EntityEventPacket
     pub fn new(runtime_entity_id: u64, event_type: EntityEventType, data: i32) -> Self {
-        Self {
-            runtime_entity_id,
-            event_type,
-            data,
-            fire_at_position: None,
-        }
+        Self { runtime_entity_id, event_type, data, fire_at_position: None }
     }
 
     /// Create a death event
@@ -245,21 +240,12 @@ impl VersionedPacket for EntityEventPacket {
             if buf.remaining() < 12 {
                 return Err(ProtocolError::BufferUnderflow);
             }
-            Some(Vector3f::new(
-                buf.get_f32_le(),
-                buf.get_f32_le(),
-                buf.get_f32_le(),
-            ))
+            Some(Vector3f::new(buf.get_f32_le(), buf.get_f32_le(), buf.get_f32_le()))
         } else {
             None
         };
 
-        Ok(Self {
-            runtime_entity_id,
-            event_type,
-            data,
-            fire_at_position,
-        })
+        Ok(Self { runtime_entity_id, event_type, data, fire_at_position })
     }
 }
 

@@ -61,20 +61,14 @@ impl VersionedPacket for UpdateClientInputLocksPacket {
             Vector3f::default()
         };
 
-        Ok(Self {
-            lock_component_data,
-            server_position,
-        })
+        Ok(Self { lock_component_data, server_position })
     }
 }
 
 impl UpdateClientInputLocksPacket {
     /// Create a new packet with specific locks
     pub fn new(lock_component_data: u32, server_position: Vector3f) -> Self {
-        Self {
-            lock_component_data,
-            server_position,
-        }
+        Self { lock_component_data, server_position }
     }
 
     /// Create a packet with all inputs unlocked
@@ -123,10 +117,7 @@ mod tests {
         // v944 no longer writes server_position at all, so the encoded packet
         // must be exactly the VarUInt-encoded lock_component_data (1 byte for
         // small values) - not 12 extra bytes of float position data.
-        let original = UpdateClientInputLocksPacket::new(
-            input_locks::CAMERA,
-            Vector3f::new(100.5, 64.0, -200.25),
-        );
+        let original = UpdateClientInputLocksPacket::new(input_locks::CAMERA, Vector3f::new(100.5, 64.0, -200.25));
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 944).unwrap();
@@ -142,10 +133,7 @@ mod tests {
     #[test]
     fn test_pre_v944_still_roundtrips_server_position() {
         // Regression guard: the v944 change must not affect the older wire path.
-        let original = UpdateClientInputLocksPacket::new(
-            input_locks::MOVEMENT,
-            Vector3f::new(1.0, 2.0, 3.0),
-        );
+        let original = UpdateClientInputLocksPacket::new(input_locks::MOVEMENT, Vector3f::new(1.0, 2.0, 3.0));
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 898).unwrap();

@@ -16,8 +16,8 @@ use geyserite_api::{
 };
 
 use super::permission::PermissionManager;
-use super::{defaults, Argument, ArgumentKind, Arguments, CommandContext, GeyserCommand, GeyserCommandSource};
 use super::DEFAULT_ROOT_COMMAND;
+use super::{defaults, Argument, ArgumentKind, Arguments, CommandContext, GeyserCommand, GeyserCommandSource};
 use crate::event::{GeyserDefineCommandsEvent, GeyserEventBus};
 use crate::extension::Extension;
 use crate::permissions::Permissions;
@@ -75,9 +75,8 @@ impl CommandRegistry {
 
         let mut roots = vec![geyser];
         for command in define.into_registered() {
-            let Some(extension) = extensions
-                .iter()
-                .find(|extension| Some(extension.description().id()) == command.extension.as_deref())
+            let Some(extension) =
+                extensions.iter().find(|extension| Some(extension.description().id()) == command.extension.as_deref())
             else {
                 tracing::error!("Command {} belongs to an extension that isn't there", command.name);
                 continue;
@@ -90,7 +89,10 @@ impl CommandRegistry {
                     extension: Some(description.name().to_owned()),
                     commands: Vec::new(),
                 };
-                let mut help = defaults::help("geyser.commands.exthelp.desc", &format!("geyser.command.exthelp.{}", description.id()));
+                let mut help = defaults::help(
+                    "geyser.commands.exthelp.desc",
+                    &format!("geyser.command.exthelp.{}", description.id()),
+                );
                 help.root = command.root.clone();
                 root.register(help);
                 roots.push(root);
@@ -197,7 +199,12 @@ impl CommandRegistry {
         let before: Vec<&str> = before.split_whitespace().collect();
 
         let mut possible: Vec<&str> = match before.split_first() {
-            None => self.roots.iter().filter(|root| self.may_use_root(source, root)).map(|root| root.name.as_str()).collect(),
+            None => self
+                .roots
+                .iter()
+                .filter(|root| self.may_use_root(source, root))
+                .map(|root| root.name.as_str())
+                .collect(),
             Some((root, rest)) => {
                 let Some(root) = self.roots.iter().find(|known| known.name.eq_ignore_ascii_case(root)) else {
                     return Vec::new();
@@ -219,7 +226,12 @@ impl CommandRegistry {
     }
 
     /// Adds the commands of Geyser to the ones of the Java server, for the client to show.
-    pub fn export(&self, source: &dyn GeyserCommandSource, commands: &mut Vec<CommandData>, known: &mut HashSet<String>) {
+    pub fn export(
+        &self,
+        source: &dyn GeyserCommandSource,
+        commands: &mut Vec<CommandData>,
+        known: &mut HashSet<String>,
+    ) {
         for root in &self.roots {
             // If the server already defined the command, let's not crash.
             if !self.has_permission(source, &root.permission) || !known.insert(root.name.clone()) {
@@ -253,7 +265,11 @@ impl CommandRegistry {
             || root.commands.iter().any(|command| self.may_use(source, command))
     }
 
-    fn find<'a>(&'a self, source: &'a Arc<dyn GeyserCommandSource>, input: &'a str) -> Result<CommandContext<'a>, Refusal<'a>> {
+    fn find<'a>(
+        &'a self,
+        source: &'a Arc<dyn GeyserCommandSource>,
+        input: &'a str,
+    ) -> Result<CommandContext<'a>, Refusal<'a>> {
         let (name, rest) = next_word(input);
         let root = self.roots.iter().find(|root| root.name.eq_ignore_ascii_case(name)).ok_or(Refusal::NoSuchCommand)?;
         if !self.may_use_root(&**source, root) {
@@ -290,7 +306,8 @@ impl CommandRegistry {
             Arguments::Subcommands(_) if rest.is_empty() => (None, None),
             Arguments::Subcommands(subcommands) => {
                 let (name, rest) = next_word(rest);
-                let Some((name, argument)) = subcommands.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)) else {
+                let Some((name, argument)) = subcommands.iter().find(|(known, _)| known.eq_ignore_ascii_case(name))
+                else {
                     let mut names: Vec<&str> = subcommands.iter().map(|(name, _)| *name).collect();
                     names.sort_unstable();
                     return Err(Refusal::InvalidSyntax(format!("{syntax} {}", names.join("|"))));
@@ -325,7 +342,10 @@ impl Root {
         );
         tracing::debug!(
             "{}",
-            GeyserLocale::get_locale_string_log_args("geyser.commands.registered", &[&format!("{} {}", self.name, command.name)])
+            GeyserLocale::get_locale_string_log_args(
+                "geyser.commands.registered",
+                &[&format!("{} {}", self.name, command.name)]
+            )
         );
         self.commands.push(Arc::new(command));
     }

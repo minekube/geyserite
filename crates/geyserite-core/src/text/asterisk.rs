@@ -42,7 +42,9 @@ mod tests {
 
     #[test]
     fn hides_only_what_is_public() {
-        for shown in ["", "0.0.0.0", "LOCALHOST", "127.0.0.1", "::1", "::", "10.1.2.3", "172.16.0.1", "192.168.1.1", "auto"] {
+        for shown in
+            ["", "0.0.0.0", "LOCALHOST", "127.0.0.1", "::1", "::", "10.1.2.3", "172.16.0.1", "192.168.1.1", "auto"]
+        {
             assert_eq!(censor_ip(shown), shown);
         }
         for hidden in ["198.51.100.1", "2001:db8::1", "172.32.0.1", "fe80::1", "play.example.com"] {

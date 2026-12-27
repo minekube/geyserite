@@ -90,14 +90,7 @@ impl ScoreInfo {
 
     /// Create a score info for a fake scorer (custom name)
     pub fn for_fake(scoreboard_id: i64, objective_id: String, score: i32, name: String) -> Self {
-        Self {
-            scoreboard_id,
-            objective_id,
-            score,
-            scorer_type: ScorerType::Fake,
-            entity_id: -1,
-            name,
-        }
+        Self { scoreboard_id, objective_id, score, scorer_type: ScorerType::Fake, entity_id: -1, name }
     }
 
     /// Create a score info for a player/entity
@@ -108,14 +101,7 @@ impl ScoreInfo {
         scorer_type: ScorerType,
         entity_id: i64,
     ) -> Self {
-        Self {
-            scoreboard_id,
-            objective_id,
-            score,
-            scorer_type,
-            entity_id,
-            name: String::new(),
-        }
+        Self { scoreboard_id, objective_id, score, scorer_type, entity_id, name: String::new() }
     }
 }
 
@@ -137,26 +123,19 @@ impl SetScorePacket {
 
     /// Create a packet to set scores
     pub fn set(infos: Vec<ScoreInfo>) -> Self {
-        Self {
-            action: ScoreAction::Set,
-            infos,
-        }
+        Self { action: ScoreAction::Set, infos }
     }
 
     /// Create a packet to remove scores
     pub fn remove(infos: Vec<ScoreInfo>) -> Self {
-        Self {
-            action: ScoreAction::Remove,
-            infos,
-        }
+        Self { action: ScoreAction::Remove, infos }
     }
 }
 
 /// Wire names written alongside each entry's type ordinal at v2168+
 /// (`SetScoreSerializer_v2168.TYPES`), indexed by [`ScorerType`]'s ordinal. Read back and
 /// discarded by the real deserializer; kept only for exact byte parity.
-const SET_SCORE_V2168_TYPE_NAMES: [&str; 4] =
-    ["remove", "changeplayer", "changeentity", "changefakeplayer"];
+const SET_SCORE_V2168_TYPE_NAMES: [&str; 4] = ["remove", "changeplayer", "changeentity", "changefakeplayer"];
 
 impl SetScorePacket {
     pub const PACKET_ID: u32 = 108;
@@ -254,14 +233,7 @@ impl VersionedPacket for SetScorePacket {
                 (ScorerType::Invalid, -1, String::new())
             };
 
-            infos.push(ScoreInfo {
-                scoreboard_id,
-                objective_id,
-                score,
-                scorer_type,
-                entity_id,
-                name,
-            });
+            infos.push(ScoreInfo { scoreboard_id, objective_id, score, scorer_type, entity_id, name });
         }
 
         Ok(Self { action, infos })
@@ -300,21 +272,13 @@ impl SetScorePacket {
                     }
                 }
                 ScorerType::Player | ScorerType::Entity => {
-                    let objective_id = if info.objective_id.is_empty() {
-                        " "
-                    } else {
-                        &info.objective_id
-                    };
+                    let objective_id = if info.objective_id.is_empty() { " " } else { &info.objective_id };
                     buf.write_string(objective_id);
                     buf.put_i32_le(info.score);
                     buf.write_var_long(info.entity_id);
                 }
                 ScorerType::Fake => {
-                    let objective_id = if info.objective_id.is_empty() {
-                        " "
-                    } else {
-                        &info.objective_id
-                    };
+                    let objective_id = if info.objective_id.is_empty() { " " } else { &info.objective_id };
                     buf.write_string(objective_id);
                     buf.put_i32_le(info.score);
                     let name = if info.name.is_empty() { " " } else { &info.name };
@@ -340,9 +304,7 @@ impl SetScorePacket {
             let (objective_id, score, entity_id, name) = match scorer_type {
                 ScorerType::Invalid => {
                     let outer_present = buf.read_bool()?;
-                    let objective_id = if outer_present
-                        && (!hotfix4 || buf.read_bool()?)
-                    {
+                    let objective_id = if outer_present && (!hotfix4 || buf.read_bool()?) {
                         buf.read_string()?
                     } else {
                         String::new()
@@ -369,22 +331,12 @@ impl SetScorePacket {
                 }
             };
 
-            infos.push(ScoreInfo {
-                scoreboard_id,
-                objective_id,
-                score,
-                scorer_type,
-                entity_id,
-                name,
-            });
+            infos.push(ScoreInfo { scoreboard_id, objective_id, score, scorer_type, entity_id, name });
         }
 
         // v2168 has no packet-level action; kept at its default (`Set`) for the deprecated
         // field's sake, since every entry's own `scorer_type` is now authoritative.
-        Ok(Self {
-            action: ScoreAction::Set,
-            infos,
-        })
+        Ok(Self { action: ScoreAction::Set, infos })
     }
 }
 
@@ -413,9 +365,7 @@ mod tests {
 
     #[test]
     fn test_remove_score_roundtrip() {
-        let packet = SetScorePacket::remove(vec![
-            ScoreInfo::for_removal(1, "test_obj".to_string(), 100),
-        ]);
+        let packet = SetScorePacket::remove(vec![ScoreInfo::for_removal(1, "test_obj".to_string(), 100)]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 786).unwrap();
@@ -465,10 +415,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v2168_invalid_entry_with_empty_objective() {
-        let packet = SetScorePacket::new(
-            ScoreAction::Remove,
-            vec![ScoreInfo::for_removal(9, String::new(), 0)],
-        );
+        let packet = SetScorePacket::new(ScoreAction::Remove, vec![ScoreInfo::for_removal(9, String::new(), 0)]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2168).unwrap();
@@ -488,17 +435,11 @@ mod tests {
         // array length, type, type name, scoreboard ID, outer optional bool,
         // inner optional bool, objective string. The current Geyser pin uses
         // this codec for every negotiated v2168 client.
-        let packet = SetScorePacket::new(
-            ScoreAction::Remove,
-            vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)],
-        );
+        let packet = SetScorePacket::new(ScoreAction::Remove, vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2168).unwrap();
-        assert_eq!(
-            &buf[..],
-            &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 1, 3, b'o', b'b', b'j']
-        );
+        assert_eq!(&buf[..], &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 1, 3, b'o', b'b', b'j']);
 
         let mut bytes = buf.freeze();
         let decoded = SetScorePacket::deserialize(&mut bytes, 2168).unwrap();
@@ -511,17 +452,11 @@ mod tests {
         // Bedrock_v2169 is built from the plain Bedrock_v2168.CODEC, not its
         // hotfix4 variant. The extra inner presence boolean must therefore not
         // leak across the new negotiated protocol boundary.
-        let packet = SetScorePacket::new(
-            ScoreAction::Remove,
-            vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)],
-        );
+        let packet = SetScorePacket::new(ScoreAction::Remove, vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)]);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2169).unwrap();
-        assert_eq!(
-            &buf[..],
-            &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 3, b'o', b'b', b'j']
-        );
+        assert_eq!(&buf[..], &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 3, b'o', b'b', b'j']);
 
         let mut bytes = buf.freeze();
         let decoded = SetScorePacket::deserialize(&mut bytes, 2169).unwrap();

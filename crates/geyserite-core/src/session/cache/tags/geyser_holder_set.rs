@@ -56,9 +56,7 @@ impl<T> GeyserHolderSet<T> {
             None => return Ok(Self::empty(registry)),
             Some(Value::String(key)) => {
                 return Ok(match key.strip_prefix('#') {
-                    Some(tag) => {
-                        Self::of_tag(Tag { registry, key: with_namespace(tag).into_owned().into() })
-                    }
+                    Some(tag) => Self::of_tag(Tag { registry, key: with_namespace(tag).into_owned().into() }),
                     None if key.is_empty() => Self::empty(registry),
                     None => Self::of(registry, vec![id(key)?]),
                 });

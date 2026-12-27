@@ -174,12 +174,7 @@ fn send_category(session: &GeyserSession, index: usize) {
 }
 
 /// Nothing for ids that this version doesn't have
-fn name_and_value(
-    category: StatisticCategory,
-    id: i32,
-    value: i32,
-    locale: &str,
-) -> Option<(String, String)> {
+fn name_and_value(category: StatisticCategory, id: i32, value: i32, locale: &str) -> Option<(String, String)> {
     let index = usize::try_from(id).ok()?;
     let key = match category {
         Custom => {
@@ -210,8 +205,8 @@ fn name_and_value(
 /// Ported from: `Item.translationKey()` and `BlockItem.translationKey()`
 fn item_translation_key(identifier: &str) -> String {
     // The only items with the name of a block that they don't place
-    let is_block = !matches!(identifier, "minecraft:air" | "minecraft:wheat")
-        && JavaBlock::by_identifier(identifier).is_some();
+    let is_block =
+        !matches!(identifier, "minecraft:air" | "minecraft:wheat") && JavaBlock::by_identifier(identifier).is_some();
     format!("{}.{}", if is_block { "block" } else { "item" }, identifier.replace(':', "."))
 }
 
@@ -336,10 +331,16 @@ mod tests {
 
         // Without the player asking for them they are only stored
         let stick = session.java_registries().registry(JavaRegistries::ITEM).id("minecraft:stick").unwrap();
-        let statistics = [(Custom, 23, 3), (Custom, 1, 1200), (Custom, 0, 7), (BreakBlock, 9, 1000), (PickedUpItem, stick, 6), (KillEntity, 32, 2)];
-        let statistics: HashMap<_, _> = statistics
-            .map(|(category, stat_id, value)| (Statistic { category, stat_id }, value))
-            .into();
+        let statistics = [
+            (Custom, 23, 3),
+            (Custom, 1, 1200),
+            (Custom, 0, 7),
+            (BreakBlock, 9, 1000),
+            (PickedUpItem, stick, 6),
+            (KillEntity, 32, 2),
+        ];
+        let statistics: HashMap<_, _> =
+            statistics.map(|(category, stat_id, value)| (Statistic { category, stat_id }, value)).into();
         JavaAwardStatsTranslator.translate(&session, ClientboundAwardStatsPacket { statistics });
         assert!(session.take_sent::<ModalFormRequestPacket>().is_empty());
 
@@ -359,7 +360,13 @@ mod tests {
         assert_eq!(lines[0], "stat.minecraft.animals_bred: 0§7");
         assert!(lines[1].ends_with("§r"));
         for line in ["jump: 4", "leave_game: 7", "play_time: 1.00 m", "walk_one_cm: 0 cm"] {
-            assert!(lines.iter().any(|it| it.trim_end_matches(['§', '7', 'r']) == format!("stat.minecraft.{line}").trim_end_matches('7')), "{line}");
+            assert!(
+                lines
+                    .iter()
+                    .any(|it| it.trim_end_matches(['§', '7', 'r'])
+                        == format!("stat.minecraft.{line}").trim_end_matches('7')),
+                "{line}"
+            );
         }
         click(id, 0);
         let (id, menu) = form();

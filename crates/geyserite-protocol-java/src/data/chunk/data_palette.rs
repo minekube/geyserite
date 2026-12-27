@@ -21,12 +21,7 @@ pub struct DataPalette {
 
 impl DataPalette {
     /// Create a new data palette
-    pub fn new(
-        palette: Palette,
-        storage: Option<BitStorage>,
-        palette_type: PaletteType,
-        registry_size: usize,
-    ) -> Self {
+    pub fn new(palette: Palette, storage: Option<BitStorage>, palette_type: PaletteType, registry_size: usize) -> Self {
         Self {
             palette,
             storage,
@@ -88,12 +83,7 @@ impl DataPalette {
 
     /// Create an empty singleton palette
     pub fn create_empty(palette_type: PaletteType, initial: i32, registry_size: usize) -> Self {
-        Self::new(
-            Palette::Singleton(initial),
-            None,
-            palette_type,
-            registry_size,
-        )
+        Self::new(Palette::Singleton(initial), None, palette_type, registry_size)
     }
 
     /// Get value at coordinates (YZX index for block state)
@@ -155,11 +145,8 @@ impl DataPalette {
     fn resize(&mut self) {
         let bits = self.storage.as_ref().map_or(0, BitStorage::bits_per_entry) + 1;
         let bits = self.sanitize_bits_per_entry(bits);
-        let new = if bits <= self.palette_type.max_bits_per_entry() {
-            Palette::List(Vec::new())
-        } else {
-            Palette::Global
-        };
+        let new =
+            if bits <= self.palette_type.max_bits_per_entry() { Palette::List(Vec::new()) } else { Palette::Global };
         let old = std::mem::replace(&mut self.palette, new);
         let old_storage = self.storage.take();
 
@@ -174,9 +161,7 @@ impl DataPalette {
 
     fn index(&self, x: usize, y: usize, z: usize) -> usize {
         // YZX ordering for block state, same for biome but with different coordinate size
-        (y << self.palette_type.max_bits_per_entry())
-            | (z << self.palette_type.min_bits_per_entry())
-            | x
+        (y << self.palette_type.max_bits_per_entry()) | (z << self.palette_type.min_bits_per_entry()) | x
     }
 
     fn calculate_bits_per_entry(registry_size: usize) -> u8 {

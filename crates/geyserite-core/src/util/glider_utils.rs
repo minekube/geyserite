@@ -15,17 +15,12 @@ const ELYTRA_DURABILITY: i32 = 432;
 /// Whether this is a glider for the chest slot. Java glides with any slot that the equippable
 /// component names, but Bedrock only with an elytra in the chest slot.
 pub fn is_glider(stack: &GeyserItemStack) -> bool {
-    stack.has_component(DataComponentType::Glider)
-        && stack.is_equippable_in(EquipmentSlot::Chestplate)
+    stack.has_component(DataComponentType::Glider) && stack.is_equippable_in(EquipmentSlot::Chestplate)
 }
 
 /// The item of the chest slot as Bedrock should see it: an elytra if it's a glider that would be
 /// something else.
-pub fn to_bedrock_chest(
-    session: &GeyserSession,
-    stack: &GeyserItemStack,
-    mut item: ItemData,
-) -> ItemData {
+pub fn to_bedrock_chest(session: &GeyserSession, stack: &GeyserItemStack, mut item: ItemData) -> ItemData {
     if !is_glider(stack) {
         return item;
     }
@@ -68,9 +63,7 @@ mod tests {
         let id = session.item_mappings().get_by_identifier("minecraft:diamond_chestplate").unwrap().java_id;
         let mut item = GeyserItemStack::new(id, 1);
         let equippable = item.component(DataComponentType::Equippable).map(std::borrow::Cow::into_owned);
-        let Some(DataComponentValue::Equippable(equippable)) = equippable else {
-            panic!("a chestplate can be worn")
-        };
+        let Some(DataComponentValue::Equippable(equippable)) = equippable else { panic!("a chestplate can be worn") };
         let equippable = Equippable { slot, ..*equippable };
         let mut components = DataComponents::new();
         components.put(DataComponentType::Glider, DataComponentValue::Unit);

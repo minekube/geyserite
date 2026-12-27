@@ -9,9 +9,9 @@
 use geyserite_protocol_java::ProtocolState;
 
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
-use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 use crate::util::player_list_utils::batch_send_player_list_remove;
 
 /// Java finish configuration packet
@@ -50,10 +50,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // First collect tab list UUIDs, then send remove packet, then clear cache
         let tab_list_uuids: Vec<uuid::Uuid> = {
             let entity_cache = session.entity_cache().read();
-            entity_cache.all_players()
-                .iter()
-                .map(|p| p.tab_list_uuid())
-                .collect()
+            entity_cache.all_players().iter().map(|p| p.tab_list_uuid()).collect()
         };
 
         batch_send_player_list_remove(session, tab_list_uuids);
@@ -187,7 +184,8 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
         let sent: Vec<_> = session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect();
         // The skin comes after the list is cleared, and does not stay
-        let [PlayerListAction::Remove(_), PlayerListAction::Add(_), PlayerListAction::Remove(removed)] = &sent[..] else {
+        let [PlayerListAction::Remove(_), PlayerListAction::Add(_), PlayerListAction::Remove(removed)] = &sent[..]
+        else {
             panic!("{sent:?}")
         };
         assert_eq!(removed[..], [uuid]);

@@ -10,9 +10,9 @@ use bedrock_protocol_rs::packet::{
     ClientboundControlSchemeSetPacket, ControlScheme, UpdateClientInputLocksPacket,
 };
 use geyserite_api::{
-    BoomPreset, CameraAnimationBuilder, CameraRotationKeyFrame, EntityData, EventRegistrar, FollowCameraSet, FollowPreset,
-    FreeCameraSet, FreePreset, OrbitPreset, PerspectivePreset, SessionDefineCameraPresetsEvent, Vector2f as ApiVector2f,
-    Vector3f as ApiVector3f,
+    BoomPreset, CameraAnimationBuilder, CameraRotationKeyFrame, EntityData, EventRegistrar, FollowCameraSet,
+    FollowPreset, FreeCameraSet, FreePreset, OrbitPreset, PerspectivePreset, SessionDefineCameraPresetsEvent,
+    Vector2f as ApiVector2f, Vector3f as ApiVector3f,
 };
 use geyserite_protocol_java::data::DataComponents;
 use geyserite_protocol_java::packets::clientbound::PaintingVariantHolder;
@@ -21,9 +21,9 @@ use geyserite_protocol_java::packets::ItemStackJava;
 
 use super::presets::PresetRegistry;
 use super::*;
-use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::class::projectile::{FishingHookEntity, ItemEntity, WitherSkullEntity};
 use crate::entity::class::{Cx, PaintingEntity, Rotation};
+use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::geyser::Geyser;
 use crate::registry::java::JavaRegistries;
@@ -863,12 +863,8 @@ async fn entities_that_respawn_themselves_are_bound_again() {
         data_components: DataComponents::new(),
     };
     let rotation = Rotation::default();
-    let types = [
-        JavaEntityType::FishingBobber,
-        JavaEntityType::WitherSkull,
-        JavaEntityType::Painting,
-        JavaEntityType::Item,
-    ];
+    let types =
+        [JavaEntityType::FishingBobber, JavaEntityType::WitherSkull, JavaEntityType::Painting, JavaEntityType::Item];
     // Far from the ids that the session gives itself
     for (id, java_type) in (50..).zip(types) {
         let entity = spawn_as(&session, java_type, id);
@@ -1029,7 +1025,9 @@ async fn a_camera_position_is_sent_as_a_set() {
 async fn a_camera_position_can_face_a_position() {
     let session = session().await;
     let facing = ApiVector3f::new(4.0, 64.0, 4.0);
-    session.send_camera_position(&CameraPosition::new(POSITION).with_facing_position(facing).with_player_effects()).unwrap();
+    session
+        .send_camera_position(&CameraPosition::new(POSITION).with_facing_position(facing).with_player_effects())
+        .unwrap();
     let set = only_sent(&session).set_instruction.unwrap();
     assert_eq!(preset(&session, &set), "geyser:free_effects");
     assert_eq!((set.pos, set.facing), (Some(Vector3f::new(1.0, 70.0, 2.0)), Some(Vector3f::new(4.0, 64.0, 4.0))));

@@ -38,9 +38,7 @@ impl CustomItems {
     pub fn insert(&mut self, item: GeyserCustomMappingData) {
         self.contains_old_items |= item.definition.old_item().is_some();
         let items = self.by_model.entry(item.definition.model().clone()).or_default();
-        let index = items
-            .iter()
-            .position(|other| compare(item.definition.as_ref(), other.definition.as_ref()).is_lt());
+        let index = items.iter().position(|other| compare(item.definition.as_ref(), other.definition.as_ref()).is_lt());
         items.insert(index.unwrap_or(items.len()), item);
     }
 

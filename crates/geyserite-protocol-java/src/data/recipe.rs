@@ -7,15 +7,12 @@ use bytes::{BufMut, Bytes, BytesMut};
 
 use super::component::TrimPatternHolder;
 use super::component_codec::{
-    read_item_stack_template, read_trim_pattern_holder, write_item_stack_template,
-    write_trim_pattern_holder,
+    read_item_stack_template, read_trim_pattern_holder, write_item_stack_template, write_trim_pattern_holder,
 };
 use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
+use crate::packet::{read_list, read_varint, write_list, write_varint};
 use crate::{memory, nesting};
-use crate::packet::{
-    read_list, read_varint, write_list, write_varint,
-};
 
 /// What the recipe book shows for a recipe
 #[derive(Debug, Clone, PartialEq)]
@@ -71,11 +68,9 @@ impl RecipeDisplayData {
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let slot = SlotDisplayData::read;
         Ok(match read_varint(buf)? {
-            0 => Self::Shapeless {
-                ingredients: read_list(buf, slot)?,
-                result: slot(buf)?,
-                crafting_station: slot(buf)?,
-            },
+            0 => {
+                Self::Shapeless { ingredients: read_list(buf, slot)?, result: slot(buf)?, crafting_station: slot(buf)? }
+            }
             1 => Self::Shaped {
                 width: read_varint(buf)?,
                 height: read_varint(buf)?,
@@ -91,11 +86,7 @@ impl RecipeDisplayData {
                 duration: read_varint(buf)?,
                 experience: bytes::Buf::try_get_f32(buf)?,
             },
-            3 => Self::Stonecutter {
-                input: slot(buf)?,
-                result: slot(buf)?,
-                crafting_station: slot(buf)?,
-            },
+            3 => Self::Stonecutter { input: slot(buf)?, result: slot(buf)?, crafting_station: slot(buf)? },
             4 => Self::Smithing {
                 template: slot(buf)?,
                 base: slot(buf)?,
@@ -103,11 +94,7 @@ impl RecipeDisplayData {
                 result: slot(buf)?,
                 crafting_station: slot(buf)?,
             },
-            id => {
-                return Err(JavaProtocolError::Decoding(format!(
-                    "Unknown recipe display {id}"
-                )))
-            }
+            id => return Err(JavaProtocolError::Decoding(format!("Unknown recipe display {id}"))),
         })
     }
 
@@ -119,56 +106,29 @@ impl RecipeDisplayData {
             }
         };
         match self {
-            Self::Shapeless {
-                ingredients,
-                result,
-                crafting_station,
-            } => {
+            Self::Shapeless { ingredients, result, crafting_station } => {
                 write_varint(buf, 0);
                 write_list(buf, ingredients, |buf, slot| slot.write(buf));
                 write_all(buf, &[result, crafting_station]);
             }
-            Self::Shaped {
-                width,
-                height,
-                ingredients,
-                result,
-                crafting_station,
-            } => {
+            Self::Shaped { width, height, ingredients, result, crafting_station } => {
                 write_varint(buf, 1);
                 write_varint(buf, *width);
                 write_varint(buf, *height);
                 write_list(buf, ingredients, |buf, slot| slot.write(buf));
                 write_all(buf, &[result, crafting_station]);
             }
-            Self::Furnace {
-                ingredient,
-                fuel,
-                result,
-                crafting_station,
-                duration,
-                experience,
-            } => {
+            Self::Furnace { ingredient, fuel, result, crafting_station, duration, experience } => {
                 write_varint(buf, 2);
                 write_all(buf, &[ingredient, fuel, result, crafting_station]);
                 write_varint(buf, *duration);
                 buf.put_f32(*experience);
             }
-            Self::Stonecutter {
-                input,
-                result,
-                crafting_station,
-            } => {
+            Self::Stonecutter { input, result, crafting_station } => {
                 write_varint(buf, 3);
                 write_all(buf, &[input, result, crafting_station]);
             }
-            Self::Smithing {
-                template,
-                base,
-                addition,
-                result,
-                crafting_station,
-            } => {
+            Self::Smithing { template, base, addition, result, crafting_station } => {
                 write_varint(buf, 4);
                 write_all(buf, &[template, base, addition, result, crafting_station]);
             }
@@ -235,25 +195,11 @@ impl SlotDisplayData {
             4 => Self::Item(read_varint(buf)?),
             5 => Self::ItemStack(read_item_stack_template(buf)?),
             6 => Self::Tag(HolderSet::read(buf)?),
-            7 => Self::Dyed {
-                dye: slot(buf)?,
-                target: slot(buf)?,
-            },
-            8 => Self::SmithingTrim {
-                base: slot(buf)?,
-                material: slot(buf)?,
-                pattern: read_trim_pattern_holder(buf)?,
-            },
-            9 => Self::WithRemainder {
-                input: slot(buf)?,
-                remainder: slot(buf)?,
-            },
+            7 => Self::Dyed { dye: slot(buf)?, target: slot(buf)? },
+            8 => Self::SmithingTrim { base: slot(buf)?, material: slot(buf)?, pattern: read_trim_pattern_holder(buf)? },
+            9 => Self::WithRemainder { input: slot(buf)?, remainder: slot(buf)? },
             10 => Self::Composite(read_list(buf, Self::read)?),
-            id => {
-                return Err(JavaProtocolError::Decoding(format!(
-                    "Unknown slot display {id}"
-                )))
-            }
+            id => return Err(JavaProtocolError::Decoding(format!("Unknown slot display {id}"))),
         })
     }
 
@@ -266,10 +212,7 @@ impl SlotDisplayData {
                 write_varint(buf, 2);
                 display.write(buf);
             }
-            Self::OnlyWithComponent {
-                source,
-                component_id,
-            } => {
+            Self::OnlyWithComponent { source, component_id } => {
                 write_varint(buf, 3);
                 source.write(buf);
                 write_varint(buf, *component_id);
@@ -291,11 +234,7 @@ impl SlotDisplayData {
                 dye.write(buf);
                 target.write(buf);
             }
-            Self::SmithingTrim {
-                base,
-                material,
-                pattern,
-            } => {
+            Self::SmithingTrim { base, material, pattern } => {
                 write_varint(buf, 8);
                 base.write(buf);
                 material.write(buf);
@@ -334,12 +273,7 @@ mod tests {
 
         // Shapeless with [item 5, tag "a:b"], result item 6 x2, station empty
         let display = read(&[0, 2, 4, 5, 6, 0, 3, b'a', b':', b'b', 5, 6, 2, 0, 0, 0]).unwrap();
-        let RecipeDisplayData::Shapeless {
-            ingredients,
-            result,
-            crafting_station,
-        } = display
-        else {
+        let RecipeDisplayData::Shapeless { ingredients, result, crafting_station } = display else {
             panic!("{display:?}");
         };
         assert_eq!(ingredients, [Slot::Item(5), Slot::Tag(HolderSet::Tag("a:b".to_string()))]);
@@ -383,36 +317,12 @@ mod tests {
         );
         // A trim with the pattern 3 from the registry, a dyed item, one with the component 2
         let display = read(&[4, 8, 0, 0, 4, 7, 4, 1, 4, 2, 3, 0, 2, 0, 0]).unwrap();
-        let RecipeDisplayData::Smithing {
-            template,
-            base,
-            addition,
-            ..
-        } = display
-        else {
+        let RecipeDisplayData::Smithing { template, base, addition, .. } = display else {
             panic!("{display:?}");
         };
-        assert!(matches!(
-            template,
-            Slot::SmithingTrim {
-                pattern: TrimPatternHolder::RegistryId(3),
-                ..
-            }
-        ));
-        assert_eq!(
-            base,
-            Slot::Dyed {
-                dye: Box::new(Slot::Item(1)),
-                target: Box::new(Slot::Item(2))
-            }
-        );
-        assert_eq!(
-            addition,
-            Slot::OnlyWithComponent {
-                source: Box::new(Slot::Empty),
-                component_id: 2
-            }
-        );
+        assert!(matches!(template, Slot::SmithingTrim { pattern: TrimPatternHolder::RegistryId(3), .. }));
+        assert_eq!(base, Slot::Dyed { dye: Box::new(Slot::Item(1)), target: Box::new(Slot::Item(2)) });
+        assert_eq!(addition, Slot::OnlyWithComponent { source: Box::new(Slot::Empty), component_id: 2 });
 
         // A pattern in place: "m:a", the text "b", decal
         read(&[4, 8, 0, 0, 0, 3, b'm', b':', b'a', 8, 0, 1, b'b', 1, 0, 0, 0, 0]).unwrap();

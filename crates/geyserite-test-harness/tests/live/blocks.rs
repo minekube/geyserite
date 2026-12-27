@@ -136,7 +136,8 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     }
     live.paper.add_functions(&functions).await?;
     let run = |function: &str| format!("execute positioned {corner_x} 0 {corner_z} run function live:{function}");
-    let area = format!("{} {} {} {}", X - 16 * VIEW_DISTANCE, -16 * VIEW_DISTANCE, X + 16 * VIEW_DISTANCE, 16 * VIEW_DISTANCE);
+    let area =
+        format!("{} {} {} {}", X - 16 * VIEW_DISTANCE, -16 * VIEW_DISTANCE, X + 16 * VIEW_DISTANCE, 16 * VIEW_DISTANCE);
     live.command(&format!("forceload add {area}")).await?;
     let steve = live.join_at("Steve", X, 8).await?;
     let everything = |state: &ClientState| chunks.iter().all(|(x, z)| state.chunks.contains_key(&((X >> 4) + x, *z)));
@@ -313,10 +314,9 @@ fn tags_of(block: &Block, from: From) -> Vec<Tag> {
     // The server only tells about these when they change, or the block itself is enough to know them
     let is_updated = match entity {
         "Chest" | "TrappedChest" => block.property("type") != Some("single"),
-        "ShulkerBox" | "Banner" | "Beacon" | "BrushableBlock" | "Campfire" | "Conduit"
-        | "CopperGolemStatue" | "CreakingHeart" | "DecoratedPot" | "EndGateway" | "HangingSign" | "Jigsaw"
-        | "MobSpawner" | "Shelf" | "Sign" | "Skull" | "StructureBlock" | "TestBlock" | "TestInstanceBlock"
-        | "TrialSpawner" => true,
+        "ShulkerBox" | "Banner" | "Beacon" | "BrushableBlock" | "Campfire" | "Conduit" | "CopperGolemStatue"
+        | "CreakingHeart" | "DecoratedPot" | "EndGateway" | "HangingSign" | "Jigsaw" | "MobSpawner" | "Shelf"
+        | "Sign" | "Skull" | "StructureBlock" | "TestBlock" | "TestInstanceBlock" | "TrialSpawner" => true,
         _ => false,
     };
     if entity == "Vault" && from == From::Updates {
@@ -389,22 +389,31 @@ enum Seen {
     Same(&'static str),
     /// The server only tells about it with the chunk.
     InChunk(&'static str),
-    Different { placed: &'static str, in_chunk: &'static str },
+    Different {
+        placed: &'static str,
+        in_chunk: &'static str,
+    },
 }
 
 /// Blocks as commands name them, with what the client knows besides their state
 const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     (
         r#"oak_sign{front_text:{messages:["Hello",{"text":"red","color":"red","bold":true},{"translate":"block.minecraft.stone"},""],color:"blue",has_glowing_text:1b},is_waxed:1b}"#,
-        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},FrontText:{IgnoreLighting:1b,SignTextColor:-12827478,Text:"Hello\n§c§lred\nStone"},IsWaxed:1b,id:"Sign"}"#),
+        Same(
+            r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},FrontText:{IgnoreLighting:1b,SignTextColor:-12827478,Text:"Hello\n§c§lred\nStone"},IsWaxed:1b,id:"Sign"}"#,
+        ),
     ),
     (
         r#"oak_sign{front_text:{messages:["This line is much too long for a sign","","",""]},back_text:{messages:["","2","",""],color:"red"}}"#,
-        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-5231066,Text:"\n2"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"This line is much t"},IsWaxed:0b,id:"Sign"}"#),
+        Same(
+            r#"{BackText:{IgnoreLighting:0b,SignTextColor:-5231066,Text:"\n2"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"This line is much t"},IsWaxed:0b,id:"Sign"}"#,
+        ),
     ),
     (
         r#"oak_wall_hanging_sign{back_text:{messages:["a","This is too long","c","d"]}}"#,
-        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"a\nThis is too l\nc\nd"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},IsWaxed:0b,id:"HangingSign"}"#),
+        Same(
+            r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"a\nThis is too l\nc\nd"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},IsWaxed:0b,id:"HangingSign"}"#,
+        ),
     ),
     (r#"chest[type=left,facing=north]"#, Same(r#"{id:"Chest",pairx:3407,pairz:4}"#)),
     (r#"chest[type=right,facing=east]"#, Same(r#"{id:"Chest",pairlead:1,pairx:3408,pairz:3}"#)),
@@ -430,17 +439,24 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     ),
     (
         r#"campfire{Items:[{Slot:0b,id:"minecraft:beef",count:1},{Slot:2b,id:"minecraft:cod",count:1}]}"#,
-        Same(r#"{Item1:{Count:1b,Damage:0s,Name:"minecraft:beef"},Item3:{Count:1b,Damage:0s,Name:"minecraft:cod"},id:"Campfire"}"#),
+        Same(
+            r#"{Item1:{Count:1b,Damage:0s,Name:"minecraft:beef"},Item3:{Count:1b,Damage:0s,Name:"minecraft:cod"},id:"Campfire"}"#,
+        ),
     ),
     (r#"soul_campfire[lit=false]"#, Same(r#"{id:"Campfire"}"#)),
     (
         r#"lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",pages:["one","two","three"]}}},Page:1}"#,
-        Different { placed: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0}"#, in_chunk: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0} and {id:"Lectern"}"# },
+        Different {
+            placed: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0}"#,
+            in_chunk: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0} and {id:"Lectern"}"#,
+        },
     ),
     (r#"jukebox{RecordItem:{id:"minecraft:music_disc_cat",count:1}}"#, InChunk(r#"{id:"Jukebox"}"#)),
     (
         r#"decorated_pot{sherds:{back:{id:"minecraft:angler_pottery_sherd"},front:{id:"minecraft:heart_pottery_sherd"}}}"#,
-        Same(r#"{id:"DecoratedPot",sherds:["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#),
+        Same(
+            r#"{id:"DecoratedPot",sherds:["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#,
+        ),
     ),
     (
         r#"chiseled_bookshelf[slot_0_occupied=true]{Items:[{Slot:0b,id:"minecraft:book",count:1}]}"#,
@@ -454,11 +470,15 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     ),
     (
         r#"spawner{SpawnData:{entity:{id:"minecraft:zombified_piglin"}},Delay:33s,SpawnRange:7s}"#,
-        Same(r#"{Delay:33s,DisplayEntityHeight:1.95f,DisplayEntityScale:1f,DisplayEntityWidth:0.6f,EntityIdentifier:"minecraft:zombified_piglin",MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:7s,id:"MobSpawner",isMovable:1b}"#),
+        Same(
+            r#"{Delay:33s,DisplayEntityHeight:1.95f,DisplayEntityScale:1f,DisplayEntityWidth:0.6f,EntityIdentifier:"minecraft:zombified_piglin",MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:7s,id:"MobSpawner",isMovable:1b}"#,
+        ),
     ),
     (
         r#"spawner"#,
-        Same(r#"{Delay:20s,MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:4s,id:"MobSpawner",isMovable:1b}"#),
+        Same(
+            r#"{Delay:20s,MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:4s,id:"MobSpawner",isMovable:1b}"#,
+        ),
     ),
     (
         r#"trial_spawner{spawn_data:{entity:{id:"minecraft:slime",Size:3}}}"#,
@@ -467,11 +487,17 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     (r#"trial_spawner"#, Same(r#"{id:"TrialSpawner"}"#)),
     (
         r#"vault{shared_data:{display_item:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":5}},connected_particles_range:6.0d}}"#,
-        Different { placed: r#"{connected_particle_range:6f,connected_players:[],display_item:{Count:1b,Damage:0s,Name:"minecraft:diamond_sword",tag:{Damage:0}}}"#, in_chunk: r#""# },
+        Different {
+            placed: r#"{connected_particle_range:6f,connected_players:[],display_item:{Count:1b,Damage:0s,Name:"minecraft:diamond_sword",tag:{Damage:0}}}"#,
+            in_chunk: r#""#,
+        },
     ),
     (
         r#"vault"#,
-        Different { placed: r#"{connected_particle_range:4.5f,connected_players:[],display_item:{Count:0b,Damage:0s,Name:"minecraft:air"}}"#, in_chunk: r#""# },
+        Different {
+            placed: r#"{connected_particle_range:4.5f,connected_players:[],display_item:{Count:0b,Damage:0s,Name:"minecraft:air"}}"#,
+            in_chunk: r#""#,
+        },
     ),
     (
         r#"beacon{primary_effect:"minecraft:speed",secondary_effect:"minecraft:regeneration"}"#,
@@ -496,11 +522,15 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     ),
     (
         r#"structure_block[mode=save]{name:"minecraft:a",mode:"SAVE",posX:1,posY:2,posZ:3,sizeX:4,sizeY:5,sizeZ:6,rotation:"CLOCKWISE_90",mirror:"FRONT_BACK",integrity:0.5f,seed:9L}"#,
-        Same(r#"{data:1,dataField:"",id:"StructureBlock",ignoreEntities:1b,integrity:0.5f,isPowered:0b,mirror:1b,rotation:1b,seed:9L,showBoundingBox:1b,structureName:"minecraft:a",xStructureOffset:-4,xStructureSize:4,yStructureOffset:2,yStructureSize:5,zStructureOffset:0,zStructureSize:6}"#),
+        Same(
+            r#"{data:1,dataField:"",id:"StructureBlock",ignoreEntities:1b,integrity:0.5f,isPowered:0b,mirror:1b,rotation:1b,seed:9L,showBoundingBox:1b,structureName:"minecraft:a",xStructureOffset:-4,xStructureSize:4,yStructureOffset:2,yStructureSize:5,zStructureOffset:0,zStructureSize:6}"#,
+        ),
     ),
     (
         r#"jigsaw{name:"minecraft:a",target:"minecraft:b",pool:"minecraft:c",final_state:"minecraft:stone",joint:"aligned"}"#,
-        Same(r#"{final_state:"minecraft:stone",id:"JigsawBlock",joint:"aligned",name:"minecraft:a",target:"minecraft:b",target_pool:"minecraft:c"}"#),
+        Same(
+            r#"{final_state:"minecraft:stone",id:"JigsawBlock",joint:"aligned",name:"minecraft:a",target:"minecraft:b",target_pool:"minecraft:c"}"#,
+        ),
     ),
     (r#"comparator[mode=subtract]"#, InChunk(r#"{id:"Comparator"}"#)),
     (r#"daylight_detector[inverted=true]"#, InChunk(r#"{id:"DaylightDetector"}"#)),
@@ -514,7 +544,9 @@ const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     (r#"copper_golem_statue[copper_golem_pose=running]"#, Same(r#"{Pose:2,id:"CopperGolemStatue",isMovable:0b}"#)),
     (
         r#"oak_shelf{Items:[{Slot:1b,id:"minecraft:apple",count:3}]}"#,
-        Same(r#"{Items:[{Count:0b,Damage:0s,Name:""},{Count:3b,Damage:0s,Name:"minecraft:apple"},{Count:0b,Damage:0s,Name:""}],id:"Shelf"}"#),
+        Same(
+            r#"{Items:[{Count:0b,Damage:0s,Name:""},{Count:3b,Damage:0s,Name:"minecraft:apple"},{Count:0b,Damage:0s,Name:""}],id:"Shelf"}"#,
+        ),
     ),
     (
         r#"piston[extended=true,facing=up]"#,

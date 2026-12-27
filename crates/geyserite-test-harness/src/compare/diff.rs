@@ -4,8 +4,22 @@ use super::Tree;
 
 /// What names an element of a list. Elements with the same name are compared with each other.
 const NAMES: [&str; 16] = [
-    "identifier", "name", "uuid", "recipe_id", "net_id", "id", "runtime_entity_id", "unique_entity_id",
-    "container_id", "slot", "block_position", "position", "text_type", "sound", "event_type", "command",
+    "identifier",
+    "name",
+    "uuid",
+    "recipe_id",
+    "net_id",
+    "id",
+    "runtime_entity_id",
+    "unique_entity_id",
+    "container_id",
+    "slot",
+    "block_position",
+    "position",
+    "text_type",
+    "sound",
+    "event_type",
+    "command",
 ];
 /// Longer lists are not searched for the longest common part, which takes the product of the lengths
 const SEARCHABLE: usize = 4_000_000;
@@ -150,7 +164,10 @@ mod tests {
     use super::*;
 
     fn item(name: &str, count: i32) -> Tree {
-        Tree::Map("Item".to_owned(), vec![("name".to_owned(), Tree::leaf(name)), ("count".to_owned(), Tree::leaf(count))])
+        Tree::Map(
+            "Item".to_owned(),
+            vec![("name".to_owned(), Tree::leaf(name)), ("count".to_owned(), Tree::leaf(count))],
+        )
     }
 
     fn lines(java: &[Tree], rust: &[Tree]) -> Vec<String> {

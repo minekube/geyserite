@@ -86,11 +86,17 @@ impl Codec<AttributeLayerWeight> for Weight {
         match weight {
             _ if version < 975 => weight.write(buf, version),
             AttributeLayerWeight::Float(weight) => weight.write(buf, version),
-            AttributeLayerWeight::String(_) => Err(ProtocolError::SerializeError("the weight of a layer is a number".into())),
+            AttributeLayerWeight::String(_) => {
+                Err(ProtocolError::SerializeError("the weight of a layer is a number".into()))
+            }
         }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<AttributeLayerWeight> {
-        if version < 975 { Wire::read(buf, version) } else { f32::read(buf, version).map(AttributeLayerWeight::Float) }
+        if version < 975 {
+            Wire::read(buf, version)
+        } else {
+            f32::read(buf, version).map(AttributeLayerWeight::Float)
+        }
     }
 }
 
@@ -207,7 +213,8 @@ impl Wire for EnvironmentAttributeData {
             easing: data.easing,
             clock_name: data.clock_name,
         });
-        let noise = Noise { local_ticks: data.local_transition_ticks, name: data.noise_name, alignment: data.noise_alignment };
+        let noise =
+            Noise { local_ticks: data.local_transition_ticks, name: data.noise_name, alignment: data.noise_alignment };
         let kind = match (transition, data.attribute) {
             (Some(transition), _) if data.noise_transition => AttributeKind::NoiseTransition(transition, noise),
             (Some(transition), _) => AttributeKind::Transition(transition),
@@ -236,7 +243,9 @@ impl Wire for EnvironmentAttributeData {
             });
         }
         let (transition, noise) = match AttributeKind::read(buf, version)? {
-            AttributeKind::Constant(attribute) => return Ok(Self { attribute_name, attribute: Some(attribute), ..Default::default() }),
+            AttributeKind::Constant(attribute) => {
+                return Ok(Self { attribute_name, attribute: Some(attribute), ..Default::default() })
+            }
             AttributeKind::Transition(transition) => (transition, None),
             AttributeKind::NoiseTransition(transition, noise) => (transition, Some(noise)),
         };
@@ -329,7 +338,8 @@ wire_enum! {
     }
 }
 impl Named for FloatAttributeOperation {
-    const NAMES: &'static [&'static str] = &["override", "alpha_blend", "add", "subtract", "multiply", "minimum", "maximum"];
+    const NAMES: &'static [&'static str] =
+        &["override", "alpha_blend", "add", "subtract", "multiply", "minimum", "maximum"];
 }
 
 wire_enum! {

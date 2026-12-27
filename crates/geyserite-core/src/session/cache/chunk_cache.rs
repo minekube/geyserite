@@ -602,7 +602,12 @@ mod tests {
         for _ in 0..TICKS {
             for index in 0..RecentSections::MAXIMUM as i32 + 6 {
                 let (x, y) = (index / 24, index % 24 * 16 - 64);
-                let has = cache.recent.lock().sections.iter().any(|it| (it.index as i32, &it.chunk) == (index % 24, &cache.chunks[x as usize].packed));
+                let has = cache
+                    .recent
+                    .lock()
+                    .sections
+                    .iter()
+                    .any(|it| (it.index as i32, &it.chunk) == (index % 24, &cache.chunks[x as usize].packed));
                 unpacked += usize::from(!has);
                 assert_eq!(cache.get_block_at(x * 16, y, 0), 4 + x);
             }
@@ -614,7 +619,8 @@ mod tests {
     fn sections_that_nobody_reads_are_packed_again() {
         let cache = cache_with_mixed_sections(&[3]);
         assert_eq!([-64, 0].map(|y| cache.get_block_at(0, y, 0)), [3, 3]);
-        let unpacked: Vec<_> = cache.recent.lock().sections.iter().map(|it| Arc::downgrade(it.section.as_ref().unwrap())).collect();
+        let unpacked: Vec<_> =
+            cache.recent.lock().sections.iter().map(|it| Arc::downgrade(it.section.as_ref().unwrap())).collect();
         cache.forget_unread_sections();
         assert_eq!(cache.get_block_at(0, 0, 0), 3);
         cache.forget_unread_sections();
@@ -696,7 +702,9 @@ mod tests {
     fn a_lost_chunk_takes_no_place_from_others() {
         // 24 sections each
         let mut cache = cache_with_mixed_sections(&[500, 501, 502, 503]);
-        let places = |cache: &ChunkCache| cache.recent.lock().sections.iter().map(|it| (it.chunk.clone(), it.index)).collect::<Vec<_>>();
+        let places = |cache: &ChunkCache| {
+            cache.recent.lock().sections.iter().map(|it| (it.chunk.clone(), it.index)).collect::<Vec<_>>()
+        };
         for index in 0..RecentSections::MAXIMUM as i32 {
             cache.get_block_at(index / 24 * 16, index % 24 * 16 - 64, 0);
         }

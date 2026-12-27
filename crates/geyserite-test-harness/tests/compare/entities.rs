@@ -16,7 +16,10 @@ pub async fn summon_all(stage: &Stage<'_>) -> Result<()> {
         let (x, z) = (ZOO + 4 * (index % 14), 4 * (index / 14));
         // Some can not be summoned, which is the same for both
         stage
-            .command(&format!("summon minecraft:{} {x}.5 {GROUND} {z}.5 {{NoAI:1b,NoGravity:1b,PersistenceRequired:1b}}", kind.name()))
+            .command(&format!(
+                "summon minecraft:{} {x}.5 {GROUND} {z}.5 {{NoAI:1b,NoGravity:1b,PersistenceRequired:1b}}",
+                kind.name()
+            ))
             .await?;
     }
     Ok(())
@@ -32,10 +35,22 @@ pub async fn every_entity(stage: &Stage<'_>) -> Result<()> {
 fn variant_data() -> Vec<(&'static str, String)> {
     let mut variants: Vec<(&str, String)> = Vec::new();
     for (kind, field, last) in [
-        ("sheep", "Color", 15), ("axolotl", "Variant", 4), ("llama", "Variant", 3), ("trader_llama", "Variant", 3),
-        ("parrot", "Variant", 4), ("rabbit", "RabbitType", 5), ("slime", "Size", 3), ("magma_cube", "Size", 3),
-        ("phantom", "Size", 3), ("pufferfish", "PuffState", 2), ("shulker", "Color", 16), ("horse", "Variant", 6),
-        ("bee", "HasStinger", 1), ("goat", "HasLeftHorn", 1), ("snow_golem", "Pumpkin", 1), ("creeper", "powered", 1),
+        ("sheep", "Color", 15),
+        ("axolotl", "Variant", 4),
+        ("llama", "Variant", 3),
+        ("trader_llama", "Variant", 3),
+        ("parrot", "Variant", 4),
+        ("rabbit", "RabbitType", 5),
+        ("slime", "Size", 3),
+        ("magma_cube", "Size", 3),
+        ("phantom", "Size", 3),
+        ("pufferfish", "PuffState", 2),
+        ("shulker", "Color", 16),
+        ("horse", "Variant", 6),
+        ("bee", "HasStinger", 1),
+        ("goat", "HasLeftHorn", 1),
+        ("snow_golem", "Pumpkin", 1),
+        ("creeper", "powered", 1),
     ] {
         variants.extend((0..=last).map(|value| (kind, format!("{field}:{value}"))));
     }
@@ -45,25 +60,90 @@ fn variant_data() -> Vec<(&'static str, String)> {
         ("chicken", "variant", &["cold", "warm", "temperate"]),
         ("frog", "variant", &["cold", "warm", "temperate"]),
         ("wolf", "variant", &["pale", "ashen", "black", "chestnut", "rusty", "snowy", "spotted", "striped", "woods"]),
-        ("cat", "variant", &["tabby", "black", "red", "siamese", "british_shorthair", "calico", "persian", "ragdoll", "white", "jellie", "all_black"]),
+        (
+            "cat",
+            "variant",
+            &[
+                "tabby",
+                "black",
+                "red",
+                "siamese",
+                "british_shorthair",
+                "calico",
+                "persian",
+                "ragdoll",
+                "white",
+                "jellie",
+                "all_black",
+            ],
+        ),
         ("fox", "Type", &["red", "snow"]),
         ("mooshroom", "Type", &["red", "brown"]),
         ("salmon", "type", &["small", "medium", "large"]),
-        ("panda", "HiddenGene:\"playful\",MainGene", &["normal", "lazy", "worried", "playful", "brown", "weak", "aggressive"]),
+        (
+            "panda",
+            "HiddenGene:\"playful\",MainGene",
+            &["normal", "lazy", "worried", "playful", "brown", "weak", "aggressive"],
+        ),
         ("copper_golem", "weather_state", &["unaffected", "exposed", "weathered", "oxidized"]),
-        ("painting", "facing:0b,variant", &["minecraft:kebab", "minecraft:pointer", "minecraft:wither", "minecraft:sunset"]),
+        (
+            "painting",
+            "facing:0b,variant",
+            &["minecraft:kebab", "minecraft:pointer", "minecraft:wither", "minecraft:sunset"],
+        ),
     ] {
         variants.extend(values.iter().map(|value| (kind, format!("{field}:\"{value}\""))));
     }
     for (index, profession) in [
-        "none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian",
-        "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith",
-    ].into_iter().enumerate() {
+        "none",
+        "armorer",
+        "butcher",
+        "cartographer",
+        "cleric",
+        "farmer",
+        "fisherman",
+        "fletcher",
+        "leatherworker",
+        "librarian",
+        "mason",
+        "nitwit",
+        "shepherd",
+        "toolsmith",
+        "weaponsmith",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let biome = ["plains", "desert", "jungle", "savanna", "snow", "swamp", "taiga"][index % 7];
-        let data = format!("VillagerData:{{profession:\"minecraft:{profession}\",level:{},type:\"minecraft:{biome}\"}}", index % 5 + 1);
+        let data = format!(
+            "VillagerData:{{profession:\"minecraft:{profession}\",level:{},type:\"minecraft:{biome}\"}}",
+            index % 5 + 1
+        );
         variants.extend(["villager", "zombie_villager"].map(|kind| (kind, data.clone())));
     }
-    for baby in ["cow", "sheep", "pig", "chicken", "wolf", "cat", "horse", "donkey", "llama", "villager", "turtle", "polar_bear", "panda", "bee", "goat", "axolotl", "camel", "sniffer", "strider", "hoglin", "happy_ghast"] {
+    for baby in [
+        "cow",
+        "sheep",
+        "pig",
+        "chicken",
+        "wolf",
+        "cat",
+        "horse",
+        "donkey",
+        "llama",
+        "villager",
+        "turtle",
+        "polar_bear",
+        "panda",
+        "bee",
+        "goat",
+        "axolotl",
+        "camel",
+        "sniffer",
+        "strider",
+        "hoglin",
+        "happy_ghast",
+    ] {
         variants.push((baby, "Age:-24000".to_owned()));
     }
     for baby in ["zombie", "husk", "drowned", "zombified_piglin", "piglin", "zoglin", "zombie_villager"] {
@@ -159,7 +239,8 @@ pub async fn summon_variants(stage: &Stage<'_>) -> Result<()> {
     for (index, (kind, data)) in (0..).zip(variant_data()) {
         let (x, z) = (SHOW + 3 * (index % 20), 3 * (index / 20));
         let place = format!("summon minecraft:{kind} {x}.5 {GROUND} {z}.5");
-        let answer = stage.command(&format!("{place} {{NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Silent:1b,{data}}}")).await?;
+        let answer =
+            stage.command(&format!("{place} {{NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Silent:1b,{data}}}")).await?;
         ensure!(answer.contains("Summoned"), "{kind} {data}: {answer}");
     }
     Ok(())

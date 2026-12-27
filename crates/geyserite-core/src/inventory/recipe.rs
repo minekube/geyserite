@@ -7,9 +7,7 @@
 //! Ported from: org/geysermc/geyser/inventory/recipe/GeyserStonecutterData.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/recipe
 
-use bedrock_protocol_rs::packet::{
-    CraftingDataType, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
-};
+use bedrock_protocol_rs::packet::{CraftingDataType, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement};
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::clientbound::SlotDisplayData as SlotDisplay;
@@ -42,18 +40,8 @@ pub struct GeyserShapedRecipe {
 
 impl GeyserShapedRecipe {
     /// Create a new shaped recipe
-    pub fn new(
-        width: i32,
-        height: i32,
-        ingredients: Vec<SlotDisplay>,
-        output: SlotDisplay,
-    ) -> Self {
-        Self {
-            width,
-            height,
-            ingredients,
-            output,
-        }
+    pub fn new(width: i32, height: i32, ingredients: Vec<SlotDisplay>, output: SlotDisplay) -> Self {
+        Self { width, height, ingredients, output }
     }
 
     /// Convert to Bedrock `RecipeData`, expanding ambiguous ingredient positions into one or
@@ -111,16 +99,8 @@ impl GeyserShapelessRecipe {
     /// Create a shapeless recipe for a specific Bedrock crafting station.
     ///
     /// Ported from the 26.2 `GeyserShapelessRecipe` furnace constructor/tag field.
-    pub fn new_with_tag(
-        ingredients: Vec<SlotDisplay>,
-        output: SlotDisplay,
-        tag: &'static str,
-    ) -> Self {
-        Self {
-            ingredients,
-            output,
-            tag,
-        }
+    pub fn new_with_tag(ingredients: Vec<SlotDisplay>, output: SlotDisplay, tag: &'static str) -> Self {
+        Self { ingredients, output, tag }
     }
 
     /// Convert to Bedrock `RecipeData`, expanding ambiguous ingredient positions into one or
@@ -353,11 +333,8 @@ mod tests {
 
     #[test]
     fn test_shapeless_recipe_uses_custom_station_tag() {
-        let recipe = GeyserShapelessRecipe::new_with_tag(
-            vec![SlotDisplay::Item(1)],
-            SlotDisplay::Item(2),
-            "blast_furnace",
-        );
+        let recipe =
+            GeyserShapelessRecipe::new_with_tag(vec![SlotDisplay::Item(1)], SlotDisplay::Item(2), "blast_furnace");
 
         assert_eq!(recipe.tag, "blast_furnace");
     }
@@ -365,22 +342,13 @@ mod tests {
     #[test]
     fn test_furnace_recipe_categories_match_java() {
         for category in [4, 5, 6, -1, 100] {
-            assert_eq!(
-                FurnaceRecipeType::from_category(category),
-                FurnaceRecipeType::Furnace
-            );
+            assert_eq!(FurnaceRecipeType::from_category(category), FurnaceRecipeType::Furnace);
         }
         for category in [7, 8] {
-            assert_eq!(
-                FurnaceRecipeType::from_category(category),
-                FurnaceRecipeType::BlastFurnace
-            );
+            assert_eq!(FurnaceRecipeType::from_category(category), FurnaceRecipeType::BlastFurnace);
         }
         for category in [9, 12] {
-            assert_eq!(
-                FurnaceRecipeType::from_category(category),
-                FurnaceRecipeType::Smoker
-            );
+            assert_eq!(FurnaceRecipeType::from_category(category), FurnaceRecipeType::Smoker);
         }
         assert_eq!(FurnaceRecipeType::Furnace.tag(), "furnace");
         assert_eq!(FurnaceRecipeType::BlastFurnace.tag(), "blast_furnace");

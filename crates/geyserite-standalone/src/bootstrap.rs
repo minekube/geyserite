@@ -79,7 +79,9 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
 
 fn config_loader(arguments: &Arguments) -> ConfigLoader {
     ConfigLoader::new(&arguments.config)
-        .environment(std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))))
+        .environment(
+            std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))),
+        )
         .arguments(arguments.overrides.iter().cloned())
 }
 
@@ -162,7 +164,10 @@ mod tests {
         let arguments = Arguments::parse(["-c".into(), file.into()]).unwrap();
         let error = config_loader(&arguments).load().with_context(failed).unwrap_err();
         let text = format!("{error:#}");
-        assert!(text.starts_with(&format!("{}: ", GeyserLocale::get_locale_string_log("geyser.config.failed"))), "{text}");
+        assert!(
+            text.starts_with(&format!("{}: ", GeyserLocale::get_locale_string_log("geyser.config.failed"))),
+            "{text}"
+        );
         assert!(!text.starts_with("geyser.config"), "{text}");
     }
 

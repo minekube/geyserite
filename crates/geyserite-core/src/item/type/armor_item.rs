@@ -83,14 +83,8 @@ mod tests {
             Some(nbtx::Value::Compound(c)) => c,
             other => panic!("expected Trim compound, got {other:?}"),
         };
-        assert_eq!(
-            trim.get("Material"),
-            Some(&nbtx::Value::String("amethyst".to_string()))
-        );
-        assert_eq!(
-            trim.get("Pattern"),
-            Some(&nbtx::Value::String("frost_trim".to_string()))
-        );
+        assert_eq!(trim.get("Material"), Some(&nbtx::Value::String("amethyst".to_string())));
+        assert_eq!(trim.get("Pattern"), Some(&nbtx::Value::String("frost_trim".to_string())));
     }
 
     /// No trim component at all -> no "Trim" key, and nothing else in `tag` is touched.

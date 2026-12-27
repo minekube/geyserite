@@ -71,9 +71,9 @@ impl Helper {
             let (host, authority, join) = (self.host.clone(), self.authority.clone(), join.clone());
             move || {
                 // Renewed meanwhile it still counts, but not for another registration
-                let same = authority.current().is_some_and(|now| {
-                    (&now.instance_id, now.generation) == (&given.instance_id, given.generation)
-                });
+                let same = authority
+                    .current()
+                    .is_some_and(|now| (&now.instance_id, now.generation) == (&given.instance_id, given.generation));
                 same && given.covers(&join)
                     && host.is_serving()
                     && host.keys.holds(&join.key_id, unix_millis(), join.expires_at)

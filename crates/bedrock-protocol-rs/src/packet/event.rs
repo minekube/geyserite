@@ -48,7 +48,8 @@ pub enum EventData {
     AchievementAwarded { achievement_id: u8 },
     #[id(1)]
     EntityInteract {
-        #[wire(VarLong)] interacted_entity_id: i64,
+        #[wire(VarLong)]
+        interacted_entity_id: i64,
         interaction_type: u8,
         legacy_entity_type_id: i32,
         variant: i32,
@@ -60,8 +61,10 @@ pub enum EventData {
     PortalUsed { from_dimension_id: i32, to_dimension_id: i32 },
     #[id(4)]
     MobKilled {
-        #[wire(VarLong)] killer_unique_entity_id: i64,
-        #[wire(VarLong)] victim_unique_entity_id: i64,
+        #[wire(VarLong)]
+        killer_unique_entity_id: i64,
+        #[wire(VarLong)]
+        victim_unique_entity_id: i64,
         killer_entity_type: i32,
         entity_damage_cause: i32,
         villager_trade_tier: i32,
@@ -69,20 +72,17 @@ pub enum EventData {
     },
     #[id(5)]
     CauldronUsed {
-        #[wire(VarUint)] color: u32,
+        #[wire(VarUint)]
+        color: u32,
         potion_id: i16,
         fill_level: i16,
     },
     #[id(6)]
-    PlayerDied {
-        attacker_entity_id: i32,
-        attacker_variant: i32,
-        entity_damage_cause: i32,
-        in_raid: bool,
-    },
+    PlayerDied { attacker_entity_id: i32, attacker_variant: i32, entity_damage_cause: i32, in_raid: bool },
     #[id(7)]
     BossKilled {
-        #[wire(VarLong)] boss_unique_entity_id: i64,
+        #[wire(VarLong)]
+        boss_unique_entity_id: i64,
         player_party_size: i32,
         boss_entity_type: i32,
     },
@@ -92,28 +92,29 @@ pub enum EventData {
         error_count: i32,
         command_name: String,
         /// Joined with ";"
-        #[wire(MaxString<2048>)] output_messages: String,
+        #[wire(MaxString<2048>)]
+        output_messages: String,
     },
     #[id(9)]
-    MobBorn {
-        entity_type: i32,
-        variant: i32,
-        color: u8,
-    },
+    MobBorn { entity_type: i32, variant: i32, color: u8 },
     #[id(10)]
-    CauldronInteract { #[wire(U8)] block_interaction_type: BlockInteractionType, item_id: i16 },
+    CauldronInteract {
+        #[wire(U8)]
+        block_interaction_type: BlockInteractionType,
+        item_id: i16,
+    },
     #[id(11)]
-    ComposterInteract { #[wire(U8)] block_interaction_type: BlockInteractionType, item_id: i16 },
+    ComposterInteract {
+        #[wire(U8)]
+        block_interaction_type: BlockInteractionType,
+        item_id: i16,
+    },
     #[id(12)]
     BellUsed { item_id: i16 },
     #[id(13)]
     EntityDefinitionTrigger { event_name: String },
     #[id(14)]
-    RaidUpdate {
-        current_wave: i32,
-        total_waves: i32,
-        winner: bool,
-    },
+    RaidUpdate { current_wave: i32, total_waves: i32, winner: bool },
     #[id(15)]
     TargetBlockHit { redstone_level: i32 },
     #[id(16)]
@@ -127,9 +128,12 @@ pub enum EventData {
     #[id(20)]
     ItemUsed {
         item_id: i16,
-        #[wire(I32Le)] item_aux: i32,
-        #[wire(I32Le)] use_method: i32,
-        #[wire(I32Le)] use_count: i32,
+        #[wire(I32Le)]
+        item_aux: i32,
+        #[wire(I32Le)]
+        use_method: i32,
+        #[wire(I32Le)]
+        use_count: i32,
     },
 }
 

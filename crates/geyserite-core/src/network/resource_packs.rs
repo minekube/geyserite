@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
     ResourcePackChunkDataPacket, ResourcePackChunkRequestPacket, ResourcePackClientResponsePacket,
-    ResourcePackDataInfoPacket, ResourcePackResponse, ResourcePackStackPacket, ResourcePackType, ResourcePacksInfoPacket,
+    ResourcePackDataInfoPacket, ResourcePackResponse, ResourcePackStackPacket, ResourcePackType,
+    ResourcePacksInfoPacket,
 };
 use geyserite_api::pack::ResourcePackOptionType;
 use geyserite_api::AuthType;
@@ -338,7 +339,10 @@ fn log_in_known_player(session: &GeyserSession) -> bool {
     if let Some(chain) = geyser.auth_chain_for(&name) {
         info!(
             "{}",
-            GeyserLocale::get_locale_string_log_args("geyser.auth.stored_credentials", &[&runtime_detail(&name).to_string()])
+            GeyserLocale::get_locale_string_log_args(
+                "geyser.auth.stored_credentials",
+                &[&runtime_detail(&name).to_string()]
+            )
         );
         session.authenticate_with_auth_chain(chain);
         return true;
@@ -374,13 +378,21 @@ mod tests {
     }
 
     impl PackCodec for TestCodec {
-        fn sha256(&self) -> Vec<u8> { vec![0; 32] }
-        fn size(&self) -> u64 { (self.chunks * CHUNK_SIZE) as u64 + 5 }
+        fn sha256(&self) -> Vec<u8> {
+            vec![0; 32]
+        }
+        fn size(&self) -> u64 {
+            (self.chunks * CHUNK_SIZE) as u64 + 5
+        }
         fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek>> {
             Ok(Box::new(Cursor::new(self.bytes())))
         }
-        fn is_url_codec(&self) -> bool { self.url.is_some() }
-        fn url(&self) -> Option<&str> { self.url }
+        fn is_url_codec(&self) -> bool {
+            self.url.is_some()
+        }
+        fn url(&self) -> Option<&str> {
+            self.url
+        }
     }
 
     async fn transfer() -> (Arc<GeyserSession>, PackTransfer) {
@@ -392,7 +404,10 @@ mod tests {
     }
 
     /// With the URL of each pack
-    async fn transfer_of(packs: [(Uuid, Option<&'static str>); 2], chunks: usize) -> (Arc<GeyserSession>, PackTransfer) {
+    async fn transfer_of(
+        packs: [(Uuid, Option<&'static str>); 2],
+        chunks: usize,
+    ) -> (Arc<GeyserSession>, PackTransfer) {
         let holder = |(uuid, url): (Uuid, _)| {
             let manifest = format!(
                 r#"{{"format_version":2,"header":{{"name":"test","description":"test","uuid":"{uuid}","version":[1,0,0],"min_engine_version":[1,0,0]}},"modules":[]}}"#
@@ -495,7 +510,8 @@ mod tests {
     #[tokio::test]
     async fn a_client_that_is_done_can_only_ask_for_packs_from_a_url() {
         // Nobody looks at the URL, as the pack isn't in the registry
-        let (session, mut transfer) = transfer_of([(FIRST, None), (SECOND, Some("http://127.0.0.1/pack.zip"))], 3).await;
+        let (session, mut transfer) =
+            transfer_of([(FIRST, None), (SECOND, Some("http://127.0.0.1/pack.zip"))], 3).await;
         respond(&mut transfer, ResourcePackResponse::SendPacks, &[FIRST]);
         request_chunk(&mut transfer, FIRST, 0);
         request_chunk(&mut transfer, SECOND, 0);

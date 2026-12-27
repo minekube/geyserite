@@ -26,14 +26,8 @@ impl PlacementConditions {
     /// # Parameters
     /// - `allowed_faces`: The faces that the block can be placed on
     /// - `block_filters`: The block filters controlling allowed placement blocks
-    pub fn new(
-        allowed_faces: HashSet<Face>,
-        block_filters: IndexMap<String, BlockFilterType>,
-    ) -> Self {
-        Self {
-            allowed_faces,
-            block_filters,
-        }
+    pub fn new(allowed_faces: HashSet<Face>, block_filters: IndexMap<String, BlockFilterType>) -> Self {
+        Self { allowed_faces, block_filters }
     }
 
     /// Get the allowed faces

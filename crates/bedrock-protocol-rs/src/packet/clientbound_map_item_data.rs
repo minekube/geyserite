@@ -7,7 +7,9 @@ use bytes::{Bytes, BytesMut};
 
 use super::VersionedPacket;
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{prelude::*, read_entries, read_list, write_list, BlockPos, Codec, I32Le, List, Opt, VarLong, VarUint, U32Le};
+use crate::wire::{
+    prelude::*, read_entries, read_list, write_list, BlockPos, Codec, I32Le, List, Opt, U32Le, VarLong, VarUint,
+};
 
 const FLAG_TEXTURE_UPDATE: u32 = 2;
 const FLAG_DECORATION_UPDATE: u32 = 4;
@@ -56,7 +58,11 @@ pub enum MapTrackedObject {
 impl Wire for MapTrackedObject {
     fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         // Both are optional since 2168
-        let present = |buf: &mut BytesMut, present: bool| if version >= 2168 { buf.write_bool(present) };
+        let present = |buf: &mut BytesMut, present: bool| {
+            if version >= 2168 {
+                buf.write_bool(present)
+            }
+        };
         match self {
             Self::Entity { entity_id } => {
                 I32Le::write(&0i32, buf, version)?;
@@ -101,10 +107,18 @@ impl Wire for MapTrackedObject {
 struct Color;
 impl Codec<u32> for Color {
     fn write(color: &u32, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 { U32Le::write(color, buf, version) } else { VarUint::write(color, buf, version) }
+        if version >= 2168 {
+            U32Le::write(color, buf, version)
+        } else {
+            VarUint::write(color, buf, version)
+        }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<u32> {
-        if version >= 2168 { U32Le::read(buf, version) } else { VarUint::read(buf, version) }
+        if version >= 2168 {
+            U32Le::read(buf, version)
+        } else {
+            VarUint::read(buf, version)
+        }
     }
 }
 
@@ -183,7 +197,9 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
         }
         if flags & FLAG_DECORATION_UPDATE != 0 {
             write_list(buf, self.tracked_objects.as_deref().unwrap_or(&[]), |buf, object| object.write(buf, version))?;
-            write_list(buf, self.decorations.as_deref().unwrap_or(&[]), |buf, decoration| decoration.write(buf, version))?;
+            write_list(buf, self.decorations.as_deref().unwrap_or(&[]), |buf, decoration| {
+                decoration.write(buf, version)
+            })?;
         }
         if let Some(colors) = self.colors.as_ref().filter(|_| flags & FLAG_TEXTURE_UPDATE != 0) {
             for number in [self.width, self.height, self.x_offset, self.y_offset] {
@@ -252,7 +268,14 @@ mod tests {
             tracked_entity_ids: Some(vec![3]),
             scale: Some(1),
             tracked_objects: Some(vec![MapTrackedObject::Entity { entity_id: 1 }]),
-            decorations: Some(vec![MapDecoration { image: 4, rotation: 8, x_offset: -1, y_offset: 2, label: "a".into(), color: 0xff }]),
+            decorations: Some(vec![MapDecoration {
+                image: 4,
+                rotation: 8,
+                x_offset: -1,
+                y_offset: 2,
+                label: "a".into(),
+                color: 0xff,
+            }]),
             ..Default::default()
         }
     }

@@ -110,11 +110,7 @@ pub fn java_custom_name(patch: Option<&DataComponents>) -> Option<Value> {
 /// The name of an item without its rarity, `None` if the client's own is right.
 ///
 /// Ported from: `ItemTranslator.getHoverName`
-pub fn hover_name(
-    patch: Option<&DataComponents>,
-    components: &DataComponents,
-    mapping: &ItemMapping,
-) -> Option<Value> {
+pub fn hover_name(patch: Option<&DataComponents>, components: &DataComponents, mapping: &ItemMapping) -> Option<Value> {
     java_custom_name(patch)
         .or_else(|| java_name(patch?, components, mapping.java_identifier))
         .or_else(|| java_only_name(mapping))
@@ -453,8 +449,7 @@ mod tests {
     #[test]
     fn heads_are_named_by_the_profile_in_their_component() {
         let head = |name: Option<&str>| {
-            let mut components =
-                with(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
+            let mut components = with(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
             components.set_profile(ResolvableProfile {
                 name: name.map(str::to_string),
                 uuid: Some(uuid::Uuid::from_u128(1)),

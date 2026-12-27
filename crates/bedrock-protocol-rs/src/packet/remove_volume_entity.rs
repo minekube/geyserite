@@ -5,9 +5,9 @@
 //!
 //! Packet ID: 167
 
-use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
 
 /// Packet ID: 167
 ///
@@ -57,11 +57,7 @@ impl VersionedPacket for RemoveVolumeEntityPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let id = buf.read_unsigned_var_int()?;
 
-        let dimension = if version >= 503 {
-            buf.read_var_int()?
-        } else {
-            0
-        };
+        let dimension = if version >= 503 { buf.read_var_int()? } else { 0 };
 
         Ok(Self { id, dimension })
     }

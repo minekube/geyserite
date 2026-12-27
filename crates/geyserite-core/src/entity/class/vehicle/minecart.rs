@@ -77,9 +77,7 @@ impl EntityClass for MinecartEntity {
 
     fn move_relative(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
         let position = cx.base().position();
-        if cx.session.is_using_experimental_minecart_logic()
-            || delta == Vec3f::zero()
-            || !is_near_player(cx, position)
+        if cx.session.is_using_experimental_minecart_logic() || delta == Vec3f::zero() || !is_near_player(cx, position)
         {
             self.parent.move_relative(cx, delta, rotation, on_ground);
             return;

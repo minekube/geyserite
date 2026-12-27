@@ -214,9 +214,7 @@ fn complete_profile(profile: &ResolvableProfile) -> Option<ResolvableProfile> {
 
 async fn look_up_profile(profile: ResolvableProfile) -> ResolvableProfile {
     let (uuid, name) = match (&profile.name, profile.uuid) {
-        (Some(name), _) => {
-            (provider::request_uuid_from_username(name).await, Some(name.clone()))
-        }
+        (Some(name), _) => (provider::request_uuid_from_username(name).await, Some(name.clone())),
         (None, Some(uuid)) => (Some(uuid), provider::request_username_from_uuid(uuid).await),
         (None, None) => (None, None),
     };
@@ -225,11 +223,7 @@ async fn look_up_profile(profile: ResolvableProfile) -> ResolvableProfile {
     ResolvableProfile {
         uuid: Some(uuid),
         name: Some(name),
-        properties: vec![ProfileProperty {
-            name: "textures".to_string(),
-            value: textures,
-            signature: None,
-        }],
+        properties: vec![ProfileProperty { name: "textures".to_string(), value: textures, signature: None }],
         ..Default::default()
     }
 }
@@ -288,12 +282,7 @@ mod tests {
     use crate::skin::web::testing::{answer, requests, textures_property};
 
     fn unresolved(name: Option<&str>, uuid: Option<Uuid>) -> ResolvableProfile {
-        ResolvableProfile {
-            name: name.map(str::to_string),
-            uuid,
-            dynamic: true,
-            ..Default::default()
-        }
+        ResolvableProfile { name: name.map(str::to_string), uuid, dynamic: true, ..Default::default() }
     }
 
     fn answer_textures(uuid: Uuid, textures: &str) -> String {
@@ -309,12 +298,7 @@ mod tests {
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         let uuid = Uuid::from_u128(80);
-        let player = Arc::new(crate::entity::PlayerEntity::new(
-            80,
-            uuid,
-            Some("Steve".to_string()),
-            None,
-        ));
+        let player = Arc::new(crate::entity::PlayerEntity::new(80, uuid, Some("Steve".to_string()), None));
         for listed in [true, false] {
             player.set_listed(listed);
             let shown = provider::determine_fallback_skin_data(uuid);
@@ -357,10 +341,7 @@ mod tests {
     async fn a_uuid_is_enough_to_find_the_skin() {
         let uuid = Uuid::from_u128(0x4000_8000_0000_0000_0002);
         let id = uuid.simple();
-        answer(
-            &format!("https://api.minecraftservices.com/minecraft/profile/lookup/{id}"),
-            r#"{"name":"FromUuid"}"#,
-        );
+        answer(&format!("https://api.minecraftservices.com/minecraft/profile/lookup/{id}"), r#"{"name":"FromUuid"}"#);
         answer_textures(uuid, &textures_property("of a uuid"));
         let resolved = resolve_profile(&unresolved(None, Some(uuid))).await;
         assert_eq!(resolved.name.as_deref(), Some("FromUuid"));

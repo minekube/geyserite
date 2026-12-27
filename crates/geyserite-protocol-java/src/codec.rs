@@ -14,7 +14,7 @@ use std::io::Read;
 use crate::crypt::{ConnectionSettings, Encryption};
 use crate::error::{JavaProtocolError, Result};
 use crate::inflate::inflate;
-use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
+use crate::packet::{read_varint, varint_size, write_varint, RawPacket};
 
 /// Type aliases for AES-128/CFB8 ciphers
 type Aes128Cfb8Enc = Encryptor<Aes128>;
@@ -55,12 +55,7 @@ pub struct PacketCodec {
 impl PacketCodec {
     /// Create a new codec with default settings
     pub fn new() -> Self {
-        Self {
-            compression_threshold: -1,
-            validates_decompression: false,
-            encryptor: None,
-            decryptor: None,
-        }
+        Self { compression_threshold: -1, validates_decompression: false, encryptor: None, decryptor: None }
     }
 
     /// Refuses packets that are compressed although they are smaller than the threshold
@@ -177,9 +172,9 @@ impl PacketCodec {
             // Compress with zlib
             let mut encoder = ZlibEncoder::new(uncompressed.as_ref(), Compression::default());
             let mut compressed = Vec::new();
-            encoder.read_to_end(&mut compressed).map_err(|e| {
-                JavaProtocolError::Encoding(format!("Failed to compress packet: {e}"))
-            })?;
+            encoder
+                .read_to_end(&mut compressed)
+                .map_err(|e| JavaProtocolError::Encoding(format!("Failed to compress packet: {e}")))?;
 
             let data_length_size = varint_size(uncompressed_size as i32);
             let packet_length = data_length_size + compressed.len();
@@ -391,8 +386,8 @@ fn packet_id(compressed: &[u8]) -> Option<i32> {
 /// Ported from: org/geysermc/mcprotocollib/network/compression/ZlibCompression.java
 fn decompress(data: &[u8], size: usize) -> Result<Bytes> {
     // Never more than it claims, no matter how much is in it
-    let data = inflate(data, size)
-        .map_err(|e| JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}")))?;
+    let data =
+        inflate(data, size).map_err(|e| JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}")))?;
     if data.len() != size {
         return Err(JavaProtocolError::Decoding(format!(
             "Compressed packet claims {size} bytes, but has {}",
@@ -444,7 +439,9 @@ mod tests {
         let mut codec = PacketCodec::new();
         codec.enable_compression(256);
         let text: Vec<u8> = (0..50_000u32).map(|at| (at / 7 % 251) as u8).collect();
-        for (id, size, waits) in [(45, 50_000, true), (300, 50_000, true), (44, 50_000, false), (45, 300, false), (45, 10, false)] {
+        for (id, size, waits) in
+            [(45, 50_000, true), (300, 50_000, true), (44, 50_000, false), (45, 300, false), (45, 10, false)]
+        {
             let sent = RawPacket::new(id, text[..size].to_vec().into());
             // Another one comes behind it
             let mut buffer = BytesMut::from(&codec.encode(&sent).unwrap()[..]);
@@ -542,9 +539,9 @@ mod tests {
     #[test]
     fn encrypts_like_openssl() {
         const ENCRYPTED: [u8; 41] = [
-            0x5a, 0xcb, 0x0b, 0x60, 0x9f, 0xbb, 0x5a, 0x0a, 0xa6, 0x98, 0xfe, 0xad, 0x89, 0x66,
-            0x2c, 0xc2, 0x17, 0xd6, 0x84, 0xff, 0xac, 0x9c, 0xfd, 0x83, 0x93, 0x89, 0x67, 0x61,
-            0x58, 0xea, 0xba, 0xee, 0xe3, 0x5b, 0x70, 0xa2, 0x4f, 0xaf, 0x0d, 0x45, 0x99,
+            0x5a, 0xcb, 0x0b, 0x60, 0x9f, 0xbb, 0x5a, 0x0a, 0xa6, 0x98, 0xfe, 0xad, 0x89, 0x66, 0x2c, 0xc2, 0x17, 0xd6,
+            0x84, 0xff, 0xac, 0x9c, 0xfd, 0x83, 0x93, 0x89, 0x67, 0x61, 0x58, 0xea, 0xba, 0xee, 0xe3, 0x5b, 0x70, 0xa2,
+            0x4f, 0xaf, 0x0d, 0x45, 0x99,
         ];
         let packet = RawPacket::new(0, Bytes::from_iter(1..40));
         let mut codec = PacketCodec::new();
@@ -569,14 +566,14 @@ mod tests {
     #[test]
     fn directions_have_their_own_keys() {
         const SENT: [u8; 41] = [
-            0x2f, 0x4b, 0x3c, 0x38, 0xab, 0x06, 0x67, 0xbf, 0xba, 0x27, 0x8a, 0x05, 0x05, 0xc4,
-            0xe8, 0x51, 0x81, 0x4e, 0xef, 0xc1, 0x13, 0x28, 0x1e, 0x45, 0xc7, 0x58, 0xa9, 0x1b,
-            0x12, 0x61, 0x7d, 0x67, 0x37, 0x1e, 0x10, 0x6f, 0xe2, 0xf2, 0xb0, 0x57, 0xfb,
+            0x2f, 0x4b, 0x3c, 0x38, 0xab, 0x06, 0x67, 0xbf, 0xba, 0x27, 0x8a, 0x05, 0x05, 0xc4, 0xe8, 0x51, 0x81, 0x4e,
+            0xef, 0xc1, 0x13, 0x28, 0x1e, 0x45, 0xc7, 0x58, 0xa9, 0x1b, 0x12, 0x61, 0x7d, 0x67, 0x37, 0x1e, 0x10, 0x6f,
+            0xe2, 0xf2, 0xb0, 0x57, 0xfb,
         ];
         const RECEIVED: [u8; 41] = [
-            0x6e, 0xe7, 0x24, 0x53, 0x5b, 0xa2, 0x32, 0x7f, 0xd7, 0x14, 0x50, 0x2d, 0xfc, 0x46,
-            0x51, 0x7c, 0x8a, 0x05, 0x76, 0xa6, 0xb2, 0xd8, 0xb7, 0xaf, 0xdc, 0xed, 0xbf, 0xe8,
-            0xde, 0xc7, 0x03, 0xe3, 0x40, 0xe0, 0x18, 0x55, 0xde, 0xbc, 0x00, 0xe6, 0x70,
+            0x6e, 0xe7, 0x24, 0x53, 0x5b, 0xa2, 0x32, 0x7f, 0xd7, 0x14, 0x50, 0x2d, 0xfc, 0x46, 0x51, 0x7c, 0x8a, 0x05,
+            0x76, 0xa6, 0xb2, 0xd8, 0xb7, 0xaf, 0xdc, 0xed, 0xbf, 0xe8, 0xde, 0xc7, 0x03, 0xe3, 0x40, 0xe0, 0x18, 0x55,
+            0xde, 0xbc, 0x00, 0xe6, 0x70,
         ];
         let packet = RawPacket::new(0, Bytes::from_iter(1..40));
         let encryption = Encryption {
@@ -600,8 +597,7 @@ mod tests {
         codec.enable_compression(DEFAULT_COMPRESSION_THRESHOLD);
 
         let payload = vec![0xABu8; 1000]; // above the compression threshold
-        let packet = RawPacket::new(7, Bytes::from(payload.clone()))
-            .with_java_chat_command_diagnostic();
+        let packet = RawPacket::new(7, Bytes::from(payload.clone())).with_java_chat_command_diagnostic();
 
         let mut encoded = BytesMut::from(codec.encode(&packet).unwrap().as_ref());
         let decoded = codec.decode(&mut encoded).unwrap().expect("full packet available");
@@ -632,8 +628,7 @@ mod tests {
 
         let mut compressed = Vec::new();
         {
-            let mut encoder =
-                flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
+            let mut encoder = flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
             std::io::Write::write_all(&mut encoder, &uncompressed).unwrap();
             encoder.finish().unwrap();
         }
@@ -671,8 +666,7 @@ mod tests {
 
         let mut compressed = Vec::new();
         {
-            let mut encoder =
-                flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
+            let mut encoder = flate2::write::ZlibEncoder::new(&mut compressed, Compression::default());
             std::io::Write::write_all(&mut encoder, &uncompressed).unwrap();
             encoder.finish().unwrap();
         }
@@ -687,10 +681,7 @@ mod tests {
         write_varint(&mut frame, declared_data_length);
         frame.extend_from_slice(&compressed);
 
-        let decoded = codec
-            .decode(&mut frame)
-            .unwrap()
-            .expect("full packet available");
+        let decoded = codec.decode(&mut frame).unwrap().expect("full packet available");
 
         // The read was capped at the declared length (packet_id varint + 9 payload
         // bytes = 10), not the real ~1000-byte uncompressed payload.

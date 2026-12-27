@@ -107,8 +107,7 @@ mod tests {
         let keep = kept.clone();
         event.pre_spawn_consumer(move |entity| *keep.lock() = Some(entity.clone()));
 
-        let entity: Arc<dyn GeyserEntity> =
-            Arc::new(MockEntity { definition: Some(definition), ..Default::default() });
+        let entity: Arc<dyn GeyserEntity> = Arc::new(MockEntity { definition: Some(definition), ..Default::default() });
         event.invoke_pre_spawn_consumers(&entity);
         let kept = kept.lock().take().expect("the consumer wasn't called");
         assert_eq!(kept.definition().identifier().to_string(), "test:spawn");

@@ -56,9 +56,7 @@ fn status(
     let options = &config.motd;
     let mut motd = options.primary_motd.clone();
     let mut sub_motd = options.secondary_motd.clone();
-    if let Some(description) =
-        ping.and_then(|ping| ping.description.as_ref()).filter(|_| options.passthrough_motd)
-    {
+    if let Some(description) = ping.and_then(|ping| ping.description.as_ref()).filter(|_| options.passthrough_motd) {
         let text = convert_to_plain_text_lenient(description, &GeyserLocale::get_default_locale());
         let mut lines = text.trim_end_matches('\n').split('\n');
         if let Some(first) = lines.next() {

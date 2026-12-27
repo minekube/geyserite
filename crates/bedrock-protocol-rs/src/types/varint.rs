@@ -107,15 +107,27 @@ pub trait VarIntRead: Buf {
     }
 
     fn read_u16_le(&mut self) -> ProtocolResult<u16> {
-        if self.remaining() < 2 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_u16_le()) }
+        if self.remaining() < 2 {
+            Err(ProtocolError::BufferUnderflow)
+        } else {
+            Ok(self.get_u16_le())
+        }
     }
 
     fn read_i16_le(&mut self) -> ProtocolResult<i16> {
-        if self.remaining() < 2 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_i16_le()) }
+        if self.remaining() < 2 {
+            Err(ProtocolError::BufferUnderflow)
+        } else {
+            Ok(self.get_i16_le())
+        }
     }
 
     fn read_i32_le(&mut self) -> ProtocolResult<i32> {
-        if self.remaining() < 4 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_i32_le()) }
+        if self.remaining() < 4 {
+            Err(ProtocolError::BufferUnderflow)
+        } else {
+            Ok(self.get_i32_le())
+        }
     }
 
     /// Read a boolean (single byte, 0 = false, non-zero = true)

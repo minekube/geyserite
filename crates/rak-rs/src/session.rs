@@ -249,7 +249,9 @@ impl Session {
 
     /// What the datagrams need that are kept until the peer has them.
     pub fn unacknowledged_bytes(&self) -> usize {
-        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD + self.earlier_indices.len() * EARLIER_INDEX_SIZE
+        self.window.unacknowledged_bytes()
+            + self.sent.len() * DATAGRAM_OVERHEAD
+            + self.earlier_indices.len() * EARLIER_INDEX_SIZE
     }
 
     /// Bytes that wait to be sent for the first time.
@@ -345,7 +347,8 @@ impl Session {
         // Unreliable messages only take up the bandwidth of one tick, so more can go in the next one. Everything else
         // that is queued waits for acknowledgements, and the limits of this session only change with what comes and
         // goes. The one for all sessions also changes with what others get, so whoever has a part of it looks again.
-        if self.outgoing.values().next().is_some_and(|frame| self.can_send(frame, self.window.transmission_bandwidth())) {
+        if self.outgoing.values().next().is_some_and(|frame| self.can_send(frame, self.window.transmission_bandwidth()))
+        {
             return 0;
         }
         let mut ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);

@@ -91,7 +91,8 @@ impl Entities {
             }
             "MoveEntityDelta" => {
                 use MoveEntityDeltaFlag as Flag;
-                let flags: u16 = tree.get("flags").and_then(Tree::as_leaf).and_then(|it| it.parse().ok()).unwrap_or_default();
+                let flags: u16 =
+                    tree.get("flags").and_then(Tree::as_leaf).and_then(|it| it.parse().ok()).unwrap_or_default();
                 let place = |fields: &Fields| ["x", "y", "z"].map(|name| fields.get(name).cloned());
                 let before = place(fields);
                 let names = [
@@ -107,7 +108,8 @@ impl Entities {
                 }
                 // Whether it moves smoothly to its new place, which only this packet decides
                 if place(fields) != before {
-                    let snaps = flags & Flag::Teleporting.bit() != 0 || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
+                    let snaps = flags & Flag::Teleporting.bit() != 0
+                        || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
                     fields.insert((if snaps { "snaps" } else { "glides" }).to_owned(), Tree::leaf(true));
                 }
                 false
@@ -219,7 +221,9 @@ fn add_attributes(fields: &mut Fields, tree: &mut Tree) {
     for attribute in attributes {
         let name = attribute.get("name").map(Tree::to_string).unwrap_or_default();
         // The packet that adds an entity only has some of the fields
-        let known = ["minimum", "maximum", "value"].into_iter().filter_map(|field| Some((field.to_owned(), attribute.get(field)?.clone())));
+        let known = ["minimum", "maximum", "value"]
+            .into_iter()
+            .filter_map(|field| Some((field.to_owned(), attribute.get(field)?.clone())));
         fields.insert(format!("attribute {name}"), Tree::Map(String::new(), known.collect()));
     }
 }
@@ -227,7 +231,9 @@ fn add_attributes(fields: &mut Fields, tree: &mut Tree) {
 /// Without what only the way of the calculation changes
 pub(super) fn rounded(tree: &Tree) -> Tree {
     match tree {
-        Tree::Leaf(value) => Tree::Leaf(value.parse::<f32>().map_or(value.clone(), |value| format!("{:.2}", (value * 100.0).round() / 100.0 + 0.0))),
+        Tree::Leaf(value) => Tree::Leaf(
+            value.parse::<f32>().map_or(value.clone(), |value| format!("{:.2}", (value * 100.0).round() / 100.0 + 0.0)),
+        ),
         Tree::List(values) => Tree::List(values.iter().map(rounded).collect()),
         Tree::Map(name, fields) => {
             Tree::Map(name.clone(), fields.iter().map(|(name, value)| (name.clone(), rounded(value))).collect())
@@ -252,7 +258,13 @@ mod tests {
         let score = |id: i32, kind: &str, score: i32| {
             let name = ("name", Tree::leaf(format!("line{id}")));
             let id = ("scoreboard_id", Tree::leaf(id));
-            map(&[id, ("objective_id", Tree::leaf(1)), ("scorer_type", Tree::leaf(kind)), ("score", Tree::leaf(score)), name])
+            map(&[
+                id,
+                ("objective_id", Tree::leaf(1)),
+                ("scorer_type", Tree::leaf(kind)),
+                ("score", Tree::leaf(score)),
+                name,
+            ])
         };
         let packet = |infos: &[Tree]| map(&[("action", Tree::leaf("Set")), ("infos", Tree::List(infos.to_vec()))]);
         let (mut one, mut many) = (Entities::default(), Entities::default());
@@ -271,7 +283,8 @@ mod tests {
     fn a_waypoint_is_where_it_was_last() {
         let packet = |action: &str, x: i32| {
             let waypoint = map(&[("update_flag", Tree::leaf(x)), ("x", Tree::leaf(x))]);
-            let payload = [("group_handle", Tree::leaf("Alex")), ("waypoint", waypoint), ("action_flag", Tree::leaf(action))];
+            let payload =
+                [("group_handle", Tree::leaf("Alex")), ("waypoint", waypoint), ("action_flag", Tree::leaf(action))];
             map(&[("waypoints", Tree::List(vec![map(&payload)]))])
         };
         let mut waypoints = Entities::default();
@@ -291,7 +304,8 @@ mod tests {
         assert!(one.take("AddEntity", &mut add(all)));
 
         let mut many = Entities::default();
-        assert!(many.take("AddEntity", &mut add(map(&[("entries", map(&[("NAME", Tree::leaf("b"))])), ("flags", map(&[]))]))));
+        assert!(many
+            .take("AddEntity", &mut add(map(&[("entries", map(&[("NAME", Tree::leaf("b"))])), ("flags", map(&[]))]))));
         for metadata in [
             map(&[("entries", map(&[("NAME", Tree::leaf("a"))])), ("flags", flags())]),
             map(&[("entries", map(&[("SCALE", Tree::leaf(1))])), ("flags", map(&[]))]),
@@ -302,7 +316,10 @@ mod tests {
 
         let id = ("runtime_entity_id", Tree::leaf("<pig>"));
         let x_only = Tree::leaf(MoveEntityDeltaFlag::HasX.bit());
-        many.take("MoveEntityDelta", &mut map(&[id.clone(), ("flags", x_only), ("x", Tree::leaf(1.501)), ("y", Tree::leaf(9))]));
+        many.take(
+            "MoveEntityDelta",
+            &mut map(&[id.clone(), ("flags", x_only), ("x", Tree::leaf(1.501)), ("y", Tree::leaf(9))]),
+        );
         let pig = many.tree().get("[<pig>]").cloned().unwrap();
         assert_eq!((pig.get("x"), pig.get("y")), (Some(&Tree::leaf("1.50")), None));
         many.take("RemoveEntity", &mut map(&[id]));
@@ -314,11 +331,15 @@ mod tests {
         let id = ("runtime_entity_id", Tree::leaf("<Alex>"));
         let vector = |x, y, z| map(&[("x", Tree::leaf(x)), ("y", Tree::leaf(y)), ("z", Tree::leaf(z))]);
         let mut entities = Entities::default();
-        entities.take("AddPlayer", &mut map(&[id.clone(), ("position", vector(1.5, -60.0, 2.5)), ("rotation", vector(0.0, 90.0, 45.0))]));
+        entities.take(
+            "AddPlayer",
+            &mut map(&[id.clone(), ("position", vector(1.5, -60.0, 2.5)), ("rotation", vector(0.0, 90.0, 45.0))]),
+        );
         let before = entities.tree();
         let mut walk = |x, mode: &str| {
             let place = [("position", vector(x, -58.38, 2.5)), ("rotation", vector(0.0, 90.0, 45.0))];
-            let is_more = entities.take("MovePlayer", &mut map(&[&[id.clone(), ("mode", Tree::leaf(mode))], &place[..]].concat()));
+            let is_more = entities
+                .take("MovePlayer", &mut map(&[&[id.clone(), ("mode", Tree::leaf(mode))], &place[..]].concat()));
             (is_more, entities.tree() == before)
         };
         assert_eq!(walk(1.5, "Normal"), (false, true));

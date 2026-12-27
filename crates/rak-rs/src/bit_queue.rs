@@ -94,7 +94,10 @@ mod tests {
                 }
                 _ => assert_eq!(bits.pop_front(), expected.pop_front()),
             }
-            assert_eq!((bits.get(index), bits.get(0), bits.len), (expected.get(index).copied(), expected.front().copied(), expected.len()));
+            assert_eq!(
+                (bits.get(index), bits.get(0), bits.len),
+                (expected.get(index).copied(), expected.front().copied(), expected.len())
+            );
         }
     }
 

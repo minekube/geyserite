@@ -19,10 +19,7 @@ pub struct MinecraftVersion {
 impl MinecraftVersion {
     /// Create a new Minecraft version
     pub fn new(version_string: impl Into<String>, protocol_version: i32) -> Self {
-        Self {
-            version_string: version_string.into(),
-            protocol_version,
-        }
+        Self { version_string: version_string.into(), protocol_version }
     }
 
     /// Get the version string (e.g., "1.21", "1.21.1")

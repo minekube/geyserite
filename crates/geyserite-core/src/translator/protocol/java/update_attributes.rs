@@ -162,7 +162,6 @@ impl JavaAttributeType {
             _ => None, // Many Java attributes don't have Bedrock equivalents
         }
     }
-
 }
 
 /// Attribute modifier operation
@@ -207,7 +206,9 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
 
 impl From<EntityAttribute> for JavaAttribute {
     fn from(attribute: EntityAttribute) -> Self {
-        let modifiers = attribute.modifiers.into_iter()
+        let modifiers = attribute
+            .modifiers
+            .into_iter()
             .map(|modifier| AttributeModifier {
                 amount: modifier.amount,
                 operation: match modifier.operation {
@@ -244,21 +245,14 @@ mod tests {
     #[test]
     fn test_attribute_calculation() {
         // Base value only
-        let attr = JavaAttribute {
-            attribute_type: JavaAttributeType::MaxHealth,
-            base: 20.0,
-            modifiers: vec![],
-        };
+        let attr = JavaAttribute { attribute_type: JavaAttributeType::MaxHealth, base: 20.0, modifiers: vec![] };
         assert!((attr.calculate_value() - 20.0).abs() < 0.001);
 
         // With additive modifier
         let attr = JavaAttribute {
             attribute_type: JavaAttributeType::MaxHealth,
             base: 20.0,
-            modifiers: vec![AttributeModifier {
-                amount: 4.0,
-                operation: ModifierOperation::Add,
-            }],
+            modifiers: vec![AttributeModifier { amount: 4.0, operation: ModifierOperation::Add }],
         };
         assert!((attr.calculate_value() - 24.0).abs() < 0.001);
 
@@ -276,14 +270,8 @@ mod tests {
 
     #[test]
     fn test_geyser_type_conversion() {
-        assert_eq!(
-            JavaAttributeType::MaxHealth.to_geyser_type(),
-            Some(GeyserAttributeType::Health)
-        );
-        assert_eq!(
-            JavaAttributeType::MovementSpeed.to_geyser_type(),
-            Some(GeyserAttributeType::MovementSpeed)
-        );
+        assert_eq!(JavaAttributeType::MaxHealth.to_geyser_type(), Some(GeyserAttributeType::Health));
+        assert_eq!(JavaAttributeType::MovementSpeed.to_geyser_type(), Some(GeyserAttributeType::MovementSpeed));
         assert_eq!(JavaAttributeType::Armor.to_geyser_type(), None);
     }
 

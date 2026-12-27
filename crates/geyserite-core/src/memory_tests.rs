@@ -7,19 +7,18 @@ use std::sync::Arc;
 
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
-    ItemEnchantments,
+    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType, ItemEnchantments,
 };
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
-use geyserite_protocol_java::registry::MinecraftPacket;
-use geyserite_protocol_java::ProtocolState;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, ClientboundContainerSetContentPacket, ClientboundMoveEntityPosPacket,
     ClientboundRemoveEntitiesPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
-    ClientboundUpdateAttributesPacket, EntityAttribute, EntityDelta, ObjectData,
-    EntityMetadataEntry, EntityMetadataValue, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
+    ClientboundUpdateAttributesPacket, EntityAttribute, EntityDelta, EntityMetadataEntry, EntityMetadataValue,
+    EquipmentEntryJava, EquipmentSlotJava, ItemStackJava, ObjectData,
 };
+use geyserite_protocol_java::registry::MinecraftPacket;
+use geyserite_protocol_java::ProtocolState;
 use nbtx::Value;
 
 use crate::entity::{Entity, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
@@ -56,9 +55,11 @@ async fn session() -> Arc<GeyserSession> {
 /// What one of many entities of a type takes, with all that the session keeps about it
 fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i32) -> usize {
     const COUNT: i32 = 1000;
-    let spawn_all = |ids: std::ops::Range<i32>| ids.for_each(|id| {
-        spawn(session, id, entity_type, (8.5, 64.0, 8.5));
-    });
+    let spawn_all = |ids: std::ops::Range<i32>| {
+        ids.for_each(|id| {
+            spawn(session, id, entity_type, (8.5, 64.0, 8.5));
+        })
+    };
     // Whatever is loaded with the first one belongs to nobody
     spawn_all(first_id..first_id + 1);
     forget_sent(session);
@@ -86,7 +87,8 @@ async fn the_name_of_a_mob_is_there_once() {
         for entity_id in 1..=102 {
             let name = EntityMetadataValue::OptionalComponent(name.map(|name| format!("\"{name}\"")));
             let metadata = vec![EntityMetadataEntry { id: 2, value: name }];
-            JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id, metadata }));
+            JavaSetEntityDataTranslator
+                .translate(&session, received(ClientboundSetEntityDataPacket { entity_id, metadata }));
             forget_sent(&session);
         }
     };
@@ -108,7 +110,8 @@ async fn a_text_display_is_small() {
     let set_text = |id: i32| {
         let text = format!(r#"{{"text":"Line one of the text number {id}\nand a second one","color":"gold"}}"#);
         let metadata = vec![EntityMetadataEntry { id: 23, value: EntityMetadataValue::Component(text) }];
-        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        JavaSetEntityDataTranslator
+            .translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
         forget_sent(&session);
     };
     set_text(1);
@@ -126,7 +129,8 @@ async fn a_frame_with_a_map_is_small() {
     let session = session().await;
     let set_item = |id: i32, item: ItemStackJava| {
         let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(item) }];
-        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        JavaSetEntityDataTranslator
+            .translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
         forget_sent(&session);
     };
     let set_map = |id: i32| {
@@ -163,15 +167,21 @@ fn plugin_item(number: usize, with_data: bool) -> ItemStackJava {
             ("items:revision", Value::Int(7)),
             ("items:soulbound", Value::Byte(1)),
             ("items:owner", Value::IntArray(vec![1, 2, 3, 4])),
-            ("items:stats", compound([
-                ("damage", Value::Double(12.5)),
-                ("speed", Value::Double(1.6)),
-                ("critical", Value::Double(0.25)),
-                ("level", Value::Int(30)),
-            ])),
+            (
+                "items:stats",
+                compound([
+                    ("damage", Value::Double(12.5)),
+                    ("speed", Value::Double(1.6)),
+                    ("critical", Value::Double(0.25)),
+                    ("level", Value::Int(30)),
+                ]),
+            ),
             ("items:gems", Value::List(vec![Value::String("ruby".into()), Value::String("opal".into())])),
         ]);
-        components.put(DataComponentType::CustomData, DataComponentValue::Nbt((&compound([("PublicBukkitValues", values)])).into()));
+        components.put(
+            DataComponentType::CustomData,
+            DataComponentValue::Nbt((&compound([("PublicBukkitValues", values)])).into()),
+        );
     }
     ItemStackJava { item_id: 1, count: 1, data_components: components }
 }
@@ -188,10 +198,15 @@ async fn equipment_is_small() {
     let session = session().await;
     use EquipmentSlotJava::{Boots, Chestplate, Helmet, Leggings, MainHand};
     let equip = |id: i32, with_components: bool| {
-        let equipment = [MainHand, Boots, Leggings, Chestplate, Helmet].into_iter().enumerate().map(|(number, slot)| {
-            let item = if with_components { plugin_item(number, true) } else { ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() } };
-            EquipmentEntryJava { slot, item }
-        });
+        let equipment =
+            [MainHand, Boots, Leggings, Chestplate, Helmet].into_iter().enumerate().map(|(number, slot)| {
+                let item = if with_components {
+                    plugin_item(number, true)
+                } else {
+                    ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() }
+                };
+                EquipmentEntryJava { slot, item }
+            });
         let packet = ClientboundSetEquipmentPacket { entity_id: id, equipment: equipment.collect() };
         JavaSetEquipmentTranslator.translate(&session, received(packet));
         forget_sent(&session);
@@ -336,19 +351,29 @@ fn life_of_a_mob(entity_id: i32) -> [(&'static str, Vec<RawPacket>); 6] {
     let data = |id, value| EntityMetadataEntry { id, value };
     let metadata = |metadata| raw(ClientboundSetEntityDataPacket { entity_id, metadata });
     let attributes = [(0, 0.08), (18, 20.0), (21, 0.23)];
-    let attributes = attributes.map(|(attribute_id, value)| EntityAttribute { attribute_id, value, modifiers: Vec::new() });
-    let item = |slot| EquipmentEntryJava { slot, item: ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() } };
+    let attributes =
+        attributes.map(|(attribute_id, value)| EntityAttribute { attribute_id, value, modifiers: Vec::new() });
+    let item =
+        |slot| EquipmentEntryJava { slot, item: ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() } };
     let equipment = vec![item(EquipmentSlotJava::MainHand), item(EquipmentSlotJava::Helmet)];
     let delta = || EntityDelta::Move([400, 0, 400]);
     [
         ("spawn", vec![raw(spawn)]),
-        ("metadata", vec![
-            metadata(vec![data(9, EntityMetadataValue::Float(20.0)), data(15, EntityMetadataValue::Byte(0))]),
-            metadata(vec![data(0, EntityMetadataValue::Byte(1))]),
-        ]),
+        (
+            "metadata",
+            vec![
+                metadata(vec![data(9, EntityMetadataValue::Float(20.0)), data(15, EntityMetadataValue::Byte(0))]),
+                metadata(vec![data(0, EntityMetadataValue::Byte(1))]),
+            ],
+        ),
         ("attributes", vec![raw(ClientboundUpdateAttributesPacket { entity_id, attributes: attributes.into() })]),
         ("equipment", vec![raw(ClientboundSetEquipmentPacket { entity_id, equipment })]),
-        ("ten steps", (0..10).map(|_| raw(ClientboundMoveEntityPosPacket { entity_id, delta: delta(), on_ground: true })).collect()),
+        (
+            "ten steps",
+            (0..10)
+                .map(|_| raw(ClientboundMoveEntityPosPacket { entity_id, delta: delta(), on_ground: true }))
+                .collect(),
+        ),
         ("removal", vec![raw(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] })]),
     ]
 }
@@ -393,10 +418,12 @@ async fn the_object_of_an_entity_and_its_place_are_small() {
     assert!(network <= 256 && class <= 64, "{network} and {class}");
 
     let session = session().await;
-    let entities: Vec<Arc<dyn Entity>> = (0..129).map(|java_id| {
-        let context = SpawnContext::new(ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap(), Vec3f::zero());
-        NetworkEntity::new(&session, SpawnContext { java_id, ..context }) as Arc<dyn Entity>
-    }).collect();
+    let entities: Vec<Arc<dyn Entity>> = (0..129)
+        .map(|java_id| {
+            let context = SpawnContext::new(ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap(), Vec3f::zero());
+            NetworkEntity::new(&session, SpawnContext { java_id, ..context }) as Arc<dyn Entity>
+        })
+        .collect();
     let cache = EntityCache::new();
     let bytes = kept(|| entities.iter().for_each(|entity| assert!(cache.cache_entity(entity.clone()))));
     assert_at_most("the place of an entity among 129", bytes / 129, 55);

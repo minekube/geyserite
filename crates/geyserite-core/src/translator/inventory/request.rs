@@ -120,11 +120,7 @@ impl<'a> WindowView<'a> {
         item.net_id() == net_id
     }
 
-    fn rejects_item_place(
-        &self,
-        source: &ItemStackRequestSlotData,
-        destination: &ItemStackRequestSlotData,
-    ) -> bool {
+    fn rejects_item_place(&self, source: &ItemStackRequestSlotData, destination: &ItemStackRequestSlotData) -> bool {
         let java_slot = |slot| (!is_cursor(slot)).then(|| self.java_slot(slot));
         let source_slot = java_slot(source);
         let item = source_slot.map_or_else(|| self.cursor(), |slot| self.item(slot));
@@ -223,22 +219,14 @@ pub(super) fn ensure(valid: bool) -> Result<(), Rejected> {
     valid.then_some(()).ok_or(Rejected::Invalid)
 }
 
-fn repeat(
-    plan: &mut ClickPlan,
-    click: Click,
-    slot: i32,
-    times: i32,
-) -> Result<(), ClickLimitReached> {
+fn repeat(plan: &mut ClickPlan, click: Click, slot: i32, times: i32) -> Result<(), ClickLimitReached> {
     (0..times).try_for_each(|_| plan.add(click, slot))
 }
 
 /// Moves, swaps, drops, and whatever else has no meaning of its own
 ///
 /// Ported from: `InventoryTranslator.translateRequest`
-pub fn plan_request<'a>(
-    window: &'a WindowView<'a>,
-    actions: &[ItemStackRequestAction],
-) -> PlanResult<'a> {
+pub fn plan_request<'a>(window: &'a WindowView<'a>, actions: &[ItemStackRequestAction]) -> PlanResult<'a> {
     let mut request = RequestPlan::new(window);
     let mut output = PendingOutput { amount: 0, temp_slot: None };
 
@@ -270,9 +258,7 @@ pub fn plan_request<'a>(
                 ensure(window.check_net_id(source))?;
                 drop_items(&mut request.plan, window, i32::from(*count), source)?;
             }
-            ItemStackRequestAction::Consume { count, source }
-                if window.translator.consumes_inputs() =>
-            {
+            ItemStackRequestAction::Consume { count, source } if window.translator.consumes_inputs() => {
                 request.affected.insert(consume_input(window, i32::from(*count), source)?);
             }
             // Tends to be sent for inventories that don't have to do anything about it
@@ -331,12 +317,7 @@ impl PendingOutput {
         }
 
         let slot = window.java_slot(destination);
-        ensure(
-            from_output
-                && count <= self.amount
-                && Some(slot) != self.temp_slot
-                && !is_cursor(destination),
-        )?;
+        ensure(from_output && count <= self.amount && Some(slot) != self.temp_slot && !is_cursor(destination))?;
         ensure(plan.is_empty(slot) || plan.can_stack(slot, plan.cursor()))?;
 
         if count == self.amount {
@@ -399,8 +380,7 @@ fn transfer(
                 }
                 plan.add(Click::Left, source_slot)?;
             } else {
-                let temp_slot = find_temp_slot(plan, &cursor, false, &[source_slot])
-                    .ok_or(Rejected::Invalid)?;
+                let temp_slot = find_temp_slot(plan, &cursor, false, &[source_slot]).ok_or(Rejected::Invalid)?;
                 plan.add(Click::Left, temp_slot)?;
                 plan.add(Click::Left, source_slot)?;
                 repeat(plan, Click::Right, temp_slot, count)?;
@@ -412,8 +392,8 @@ fn transfer(
             let mut temp_slot = None;
             if !plan.cursor().is_empty() {
                 let empty_only = window.slot_type(source_slot) != SlotType::Normal;
-                let slot = find_temp_slot(plan, &cursor, empty_only, &[source_slot, dest_slot])
-                    .ok_or(Rejected::Invalid)?;
+                let slot =
+                    find_temp_slot(plan, &cursor, empty_only, &[source_slot, dest_slot]).ok_or(Rejected::Invalid)?;
                 plan.add(Click::Left, slot)?;
                 temp_slot = Some(slot);
             }
@@ -427,12 +407,7 @@ fn transfer(
 }
 
 /// Moves items from one slot to another, with as few clicks as possible
-fn transfer_slot(
-    plan: &mut ClickPlan,
-    source_slot: i32,
-    dest_slot: i32,
-    count: i32,
-) -> Result<(), ClickLimitReached> {
+fn transfer_slot(plan: &mut ClickPlan, source_slot: i32, dest_slot: i32, count: i32) -> Result<(), ClickLimitReached> {
     let amount = plan.item(source_slot).amount();
     if count == amount {
         plan.add(Click::Left, source_slot)?;
@@ -469,8 +444,7 @@ fn swap(
     let dest_slot = window.java_slot(destination);
 
     let dest_container = container_of(destination);
-    if !is_cursor(source)
-        && matches!(dest_container, ContainerSlotType::Hotbar | ContainerSlotType::HotbarAndInventory)
+    if !is_cursor(source) && matches!(dest_container, ContainerSlotType::Hotbar | ContainerSlotType::HotbarAndInventory)
     {
         // Tell the server we're pressing one of the hotbar keys to save clicks
         if let Some(click) = Click::for_hotbar_swap(i32::from(destination.slot)) {
@@ -482,7 +456,11 @@ fn swap(
     // A left click with a bundle would put the item into it. The right click swaps, as a bundle
     // has a stack size of 1.
     let swap_click = |a: &GeyserItemStack, b: &GeyserItemStack| {
-        if is_bundle(a) || is_bundle(b) { Click::Right } else { Click::Left }
+        if is_bundle(a) || is_bundle(b) {
+            Click::Right
+        } else {
+            Click::Left
+        }
     };
     match (is_cursor(source), is_cursor(destination)) {
         (true, true) => Err(Rejected::Invalid),
@@ -533,11 +511,7 @@ fn drop_items(
     Ok(())
 }
 
-fn consume_input(
-    window: &WindowView,
-    count: i32,
-    source: &ItemStackRequestSlotData,
-) -> Result<i32, Rejected> {
+fn consume_input(window: &WindowView, count: i32, source: &ItemStackRequestSlotData) -> Result<i32, Rejected> {
     let slot = window.existing_java_slot(source)?;
     let other_is_empty = |other| window.item(other).is_empty();
     if slot == 0 && other_is_empty(1) || slot == 1 && other_is_empty(0) {
@@ -563,8 +537,7 @@ enum CraftState {
 
 /// Returns the amount one craft results in, and how often it is crafted
 fn craft_results(action: &ItemStackRequestAction) -> Result<(i32, i32), Rejected> {
-    let ItemStackRequestAction::CraftResultsDeprecated { result_items, times_crafted } = action
-    else {
+    let ItemStackRequestAction::CraftResultsDeprecated { result_items, times_crafted } = action else {
         return Err(Rejected::Invalid);
     };
     let [result] = result_items.as_slice() else {
@@ -577,10 +550,7 @@ fn craft_results(action: &ItemStackRequestAction) -> Result<(i32, i32), Rejected
 /// The player takes the result of what lies in the crafting grid
 ///
 /// Ported from: `InventoryTranslator.translateCraftingRequest`
-pub fn plan_crafting<'a>(
-    window: &'a WindowView<'a>,
-    actions: &[ItemStackRequestAction],
-) -> PlanResult<'a> {
+pub fn plan_crafting<'a>(window: &'a WindowView<'a>, actions: &[ItemStackRequestAction]) -> PlanResult<'a> {
     let mut request = RequestPlan::new(window);
     let mut state = CraftState::Start;
     let mut result_size = 0;
@@ -634,9 +604,8 @@ pub fn plan_crafting<'a>(
 
                 let mut temp_slot = None;
                 if !plan.cursor().is_empty() {
-                    let slot =
-                        find_temp_slot(plan, &window.cursor(), true, &[source_slot, dest_slot])
-                            .ok_or(Rejected::Invalid)?;
+                    let slot = find_temp_slot(plan, &window.cursor(), true, &[source_slot, dest_slot])
+                        .ok_or(Rejected::Invalid)?;
                     plan.add(Click::Left, slot)?;
                     temp_slot = Some(slot);
                 }
@@ -702,10 +671,7 @@ pub fn plan_auto_crafting<'a>(
             ItemStackRequestAction::CraftRecipeAuto { recipe_network_id, .. } => {
                 ensure(state == CraftState::Start)?;
                 state = CraftState::RecipeId;
-                let recipe = window
-                    .info
-                    .crafting_recipe(*recipe_network_id as i32)
-                    .ok_or(Rejected::Invalid)?;
+                let recipe = window.info.crafting_recipe(*recipe_network_id as i32).ok_or(Rejected::Invalid)?;
                 ensure(request.plan.cursor().is_empty())?;
                 ensure((1..=grid_size).all(|slot| window.item(slot).is_empty()))?;
                 output = Some(recipe.result().clone());
@@ -787,23 +753,14 @@ pub fn plan_auto_crafting<'a>(
 /// blacklisted slots. Only looks in the main inventory and hotbar.
 ///
 /// Slots are searched in the reverse order that the Bedrock client uses for quick moving.
-fn find_temp_slot(
-    plan: &ClickPlan,
-    item: &GeyserItemStack,
-    empty_only: bool,
-    blacklist: &[i32],
-) -> Option<i32> {
+fn find_temp_slot(plan: &ClickPlan, item: &GeyserItemStack, empty_only: bool, blacklist: &[i32]) -> Option<i32> {
     let hotbar = plan.inventory().offset_for_hotbar(0);
-    let slots = (hotbar - 27..hotbar)
-        .rev()
-        .chain((hotbar..hotbar + 9).rev())
-        .filter(|slot| !blacklist.contains(slot));
+    let slots = (hotbar - 27..hotbar).rev().chain((hotbar..hotbar + 9).rev()).filter(|slot| !blacklist.contains(slot));
     let empty = slots.clone().find(|slot| plan.is_empty(*slot));
     if empty.is_some() || empty_only {
         return empty;
     }
     slots.into_iter().find(|slot| {
-        !plan.can_stack(*slot, item)
-            && blacklist.iter().all(|other| !plan.can_stack(*slot, &plan.item(*other)))
+        !plan.can_stack(*slot, item) && blacklist.iter().all(|other| !plan.can_stack(*slot, &plan.item(*other)))
     })
 }

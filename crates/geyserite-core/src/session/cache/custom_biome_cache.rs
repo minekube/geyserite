@@ -15,10 +15,10 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 
 use crate::level::JavaBiome;
+use crate::registry::bedrock_items::write_packet;
 use crate::registry::java::{JavaRegistries, JavaRegistry};
 use crate::registry::{vanilla_biomes, Registries};
 use crate::session::GeyserSession;
-use crate::registry::bedrock_items::write_packet;
 use crate::util::written_packets::WrittenPackets;
 
 /// The client only takes ids from here to `LAST_ID`
@@ -145,8 +145,9 @@ impl State {
 
     fn with_vanilla(&self) -> BiomeDefinitions {
         let mut biomes = vanilla_biomes().clone();
-        biomes.definitions.extend(self.definitions.iter().map(|(identifier, definition)| {
-            IndexedBiomeDefinition { name: identifier.to_string().into(), definition: definition.clone() }
+        biomes.definitions.extend(self.definitions.iter().map(|(identifier, definition)| IndexedBiomeDefinition {
+            name: identifier.to_string().into(),
+            definition: definition.clone(),
         }));
         biomes
     }

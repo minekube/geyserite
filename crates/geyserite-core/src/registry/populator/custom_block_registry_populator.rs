@@ -55,21 +55,12 @@ impl CustomBlockDefinitionRegistrar for CustomBlockEventRegistrar {
         if custom_block_data.name().is_empty() {
             return Err("Custom block name must have at least 1 character.".to_string());
         }
-        if custom_block_data
-            .name()
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit())
-        {
+        if custom_block_data.name().chars().next().is_some_and(|c| c.is_ascii_digit()) {
             return Err(format!("Custom block can not start with a digit. Name: {}", custom_block_data.name()));
         }
 
         let mut registry = registry().write();
-        if registry
-            .blocks
-            .iter()
-            .any(|block| block.identifier() == custom_block_data.identifier())
-        {
+        if registry.blocks.iter().any(|block| block.identifier() == custom_block_data.identifier()) {
             return Err(format!(
                 "Another custom block was already registered under the identifier: {}",
                 custom_block_data.identifier()
@@ -79,14 +70,14 @@ impl CustomBlockDefinitionRegistrar for CustomBlockEventRegistrar {
         Ok(())
     }
 
-    fn register_override_by_identifier(&self, java_identifier: String, custom_block_state: Box<dyn CustomBlockState>) -> Result<(), String> {
+    fn register_override_by_identifier(
+        &self,
+        java_identifier: String,
+        custom_block_state: Box<dyn CustomBlockState>,
+    ) -> Result<(), String> {
         let custom_block_state: Arc<dyn CustomBlockState> = Arc::from(custom_block_state);
         let mut registry = registry().write();
-        if !registry
-            .blocks
-            .iter()
-            .any(|block| block.identifier() == custom_block_state.block().identifier())
-        {
+        if !registry.blocks.iter().any(|block| block.identifier() == custom_block_state.block().identifier()) {
             return Err(format!("Custom block is unregistered. Name: {}", custom_block_state.name()));
         }
         // Matches Java's queue Map: last registration for a given Java identifier wins.
@@ -94,27 +85,27 @@ impl CustomBlockDefinitionRegistrar for CustomBlockEventRegistrar {
         Ok(())
     }
 
-    fn register_item_override(&self, java_identifier: String, custom_block_data: Arc<dyn CustomBlockData>) -> Result<(), String> {
+    fn register_item_override(
+        &self,
+        java_identifier: String,
+        custom_block_data: Arc<dyn CustomBlockData>,
+    ) -> Result<(), String> {
         let mut registry = registry().write();
-        if !registry
-            .blocks
-            .iter()
-            .any(|block| block.identifier() == custom_block_data.identifier())
-        {
+        if !registry.blocks.iter().any(|block| block.identifier() == custom_block_data.identifier()) {
             return Err(format!("Custom block is unregistered. Name: {}", custom_block_data.name()));
         }
         registry.item_overrides.insert(java_identifier, custom_block_data);
         Ok(())
     }
 
-    fn register_override_by_state(&self, java_block_state: Box<dyn JavaBlockState>, custom_block_state: Box<dyn CustomBlockState>) -> Result<(), String> {
+    fn register_override_by_state(
+        &self,
+        java_block_state: Box<dyn JavaBlockState>,
+        custom_block_state: Box<dyn CustomBlockState>,
+    ) -> Result<(), String> {
         let custom_block_state: Arc<dyn CustomBlockState> = Arc::from(custom_block_state);
         let mut registry = registry().write();
-        if !registry
-            .blocks
-            .iter()
-            .any(|block| block.identifier() == custom_block_state.block().identifier())
-        {
+        if !registry.blocks.iter().any(|block| block.identifier() == custom_block_state.block().identifier()) {
             return Err(format!("Custom block is unregistered. Name: {}", custom_block_state.name()));
         }
         registry.non_vanilla_state_overrides.push((Arc::from(java_block_state), custom_block_state));
@@ -183,9 +174,10 @@ impl CustomBlockRegistryPopulator {
         }
         NonVanillaBlocks::new(overrides.iter().map(|(state, _)| state.as_ref()))?.register();
         for (state, _) in &overrides {
-            let boxes = state.collision().iter().map(|it| {
-                BoundingBox::new(it.middle_x, it.middle_y, it.middle_z, it.size_x, it.size_y, it.size_z)
-            });
+            let boxes = state
+                .collision()
+                .iter()
+                .map(|it| BoundingBox::new(it.middle_x, it.middle_y, it.middle_z, it.size_x, it.size_y, it.size_z));
             // This happens once, and then they are needed as long as the program runs
             let boxes: &'static [_] = Vec::leak(boxes.collect());
             BlockRegistries::collisions().insert(state.java_id(), BlockCollision::known(boxes, None, false));
@@ -231,9 +223,7 @@ impl CustomBlockRegistryPopulator {
         MappingsConfigReader::load_custom_mappings_from_json(&MappingsType::blocks(), &mut |_, mapping| {
             let identifier = mapping.data.identifier();
             if !identifiers.insert(identifier.to_owned()) {
-                return Err(format!(
-                    "Another custom block was already registered under the identifier: {identifier}"
-                ));
+                return Err(format!("Another custom block was already registered under the identifier: {identifier}"));
             }
             mappings.push(mapping);
             Ok(())
@@ -356,16 +346,24 @@ impl CustomBlockRegistryPopulator {
                 let values = match property.property_type() {
                     PropertyType::Boolean => vnbt::List::Byte(vec![0, 1]),
                     PropertyType::Integer => vnbt::List::Int(
-                        property.values().iter().filter_map(|value| match value {
-                            PropertyValue::Integer(value) => Some(*value),
-                            _ => None,
-                        }).collect(),
+                        property
+                            .values()
+                            .iter()
+                            .filter_map(|value| match value {
+                                PropertyValue::Integer(value) => Some(*value),
+                                _ => None,
+                            })
+                            .collect(),
                     ),
                     PropertyType::String => vnbt::List::String(
-                        property.values().iter().filter_map(|value| match value {
-                            PropertyValue::String(value) => Some(value.clone()),
-                            _ => None,
-                        }).collect(),
+                        property
+                            .values()
+                            .iter()
+                            .filter_map(|value| match value {
+                                PropertyValue::String(value) => Some(value.clone()),
+                                _ => None,
+                            })
+                            .collect(),
                     ),
                 };
                 entry.insert("enum".to_string(), vnbt::Value::List(values));
@@ -379,14 +377,20 @@ impl CustomBlockRegistryPopulator {
                 block.creative_category().unwrap_or(CreativeCategory::None).internal_name().to_string(),
             ),
         );
-        menu_category.insert("group".to_string(), vnbt::Value::String(block.creative_group().unwrap_or_default().to_string()));
+        menu_category
+            .insert("group".to_string(), vnbt::Value::String(block.creative_group().unwrap_or_default().to_string()));
         menu_category.insert("is_hidden_in_commands".to_string(), vnbt::Value::Byte(0));
         let mut vanilla_data = vnbt::Compound::new();
         vanilla_data.insert("block_id".to_string(), vnbt::Value::Int(block_id));
         let mut result = vnbt::Compound::new();
         result.insert(
             "components".to_string(),
-            vnbt::Value::Compound(block.components().map(|components| Self::components_nbt(components, protocol_version)).unwrap_or_default()),
+            vnbt::Value::Compound(
+                block
+                    .components()
+                    .map(|components| Self::components_nbt(components, protocol_version))
+                    .unwrap_or_default(),
+            ),
         );
         result.insert("menu_category".to_string(), vnbt::Value::Compound(menu_category));
         result.insert("molangVersion".to_string(), vnbt::Value::Int(1));
@@ -459,50 +463,76 @@ impl CustomBlockRegistryPopulator {
             result.insert("minecraft:material_instances".to_string(), vnbt::Value::Compound(material_instances));
         }
         if let Some(placement_filter) = components.placement_filter() {
-            let conditions = placement_filter.iter().map(|condition| {
-                let allowed_faces = condition.allowed_faces().iter().fold(0u8, |faces, face| {
-                    faces | match face {
-                        geyserite_api::block::custom::component::Face::Down => 1,
-                        geyserite_api::block::custom::component::Face::Up => 2,
-                        geyserite_api::block::custom::component::Face::North => 4,
-                        geyserite_api::block::custom::component::Face::South => 8,
-                        geyserite_api::block::custom::component::Face::West => 16,
-                        geyserite_api::block::custom::component::Face::East => 32,
-                    }
-                });
-                let filters = condition.block_filters().iter().map(|(value, kind)| {
-                    let mut filter = vnbt::Compound::new();
-                    match kind {
-                        geyserite_api::block::custom::component::BlockFilterType::Block => {
-                            filter.insert("name".to_string(), vnbt::Value::String(value.clone()));
-                        }
-                        geyserite_api::block::custom::component::BlockFilterType::Tag => {
-                            filter.insert("tags".to_string(), vnbt::Value::String(value.clone()));
-                            filter.insert("tags_version".to_string(), vnbt::Value::Int(6));
-                        }
-                    }
-                    filter
-                }).collect();
-                let mut entry = vnbt::Compound::new();
-                entry.insert("allowed_faces".to_string(), vnbt::Value::Byte(allowed_faces as i8));
-                entry.insert("block_filters".to_string(), vnbt::Value::List(vnbt::List::Compound(filters)));
-                entry
-            }).collect();
+            let conditions = placement_filter
+                .iter()
+                .map(|condition| {
+                    let allowed_faces = condition.allowed_faces().iter().fold(0u8, |faces, face| {
+                        faces
+                            | match face {
+                                geyserite_api::block::custom::component::Face::Down => 1,
+                                geyserite_api::block::custom::component::Face::Up => 2,
+                                geyserite_api::block::custom::component::Face::North => 4,
+                                geyserite_api::block::custom::component::Face::South => 8,
+                                geyserite_api::block::custom::component::Face::West => 16,
+                                geyserite_api::block::custom::component::Face::East => 32,
+                            }
+                    });
+                    let filters = condition
+                        .block_filters()
+                        .iter()
+                        .map(|(value, kind)| {
+                            let mut filter = vnbt::Compound::new();
+                            match kind {
+                                geyserite_api::block::custom::component::BlockFilterType::Block => {
+                                    filter.insert("name".to_string(), vnbt::Value::String(value.clone()));
+                                }
+                                geyserite_api::block::custom::component::BlockFilterType::Tag => {
+                                    filter.insert("tags".to_string(), vnbt::Value::String(value.clone()));
+                                    filter.insert("tags_version".to_string(), vnbt::Value::Int(6));
+                                }
+                            }
+                            filter
+                        })
+                        .collect();
+                    let mut entry = vnbt::Compound::new();
+                    entry.insert("allowed_faces".to_string(), vnbt::Value::Byte(allowed_faces as i8));
+                    entry.insert("block_filters".to_string(), vnbt::Value::List(vnbt::List::Compound(filters)));
+                    entry
+                })
+                .collect();
             let mut value = vnbt::Compound::new();
             value.insert("conditions".to_string(), vnbt::Value::List(vnbt::List::Compound(conditions)));
             result.insert("minecraft:placement_filter".to_string(), vnbt::Value::Compound(value));
         }
         if let Some(value) = components.destructible_by_mining() {
-            result.insert("minecraft:destructible_by_mining".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("value".to_string(), vnbt::Value::Float(value))])));
+            result.insert(
+                "minecraft:destructible_by_mining".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([("value".to_string(), vnbt::Value::Float(value))])),
+            );
         }
         if let Some(value) = components.friction() {
-            result.insert("minecraft:friction".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("value".to_string(), vnbt::Value::Float(value))])));
+            result.insert(
+                "minecraft:friction".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([("value".to_string(), vnbt::Value::Float(value))])),
+            );
         }
         if let Some(value) = components.light_emission() {
-            result.insert("minecraft:light_emission".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("emission".to_string(), vnbt::Value::Byte(value as i8))])));
+            result.insert(
+                "minecraft:light_emission".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([(
+                    "emission".to_string(),
+                    vnbt::Value::Byte(value as i8),
+                )])),
+            );
         }
         if let Some(value) = components.light_dampening() {
-            result.insert("minecraft:light_dampening".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("lightLevel".to_string(), vnbt::Value::Byte(value as i8))])));
+            result.insert(
+                "minecraft:light_dampening".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([(
+                    "lightLevel".to_string(),
+                    vnbt::Value::Byte(value as i8),
+                )])),
+            );
         }
         if let Some(value) = components.transformation() {
             let mut transformation = vnbt::Compound::new();
@@ -518,12 +548,24 @@ impl CustomBlockRegistryPopulator {
             result.insert("minecraft:transformation".to_string(), vnbt::Value::Compound(transformation));
         }
         if components.place_air() {
-            result.insert("minecraft:on_player_placing".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("triggerType".to_string(), vnbt::Value::String("geyser:place_event".to_string()))])));
+            result.insert(
+                "minecraft:on_player_placing".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([(
+                    "triggerType".to_string(),
+                    vnbt::Value::String("geyser:place_event".to_string()),
+                )])),
+            );
         }
         // What BDS sends for a block with an onPlayerInteract event. The client then predicts the
         // interaction, so the arm of the player swings.
         if components.interactable() {
-            result.insert("minecraft:custom_components".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("hasPlayerInteract".to_string(), vnbt::Value::Byte(1))])));
+            result.insert(
+                "minecraft:custom_components".to_string(),
+                vnbt::Value::Compound(vnbt::Compound::from_iter([(
+                    "hasPlayerInteract".to_string(),
+                    vnbt::Value::Byte(1),
+                )])),
+            );
         }
         for tag in components.tags() {
             result.insert(format!("tag:{tag}"), vnbt::Value::Compound(vnbt::Compound::new()));
@@ -534,8 +576,14 @@ impl CustomBlockRegistryPopulator {
     fn box_nbt(component: &BoxComponent) -> vnbt::Compound {
         let mut result = vnbt::Compound::new();
         result.insert("enabled".to_string(), vnbt::Value::Byte((!component.is_empty()) as i8));
-        result.insert("origin".to_string(), vnbt::Value::List(vnbt::List::Float(vec![component.origin_x, component.origin_y, component.origin_z])));
-        result.insert("size".to_string(), vnbt::Value::List(vnbt::List::Float(vec![component.size_x, component.size_y, component.size_z])));
+        result.insert(
+            "origin".to_string(),
+            vnbt::Value::List(vnbt::List::Float(vec![component.origin_x, component.origin_y, component.origin_z])),
+        );
+        result.insert(
+            "size".to_string(),
+            vnbt::Value::List(vnbt::List::Float(vec![component.size_x, component.size_y, component.size_z])),
+        );
         result
     }
 
@@ -578,23 +626,16 @@ mod tests {
 
     #[test]
     fn records_java_stage_order() {
-        for stage in [
-            Stage::Definition,
-            Stage::NonVanillaRegistration,
-            Stage::VanillaRegistration,
-            Stage::CustomRegistration,
-        ] {
+        for stage in
+            [Stage::Definition, Stage::NonVanillaRegistration, Stage::VanillaRegistration, Stage::CustomRegistration]
+        {
             CustomBlockRegistryPopulator::populate(stage);
         }
         // Another test may populate the registry at the same time, in the same order
         let populated = CustomBlockRegistryPopulator::populated_stages();
         let first = |stage| populated.iter().position(|it| *it == stage).unwrap();
-        let order = [
-            Stage::Definition,
-            Stage::NonVanillaRegistration,
-            Stage::VanillaRegistration,
-            Stage::CustomRegistration,
-        ];
+        let order =
+            [Stage::Definition, Stage::NonVanillaRegistration, Stage::VanillaRegistration, Stage::CustomRegistration];
         assert!(order.map(first).is_sorted());
     }
 
@@ -607,17 +648,23 @@ mod tests {
             ])
             .unwrap()
             .build();
-        let block = GeyserCustomBlockData::builder()
-            .name("two_boxes".to_string())
-            .components(components)
-            .build()
-            .unwrap();
+        let block =
+            GeyserCustomBlockData::builder().name("two_boxes".to_string()).components(components).build().unwrap();
         let payload = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), 7, 2259);
         let boxes = payload
             .get("components")
-            .and_then(|value| match value { vnbt::Value::Compound(value) => value.get("minecraft:collision_box"), _ => None })
-            .and_then(|value| match value { vnbt::Value::Compound(value) => value.get("boxes"), _ => None })
-            .and_then(|value| match value { vnbt::Value::List(vnbt::List::Compound(value)) => Some(value), _ => None })
+            .and_then(|value| match value {
+                vnbt::Value::Compound(value) => value.get("minecraft:collision_box"),
+                _ => None,
+            })
+            .and_then(|value| match value {
+                vnbt::Value::Compound(value) => value.get("boxes"),
+                _ => None,
+            })
+            .and_then(|value| match value {
+                vnbt::Value::List(vnbt::List::Compound(value)) => Some(value),
+                _ => None,
+            })
             .expect("custom block property data must contain collision boxes");
         assert_eq!(boxes.len(), 2);
     }
@@ -626,12 +673,8 @@ mod tests {
     fn rotations_are_counted_in_quarters_of_a_full_turn() {
         use geyserite_api::block::custom::component::TransformationComponent;
 
-        let transformation =
-            TransformationComponent::new(-90, 450, 180, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
-        let components = GeyserCustomBlockComponents::builder()
-            .transformation(transformation)
-            .unwrap()
-            .build();
+        let transformation = TransformationComponent::new(-90, 450, 180, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+        let components = GeyserCustomBlockComponents::builder().transformation(transformation).unwrap().build();
         let nbt = CustomBlockRegistryPopulator::components_nbt(&components, 2259);
         let Some(vnbt::Value::Compound(nbt)) = nbt.get("minecraft:transformation") else { panic!() };
         assert_eq!(["RX", "RY", "RZ"].map(|axis| nbt[axis].clone()), [3, 1, 2].map(vnbt::Value::Int));
@@ -652,8 +695,7 @@ mod tests {
             ("east", builder().texture_variation(true).build()),
             ("west", builder().alpha_masked_tint(true).face_dimming(true).build()),
         ];
-        let mut components =
-            GeyserCustomBlockComponents::builder().geometry(geometry.build()).interactable(true);
+        let mut components = GeyserCustomBlockComponents::builder().geometry(geometry.build()).interactable(true);
         for (face, material) in materials {
             components = components.material_instance(face.to_string(), material);
         }

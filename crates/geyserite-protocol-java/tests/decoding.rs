@@ -135,7 +135,11 @@ fn repeat(name: &str, starts: &[Vec<u8>], decode: impl Fn(&mut Bytes) + Send) ->
             } else {
                 continue;
             };
-            problems.push(format!("{name} {what}: {:02x?} and then {:02x?} repeated", &start[..from], &start[from..to]));
+            problems.push(format!(
+                "{name} {what}: {:02x?} and then {:02x?} repeated",
+                &start[..from],
+                &start[from..to]
+            ));
             if problems.len() == 3 {
                 break;
             }

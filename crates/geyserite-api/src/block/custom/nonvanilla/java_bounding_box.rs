@@ -33,21 +33,7 @@ impl JavaBoundingBox {
     /// - `size_x`: Size in X direction
     /// - `size_y`: Size in Y direction
     /// - `size_z`: Size in Z direction
-    pub fn new(
-        middle_x: f64,
-        middle_y: f64,
-        middle_z: f64,
-        size_x: f64,
-        size_y: f64,
-        size_z: f64,
-    ) -> Self {
-        Self {
-            middle_x,
-            middle_y,
-            middle_z,
-            size_x,
-            size_y,
-            size_z,
-        }
+    pub fn new(middle_x: f64, middle_y: f64, middle_z: f64, size_x: f64, size_y: f64, size_z: f64) -> Self {
+        Self { middle_x, middle_y, middle_z, size_x, size_y, size_z }
     }
 }

@@ -65,9 +65,17 @@ impl StateIds {
 #[derive(Debug, Clone)]
 pub enum BundleEffect {
     /// Java learns of the selected item before the click that takes it out
-    Select { slot: i32, index: i32 },
-    Added { bundle: GeyserItemStack },
-    Removed { bundle: GeyserItemStack, index: usize },
+    Select {
+        slot: i32,
+        index: i32,
+    },
+    Added {
+        bundle: GeyserItemStack,
+    },
+    Removed {
+        bundle: GeyserItemStack,
+        index: usize,
+    },
 }
 
 /// One click with everything its packet needs.
@@ -138,11 +146,7 @@ impl<'a> ClickPlan<'a> {
     /// Adds a click that stands for something Java doesn't limit
     pub fn add_uncounted(&mut self, click: Click, slot: i32) {
         assert!(!self.execution_began, "ClickPlan already executed");
-        let slot = if matches!(click, Click::LeftOutside | Click::RightOutside) {
-            Click::OUTSIDE_SLOT
-        } else {
-            slot
-        };
+        let slot = if matches!(click, Click::LeftOutside | Click::RightOutside) { Click::OUTSIDE_SLOT } else { slot };
         let action = ClickAction { click, slot };
         self.plan.push(action);
         self.simulate_action(action);
@@ -164,9 +168,7 @@ impl<'a> ClickPlan<'a> {
         let plan = self.plan.clone();
         let mut clicks = Vec::with_capacity(plan.len());
         for (index, action) in plan.iter().copied().enumerate() {
-            if action.slot != Click::OUTSIDE_SLOT
-                && self.inventory.slot_type(action.slot) != SlotType::Normal
-            {
+            if action.slot != Click::OUTSIDE_SLOT && self.inventory.slot_type(action.slot) != SlotType::Normal {
                 // Needed with Paper 1.16.5
                 refresh = true;
             }
@@ -183,8 +185,7 @@ impl<'a> ClickPlan<'a> {
                     // Doesn't have the intended effect with state ids since this won't cause a
                     // complete window refresh
                     GeyserItemStack::new(1, 127)
-                } else if matches!(action.click, Click::DropOne | Click::DropAll)
-                    || action.slot == Click::OUTSIDE_SLOT
+                } else if matches!(action.click, Click::DropOne | Click::DropAll) || action.slot == Click::OUTSIDE_SLOT
                 {
                     GeyserItemStack::EMPTY
                 } else {
@@ -212,19 +213,14 @@ impl<'a> ClickPlan<'a> {
     }
 
     /// Creative mode has no clicks: the server is told what the changed slots contain.
-    pub fn execute_for_creative_mode(
-        &mut self,
-    ) -> (BTreeMap<i32, GeyserItemStack>, Vec<BundleEffect>) {
+    pub fn execute_for_creative_mode(&mut self) -> (BTreeMap<i32, GeyserItemStack>, Vec<BundleEffect>) {
         self.execution_began = true;
         self.reset_simulation();
         self.changed_items = Some(BTreeMap::new());
         for action in self.plan.clone() {
             self.simulate_action(action);
         }
-        (
-            self.changed_items.take().unwrap_or_default(),
-            std::mem::take(&mut self.bundle_effects),
-        )
+        (self.changed_items.take().unwrap_or_default(), std::mem::take(&mut self.bundle_effects))
     }
 
     pub fn inventory(&self) -> &'a dyn ClickInventory {
@@ -411,8 +407,7 @@ impl<'a> ClickPlan<'a> {
         };
         let max_stack_size = |item: &GeyserItemStack| self.inventory.max_stack_size(item);
         let weight = calculate_bundle_weight(data.contents(), &max_stack_size);
-        let amount =
-            capacity_for_item_stack(weight, &item, &max_stack_size).min(item.amount());
+        let amount = capacity_for_item_stack(weight, &item, &max_stack_size).min(item.amount());
         if self.execution_began {
             bundle.edit_bundle(|contents| contents.insert(0, item.copy_with_amount(amount)));
             self.bundle_effects.push(BundleEffect::Added { bundle: bundle.clone() });
@@ -420,11 +415,7 @@ impl<'a> ClickPlan<'a> {
         amount
     }
 
-    fn remove_from_bundle(
-        &mut self,
-        bundle: &mut GeyserItemStack,
-        index: usize,
-    ) -> Option<GeyserItemStack> {
+    fn remove_from_bundle(&mut self, bundle: &mut GeyserItemStack, index: usize) -> Option<GeyserItemStack> {
         if index >= bundle.bundle_data()?.contents().len() {
             return None;
         }
@@ -479,12 +470,7 @@ impl<'a> ClickPlan<'a> {
     ///
     /// Java typically doesn't increment the state id after a vanilla-accurate click packet, but
     /// it does in at least the crafting table.
-    fn state_id_hack(
-        &self,
-        state_ids: &mut StateIds,
-        crafting_table: bool,
-        action: ClickAction,
-    ) -> i32 {
+    fn state_id_hack(&self, state_ids: &mut StateIds, crafting_table: bool, action: ClickAction) -> i32 {
         let state_id = state_ids.in_use();
         if crafting_table && (1..=self.inventory.grid_size()).contains(&action.slot) {
             // 1.18.1 sends a second set slot update for any action in the crafting grid, and an
@@ -501,11 +487,7 @@ impl<'a> ClickPlan<'a> {
     fn reduce_crafting_grid(&mut self, make_all: bool) {
         let grid = 1..=self.inventory.grid_size();
         let crafted = if make_all {
-            grid.clone()
-                .map(|slot| self.item(slot).amount())
-                .filter(|amount| *amount > 0)
-                .min()
-                .unwrap_or(0)
+            grid.clone().map(|slot| self.item(slot).amount()).filter(|amount| *amount > 0).min().unwrap_or(0)
         } else {
             1
         };
@@ -521,9 +503,7 @@ impl<'a> ClickPlan<'a> {
     pub fn affected_slots(&self) -> BTreeSet<i32> {
         let mut affected = BTreeSet::new();
         for action in &self.plan {
-            if action.slot == Click::OUTSIDE_SLOT
-                || self.inventory.slot_type(action.slot) == SlotType::Output
-            {
+            if action.slot == Click::OUTSIDE_SLOT || self.inventory.slot_type(action.slot) == SlotType::Output {
                 continue;
             }
             affected.insert(action.slot);
@@ -566,11 +546,7 @@ pub(crate) mod test_inventory {
         }
 
         pub fn crafting_table() -> Self {
-            Self {
-                grid_size: 9,
-                output_slot: Some(0),
-                ..Self::container(10)
-            }
+            Self { grid_size: 9, output_slot: Some(0), ..Self::container(10) }
         }
 
         pub fn with(mut self, slot: i32, item: i32, amount: i32) -> Self {
@@ -675,10 +651,7 @@ mod tests {
 
     #[test]
     fn a_left_click_merges_equal_items_and_swaps_others() {
-        let inventory = TestInventory::container(27)
-            .with(0, STONE, 10)
-            .with(1, DIRT, 3)
-            .with_cursor(STONE, 5);
+        let inventory = TestInventory::container(27).with(0, STONE, 10).with(1, DIRT, 3).with_cursor(STONE, 5);
         let mut plan = ClickPlan::new(&inventory);
         plan.add(Click::Left, 0).unwrap();
         assert_eq!(content(&plan.item(0)), (STONE, 15));
@@ -707,10 +680,7 @@ mod tests {
 
     #[test]
     fn a_shift_click_fills_stacks_before_empty_slots() {
-        let inventory = TestInventory::container(27)
-            .with(0, STONE, 64)
-            .with(28, STONE, 60)
-            .with(54, STONE, 63);
+        let inventory = TestInventory::container(27).with(0, STONE, 64).with(28, STONE, 60).with(54, STONE, 63);
         let mut plan = ClickPlan::new(&inventory);
         plan.add(Click::LeftShift, 0).unwrap();
         assert_eq!(content(&plan.item(28)), (STONE, 64));
@@ -755,8 +725,7 @@ mod tests {
 
     #[test]
     fn taking_the_output_uses_up_the_grid() {
-        let inventory =
-            TestInventory::crafting_table().with(0, DIRT, 4).with(1, STONE, 3).with(5, STONE, 2);
+        let inventory = TestInventory::crafting_table().with(0, DIRT, 4).with(1, STONE, 3).with(5, STONE, 2);
         let mut plan = ClickPlan::new(&inventory);
         plan.add(Click::Left, 0).unwrap();
         assert_eq!(content(plan.cursor()), (DIRT, 4));
@@ -773,7 +742,8 @@ mod tests {
 
     #[test]
     fn slots_that_changed_without_a_click_are_reported_with_the_first() {
-        let inventory = TestInventory::crafting_table().with(0, STONE, 1).with(1, DIRT, 2).with(2, DIRT, 1).with(20, DIRT, 5);
+        let inventory =
+            TestInventory::crafting_table().with(0, STONE, 1).with(1, DIRT, 2).with(2, DIRT, 1).with(20, DIRT, 5);
         let mut plan = ClickPlan::new(&inventory);
         plan.add(Click::LeftShift, 0).unwrap();
         plan.add(Click::Left, 20).unwrap();
@@ -851,8 +821,7 @@ mod tests {
     #[test]
     fn the_selected_item_leaves_the_bundle() {
         let mut inventory = TestInventory::container(27);
-        inventory.items[0] =
-            bundle(vec![GeyserItemStack::new(STONE, 1), GeyserItemStack::new(DIRT, 7)]);
+        inventory.items[0] = bundle(vec![GeyserItemStack::new(STONE, 1), GeyserItemStack::new(DIRT, 7)]);
         let mut plan = ClickPlan::new(&inventory);
         plan.set_desired_bundle_slot(1);
         plan.add(Click::RightBundle, 0).unwrap();

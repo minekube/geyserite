@@ -58,12 +58,7 @@ pub struct ResourcePackEntry {
 impl ResourcePackEntry {
     /// Create a new resource pack entry
     pub fn new(pack_id: Uuid, pack_version: impl Into<String>, pack_size: u64) -> Self {
-        Self {
-            pack_id,
-            pack_version: pack_version.into(),
-            pack_size,
-            ..Default::default()
-        }
+        Self { pack_id, pack_version: pack_version.into(), pack_size, ..Default::default() }
     }
 }
 
@@ -158,29 +153,13 @@ impl VersionedPacket for ResourcePacksInfoPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let forced_to_accept = buf.read_bool()?;
 
-        let has_addon_packs = if version >= 662 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let has_addon_packs = if version >= 662 { buf.read_bool()? } else { false };
 
-        let scripting_enabled = if version >= 448 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let scripting_enabled = if version >= 448 { buf.read_bool()? } else { false };
 
-        let vibrant_visuals_force_disabled = if version >= 818 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let vibrant_visuals_force_disabled = if version >= 818 { buf.read_bool()? } else { false };
 
-        let forcing_server_packs_enabled = if (448..729).contains(&version) {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let forcing_server_packs_enabled = if (448..729).contains(&version) { buf.read_bool()? } else { false };
 
         let (world_template_id, world_template_version) = if version >= 766 {
             let id = Self::read_uuid(buf, version)?;
@@ -191,11 +170,7 @@ impl VersionedPacket for ResourcePacksInfoPacket {
         };
 
         // Behavior packs
-        let behavior_pack_infos = if version < 729 {
-            Self::read_packs(buf, version, false)?
-        } else {
-            Vec::new()
-        };
+        let behavior_pack_infos = if version < 729 { Self::read_packs(buf, version, false)? } else { Vec::new() };
 
         // Resource packs
         let mut resource_pack_infos = Self::read_packs(buf, version, true)?;
@@ -220,7 +195,12 @@ impl VersionedPacket for ResourcePacksInfoPacket {
 }
 
 impl ResourcePacksInfoPacket {
-    fn write_packs(buf: &mut BytesMut, packs: &[ResourcePackEntry], version: i32, is_resource: bool) -> Result<(), ProtocolError> {
+    fn write_packs(
+        buf: &mut BytesMut,
+        packs: &[ResourcePackEntry],
+        version: i32,
+        is_resource: bool,
+    ) -> Result<(), ProtocolError> {
         // Pack-count encoding changed from a fixed u16 LE to an unsigned VarInt at v2168
         // (ResourcePacksInfoSerializer_v2168 overrides readPacks/writePacks to use
         // BedrockCodecHelper.writeArray/readArray, which count via VarInts.writeUnsignedInt).
@@ -238,11 +218,7 @@ impl ResourcePacksInfoPacket {
     }
 
     fn read_packs(buf: &mut Bytes, version: i32, is_resource: bool) -> Result<Vec<ResourcePackEntry>, ProtocolError> {
-        let count = if version >= 2168 {
-            buf.read_unsigned_var_int()? as usize
-        } else {
-            buf.read_u16_le()? as usize
-        };
+        let count = if version >= 2168 { buf.read_unsigned_var_int()? as usize } else { buf.read_u16_le()? as usize };
         let mut packs = Vec::with_capacity(count.min(4096));
 
         for _ in 0..count {
@@ -252,7 +228,12 @@ impl ResourcePacksInfoPacket {
         Ok(packs)
     }
 
-    fn write_entry(buf: &mut BytesMut, entry: &ResourcePackEntry, version: i32, is_resource: bool) -> Result<(), ProtocolError> {
+    fn write_entry(
+        buf: &mut BytesMut,
+        entry: &ResourcePackEntry,
+        version: i32,
+        is_resource: bool,
+    ) -> Result<(), ProtocolError> {
         // Pack ID - string UUID before v766, binary UUID in v766+
         if version >= 766 {
             Self::write_uuid(buf, &entry.pack_id, version);
@@ -304,29 +285,13 @@ impl ResourcePacksInfoPacket {
         let sub_pack_name = buf.read_string()?;
         let content_id = buf.read_string()?;
 
-        let scripting = if version >= 332 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let scripting = if version >= 332 { buf.read_bool()? } else { false };
 
-        let addon_pack = if version >= 712 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let addon_pack = if version >= 712 { buf.read_bool()? } else { false };
 
-        let raytracing_capable = if version >= 422 && is_resource {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let raytracing_capable = if version >= 422 && is_resource { buf.read_bool()? } else { false };
 
-        let cdn_url = if version >= 748 {
-            buf.read_string()?
-        } else {
-            String::new()
-        };
+        let cdn_url = if version >= 748 { buf.read_string()? } else { String::new() };
 
         Ok(ResourcePackEntry {
             pack_id,
@@ -394,12 +359,8 @@ mod tests {
     fn test_roundtrip_v291() {
         let packet = ResourcePacksInfoPacket {
             forced_to_accept: true,
-            behavior_pack_infos: vec![
-                ResourcePackEntry::new(Uuid::new_v4(), "1.0.0", 1000),
-            ],
-            resource_pack_infos: vec![
-                ResourcePackEntry::new(Uuid::new_v4(), "2.0.0", 2000),
-            ],
+            behavior_pack_infos: vec![ResourcePackEntry::new(Uuid::new_v4(), "1.0.0", 1000)],
+            resource_pack_infos: vec![ResourcePackEntry::new(Uuid::new_v4(), "2.0.0", 2000)],
             ..Default::default()
         };
 
@@ -421,17 +382,15 @@ mod tests {
             scripting_enabled: true,
             forcing_server_packs_enabled: true,
             behavior_pack_infos: vec![],
-            resource_pack_infos: vec![
-                ResourcePackEntry {
-                    pack_id: Uuid::new_v4(),
-                    pack_version: "1.2.3".to_string(),
-                    pack_size: 5000,
-                    content_key: "key123".to_string(),
-                    scripting: true,
-                    raytracing_capable: true,
-                    ..Default::default()
-                },
-            ],
+            resource_pack_infos: vec![ResourcePackEntry {
+                pack_id: Uuid::new_v4(),
+                pack_version: "1.2.3".to_string(),
+                pack_size: 5000,
+                content_key: "key123".to_string(),
+                scripting: true,
+                raytracing_capable: true,
+                ..Default::default()
+            }],
             ..Default::default()
         };
 
@@ -455,15 +414,13 @@ mod tests {
             forced_to_accept: true,
             has_addon_packs: true,
             scripting_enabled: false,
-            resource_pack_infos: vec![
-                ResourcePackEntry {
-                    pack_id: Uuid::new_v4(),
-                    pack_version: "3.0.0".to_string(),
-                    pack_size: 10000,
-                    addon_pack: true,
-                    ..Default::default()
-                },
-            ],
+            resource_pack_infos: vec![ResourcePackEntry {
+                pack_id: Uuid::new_v4(),
+                pack_version: "3.0.0".to_string(),
+                pack_size: 10000,
+                addon_pack: true,
+                ..Default::default()
+            }],
             ..Default::default()
         };
 
@@ -485,15 +442,13 @@ mod tests {
             forced_to_accept: false,
             has_addon_packs: false,
             scripting_enabled: true,
-            resource_pack_infos: vec![
-                ResourcePackEntry {
-                    pack_id: Uuid::new_v4(),
-                    pack_version: "4.0.0".to_string(),
-                    pack_size: 15000,
-                    cdn_url: "https://example.com/pack.zip".to_string(),
-                    ..Default::default()
-                },
-            ],
+            resource_pack_infos: vec![ResourcePackEntry {
+                pack_id: Uuid::new_v4(),
+                pack_version: "4.0.0".to_string(),
+                pack_size: 15000,
+                cdn_url: "https://example.com/pack.zip".to_string(),
+                ..Default::default()
+            }],
             ..Default::default()
         };
 
@@ -558,15 +513,13 @@ mod tests {
             has_addon_packs: true,
             scripting_enabled: true,
             vibrant_visuals_force_disabled: true,
-            resource_pack_infos: vec![
-                ResourcePackEntry {
-                    pack_id: Uuid::new_v4(),
-                    pack_version: "5.0.0".to_string(),
-                    pack_size: 20000,
-                    cdn_url: "https://example.com/pack.zip".to_string(),
-                    ..Default::default()
-                },
-            ],
+            resource_pack_infos: vec![ResourcePackEntry {
+                pack_id: Uuid::new_v4(),
+                pack_version: "5.0.0".to_string(),
+                pack_size: 20000,
+                cdn_url: "https://example.com/pack.zip".to_string(),
+                ..Default::default()
+            }],
             ..Default::default()
         };
 

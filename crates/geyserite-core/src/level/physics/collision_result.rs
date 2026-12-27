@@ -30,11 +30,6 @@ impl CollisionResult {
     /// - `corrected_z`: The corrected movement Z component
     /// - `on_ground`: Whether the entity is on the ground
     pub fn new(corrected_x: f64, corrected_y: f64, corrected_z: f64, on_ground: TriState) -> Self {
-        Self {
-            corrected_x,
-            corrected_y,
-            corrected_z,
-            on_ground,
-        }
+        Self { corrected_x, corrected_y, corrected_z, on_ground }
     }
 }

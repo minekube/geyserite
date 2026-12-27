@@ -13,9 +13,7 @@ use bedrock_protocol_rs::packet::ItemStackRequest;
 use super::request::Rejected;
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
-use crate::inventory::{
-    BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, InventoryHolder, SlotType,
-};
+use crate::inventory::{BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, InventoryHolder, SlotType};
 use crate::session::GeyserSession;
 
 /// The slots of the player that are part of every window
@@ -188,12 +186,7 @@ pub trait InventoryTranslator: SlotTranslator {
     }
 
     /// Whether a new inventory should be prepared, or the previous one can be used again.
-    fn can_reuse_inventory(
-        &self,
-        session: &GeyserSession,
-        inventory: &Inventory,
-        previous: &Inventory,
-    ) -> bool {
+    fn can_reuse_inventory(&self, session: &GeyserSession, inventory: &Inventory, previous: &Inventory) -> bool {
         is_same_kind(inventory, previous)
             && self.block_holder().is_none_or(|holder| holder.can_reuse_container(session, previous))
     }
@@ -217,14 +210,7 @@ pub trait InventoryTranslator: SlotTranslator {
         }
     }
 
-    fn update_property(
-        &self,
-        _session: &GeyserSession,
-        _holder: &InventoryHolder,
-        _key: i32,
-        _value: i32,
-    ) {
-    }
+    fn update_property(&self, _session: &GeyserSession, _holder: &InventoryHolder, _key: i32, _value: i32) {}
 
     fn update_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) {
         self.updater().update_inventory(session, holder);
@@ -246,8 +232,7 @@ pub trait InventoryTranslator: SlotTranslator {
         } else {
             title
         };
-        let mut inventory =
-            Inventory::with_title(window_id, self.size() as usize, container_type, title);
+        let mut inventory = Inventory::with_title(window_id, self.size() as usize, container_type, title);
         session.avoid_used_bedrock_id(&mut inventory);
         inventory
     }
@@ -304,11 +289,7 @@ impl InventoryTranslatorRegistry {
         Self::default()
     }
 
-    pub fn register(
-        &mut self,
-        container_type: ContainerType,
-        translator: Arc<dyn InventoryTranslator>,
-    ) {
+    pub fn register(&mut self, container_type: ContainerType, translator: Arc<dyn InventoryTranslator>) {
         self.translators.insert(container_type, translator);
     }
 

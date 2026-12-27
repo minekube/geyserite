@@ -192,7 +192,9 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
     }
     if phase >= 3 {
         connection.send(&ClientToServerHandshakePacket {}).await?;
-        for response in [ResourcePackResponse::HaveAllPacks, ResourcePackResponse::Completed].into_iter().take(phase - 2) {
+        for response in
+            [ResourcePackResponse::HaveAllPacks, ResourcePackResponse::Completed].into_iter().take(phase - 2)
+        {
             connection.send(&ResourcePackClientResponsePacket { response, pack_ids: Vec::new() }).await?;
         }
     }
@@ -426,7 +428,8 @@ async fn offers_without_a_connection() -> Result<()> {
                     let claims = player.claims()?;
                     let joining = Connection::connect_nethernet(hostile.proxy.address, &player.key, &claims);
                     // Gone before the path is found, but not before the server answered
-                    answered += usize::from(timeout(Duration::from_millis(100 + index % 5 * 50), joining).await.is_err());
+                    answered +=
+                        usize::from(timeout(Duration::from_millis(100 + index % 5 * 50), joining).await.is_err());
                 }
                 anyhow::Ok(answered)
             }

@@ -154,7 +154,11 @@ mod tests {
     fn pack(uuid: Uuid) -> ResourcePackHolder {
         let mut manifest = GeyserResourcePackManifest::default();
         manifest.header.uuid = uuid;
-        ResourcePackHolder::of(GeyserResourcePack::new(Arc::new(GeyserPathPackCodec::new("".into())), manifest, String::new()))
+        ResourcePackHolder::of(GeyserResourcePack::new(
+            Arc::new(GeyserPathPackCodec::new("".into())),
+            manifest,
+            String::new(),
+        ))
     }
 
     fn uuids<'a>(packs: impl Iterator<Item = &'a Arc<ResourcePackHolder>>) -> Vec<Uuid> {

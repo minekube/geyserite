@@ -16,9 +16,12 @@ use bedrock_protocol_rs::types::{ContainerSlotType, VarIntRead};
 use bedrock_protocol_rs::Connection;
 use bytes::Bytes;
 use geyserite_protocol_java::data::read_data_component_patch;
-use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
-use geyserite_protocol_java::packets::clientbound::{ClientboundEntityEventPacket, ClientboundLevelEventPacket, ClientboundSetEntityDataPacket, ClientboundSystemChatPacket, ContainerType};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundEntityEventPacket, ClientboundLevelEventPacket, ClientboundSetEntityDataPacket,
+    ClientboundSystemChatPacket, ContainerType,
+};
 use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
@@ -202,13 +205,20 @@ impl Report {
             // New answers have other numbers
             if std::env::var_os("ORACLE_ANSWERS").is_none() && it.found() != it.stored {
                 let Known { group, what, stored, .. } = &it;
-                self.differs(format!("known.tsv: {group} {}", what.join(",")), format!("it has {stored}, but this is {}", it.found()));
+                self.differs(
+                    format!("known.tsv: {group} {}", what.join(",")),
+                    format!("it has {stored}, but this is {}", it.found()),
+                );
             }
             self.known.push(it);
         }
         let summary = format!(
             "{}: {} compared, {} without one answer of Java, {} kinds of differences, {} known ones\n",
-            self.topic, self.compared, self.skipped, self.differences.len(), self.known.iter().map(|it| it.count).sum::<usize>()
+            self.topic,
+            self.compared,
+            self.skipped,
+            self.differences.len(),
+            self.known.iter().map(|it| it.count).sum::<usize>()
         );
         let differences: String =
             self.differences.iter().map(|(group, (count, example))| format!("{group} x{count}: {example}\n")).collect();
@@ -379,7 +389,9 @@ async fn items() {
     let answers = read("items");
     let mut current: Option<(&str, Arc<GeyserSession>)> = None;
     for line in answers.lines() {
-        let [version, tooltips, item, count, patch, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
+        let [version, tooltips, item, count, patch, java] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("{line}")
+        };
         if current.as_ref().is_none_or(|(before, _)| *before != version) {
             current = Some((version, session(version.parse().unwrap()).await));
         }
@@ -451,7 +463,8 @@ fn show(version: i32, id: i32, bytes: &Bytes) -> String {
     match bedrock_protocol_rs::codec::codec(version).unwrap().try_decode(&mut rest, id as u32) {
         // The other tests of this crate have these two blocks
         Ok(packet) if rest.is_empty() => {
-            let mut text = canonical::canonical(&format!("{packet:?}")).replace(", \"mymod:crate\": {}, \"mymod:lamp\": {}", "");
+            let mut text =
+                canonical::canonical(&format!("{packet:?}")).replace(", \"mymod:crate\": {}, \"mymod:lamp\": {}", "");
             if text.starts_with("CraftingDataPacket") {
                 // Each recipe has a random one
                 remove_field(&mut text, "uuid: ");
@@ -498,7 +511,8 @@ fn same(version: i32, id: i32, name: &str, java: &str, rust: &Bytes) -> bool {
     let (java, rust) = without_random(name, java, rust);
     // Another order has the same bytes. Only commands have numbers of their enums, which are others in another order,
     // and forms have JSON, in which Java writes some characters with their number.
-    let has_other_bytes = ["AvailableCommandsPacket", "ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&name);
+    let has_other_bytes =
+        ["AvailableCommandsPacket", "ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&name);
     if java == rust || !has_other_bytes && sorted(&java) != sorted(&rust) {
         return java == rust;
     }
@@ -616,7 +630,9 @@ async fn scenes(topic: &'static str) {
         let show = |id: i32, bytes: &Bytes| show(version, id, bytes);
         // One for each entity, in the order of a hash map
         const SYNC_ENTITY_PROPERTY: i32 = 165;
-        java.sort_by_cached_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, &without_dots(bytes))));
+        java.sort_by_cached_key(|(id, _, bytes)| {
+            (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, &without_dots(bytes)))
+        });
         rust.sort_by_cached_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, bytes)));
         // Those that go because the whole world does are in the order of a hash map, too
         if ["ClientboundLoginPacket", "ClientboundRespawnPacket"].contains(&name) {
@@ -644,7 +660,9 @@ async fn scenes(topic: &'static str) {
         }
         // Java sends some block entities twice, for example that of a flower pot. Only the last one counts.
         const BLOCK_ENTITY_DATA: i32 = 56;
-        let is_last = |seen: &mut BTreeSet<String>, id: i32, bytes: &Bytes| id != BLOCK_ENTITY_DATA || seen.insert(show(id, bytes));
+        let is_last = |seen: &mut BTreeSet<String>, id: i32, bytes: &Bytes| {
+            id != BLOCK_ENTITY_DATA || seen.insert(show(id, bytes))
+        };
         java.reverse();
         rust.reverse();
         let mut seen = BTreeSet::new();
@@ -655,7 +673,10 @@ async fn scenes(topic: &'static str) {
         rust.reverse();
         let is_equal = result.is_empty()
             && java.len() == rust.len()
-            && java.iter().zip(&rust).all(|((id, name, java), (other, rust))| id == other && same(version, *id, name, java, rust))
+            && java
+                .iter()
+                .zip(&rust)
+                .all(|((id, name, java), (other, rust))| id == other && same(version, *id, name, java, rust))
             && java_to_server.len() == rust_to_server.len()
             && java_to_server.iter().zip(&rust_to_server).all(|((id, name, java), (other, rust))| {
                 let (java, rust) = without_random(name, java, rust);
@@ -678,7 +699,10 @@ async fn scenes(topic: &'static str) {
             "world" | "client" | "mixed" | "stories" => format!("{scene} {name}"),
             _ => scene.to_string(),
         };
-        let example = format!("{version} after {} packets {name} {bytes} {what}\n    Java {java}\n    Rust {rust}{result}", before - 1);
+        let example = format!(
+            "{version} after {} packets {name} {bytes} {what}\n    Java {java}\n    Rust {rust}{result}",
+            before - 1
+        );
         if result.is_empty() {
             report.compare_answers(kind, &java, &rust, example);
         } else {
@@ -765,14 +789,17 @@ async fn blocks() {
         let [question, state, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
         let state = state.parse().unwrap();
         let rust = match question {
-            "collision" => BlockRegistries::get_collision(state).map_or_else(|| "none".to_string(), |it| boxes(it.bounding_boxes())),
+            "collision" => BlockRegistries::get_collision(state)
+                .map_or_else(|| "none".to_string(), |it| boxes(it.bounding_boxes())),
             "outline" => boxes(&crate::registry::loader::block_boxes::outline(state)),
             "waterlogged" => is_waterlogged(state).to_string(),
             "interactive" => {
                 let [always, may_build] = [BlockRegistries::interactive(), BlockRegistries::interactive_may_build()];
                 format!("{} {}", always.get().unwrap().contains(&state), may_build.get().unwrap().contains(&state))
             }
-            version => BlockRegistries::get_mappings(version.parse().unwrap()).unwrap().get_bedrock_block_id(state).to_string(),
+            version => {
+                BlockRegistries::get_mappings(version.parse().unwrap()).unwrap().get_bedrock_block_id(state).to_string()
+            }
         };
         report.compare(format!("{question} {}", name(state)), &format!("state {state}"), java, &rust);
     }
@@ -801,7 +828,8 @@ async fn slots() {
             let name = plain(&format!("{it:?}"));
             name == plain(window) || format!("{name}TABLE") == plain(window)
         });
-        let translator = kind.and_then(|kind| translators.get(*kind)).unwrap_or_else(|| panic!("no translator for {window}"));
+        let translator =
+            kind.and_then(|kind| translators.get(*kind)).unwrap_or_else(|| panic!("no translator for {window}"));
         let slot: i32 = slot.parse().unwrap();
         let rust = if side == "java" {
             let bedrock = translator.java_slot_to_bedrock_container(slot);
@@ -853,7 +881,8 @@ fn everything_but_the_known_part_has_to_be_equal() {
 
     let mut known = known("Add.nbt");
     known.stored = known.found();
-    let report = |known| Report { topic: "test", compared: 1, skipped: 0, differences: BTreeMap::new(), known: vec![known] };
+    let report =
+        |known| Report { topic: "test", compared: 1, skipped: 0, differences: BTreeMap::new(), known: vec![known] };
     report(known).finish();
     // It is not enough that something differs in a place that is known
     let mut other = report(Known { group: "a".to_string(), ..self::known("packets").remove(0) });
@@ -862,7 +891,12 @@ fn everything_but_the_known_part_has_to_be_equal() {
     assert!(other.differences.is_empty());
     assert_eq!(1, other.known[0].count);
     let before = other.known[0].found();
-    other.compare_answers("a".to_string(), &java, &answer(&["Add { id: 1, item: { nbt: [3], net_id: 0 }, name: \"a\" }", "Move { id: 1 }"]), String::new());
+    other.compare_answers(
+        "a".to_string(),
+        &java,
+        &answer(&["Add { id: 1, item: { nbt: [3], net_id: 0 }, name: \"a\" }", "Move { id: 1 }"]),
+        String::new(),
+    );
     assert_ne!(before, other.known[0].found());
     other.compare_answers("ab".to_string(), &java, &other_nbt, String::new());
     assert_eq!(1, other.differences.len());

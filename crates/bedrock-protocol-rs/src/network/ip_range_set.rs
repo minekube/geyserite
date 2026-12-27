@@ -48,7 +48,11 @@ impl IpRangeSet {
 async fn parse_entry(entry: &str) -> io::Result<Vec<IpRange>> {
     let Some((host, prefix)) = entry.rsplit_once('/') else {
         // An address covers itself only, and a name everything it stands for
-        return Ok(resolve(entry).await?.into_iter().map(|address| IpRange { address, prefix: bits(address) }).collect());
+        return Ok(resolve(entry)
+            .await?
+            .into_iter()
+            .map(|address| IpRange { address, prefix: bits(address) })
+            .collect());
     };
     let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "the prefix is no length of an address");
     let prefix = prefix.trim().parse().map_err(|_| invalid())?;
@@ -76,7 +80,11 @@ async fn resolve(host: &str) -> io::Result<Vec<IpAddr>> {
 }
 
 fn bits(address: IpAddr) -> u8 {
-    if address.is_ipv4() { 32 } else { 128 }
+    if address.is_ipv4() {
+        32
+    } else {
+        128
+    }
 }
 
 impl IpRange {

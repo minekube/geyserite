@@ -6,9 +6,8 @@
 use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::{
-    sound_events, ClientboundUpdateSoundDataPacket, LevelEventGenericPacket, LevelEventPacket,
-    LevelSoundEventPacket, PlaySoundPacket, RecordStartedPacket, SoundData, SpawnParticleEffectPacket,
-    StopSoundPacket, TextPacket, TextType,
+    sound_events, ClientboundUpdateSoundDataPacket, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket,
+    PlaySoundPacket, RecordStartedPacket, SoundData, SpawnParticleEffectPacket, StopSoundPacket, TextPacket, TextType,
 };
 use bedrock_protocol_rs::types::{LevelEvent, ParticleType, Vector3f, Vector3i};
 use geyserite_protocol_java::data::level::LevelEventType;
@@ -17,8 +16,8 @@ use nbtx::Value;
 use crate::registry::java::JavaRegistries;
 use crate::registry::{sound_level_event, ParticleEventType};
 use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
 use crate::translator::text::convert_message;
+use crate::translator::PacketTranslator;
 use crate::util::sound::{play_sound_event, translate_play_sound};
 
 pub use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
@@ -61,12 +60,8 @@ fn translate_effect(
     use LevelEventType as Java;
 
     let data = packet.data;
-    let effect = |event, position, data| {
-        Some(Effect { event: ParticleEventType::LevelEvent(event), position, data })
-    };
-    let particle = |particle| {
-        Some(Effect { event: ParticleEventType::Particle(particle), position: pos, data: 0 })
-    };
+    let effect = |event, position, data| Some(Effect { event: ParticleEventType::LevelEvent(event), position, data });
+    let particle = |particle| Some(Effect { event: ParticleEventType::Particle(particle), position: pos, data: 0 });
     let sound = |sound| {
         session.send_packet(&block_sound(sound, pos));
     };
@@ -77,11 +72,7 @@ fn translate_effect(
             particle(ParticleType::BrushDust)
         }
         Java::COMPOSTER_FILL => {
-            sound(if data > 0 {
-                sound_events::COMPOSTER_FILL_LAYER
-            } else {
-                sound_events::COMPOSTER_FILL
-            });
+            sound(if data > 0 { sound_events::COMPOSTER_FILL_LAYER } else { sound_events::COMPOSTER_FILL });
             effect(LevelEvent::ParticleCropGrowth, pos, 0)
         }
         Java::LAVA_FIZZ => {
@@ -135,9 +126,7 @@ fn translate_effect(
             effect(LevelEvent::ParticleEyeOfEnderDeath, pos, 0)
         }
         Java::PARTICLES_DRAGON_BLOCK_BREAK => particle(ParticleType::DragonDestroyBlock),
-        Java::PARTICLES_WATER_EVAPORATING => {
-            effect(LevelEvent::ParticleEvaporateWater, add(pos, -0.5, 0.5, -0.5), 0)
-        }
+        Java::PARTICLES_WATER_EVAPORATING => effect(LevelEvent::ParticleEvaporateWater, add(pos, -0.5, 0.5, -0.5), 0),
         Java::ANIMATION_END_GATEWAY_SPAWN => {
             sound(sound_events::EXPLODE);
             effect(LevelEvent::ParticleExplosion, pos, 0)
@@ -161,13 +150,8 @@ fn translate_effect(
         }
         Java::PARTICLES_SCULK_SHRIEK => {
             let tag = block_position(packet, ["originX", "originY", "originZ"]);
-            session.send_packet(
-                &LevelEventGenericPacket::new(LevelEvent::ParticleSculkShriek.id()).with_tag(tag),
-            );
-            session.send_packet(&block_sound(
-                sound_events::SCULK_SHRIEKER_SHRIEK,
-                block_corner(packet),
-            ));
+            session.send_packet(&LevelEventGenericPacket::new(LevelEvent::ParticleSculkShriek.id()).with_tag(tag));
+            session.send_packet(&block_sound(sound_events::SCULK_SHRIEKER_SHRIEK, block_corner(packet)));
             None
         }
         // Bedrock's own server uses y - 0.5, but this is where Java shows it
@@ -183,16 +167,12 @@ fn translate_effect(
             effect(LevelEvent::ParticleTrialSpawnerBecomeCharged, add(pos, -0.5, -0.5, -0.5), 0)
         }
         // The data is 0 for orange flames, and 1 for the blue ones of ominous spawners
-        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_MOB_AT => {
-            effect(LevelEvent::ParticleTrialSpawnerSpawning, pos, data)
-        }
+        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_MOB_AT => effect(LevelEvent::ParticleTrialSpawnerSpawning, pos, data),
         Java::PARTICLES_TRIAL_SPAWNER_SPAWN => {
             send_trial_spawner_sound(session, "trial_spawner.spawn_mob", pos);
             effect(LevelEvent::ParticleTrialSpawnerSpawning, pos, data)
         }
-        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_ITEM => {
-            effect(LevelEvent::ParticleTrialSpawnerEjecting, pos, 0)
-        }
+        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_ITEM => effect(LevelEvent::ParticleTrialSpawnerEjecting, pos, 0),
         Java::SOUND_STOP_JUKEBOX_SONG if session.protocol_version() >= 2193 => {
             if let Some(id) = session.world_cache().remove_playing_record(packet.x, packet.y, packet.z) {
                 session.send_packet(&ClientboundUpdateSoundDataPacket {
@@ -306,14 +286,7 @@ mod tests {
     use super::*;
 
     fn send<P: VersionedPacket>(session: &GeyserSession, event: LevelEventType, data: i32) -> Vec<P> {
-        let packet = ClientboundLevelEventPacket {
-            event_id: event as i32,
-            x: 1,
-            y: 2,
-            z: 3,
-            data,
-            broadcast: true,
-        };
+        let packet = ClientboundLevelEventPacket { event_id: event as i32, x: 1, y: 2, z: 3, data, broadcast: true };
         JavaLevelEventTranslator.translate(session, packet);
         session.take_sent()
     }
@@ -332,7 +305,13 @@ mod tests {
             (Java::REDSTONE_TORCH_BURNOUT, 0, bedrock(LevelEvent::ParticleEvaporate), (1.0, 2.5, 3.0), 0),
             (Java::PARTICLES_SHOOT_SMOKE, 3, bedrock(LevelEvent::ParticleShoot), (1.5, 2.3, 4.2), 7),
             (Java::PARTICLES_SHOOT_WHITE_SMOKE, -4, bedrock(LevelEvent::ParticleShootWhiteSmoke), (0.8, 2.3, 3.5), 3),
-            (Java::PARTICLES_SPELL_POTION_SPLASH, 0xABCD, bedrock(LevelEvent::ParticlePotionSplash), (1.5, 2.0, 3.5), 0xABCD),
+            (
+                Java::PARTICLES_SPELL_POTION_SPLASH,
+                0xABCD,
+                bedrock(LevelEvent::ParticlePotionSplash),
+                (1.5, 2.0, 3.5),
+                0xABCD,
+            ),
             (Java::PARTICLES_AND_SOUND_PLANT_GROWTH, 15, bedrock(LevelEvent::ParticleCropGrowth), (1.5, 2.5, 3.5), 15),
             (Java::PARTICLES_EGG_CRACK, 0, particle(ParticleType::VillagerHappy), (1.5, 2.5, 3.5), 0),
             (Java::PARTICLES_DRAGON_BLOCK_BREAK, 0, particle(ParticleType::DragonDestroyBlock), (1.5, 2.5, 3.5), 0),
@@ -395,15 +374,13 @@ mod tests {
         let session = GeyserSession::for_test().await;
         // Up and north
         let data = 5 << 6 | 1 << 1 | 1 << 2;
-        let sent: Vec<LevelEventGenericPacket> =
-            send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, data);
+        let sent: Vec<LevelEventGenericPacket> = send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, data);
         assert_eq!(sent[0].event_type, LevelEvent::SculkCharge.id());
         assert_eq!(sent[0].tag["y"], Value::Int(2));
         assert_eq!(sent[0].tag["charge"], Value::Short(5));
         assert_eq!(sent[0].tag["facing"], Value::Short(1 << 1 | 1 << 4));
 
-        let sent: Vec<LevelEventGenericPacket> =
-            send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, 3);
+        let sent: Vec<LevelEventGenericPacket> = send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, 3);
         assert_eq!(sent[0].event_type, LevelEvent::SculkChargePop.id());
         assert_eq!(sent[0].tag.len(), 3);
     }
@@ -482,7 +459,8 @@ mod tests {
             session.sent_packets.lock().clear();
             let version = session.upstream().read().codec_version();
             let sent = |event, x| {
-                let packet = ClientboundLevelEventPacket { event_id: event as i32, x, y: 2, z: 3, data: 0, broadcast: true };
+                let packet =
+                    ClientboundLevelEventPacket { event_id: event as i32, x, y: 2, z: 3, data: 0, broadcast: true };
                 JavaLevelEventTranslator.translate(&session, packet);
                 let sent = std::mem::take(&mut *session.sent_packets.lock());
                 let ids = sent.into_iter().map(|mut packet| {
@@ -503,7 +481,11 @@ mod tests {
                             let handle = packet.get_i64_le();
                             // Up to 26.52 every kind of change has its place, and all of them are to stop. Since
                             // then there is one change, whose number comes twice.
-                            assert_eq!(packet.split_off(0), [0; 7][..if version < 2225 { 7 } else { 2 }], "{game_version}");
+                            assert_eq!(
+                                packet.split_off(0),
+                                [0; 7][..if version < 2225 { 7 } else { 2 }],
+                                "{game_version}"
+                            );
                             Some(handle)
                         }
                         RECORD_STARTED => {

@@ -109,7 +109,8 @@ mod tests {
         };
 
         let old = join(82);
-        JavaPlayerInfoRemoveTranslator.translate(&session, ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid] });
+        JavaPlayerInfoRemoveTranslator
+            .translate(&session, ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid] });
         let new = join(83);
         session.take_sent::<PlayerListPacket>();
         show_skin(&old);

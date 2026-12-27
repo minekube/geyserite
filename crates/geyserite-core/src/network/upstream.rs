@@ -449,8 +449,8 @@ mod tests {
 
     use super::super::on_its_way::Pool;
     use super::super::outbox::{noise as noise_of, share_for_test};
-    use crate::session::waiting_budget::{Budget, Place};
     use super::*;
+    use crate::session::waiting_budget::{Budget, Place};
     use crate::test_allocator::is_alone;
 
     /// More than the transport should have
@@ -604,7 +604,8 @@ mod tests {
             let mut ping = Duration::from_millis(away);
             for _ in 0..60 {
                 let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
-                ping = Duration::from_millis(away) + Duration::try_from_secs_f64(waits as f64 / f64::from(speed)).unwrap();
+                ping =
+                    Duration::from_millis(away) + Duration::try_from_secs_f64(waits as f64 / f64::from(speed)).unwrap();
             }
             assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
             // Before anything is known, and when a client comes closer

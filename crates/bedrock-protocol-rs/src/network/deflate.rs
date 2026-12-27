@@ -107,10 +107,19 @@ mod tests {
     /// Batches with chunks that some of them share, and small packets between them
     #[test]
     fn a_client_reads_the_same_from_shared_blocks() {
-        let chunk = |seed: u32, size: u32| -> Vec<u8> {
-            // Some of it repeats, also from one chunk to the next
-            (0..size).map(|at| if at % 64 < 40 { (at % 7) as u8 } else { ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 27) as u8 }).collect()
-        };
+        let chunk =
+            |seed: u32, size: u32| -> Vec<u8> {
+                // Some of it repeats, also from one chunk to the next
+                (0..size)
+                    .map(|at| {
+                        if at % 64 < 40 {
+                            (at % 7) as u8
+                        } else {
+                            ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 27) as u8
+                        }
+                    })
+                    .collect()
+            };
         let chunks = [chunk(1, 8192), chunk(2, 60_000), chunk(3, 100_000), chunk(4, 200_000), chunk(5, 8191)];
         let small = chunk(7, 900);
         for level in [1, 6] {
@@ -135,7 +144,11 @@ mod tests {
                     let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(level));
                     encoder.write_all(&expected).unwrap();
                     let usual = encoder.finish().unwrap().len();
-                    assert!(output.len() <= usual * 11 / 10 + 400 * batch.len(), "{} instead of {usual}, {batch:?}", output.len());
+                    assert!(
+                        output.len() <= usual * 11 / 10 + 400 * batch.len(),
+                        "{} instead of {usual}, {batch:?}",
+                        output.len()
+                    );
                 }
             }
         }

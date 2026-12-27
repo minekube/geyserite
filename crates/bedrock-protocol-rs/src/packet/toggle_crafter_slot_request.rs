@@ -58,22 +58,14 @@ impl VersionedPacket for ToggleCrafterSlotRequestPacket {
         let slot = buf.get_u8();
         let disabled = buf.get_u8() != 0;
 
-        Ok(Self {
-            block_position: BlockPos { x, y, z },
-            slot,
-            disabled,
-        })
+        Ok(Self { block_position: BlockPos { x, y, z }, slot, disabled })
     }
 }
 
 impl ToggleCrafterSlotRequestPacket {
     /// Create a new toggle crafter slot request
     pub fn new(block_position: BlockPos, slot: u8, disabled: bool) -> Self {
-        Self {
-            block_position,
-            slot,
-            disabled,
-        }
+        Self { block_position, slot, disabled }
     }
 }
 
@@ -83,11 +75,7 @@ mod tests {
 
     #[test]
     fn test_toggle_crafter_slot_request_roundtrip() {
-        let original = ToggleCrafterSlotRequestPacket::new(
-            BlockPos { x: 100, y: 64, z: -200 },
-            5,
-            true,
-        );
+        let original = ToggleCrafterSlotRequestPacket::new(BlockPos { x: 100, y: 64, z: -200 }, 5, true);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 630).unwrap();
@@ -104,11 +92,7 @@ mod tests {
 
     #[test]
     fn test_enable_slot() {
-        let original = ToggleCrafterSlotRequestPacket::new(
-            BlockPos { x: 0, y: 0, z: 0 },
-            0,
-            false,
-        );
+        let original = ToggleCrafterSlotRequestPacket::new(BlockPos { x: 0, y: 0, z: 0 }, 0, false);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 630).unwrap();

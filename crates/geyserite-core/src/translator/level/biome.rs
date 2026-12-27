@@ -105,8 +105,12 @@ mod tests {
 
     fn registry(bedrock_ids: &[i32]) -> JavaRegistry<JavaBiome> {
         let keys = (0..).map(|id| &*format!("test:{id}").leak());
-        let biome =
-            |bedrock_id: &i32| JavaBiome { bedrock_id: *bedrock_id, temperature: 0.0, downfall: 0.0, has_precipitation: false };
+        let biome = |bedrock_id: &i32| JavaBiome {
+            bedrock_id: *bedrock_id,
+            temperature: 0.0,
+            downfall: 0.0,
+            has_precipitation: false,
+        };
         keys.zip(bedrock_ids.iter().map(biome)).collect()
     }
 

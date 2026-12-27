@@ -19,14 +19,15 @@ pub mod pack;
 pub mod permission;
 pub mod predicate;
 pub mod skin;
-pub mod util;
-pub mod waypoint;
 #[cfg(test)]
 mod test_support;
+pub mod util;
+pub mod waypoint;
 
 pub use bedrock::*;
 pub use biome::custom::{
-    CustomBiomeAppearance, CustomBiomeDefinition, CustomBiomeError, CustomBiomePrecipitation, CustomBiomePrecipitationType,
+    CustomBiomeAppearance, CustomBiomeDefinition, CustomBiomeError, CustomBiomePrecipitation,
+    CustomBiomePrecipitationType,
 };
 pub use command::*;
 pub use connection::*;
@@ -46,39 +47,36 @@ pub use waypoint::*;
 // block::custom and item::custom both define a `custom` module
 // block::custom::property and entity::property both define `property`
 pub use block::custom::component::{
-    BoxComponent, CustomBlockComponents, GeometryComponent, GeometryComponentBuilder,
-    MaterialInstance, MaterialInstanceBuilder, PlacementConditions, TransformationComponent,
+    BoxComponent, CustomBlockComponents, GeometryComponent, GeometryComponentBuilder, MaterialInstance,
+    MaterialInstanceBuilder, PlacementConditions, TransformationComponent,
 };
 pub use block::custom::nonvanilla::{
     JavaBlockState, JavaBlockStateBuilder, JavaBoundingBox, NonVanillaCustomBlockData,
 };
 pub use block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 pub use block::custom::{
-    component, custom_block_data, custom_block_permutation, nonvanilla, property as block_property,
-    CustomBlockData, CustomBlockPermutation, CustomBlockState,
+    component, custom_block_data, custom_block_permutation, nonvanilla, property as block_property, CustomBlockData,
+    CustomBlockPermutation, CustomBlockState,
 };
 
 pub use entity::{
-    geyser_entity_data_types, BatchPropertyUpdater, EntityData, EntityDataContent, EntityPropertyUpdate,
-    GeyserAvatarEntity, GeyserEntityDataValue, GeyserEntityExt,
-    entity_definition_of, install_entity_definition_provider, CustomEntityDefinition, CustomEntityDefinitionError,
-    EntityDefinitionProvider, EntityPropertyDescriptor, EntityPropertyValue,
-    GeyserBooleanEntityProperty, GeyserEntityDataType, GeyserEntityDefinition,
-    GeyserEntity, GeyserPlayerEntity,
-    GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
-    GeyserIntEntityProperty, GeyserListEntityDataType, GeyserStringEnumProperty, Hitbox,
+    entity_definition_of, geyser_entity_data_types, install_entity_definition_provider, BatchPropertyUpdater,
+    CustomEntityDefinition, CustomEntityDefinitionError, EntityData, EntityDataContent, EntityDefinitionProvider,
+    EntityPropertyDescriptor, EntityPropertyUpdate, EntityPropertyValue, GeyserAvatarEntity,
+    GeyserBooleanEntityProperty, GeyserEntity, GeyserEntityDataType, GeyserEntityDataValue, GeyserEntityDefinition,
+    GeyserEntityExt, GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
+    GeyserIntEntityProperty, GeyserListEntityDataType, GeyserPlayerEntity, GeyserStringEnumProperty, Hitbox,
     HitboxBuilder, JavaEntityType, Vector2f, Vector3f,
 };
 
-pub use item::custom::{
-    CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder,
-    CustomRenderOffsets, Hand, NonVanillaCustomItemData, NonVanillaCustomItemDataBuilder, Offset,
-    OffsetXYZ,
-};
 pub use item::custom::v2::{
     add_component, custom_item_bedrock_options_builder, custom_item_definition_builder,
-    install_custom_item_definition_provider, non_vanilla_custom_item_definition_builder,
-    CustomItemBedrockOptions, CustomItemBedrockOptionsBuilder, CustomItemDefinition,
-    CustomItemDefinitionBuilder, CustomItemDefinitionError, CustomItemDefinitionProvider,
-    CustomItemIcons, NonVanillaCustomItemDefinition, NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
+    install_custom_item_definition_provider, non_vanilla_custom_item_definition_builder, CustomItemBedrockOptions,
+    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder, CustomItemDefinitionError,
+    CustomItemDefinitionProvider, CustomItemIcons, NonVanillaCustomItemDefinition,
+    NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
+};
+pub use item::custom::{
+    CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder, CustomRenderOffsets, Hand,
+    NonVanillaCustomItemData, NonVanillaCustomItemDataBuilder, Offset, OffsetXYZ,
 };

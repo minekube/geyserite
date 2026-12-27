@@ -11,14 +11,14 @@ pub mod conversion;
 pub mod custom_biome;
 pub mod custom_block_registry_populator;
 pub mod custom_content;
-pub mod custom_skull;
 pub mod custom_item;
 mod custom_item_components;
 pub mod custom_item_context;
+pub mod custom_skull;
 pub mod data_component_registry_populator;
+pub mod item_id_order;
 #[cfg(test)]
 mod item_table;
-pub mod item_id_order;
 pub mod network_nbt;
 pub mod tag_registry_populator;
 
@@ -31,12 +31,7 @@ pub use tag_registry_populator::TagRegistryPopulator;
 ///
 /// Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java,
 /// org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java
-pub const PALETTES: [(&str, i32); 4] = [
-    ("26_40", 2168),
-    ("26_50", 2193),
-    ("26_60", 2225),
-    ("26_70", 2259),
-];
+pub const PALETTES: [(&str, i32); 4] = [("26_40", 2168), ("26_50", 2193), ("26_60", 2225), ("26_70", 2259)];
 
 /// Reads a file, given by its path in the repository
 fn read_resource(path: &str) -> Result<Vec<u8>, String> {

@@ -44,10 +44,7 @@ pub struct Attribute {
 impl Attribute {
     /// Create a new attribute with a base value
     pub fn new(value: f64) -> Self {
-        Self {
-            value,
-            modifiers: Vec::new(),
-        }
+        Self { value, modifiers: Vec::new() }
     }
 
     /// Add a modifier to this attribute
@@ -108,23 +105,22 @@ mod tests {
 
     #[test]
     fn test_add_modifier() {
-        let attr = Attribute::new(10.0)
-            .with_modifier(AttributeModifier::new(5.0, ModifierOperation::Add));
+        let attr = Attribute::new(10.0).with_modifier(AttributeModifier::new(5.0, ModifierOperation::Add));
         assert!((calculate_value(&attr) - 15.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn test_multiply_base_modifier() {
-        let attr = Attribute::new(10.0)
-            .with_modifier(AttributeModifier::new(0.5, ModifierOperation::AddMultipliedBase));
+        let attr =
+            Attribute::new(10.0).with_modifier(AttributeModifier::new(0.5, ModifierOperation::AddMultipliedBase));
         // base=10, value = 10 + (10 * 0.5) = 15
         assert!((calculate_value(&attr) - 15.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn test_multiply_total_modifier() {
-        let attr = Attribute::new(10.0)
-            .with_modifier(AttributeModifier::new(0.5, ModifierOperation::AddMultipliedTotal));
+        let attr =
+            Attribute::new(10.0).with_modifier(AttributeModifier::new(0.5, ModifierOperation::AddMultipliedTotal));
         // value = 10 * 1.5 = 15
         assert!((calculate_value(&attr) - 15.0).abs() < f64::EPSILON);
     }
@@ -135,7 +131,7 @@ mod tests {
             .with_modifier(AttributeModifier::new(5.0, ModifierOperation::Add))
             .with_modifier(AttributeModifier::new(0.2, ModifierOperation::AddMultipliedBase))
             .with_modifier(AttributeModifier::new(0.1, ModifierOperation::AddMultipliedTotal));
-        
+
         // base = 10 + 5 = 15
         // value = 15 + (15 * 0.2) = 15 + 3 = 18
         // value = 18 * 1.1 = 19.8

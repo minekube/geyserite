@@ -205,11 +205,8 @@ mod tests {
 
     #[test]
     fn test_x_y_rot_matches_java_operation_order() {
-        let rotated = x_y_rot(
-            crate::entity::Vec3f::new(1.0, 2.0, 3.0),
-            std::f32::consts::FRAC_PI_2,
-            std::f32::consts::FRAC_PI_2,
-        );
+        let rotated =
+            x_y_rot(crate::entity::Vec3f::new(1.0, 2.0, 3.0), std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2);
 
         // The table of Java isn't more exact than this
         assert!((rotated.x + 2.0).abs() < 1.0e-5);

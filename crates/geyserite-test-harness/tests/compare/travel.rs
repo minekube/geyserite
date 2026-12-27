@@ -70,7 +70,12 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
     sleep(Duration::from_secs(14)).await;
     stage.command(NOBODY_ELSE).await?;
     let (x, y, z) = END_PLATFORM;
-    stage.command(&within(END, &format!("fill {} {} {} {} {} {} minecraft:obsidian", x - 2, y - 1, z - 2, x + 2, y - 1, z + 2))).await?;
+    stage
+        .command(&within(
+            END,
+            &format!("fill {} {} {} {} {} {} minecraft:obsidian", x - 2, y - 1, z - 2, x + 2, y - 1, z + 2),
+        ))
+        .await?;
     stage.command(&within(END, &format!("setblock {x} {y} {} minecraft:end_portal", z + 5))).await?;
     let gateway = format!("minecraft:end_gateway{{Age:300L,ExactTeleport:1b,exit_portal:[I;{x},{y},{}]}}", z - 1);
     stage.command(&within(END, &format!("setblock {} {y} {z} {gateway}", x + 5))).await?;
@@ -179,7 +184,9 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
 pub async fn teleports(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
     let nether = (NETHER_GATE + 4, NETHER_FLOOR, 4);
-    stage.step(&steve, "rain and an effect", &["weather thunder", "effect give Steve minecraft:haste infinite 0"]).await?;
+    stage
+        .step(&steve, "rain and an effect", &["weather thunder", "effect give Steve minecraft:haste infinite 0"])
+        .await?;
     stage.visit(&steve, "another overworld", "compare:blocks", (200, 80, 200)).await?;
     stage.visit(&steve, "back in the rain", OVERWORLD, (0, GROUND, 0)).await?;
     stage.step(&steve, "no rain", &["weather clear"]).await?;
@@ -205,7 +212,9 @@ pub async fn teleports(stage: &Stage<'_>) -> Result<()> {
 pub async fn riders(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
     let (x, y, z) = (NETHER_GATE + 4, NETHER_FLOOR, 4);
-    for (name, data) in [("pig", "equipment:{saddle:{id:\"minecraft:saddle\",count:1}},"), ("oak_boat", ""), ("minecart", "")] {
+    for (name, data) in
+        [("pig", "equipment:{saddle:{id:\"minecraft:saddle\",count:1}},"), ("oak_boat", ""), ("minecart", "")]
+    {
         let sits = [
             format!("summon minecraft:{name} 0.5 {GROUND} 3.5 {{{data}NoAI:1b,Silent:1b,Tags:[\"mount\"]}}"),
             "ride Steve mount @e[tag=mount,limit=1]".to_owned(),

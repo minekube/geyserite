@@ -34,11 +34,7 @@ pub fn translator() -> BlockTranslator {
         output_type: SlotType::Output,
         closes_with_packet: true,
         special_request,
-        ..BlockTranslator::new(
-            block,
-            Updater::Ui,
-            named_slots([(StonecutterInput, 3), (StonecutterResult, 50)]),
-        )
+        ..BlockTranslator::new(block, Updater::Ui, named_slots([(StonecutterInput, 3), (StonecutterResult, 50)]))
     }
 }
 

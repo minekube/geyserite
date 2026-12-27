@@ -52,11 +52,7 @@ impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
 }
 
 /// Production log boundary for score-owner and session identities.
-pub(crate) fn log_score_without_objective(
-    owner: impl Display,
-    player: impl Display,
-    objective_len: usize,
-) {
+pub(crate) fn log_score_without_objective(owner: impl Display, player: impl Display, objective_len: usize) {
     if !*crate::scoreboard::SHOW_SCOREBOARD_LOGS {
         return;
     }
@@ -69,19 +65,8 @@ pub(crate) fn log_score_without_objective(
 }
 
 /// Score objective/display components remain metadata-only; owner identity is policy-gated.
-pub(crate) fn log_score_set(
-    owner: impl Display,
-    value: i32,
-    objective_len: usize,
-    display_len: usize,
-) {
-    tracing::trace!(
-        "Score set: {} = {} (objective_len={}, display_len={})",
-        owner,
-        value,
-        objective_len,
-        display_len
-    );
+pub(crate) fn log_score_set(owner: impl Display, value: i32, objective_len: usize, display_len: usize) {
+    tracing::trace!("Score set: {} = {} (objective_len={}, display_len={})", owner, value, objective_len, display_len);
 }
 
 impl JavaSetScoreTranslator {

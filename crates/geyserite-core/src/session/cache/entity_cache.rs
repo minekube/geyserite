@@ -17,10 +17,10 @@ use hashbrown::{DefaultHashBuilder, HashMap, HashTable};
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
-use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::base::short_id;
 use crate::entity::class::Cx;
 use crate::entity::player::PLAYER_GEYSER_ID;
+use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::session::GeyserSession;
 
@@ -82,7 +82,8 @@ impl Entities {
     fn shrink(&mut self) {
         const MIN_CAPACITY: usize = 56;
         let hasher = &self.hasher;
-        let room = |len: usize, capacity: usize| (capacity > MIN_CAPACITY && len < capacity / 4).then_some(capacity / 2);
+        let room =
+            |len: usize, capacity: usize| (capacity > MIN_CAPACITY && len < capacity / 4).then_some(capacity / 2);
         if let Some(room) = room(self.by_geyser_id.len(), self.by_geyser_id.capacity()) {
             self.by_geyser_id.shrink_to(room, |entity| hasher.hash_one(entity.geyser_id()));
         }
@@ -646,7 +647,8 @@ mod tests {
     fn listed_players_are_found_until_they_leave() {
         let cache = EntityCache::new();
         let uuid = |index: u64| Uuid::from_u128(u128::from(index) << 64 | 7);
-        let player = |index| Arc::new(PlayerListing::new(index + 10, uuid(index), Some(format!("Player{}", index % 50)), None));
+        let player =
+            |index| Arc::new(PlayerListing::new(index + 10, uuid(index), Some(format!("Player{}", index % 50)), None));
         assert!((0..500).all(|index| cache.add_player(player(index))));
         let first = cache.get_player(&uuid(3)).unwrap();
         assert!(!cache.add_player(player(3)));
@@ -670,12 +672,7 @@ mod tests {
     fn player_list_entries_are_not_treated_as_spawned_uuid_targets() {
         let cache = EntityCache::new();
         let uuid = Uuid::new_v4();
-        cache.add_player_entity(Arc::new(PlayerEntity::new(
-            42,
-            uuid,
-            Some("ListedOnly".to_string()),
-            None,
-        )));
+        cache.add_player_entity(Arc::new(PlayerEntity::new(42, uuid, Some("ListedOnly".to_string()), None)));
 
         assert!(cache.get_player_entity(&uuid).is_some());
         assert!(cache.get_entity_by_uuid(&uuid).is_none());

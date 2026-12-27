@@ -17,8 +17,7 @@ pub fn translator() -> BlockTranslator {
         ContainerType::Cartography,
         &["minecraft:cartography_table"],
     );
-    let slots =
-        named_slots([(CartographyInput, 12), (CartographyAdditional, 13), (CartographyResult, 50)]);
+    let slots = named_slots([(CartographyInput, 12), (CartographyAdditional, 13), (CartographyResult, 50)]);
     BlockTranslator {
         output: Some(2),
         consumes_inputs: true,

@@ -3,8 +3,8 @@
 //! Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineResourcePacksEvent.java
 
-use crate::pack::{ResourcePack, ResourcePackOption};
 use crate::pack::exception::ResourcePackException;
+use crate::pack::{ResourcePack, ResourcePackOption};
 use uuid::Uuid;
 
 /// Called when ResourcePacks are loaded within Geyser
@@ -62,11 +62,7 @@ pub trait GeyserDefineResourcePacksEvent {
     ///
     /// # Errors
     /// Returns ResourcePackException if the queried option is invalid or not present on the resource pack
-    fn option(
-        &self,
-        uuid: Uuid,
-        option_type: &str,
-    ) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException>;
+    fn option(&self, uuid: Uuid, option_type: &str) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException>;
 
     /// Unregisters a ResourcePack from the list of packs sent to connecting Bedrock clients.
     ///

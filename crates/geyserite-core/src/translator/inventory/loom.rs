@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{ContainerType, ItemStackRequest, ItemStackRequestAction};
-use geyserite_protocol_java::data::component::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::data::component::{BannerPatternLayer, Holder};
+use geyserite_protocol_java::data::component::{DataComponentType, DataComponentValue};
 
 use super::base::Outcome;
 use super::block::{named_slots, BlockTranslator};
@@ -15,28 +15,21 @@ use super::request::Rejected;
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{LoomDye, LoomInput, LoomMaterial, LoomResult};
-use crate::inventory::{
-    BannerPattern, DyeColor, GeyserItemStack, InventoryHolder, InventoryHolderRef, SlotType,
-};
+use crate::inventory::{BannerPattern, DyeColor, GeyserItemStack, InventoryHolder, InventoryHolderRef, SlotType};
 use crate::registry::java::JavaRegistries;
 use crate::session::cache::tags::BannerPatternTag;
 use crate::session::GeyserSession;
 use crate::text::brief;
 
 pub fn translator() -> BlockTranslator {
-    let block = BlockInventoryHolder::new(
-        "minecraft:loom[facing=north]",
-        ContainerType::Loom,
-        &["minecraft:loom"],
-    );
+    let block = BlockInventoryHolder::new("minecraft:loom[facing=north]", ContainerType::Loom, &["minecraft:loom"]);
     let slots = named_slots([(LoomInput, 9), (LoomDye, 10), (LoomMaterial, 11), (LoomResult, 50)]);
     BlockTranslator {
         output: Some(3),
         output_type: SlotType::Output,
         // Items that are dyes in Bedrock but not in Java, such as bone meal
         rejects_item_place: |placement| {
-            placement.destination_slot == Some(1)
-                && placement.item.is_some_and(|item| !item.ends_with("_dye"))
+            placement.destination_slot == Some(1) && placement.item.is_some_and(|item| !item.ends_with("_dye"))
         },
         special_request,
         ..BlockTranslator::new(block, Updater::Ui, slots)
@@ -164,10 +157,7 @@ mod tests {
         let banner = with_pattern(&GeyserItemStack::from_item_stack(1, 2), 4, 14);
         let banner = with_pattern(&banner, 200, 0);
         assert_eq!((banner.java_id(), banner.amount()), (1, 2));
-        let layer = |pattern, color_id| BannerPatternLayer {
-            pattern: Holder::RegistryId(pattern),
-            color_id,
-        };
+        let layer = |pattern, color_id| BannerPatternLayer { pattern: Holder::RegistryId(pattern), color_id };
         assert_eq!(
             banner.component_patch().unwrap().get(DataComponentType::BannerPatterns),
             Some(&DataComponentValue::BannerPatterns(vec![layer(4, 14), layer(200, 0)]))

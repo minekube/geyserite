@@ -111,8 +111,7 @@ impl HoldersBuilder {
     /// panic here preserves that API contract. [`Self::try_build`] is provided
     /// for callers that need recoverable validation at an input boundary.
     pub fn build(self) -> Holders {
-        self.try_build()
-            .expect("must have at least a single identifier or a tag")
+        self.try_build().expect("must have at least a single identifier or a tag")
     }
 }
 

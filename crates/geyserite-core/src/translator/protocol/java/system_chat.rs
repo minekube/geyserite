@@ -64,11 +64,7 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
 
 fn send_sleeping_players(session: &GeyserSession, sleeping: i32, needed: i32) {
     let event = LevelEvent::SleepingPlayers.id();
-    let players = [
-        ("ableToSleep", needed),
-        ("overworldPlayerCount", needed),
-        ("sleepingPlayerCount", sleeping),
-    ];
+    let players = [("ableToSleep", needed), ("overworldPlayerCount", needed), ("sleepingPlayerCount", sleeping)];
     let tag = players.map(|(name, count)| (name.to_string(), nbtx::Value::Int(count)));
     session.send_packet(&LevelEventGenericPacket::new(event).with_tag(tag.into()));
 }
@@ -84,9 +80,7 @@ fn to_int(argument: &Value) -> Option<i32> {
 
 /// System-chat content can still contain player identity; retain only safe metadata.
 pub(crate) fn log_system_chat_send(overlay: bool, message_len: usize) {
-    tracing::debug!(
-        "Sending system chat to Bedrock (overlay={overlay}, message_len={message_len}, content=redacted)"
-    );
+    tracing::debug!("Sending system chat to Bedrock (overlay={overlay}, message_len={message_len}, content=redacted)");
 }
 
 #[cfg(test)]
@@ -128,7 +122,8 @@ mod tests {
         assert_eq!(sent[0].tag["overworldPlayerCount"], nbtx::Value::Int(3));
         assert!(tag("1", r#""many""#).await.is_empty());
 
-        let sent = translate(r#"{"translate":"sleep.skipping_night"}"#, true).await.take_sent::<LevelEventGenericPacket>();
+        let sent =
+            translate(r#"{"translate":"sleep.skipping_night"}"#, true).await.take_sent::<LevelEventGenericPacket>();
         assert_eq!(sent[0].tag["ableToSleep"], nbtx::Value::Int(1));
     }
 

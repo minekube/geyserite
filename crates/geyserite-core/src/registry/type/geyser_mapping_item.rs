@@ -44,11 +44,7 @@ pub struct GeyserMappingItem {
 impl GeyserMappingItem {
     /// Create a new mapping item with required fields
     pub fn new(bedrock_identifier: impl Into<String>, bedrock_data: i32) -> Self {
-        Self {
-            bedrock_identifier: bedrock_identifier.into(),
-            bedrock_data,
-            ..Default::default()
-        }
+        Self { bedrock_identifier: bedrock_identifier.into(), bedrock_data, ..Default::default() }
     }
 
     /// Builder pattern: set first block runtime ID
@@ -113,8 +109,7 @@ mod tests {
 
     #[test]
     fn test_edible_item() {
-        let item = GeyserMappingItem::new("minecraft:apple", 0)
-            .with_edible(true);
+        let item = GeyserMappingItem::new("minecraft:apple", 0).with_edible(true);
 
         assert!(item.edible);
         assert!(!item.entity_placer);
@@ -122,9 +117,8 @@ mod tests {
 
     #[test]
     fn test_armor_item() {
-        let item = GeyserMappingItem::new("minecraft:diamond_helmet", 0)
-            .with_armor_type("helmet")
-            .with_protection_value(3);
+        let item =
+            GeyserMappingItem::new("minecraft:diamond_helmet", 0).with_armor_type("helmet").with_protection_value(3);
 
         assert_eq!(item.armor_type, Some("helmet".to_string()));
         assert_eq!(item.protection_value, 3);
@@ -132,8 +126,7 @@ mod tests {
 
     #[test]
     fn test_serialization() {
-        let item = GeyserMappingItem::new("test:item", 5)
-            .with_edible(true);
+        let item = GeyserMappingItem::new("test:item", 5).with_edible(true);
 
         let json = serde_json::to_string(&item).unwrap();
         assert!(json.contains("\"bedrock_identifier\""));

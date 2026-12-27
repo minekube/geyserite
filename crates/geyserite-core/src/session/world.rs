@@ -6,8 +6,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    level_events, DimensionDataPacket, DimensionDefinition, LevelEventPacket,
-    SetPlayerGameTypePacket,
+    level_events, DimensionDataPacket, DimensionDefinition, LevelEventPacket, SetPlayerGameTypePacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::common::GameMode;
@@ -206,7 +205,6 @@ impl GeyserSession {
             data: (strength * 65535.0) as i32,
         });
     }
-
 }
 
 #[cfg(test)]

@@ -86,7 +86,13 @@ impl Order<'_> {
     }
 
     /// Uses up items and has the result ready to be taken.
-    pub fn craft(&mut self, recipe: ItemStackRequestAction, result: CraftResultItem, times: u8, ingredients: &[(Slot, u8)]) {
+    pub fn craft(
+        &mut self,
+        recipe: ItemStackRequestAction,
+        result: CraftResultItem,
+        times: u8,
+        ingredients: &[(Slot, u8)],
+    ) {
         self.action(recipe);
         self.action(ItemStackRequestAction::CraftResultsDeprecated {
             result_items: vec![result.clone()],
@@ -235,7 +241,10 @@ impl Client {
             let slots = request.actions.iter().filter_map(|action| match action {
                 // A villager gets the next payment out of the inventory at once
                 ItemStackRequestAction::Consume { source, .. }
-                    if matches!(source.container, ContainerSlotType::Trade2Ingredient1 | ContainerSlotType::Trade2Ingredient2) =>
+                    if matches!(
+                        source.container,
+                        ContainerSlotType::Trade2Ingredient1 | ContainerSlotType::Trade2Ingredient2
+                    ) =>
                 {
                     None
                 }
@@ -273,7 +282,9 @@ impl Client {
         loop {
             let since = self.now();
             sleep(QUIET).await;
-            if self.packets::<InventoryContentPacket>(since).is_empty() && self.packets::<InventorySlotPacket>(since).is_empty() {
+            if self.packets::<InventoryContentPacket>(since).is_empty()
+                && self.packets::<InventorySlotPacket>(since).is_empty()
+            {
                 return Ok(());
             }
             ensure!(Instant::now() < deadline, "the server does not stop to tell {} about items", self.name());
@@ -285,7 +296,12 @@ impl Client {
         self.see_all_items().await?;
         let (request, _) = self.build(build);
         let response = self.answer_to(&request).await?;
-        ensure!(response.result != ItemStackResponseStatus::Ok, "the server lets {} do {:?}", self.name(), request.actions);
+        ensure!(
+            response.result != ItemStackResponseStatus::Ok,
+            "the server lets {} do {:?}",
+            self.name(),
+            request.actions
+        );
         Ok(())
     }
 
@@ -309,7 +325,8 @@ impl Client {
         let find = |it: &ItemStackResponsePacket| {
             it.entries.iter().find(|entry| entry.request_id == request.request_id).cloned()
         };
-        let packet = self.packet(since, "the server answers what they did with an item", |it| find(it).is_some()).await?;
+        let packet =
+            self.packet(since, "the server answers what they did with an item", |it| find(it).is_some()).await?;
         find(&packet).context("no answer")
     }
 

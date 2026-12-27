@@ -24,42 +24,16 @@ pub struct BoxComponent {
 
 impl BoxComponent {
     /// Full box component (16x16x16 block)
-    pub const FULL_BOX: Self = Self {
-        origin_x: -8.0,
-        origin_y: 0.0,
-        origin_z: -8.0,
-        size_x: 16.0,
-        size_y: 16.0,
-        size_z: 16.0,
-    };
+    pub const FULL_BOX: Self =
+        Self { origin_x: -8.0, origin_y: 0.0, origin_z: -8.0, size_x: 16.0, size_y: 16.0, size_z: 16.0 };
 
     /// Empty box component (no collision/selection)
-    pub const EMPTY_BOX: Self = Self {
-        origin_x: 0.0,
-        origin_y: 0.0,
-        origin_z: 0.0,
-        size_x: 0.0,
-        size_y: 0.0,
-        size_z: 0.0,
-    };
+    pub const EMPTY_BOX: Self =
+        Self { origin_x: 0.0, origin_y: 0.0, origin_z: 0.0, size_x: 0.0, size_y: 0.0, size_z: 0.0 };
 
     /// Create a new box component
-    pub fn new(
-        origin_x: f32,
-        origin_y: f32,
-        origin_z: f32,
-        size_x: f32,
-        size_y: f32,
-        size_z: f32,
-    ) -> Self {
-        Self {
-            origin_x,
-            origin_y,
-            origin_z,
-            size_x,
-            size_y,
-            size_z,
-        }
+    pub fn new(origin_x: f32, origin_y: f32, origin_z: f32, size_x: f32, size_y: f32, size_z: f32) -> Self {
+        Self { origin_x, origin_y, origin_z, size_x, size_y, size_z }
     }
 
     /// Gets a full box component

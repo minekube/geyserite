@@ -8,16 +8,15 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    ChangeDimensionPacket, ChunkRadiusUpdatedPacket, MobEffectPacket, PlayerActionPacket,
-    PlayerActionType, StopSoundPacket,
+    ChangeDimensionPacket, ChunkRadiusUpdatedPacket, MobEffectPacket, PlayerActionPacket, PlayerActionType,
+    StopSoundPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_api::CameraData;
 
 use crate::entity::Vec3f;
 use crate::level::bedrock_dimension::{
-    bedrock_nether_id, is_custom_bedrock_nether_id, DEFAULT_NETHER_ID, END_ID, NETHER_IDENTIFIER,
-    OVERWORLD_ID,
+    bedrock_nether_id, is_custom_bedrock_nether_id, DEFAULT_NETHER_ID, END_ID, NETHER_IDENTIFIER, OVERWORLD_ID,
 };
 use crate::level::effect_type::EffectType;
 use crate::level::JavaDimension;
@@ -109,10 +108,7 @@ fn finalize_dimension_switch(session: &GeyserSession) {
     // initial chunks are sent, prior to the client acknowledgement
     // Note: send this before chunks are sent. Fixed https://github.com/GeyserMC/Geyser/issues/3421
     let player = session.player_entity();
-    session.send_packet(&PlayerActionPacket::new(
-        player.geyser_id(),
-        PlayerActionType::DimensionChangeSuccess,
-    ));
+    session.send_packet(&PlayerActionPacket::new(player.geyser_id(), PlayerActionType::DimensionChangeSuccess));
 
     // The client wants sections sent to it before it can successfully respawn
     let position = player.base().position();
@@ -137,7 +133,11 @@ pub fn get_temporary_dimension(current_bedrock_dimension: i32, new_bedrock_dimen
     }
     // Check current Bedrock dimension and not just the Java dimension.
     // Fixes rare instances like https://github.com/GeyserMC/Geyser/issues/3161
-    if current_bedrock_dimension == OVERWORLD_ID { DEFAULT_NETHER_ID } else { OVERWORLD_ID }
+    if current_bedrock_dimension == OVERWORLD_ID {
+        DEFAULT_NETHER_ID
+    } else {
+        OVERWORLD_ID
+    }
 }
 
 #[cfg(test)]

@@ -45,7 +45,6 @@ pub static WATCHED: AtomicBool = AtomicBool::new(false);
 const SAMPLE: u64 = 97;
 static STACKS: Mutex<Vec<Backtrace>> = Mutex::new(Vec::new());
 
-
 /// Whether allocations are remembered until they are freed, one of every [`OWNER_SAMPLE`] bytes
 pub static OWNERS: AtomicBool = AtomicBool::new(false);
 const OWNER_SAMPLE: usize = 2048;
@@ -108,7 +107,6 @@ fn count(old_size: usize, new_size: usize) {
         remember_stack();
     }
 }
-
 
 /// Does nothing for what it allocates itself
 fn once(action: impl FnOnce()) {

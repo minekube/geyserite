@@ -6,7 +6,13 @@
 //! three times. The clients run in a second process, so that what they need isn't counted. `--owners` shows the
 //! call stacks of what stays, which takes time and memory itself, and ends before anyone leaves.
 
-#![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::exit,
+    clippy::print_stdout,
+    clippy::unwrap_used,
+    reason = "it is a benchmark"
+)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -114,8 +120,18 @@ fn print_owners(connections: usize) {
     let mut sites = HashMap::<String, (usize, usize)>::new();
     let mut crates = HashMap::<&str, usize>::new();
     const CRATES: [&str; 12] = [
-        "sctp_proto", "dimpl", "is::", "str0m_rust_crypto", "str0m_proto", "str0m", "small_queue", "bedrock_protocol_rs",
-        "hyper", "rustls", "tokio", "nethernet_memory",
+        "sctp_proto",
+        "dimpl",
+        "is::",
+        "str0m_rust_crypto",
+        "str0m_proto",
+        "str0m",
+        "small_queue",
+        "bedrock_protocol_rs",
+        "hyper",
+        "rustls",
+        "tokio",
+        "nethernet_memory",
     ];
     for (size, stack) in owners.into_values() {
         let mut found = Vec::new();
@@ -159,7 +175,8 @@ fn number(name: &str, default: usize) -> usize {
 
 fn main() {
     let port = number("--peer-of-port", 0);
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime");
     if port != 0 {
         return runtime.block_on(clients(SocketAddr::from(([127, 0, 0, 1], port as u16))));
     }
@@ -265,9 +282,14 @@ async fn server() {
     WATCHED.store(std::env::args().any(|arg| arg == "--owners"), Ordering::SeqCst);
     let before = (LIVE.load(Ordering::Relaxed), ALLOCATIONS.load(Ordering::Relaxed));
     let report = |when: &str| {
-        let (live, allocations) = (LIVE.load(Ordering::Relaxed) - before.0, ALLOCATIONS.load(Ordering::Relaxed) - before.1);
+        let (live, allocations) =
+            (LIVE.load(Ordering::Relaxed) - before.0, ALLOCATIONS.load(Ordering::Relaxed) - before.1);
         let count = players as f64;
-        println!("{when:<24}{:>9.1} KiB in {:>6.0} allocations per connection", live as f64 / 1024.0 / count, allocations as f64 / count);
+        println!(
+            "{when:<24}{:>9.1} KiB in {:>6.0} allocations per connection",
+            live as f64 / 1024.0 / count,
+            allocations as f64 / count
+        );
     };
     SLOWEST.store(0, Ordering::Relaxed);
     WORLDS.store(0, Ordering::Relaxed);

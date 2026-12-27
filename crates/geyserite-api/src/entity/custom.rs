@@ -54,22 +54,16 @@ impl CustomEntityDefinition {
 
     /// Parses through the installed provider, preserving canonical identity.
     pub fn parse(identifier: &str) -> Result<Arc<Self>, CustomEntityDefinitionError> {
-        let identifier = Identifier::parse(identifier)
-            .map_err(CustomEntityDefinitionError::InvalidIdentifier)?;
+        let identifier = Identifier::parse(identifier).map_err(CustomEntityDefinitionError::InvalidIdentifier)?;
         Self::of(identifier)
     }
 
     /// Adds a property during the entity-property lifecycle event. Definitions
     /// are registered first, then their properties are declared, exactly as in
     /// Java's startup sequence.
-    pub fn add_property(
-        &self,
-        property: EntityPropertyDescriptor,
-    ) -> Result<(), CustomEntityDefinitionError> {
+    pub fn add_property(&self, property: EntityPropertyDescriptor) -> Result<(), CustomEntityDefinitionError> {
         if self.properties_frozen.load(Ordering::Acquire) {
-            return Err(CustomEntityDefinitionError::PropertiesFrozen(
-                self.identifier.clone(),
-            ));
+            return Err(CustomEntityDefinitionError::PropertiesFrozen(self.identifier.clone()));
         }
         let mut properties = self.properties.write();
         *properties = properties.iter().cloned().chain([property]).collect();
@@ -116,19 +110,14 @@ pub enum CustomEntityDefinitionError {
 impl std::fmt::Display for CustomEntityDefinitionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::VanillaNamespace(identifier) => write!(
-                formatter,
-                "custom entity identifiers cannot use the minecraft namespace: {identifier}"
-            ),
+            Self::VanillaNamespace(identifier) => {
+                write!(formatter, "custom entity identifiers cannot use the minecraft namespace: {identifier}")
+            }
             Self::InvalidIdentifier(error) => error.fmt(formatter),
-            Self::ProviderUnavailable => write!(
-                formatter,
-                "entity definitions are unavailable before Geyser startup"
-            ),
-            Self::PropertiesFrozen(identifier) => write!(
-                formatter,
-                "entity properties are frozen for definition: {identifier}"
-            ),
+            Self::ProviderUnavailable => write!(formatter, "entity definitions are unavailable before Geyser startup"),
+            Self::PropertiesFrozen(identifier) => {
+                write!(formatter, "entity properties are frozen for definition: {identifier}")
+            }
         }
     }
 }
@@ -141,21 +130,15 @@ mod tests {
 
     #[test]
     fn custom_definition_rejects_minecraft_namespace() {
-        let error = CustomEntityDefinition::new_unregistered(
-            Identifier::parse("minecraft:not_custom").unwrap(),
-        )
-        .unwrap_err();
-        assert!(matches!(
-            error,
-            CustomEntityDefinitionError::VanillaNamespace(_)
-        ));
+        let error =
+            CustomEntityDefinition::new_unregistered(Identifier::parse("minecraft:not_custom").unwrap()).unwrap_err();
+        assert!(matches!(error, CustomEntityDefinitionError::VanillaNamespace(_)));
     }
 
     #[test]
     fn custom_definition_is_unregistered_until_registry_accepts_it() {
         let definition =
-            CustomEntityDefinition::new_unregistered(Identifier::parse("example:beetle").unwrap())
-                .unwrap();
+            CustomEntityDefinition::new_unregistered(Identifier::parse("example:beetle").unwrap()).unwrap();
         assert!(!definition.registered());
         definition.mark_registered();
         assert!(definition.registered());

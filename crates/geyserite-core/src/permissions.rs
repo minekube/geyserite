@@ -54,14 +54,8 @@ mod tests {
 
     #[test]
     fn test_get_default() {
-        assert_eq!(
-            Permissions::get_default(Permissions::CHECK_UPDATE),
-            Some(TriState::NotSet)
-        );
-        assert_eq!(
-            Permissions::get_default(Permissions::SERVER_SETTINGS),
-            Some(TriState::NotSet)
-        );
+        assert_eq!(Permissions::get_default(Permissions::CHECK_UPDATE), Some(TriState::NotSet));
+        assert_eq!(Permissions::get_default(Permissions::SERVER_SETTINGS), Some(TriState::NotSet));
         assert_eq!(Permissions::get_default("unknown.permission"), None);
     }
 

@@ -10,12 +10,7 @@ use geyserite_protocol_java::packets::serverbound::ServerboundSelectKnownPacksPa
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-const KNOWN_PACK_IDS: &[&str] = &[
-    "core",
-    "trade_rebalance",
-    "redstone_experiments",
-    "minecart_improvements",
-];
+const KNOWN_PACK_IDS: &[&str] = &["core", "trade_rebalance", "redstone_experiments", "minecart_improvements"];
 
 /// Tells the server which of its data packs are built in, so it doesn't send what is in them
 pub struct JavaSelectKnownPacksTranslator;
@@ -29,9 +24,7 @@ impl PacketTranslator<ClientboundSelectKnownPacksPacket> for JavaSelectKnownPack
 
 fn built_in(mut packs: Vec<KnownPackEntry>) -> Vec<KnownPackEntry> {
     packs.retain(|pack| {
-        pack.namespace == "minecraft"
-            && pack.version == MINECRAFT_VERSION
-            && KNOWN_PACK_IDS.contains(&pack.id.as_str())
+        pack.namespace == "minecraft" && pack.version == MINECRAFT_VERSION && KNOWN_PACK_IDS.contains(&pack.id.as_str())
     });
     packs
 }

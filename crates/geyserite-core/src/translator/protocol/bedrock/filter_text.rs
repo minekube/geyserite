@@ -77,11 +77,7 @@ mod tests {
 
     #[test]
     fn test_filter_text() {
-        let packet = ServerboundFilterTextPacket {
-            text: "Hello world".to_string(),
-            from_server: false,
-        };
+        let packet = ServerboundFilterTextPacket { text: "Hello world".to_string(), from_server: false };
         assert!(!packet.from_server);
     }
-
 }

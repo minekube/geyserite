@@ -3,9 +3,9 @@
 //! Ported from: org/geysermc/geyser/util/EntityUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/EntityUtils.java
 
+use bedrock_protocol_rs::packet::GameType;
 use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::GameMode;
-use bedrock_protocol_rs::packet::GameType;
 use uuid::Uuid;
 
 use crate::entity::JavaEntityType;
@@ -58,10 +58,7 @@ pub struct EntityUtils;
 impl EntityUtils {
     /// Returns a new String array of all known effect identifiers
     pub fn get_all_effect_identifiers() -> Vec<String> {
-        Effect::VALUES
-            .iter()
-            .map(|effect| format!("minecraft:{}", effect.name().to_lowercase()))
-            .collect()
+        Effect::VALUES.iter().map(|effect| format!("minecraft:{}", effect.name().to_lowercase())).collect()
     }
 
     /// Convert Java GameMode to Bedrock GameType
@@ -145,13 +142,7 @@ mod tests {
         // No locale file is loaded in unit tests, so MinecraftLocale::get_locale_string
         // falls back to returning the lookup key itself - this mirrors Java's
         // EnvironmentUtils.IS_UNIT_TESTING fallback of "entity.<namespace>.<name>".
-        assert_eq!(
-            translated_entity_name(JavaEntityType::EnderDragon, "en_US"),
-            "entity.minecraft.ender_dragon"
-        );
-        assert_eq!(
-            translated_entity_name(JavaEntityType::Bat, "en_US"),
-            "entity.minecraft.bat"
-        );
+        assert_eq!(translated_entity_name(JavaEntityType::EnderDragon, "en_US"), "entity.minecraft.ender_dragon");
+        assert_eq!(translated_entity_name(JavaEntityType::Bat, "en_US"), "entity.minecraft.bat");
     }
 }

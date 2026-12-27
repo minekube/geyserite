@@ -300,10 +300,7 @@ pub fn get_loom_button_index(bedrock_pattern_id: &str) -> Option<i32> {
     let pattern = BannerPattern::from_bedrock_identifier(bedrock_pattern_id)?;
 
     // Find the index in the NO_ITEM_REQUIRED_PATTERNS list
-    NO_ITEM_REQUIRED_PATTERNS
-        .iter()
-        .position(|&p| p == pattern)
-        .map(|idx| idx as i32)
+    NO_ITEM_REQUIRED_PATTERNS.iter().position(|&p| p == pattern).map(|idx| idx as i32)
 }
 
 // =============================================================================
@@ -414,10 +411,7 @@ impl DyeColor {
     pub fn get_or_default(id: Option<i32>, default_value: DyeColor) -> DyeColor {
         match id {
             None => default_value,
-            Some(id) => u8::try_from(id)
-                .ok()
-                .and_then(Self::from_id)
-                .unwrap_or(default_value),
+            Some(id) => u8::try_from(id).ok().and_then(Self::from_id).unwrap_or(default_value),
         }
     }
 
@@ -489,11 +483,8 @@ pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
 
         // Check pattern - strip "minecraft:" prefix if present
         let pattern_key = pattern_id.strip_prefix("minecraft:").unwrap_or(pattern_id);
-        let full_pattern_id = if pattern_key.contains(':') {
-            pattern_id.to_string()
-        } else {
-            format!("minecraft:{pattern_key}")
-        };
+        let full_pattern_id =
+            if pattern_key.contains(':') { pattern_id.to_string() } else { format!("minecraft:{pattern_key}") };
 
         if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
             if pattern != expected_pattern {
@@ -535,12 +526,26 @@ pub fn is_ominous_banner_nbt(patterns: &[nbtx::Value]) -> bool {
 
     for (i, pattern_nbt) in patterns.iter().enumerate() {
         if let nbtx::Value::Compound(compound) = pattern_nbt {
-            let pattern_id = compound.get("pattern").and_then(|v| {
-                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
-            });
-            let color_id = compound.get("color").and_then(|v| {
-                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
-            });
+            let pattern_id =
+                compound.get("pattern").and_then(
+                    |v| {
+                        if let nbtx::Value::String(s) = v {
+                            Some(s.as_str())
+                        } else {
+                            None
+                        }
+                    },
+                );
+            let color_id =
+                compound.get("color").and_then(
+                    |v| {
+                        if let nbtx::Value::String(s) = v {
+                            Some(s.as_str())
+                        } else {
+                            None
+                        }
+                    },
+                );
 
             if let (Some(pattern), Some(color)) = (pattern_id, color_id) {
                 let (expected_pattern, expected_color) = OMINOUS_BANNER_PATTERN[i];
@@ -556,11 +561,8 @@ pub fn is_ominous_banner_nbt(patterns: &[nbtx::Value]) -> bool {
 
                 // Check pattern
                 let pattern_key = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
-                let full_pattern_id = if pattern_key.contains(':') {
-                    pattern.to_string()
-                } else {
-                    format!("minecraft:{pattern_key}")
-                };
+                let full_pattern_id =
+                    if pattern_key.contains(':') { pattern.to_string() } else { format!("minecraft:{pattern_key}") };
 
                 if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
                     if bp != expected_pattern {
@@ -586,26 +588,14 @@ mod tests {
 
     #[test]
     fn test_java_to_bedrock_mapping() {
-        assert_eq!(
-            BannerPattern::from_java_identifier("minecraft:base"),
-            Some(BannerPattern::Base)
-        );
-        assert_eq!(
-            BannerPattern::Base.bedrock_identifier(),
-            "b"
-        );
+        assert_eq!(BannerPattern::from_java_identifier("minecraft:base"), Some(BannerPattern::Base));
+        assert_eq!(BannerPattern::Base.bedrock_identifier(), "b");
     }
 
     #[test]
     fn test_bedrock_to_java_mapping() {
-        assert_eq!(
-            BannerPattern::from_bedrock_identifier("cre"),
-            Some(BannerPattern::Creeper)
-        );
-        assert_eq!(
-            BannerPattern::Creeper.java_identifier(),
-            "minecraft:creeper"
-        );
+        assert_eq!(BannerPattern::from_bedrock_identifier("cre"), Some(BannerPattern::Creeper));
+        assert_eq!(BannerPattern::Creeper.java_identifier(), "minecraft:creeper");
     }
 
     #[test]
@@ -622,14 +612,9 @@ mod tests {
 
     #[test]
     fn test_all_patterns_have_unique_identifiers() {
-        let java_ids: std::collections::HashSet<_> = ALL_PATTERNS
-            .iter()
-            .map(BannerPattern::java_identifier)
-            .collect();
-        let bedrock_ids: std::collections::HashSet<_> = ALL_PATTERNS
-            .iter()
-            .map(BannerPattern::bedrock_identifier)
-            .collect();
+        let java_ids: std::collections::HashSet<_> = ALL_PATTERNS.iter().map(BannerPattern::java_identifier).collect();
+        let bedrock_ids: std::collections::HashSet<_> =
+            ALL_PATTERNS.iter().map(BannerPattern::bedrock_identifier).collect();
 
         assert_eq!(java_ids.len(), ALL_PATTERNS.len());
         assert_eq!(bedrock_ids.len(), ALL_PATTERNS.len());
@@ -644,36 +629,18 @@ mod tests {
 
     #[test]
     fn test_dye_color_from_java_identifier() {
-        assert_eq!(
-            DyeColor::from_java_identifier("light_blue"),
-            Some(DyeColor::LightBlue)
-        );
-        assert_eq!(
-            DyeColor::from_java_identifier("cyan"),
-            Some(DyeColor::Cyan)
-        );
+        assert_eq!(DyeColor::from_java_identifier("light_blue"), Some(DyeColor::LightBlue));
+        assert_eq!(DyeColor::from_java_identifier("cyan"), Some(DyeColor::Cyan));
         assert_eq!(DyeColor::from_java_identifier("invalid"), None);
     }
 
     #[test]
     fn test_dye_color_get_or_default() {
-        assert_eq!(
-            DyeColor::get_or_default(Some(0), DyeColor::Black),
-            DyeColor::White
-        );
-        assert_eq!(
-            DyeColor::get_or_default(Some(15), DyeColor::Black),
-            DyeColor::Black
-        );
+        assert_eq!(DyeColor::get_or_default(Some(0), DyeColor::Black), DyeColor::White);
+        assert_eq!(DyeColor::get_or_default(Some(15), DyeColor::Black), DyeColor::Black);
         // Out of range falls back to the default, matching Java's getById returning null.
-        assert_eq!(
-            DyeColor::get_or_default(Some(16), DyeColor::Red),
-            DyeColor::Red
-        );
-        assert_eq!(
-            DyeColor::get_or_default(Some(-1), DyeColor::Red),
-            DyeColor::Red
-        );
+        assert_eq!(DyeColor::get_or_default(Some(16), DyeColor::Red), DyeColor::Red);
+        assert_eq!(DyeColor::get_or_default(Some(-1), DyeColor::Red), DyeColor::Red);
         // None (Java's null Integer) falls back to the default.
         assert_eq!(DyeColor::get_or_default(None, DyeColor::Cyan), DyeColor::Cyan);
     }
@@ -718,9 +685,7 @@ mod tests {
         assert!(!is_ominous_banner(&wrong_color));
 
         // Wrong length should fail
-        let wrong_length: Vec<(&str, &str)> = vec![
-            ("minecraft:rhombus", "cyan"),
-        ];
+        let wrong_length: Vec<(&str, &str)> = vec![("minecraft:rhombus", "cyan")];
         assert!(!is_ominous_banner(&wrong_length));
     }
 }

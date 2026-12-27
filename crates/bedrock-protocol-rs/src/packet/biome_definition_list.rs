@@ -70,29 +70,17 @@ impl BiomeDefinitionListPacket {
 
     /// Create with NBT definitions (pre-v800)
     pub fn with_definitions(definitions: Vec<u8>) -> Self {
-        Self {
-            definitions,
-            biomes_data: Vec::new(),
-            biomes: None,
-        }
+        Self { definitions, biomes_data: Vec::new(), biomes: None }
     }
 
     /// Create with binary biome data (v800+)
     pub fn with_biomes_data(biomes_data: Vec<u8>) -> Self {
-        Self {
-            definitions: Vec::new(),
-            biomes_data,
-            biomes: None,
-        }
+        Self { definitions: Vec::new(), biomes_data, biomes: None }
     }
 
     /// Create a packet from structured v844+ biome definitions.
     pub fn with_biomes(biomes: BiomeDefinitions) -> Self {
-        Self {
-            definitions: Vec::new(),
-            biomes_data: Vec::new(),
-            biomes: Some(biomes),
-        }
+        Self { definitions: Vec::new(), biomes_data: Vec::new(), biomes: Some(biomes) }
     }
 }
 
@@ -152,20 +140,12 @@ impl VersionedPacket for BiomeDefinitionListPacket {
             };
             buf.advance(buf.remaining());
 
-            Ok(Self {
-                definitions: Vec::new(),
-                biomes_data,
-                biomes,
-            })
+            Ok(Self { definitions: Vec::new(), biomes_data, biomes })
         } else {
             // Pre-v800: NBT format
             let definitions = read_nbt_compound(buf)?;
 
-            Ok(Self {
-                definitions,
-                biomes_data: Vec::new(),
-                biomes: None,
-            })
+            Ok(Self { definitions, biomes_data: Vec::new(), biomes: None })
         }
     }
 }
@@ -210,9 +190,7 @@ impl BiomeString {
     fn wire_index(&self) -> Result<u16, ProtocolError> {
         match self {
             Self::Index(index) => Ok(*index),
-            Self::Value(_) => Err(ProtocolError::SerializeError(
-                "biome string was not interned".to_owned(),
-            )),
+            Self::Value(_) => Err(ProtocolError::SerializeError("biome string was not interned".to_owned())),
         }
     }
 }
@@ -487,10 +465,7 @@ fn normalize_biome_strings(biomes: &mut BiomeDefinitions) -> Result<(), Protocol
     Ok(())
 }
 
-fn intern_weighted_biomes(
-    values: &mut [BiomeWeightedData],
-    strings: &mut Vec<String>,
-) -> Result<(), ProtocolError> {
+fn intern_weighted_biomes(values: &mut [BiomeWeightedData], strings: &mut Vec<String>) -> Result<(), ProtocolError> {
     for value in values {
         intern_biome_string(&mut value.biome, strings)?;
     }
@@ -508,10 +483,7 @@ fn intern_conditionals(
     Ok(())
 }
 
-fn intern_biome_string(
-    value: &mut BiomeString,
-    strings: &mut Vec<String>,
-) -> Result<(), ProtocolError> {
+fn intern_biome_string(value: &mut BiomeString, strings: &mut Vec<String>) -> Result<(), ProtocolError> {
     let BiomeString::Value(text) = value else {
         let index = value.wire_index()? as usize;
         if index >= strings.len() {
@@ -528,9 +500,8 @@ fn intern_biome_string(
         strings.push(text.clone());
         strings.len() - 1
     };
-    let index = u16::try_from(index).map_err(|_| {
-        ProtocolError::SerializeError("biome string table exceeds u16 indices".to_owned())
-    })?;
+    let index = u16::try_from(index)
+        .map_err(|_| ProtocolError::SerializeError("biome string table exceeds u16 indices".to_owned()))?;
     *value = BiomeString::Index(index);
     Ok(())
 }
@@ -582,10 +553,7 @@ fn resolve_biome_strings(biomes: &mut BiomeDefinitions) -> Result<(), ProtocolEr
     Ok(())
 }
 
-fn resolve_weighted_biomes(
-    values: &mut [BiomeWeightedData],
-    strings: &[String],
-) -> Result<(), ProtocolError> {
+fn resolve_weighted_biomes(values: &mut [BiomeWeightedData], strings: &[String]) -> Result<(), ProtocolError> {
     for value in values {
         resolve_biome_string(&mut value.biome, strings)?;
     }
@@ -608,20 +576,13 @@ fn resolve_biome_string(value: &mut BiomeString, strings: &[String]) -> Result<(
         return Ok(());
     };
     let text = strings.get(*index as usize).ok_or_else(|| {
-        ProtocolError::DeserializeError(format!(
-            "biome string index {index} exceeds table length {}",
-            strings.len()
-        ))
+        ProtocolError::DeserializeError(format!("biome string index {index} exceeds table length {}", strings.len()))
     })?;
     *value = BiomeString::Value(text.clone());
     Ok(())
 }
 
-fn write_biomes_v844(
-    buf: &mut BytesMut,
-    biomes: &BiomeDefinitions,
-    version: i32,
-) -> Result<(), ProtocolError> {
+fn write_biomes_v844(buf: &mut BytesMut, biomes: &BiomeDefinitions, version: i32) -> Result<(), ProtocolError> {
     let mut biomes = biomes.clone();
     normalize_biome_strings(&mut biomes)?;
     write_array(buf, &biomes.definitions, |buf, indexed| {
@@ -653,9 +614,7 @@ fn write_definition_v844(
             Ok(())
         })
     })?;
-    write_optional(buf, definition.chunk_gen_data.as_ref(), |buf, data| {
-        write_chunk_gen_data(buf, data, version)
-    })
+    write_optional(buf, definition.chunk_gen_data.as_ref(), |buf, data| write_chunk_gen_data(buf, data, version))
 }
 
 fn write_chunk_gen_data(
@@ -668,33 +627,15 @@ fn write_chunk_gen_data(
         write_array(buf, features, write_consolidated_feature)
     })?;
     write_optional(buf, data.mountain_params.as_ref(), write_mountain_params)?;
-    write_optional(
-        buf,
-        data.surface_material_adjustment.as_ref(),
-        write_surface_material_adjustment,
-    )?;
+    write_optional(buf, data.surface_material_adjustment.as_ref(), write_surface_material_adjustment)?;
 
     if version >= 975 {
-        write_optional(
-            buf,
-            data.overworld_gen_rules.as_ref(),
-            write_overworld_rules,
-        )?;
-        write_optional(
-            buf,
-            data.multinoise_gen_rules.as_ref(),
-            write_multinoise_rules,
-        )?;
-        write_optional(
-            buf,
-            data.legacy_world_gen_rules.as_ref(),
-            write_legacy_rules,
-        )?;
-        write_optional(
-            buf,
-            data.biome_replacements.as_ref(),
-            |buf, replacements| write_array(buf, replacements, write_biome_replacement),
-        )?;
+        write_optional(buf, data.overworld_gen_rules.as_ref(), write_overworld_rules)?;
+        write_optional(buf, data.multinoise_gen_rules.as_ref(), write_multinoise_rules)?;
+        write_optional(buf, data.legacy_world_gen_rules.as_ref(), write_legacy_rules)?;
+        write_optional(buf, data.biome_replacements.as_ref(), |buf, replacements| {
+            write_array(buf, replacements, write_biome_replacement)
+        })?;
         write_optional(buf, data.village_type.as_ref(), |buf, village_type| {
             validate_ordinal(*village_type as i32, 4, "village type")?;
             buf.put_u8(*village_type);
@@ -703,13 +644,15 @@ fn write_chunk_gen_data(
 
         // Cloudburst v975 writes both builder bodies directly (without an
         // outer presence byte), despite its reader using readOptional.
-        let surface = data.surface_builder_data.as_ref().ok_or_else(|| {
-            ProtocolError::SerializeError("v975 surface builder data is required".to_owned())
-        })?;
+        let surface = data
+            .surface_builder_data
+            .as_ref()
+            .ok_or_else(|| ProtocolError::SerializeError("v975 surface builder data is required".to_owned()))?;
         write_surface_builder(buf, surface, version)?;
-        let subsurface = data.subsurface_builder_data.as_ref().ok_or_else(|| {
-            ProtocolError::SerializeError("v975 subsurface builder data is required".to_owned())
-        })?;
+        let subsurface = data
+            .subsurface_builder_data
+            .as_ref()
+            .ok_or_else(|| ProtocolError::SerializeError("v975 subsurface builder data is required".to_owned()))?;
         write_surface_builder(buf, subsurface, version)
     } else {
         write_optional(buf, data.surface_material.as_ref(), write_surface_material)?;
@@ -719,27 +662,13 @@ fn write_chunk_gen_data(
         buf.put_u8(u8::from(data.has_the_end_surface));
         write_optional(buf, data.mesa_surface.as_ref(), write_mesa_surface)?;
         write_optional(buf, data.capped_surface.as_ref(), write_capped_surface)?;
-        write_optional(
-            buf,
-            data.overworld_gen_rules.as_ref(),
-            write_overworld_rules,
-        )?;
-        write_optional(
-            buf,
-            data.multinoise_gen_rules.as_ref(),
-            write_multinoise_rules,
-        )?;
-        write_optional(
-            buf,
-            data.legacy_world_gen_rules.as_ref(),
-            write_legacy_rules,
-        )?;
+        write_optional(buf, data.overworld_gen_rules.as_ref(), write_overworld_rules)?;
+        write_optional(buf, data.multinoise_gen_rules.as_ref(), write_multinoise_rules)?;
+        write_optional(buf, data.legacy_world_gen_rules.as_ref(), write_legacy_rules)?;
         if version >= 859 {
-            write_optional(
-                buf,
-                data.biome_replacements.as_ref(),
-                |buf, replacements| write_array(buf, replacements, write_biome_replacement),
-            )?;
+            write_optional(buf, data.biome_replacements.as_ref(), |buf, replacements| {
+                write_array(buf, replacements, write_biome_replacement)
+            })?;
         }
         if version >= 924 {
             write_optional(buf, data.village_type.as_ref(), |buf, village_type| {
@@ -760,10 +689,7 @@ fn write_climate(buf: &mut BytesMut, data: &BiomeClimateData) -> Result<(), Prot
     Ok(())
 }
 
-fn write_consolidated_feature(
-    buf: &mut BytesMut,
-    data: &BiomeConsolidatedFeatureData,
-) -> Result<(), ProtocolError> {
+fn write_consolidated_feature(buf: &mut BytesMut, data: &BiomeConsolidatedFeatureData) -> Result<(), ProtocolError> {
     write_scatter(buf, &data.scatter)?;
     buf.put_u16_le(data.feature.wire_index()?);
     buf.put_u16_le(data.identifier.wire_index()?);
@@ -797,10 +723,7 @@ fn write_coordinate(buf: &mut BytesMut, data: &BiomeCoordinateData) -> Result<()
     Ok(())
 }
 
-fn write_mountain_params(
-    buf: &mut BytesMut,
-    data: &BiomeMountainParamsData,
-) -> Result<(), ProtocolError> {
+fn write_mountain_params(buf: &mut BytesMut, data: &BiomeMountainParamsData) -> Result<(), ProtocolError> {
     write_block(buf, data.steep_block);
     buf.put_u8(u8::from(data.north_slopes));
     buf.put_u8(u8::from(data.south_slopes));
@@ -828,10 +751,7 @@ fn write_biome_element(buf: &mut BytesMut, data: &BiomeElementData) -> Result<()
     write_surface_material(buf, &data.adjusted_materials)
 }
 
-fn write_surface_material(
-    buf: &mut BytesMut,
-    data: &BiomeSurfaceMaterialData,
-) -> Result<(), ProtocolError> {
+fn write_surface_material(buf: &mut BytesMut, data: &BiomeSurfaceMaterialData) -> Result<(), ProtocolError> {
     write_block(buf, data.top_block);
     write_block(buf, data.mid_block);
     write_block(buf, data.sea_floor_block);
@@ -841,10 +761,7 @@ fn write_surface_material(
     Ok(())
 }
 
-fn write_mesa_surface(
-    buf: &mut BytesMut,
-    data: &BiomeMesaSurfaceData,
-) -> Result<(), ProtocolError> {
+fn write_mesa_surface(buf: &mut BytesMut, data: &BiomeMesaSurfaceData) -> Result<(), ProtocolError> {
     write_block(buf, data.clay_material);
     write_block(buf, data.hard_clay_material);
     buf.put_u8(u8::from(data.bryce_pillars));
@@ -852,10 +769,7 @@ fn write_mesa_surface(
     Ok(())
 }
 
-fn write_capped_surface(
-    buf: &mut BytesMut,
-    data: &BiomeCappedSurfaceData,
-) -> Result<(), ProtocolError> {
+fn write_capped_surface(buf: &mut BytesMut, data: &BiomeCappedSurfaceData) -> Result<(), ProtocolError> {
     write_array(buf, &data.floor_blocks, |buf, block| {
         write_block(buf, *block);
         Ok(())
@@ -878,24 +792,13 @@ fn write_capped_surface(
     })
 }
 
-fn write_overworld_rules(
-    buf: &mut BytesMut,
-    data: &BiomeOverworldGenRulesData,
-) -> Result<(), ProtocolError> {
+fn write_overworld_rules(buf: &mut BytesMut, data: &BiomeOverworldGenRulesData) -> Result<(), ProtocolError> {
     write_array(buf, &data.hills_transformations, write_weighted_biome)?;
     write_array(buf, &data.mutate_transformations, write_weighted_biome)?;
     write_array(buf, &data.river_transformations, write_weighted_biome)?;
     write_array(buf, &data.shore_transformations, write_weighted_biome)?;
-    write_array(
-        buf,
-        &data.pre_hills_edge_transformations,
-        write_conditional_transformation,
-    )?;
-    write_array(
-        buf,
-        &data.post_shore_transformations,
-        write_conditional_transformation,
-    )?;
+    write_array(buf, &data.pre_hills_edge_transformations, write_conditional_transformation)?;
+    write_array(buf, &data.post_shore_transformations, write_conditional_transformation)?;
     write_array(buf, &data.climate_transformations, |buf, weighted| {
         validate_ordinal(weighted.temperature, 4, "biome temperature category")?;
         buf.write_var_int(weighted.temperature);
@@ -920,10 +823,7 @@ fn write_conditional_transformation(
     Ok(())
 }
 
-fn write_multinoise_rules(
-    buf: &mut BytesMut,
-    data: &BiomeMultinoiseGenRulesData,
-) -> Result<(), ProtocolError> {
+fn write_multinoise_rules(buf: &mut BytesMut, data: &BiomeMultinoiseGenRulesData) -> Result<(), ProtocolError> {
     buf.put_f32_le(data.temperature);
     buf.put_f32_le(data.humidity);
     buf.put_f32_le(data.altitude);
@@ -932,21 +832,11 @@ fn write_multinoise_rules(
     Ok(())
 }
 
-fn write_legacy_rules(
-    buf: &mut BytesMut,
-    data: &BiomeLegacyWorldGenRulesData,
-) -> Result<(), ProtocolError> {
-    write_array(
-        buf,
-        &data.legacy_pre_hills,
-        write_conditional_transformation,
-    )
+fn write_legacy_rules(buf: &mut BytesMut, data: &BiomeLegacyWorldGenRulesData) -> Result<(), ProtocolError> {
+    write_array(buf, &data.legacy_pre_hills, write_conditional_transformation)
 }
 
-fn write_biome_replacement(
-    buf: &mut BytesMut,
-    data: &BiomeReplacementData,
-) -> Result<(), ProtocolError> {
+fn write_biome_replacement(buf: &mut BytesMut, data: &BiomeReplacementData) -> Result<(), ProtocolError> {
     buf.put_u16_le(data.biome);
     buf.put_u16_le(data.dimension);
     write_array(buf, &data.target_biomes, |buf, biome| {
@@ -971,11 +861,9 @@ fn write_surface_builder(
     buf.put_u8(u8::from(data.has_the_end_surface));
     write_optional(buf, data.mesa_surface.as_ref(), write_mesa_surface)?;
     write_optional(buf, data.capped_surface.as_ref(), write_capped_surface)?;
-    write_optional(
-        buf,
-        data.noise_gradient_surface.as_ref(),
-        |buf, gradient| write_noise_gradient(buf, gradient, version),
-    )
+    write_optional(buf, data.noise_gradient_surface.as_ref(), |buf, gradient| {
+        write_noise_gradient(buf, gradient, version)
+    })
 }
 
 fn write_noise_gradient(
@@ -990,9 +878,7 @@ fn write_noise_gradient(
     write_array(buf, &data.gradient_blocks, |buf, block| {
         if version >= 1001 {
             let noise = block.noise.as_deref().ok_or_else(|| {
-                ProtocolError::SerializeError(
-                    "v1001 noise block specifier requires a noise name".to_owned(),
-                )
+                ProtocolError::SerializeError("v1001 noise block specifier requires a noise name".to_owned())
             })?;
             buf.write_string(noise);
             buf.put_f32_le(block.threshold);
@@ -1026,9 +912,7 @@ fn validate_ordinal(value: i32, maximum: i32, field: &str) -> Result<(), Protoco
     if (0..=maximum).contains(&value) {
         Ok(())
     } else {
-        Err(ProtocolError::SerializeError(format!(
-            "invalid {field} ordinal {value}"
-        )))
+        Err(ProtocolError::SerializeError(format!("invalid {field} ordinal {value}")))
     }
 }
 
@@ -1064,18 +948,12 @@ fn read_biomes_v844(buf: &mut Bytes, version: i32) -> Result<BiomeDefinitions, P
         })
     })?;
     let strings = read_array(buf, VarIntRead::read_string)?;
-    let mut biomes = BiomeDefinitions {
-        definitions,
-        strings,
-    };
+    let mut biomes = BiomeDefinitions { definitions, strings };
     resolve_biome_strings(&mut biomes)?;
     Ok(biomes)
 }
 
-fn read_definition_v844(
-    buf: &mut Bytes,
-    version: i32,
-) -> Result<BiomeDefinitionData, ProtocolError> {
+fn read_definition_v844(buf: &mut Bytes, version: i32) -> Result<BiomeDefinitionData, ProtocolError> {
     let raw_id = read_u16(buf)?;
     Ok(BiomeDefinitionData {
         id: (raw_id != u16::MAX).then_some(raw_id),
@@ -1086,20 +964,14 @@ fn read_definition_v844(
         scale: read_f32(buf)?,
         map_water_color: read_u32(buf)?,
         rain: read_bool(buf)?,
-        tags: read_optional(buf, |buf| {
-            read_array(buf, |buf| Ok(BiomeString::Index(read_u16(buf)?)))
-        })?,
+        tags: read_optional(buf, |buf| read_array(buf, |buf| Ok(BiomeString::Index(read_u16(buf)?))))?,
         chunk_gen_data: read_optional(buf, |buf| read_chunk_gen_data(buf, version))?,
     })
 }
 
-fn read_chunk_gen_data(
-    buf: &mut Bytes,
-    version: i32,
-) -> Result<BiomeDefinitionChunkGenData, ProtocolError> {
+fn read_chunk_gen_data(buf: &mut Bytes, version: i32) -> Result<BiomeDefinitionChunkGenData, ProtocolError> {
     let climate = read_optional(buf, read_climate)?;
-    let consolidated_features =
-        read_optional(buf, |buf| read_array(buf, read_consolidated_feature))?;
+    let consolidated_features = read_optional(buf, |buf| read_array(buf, read_consolidated_feature))?;
     let mountain_params = read_optional(buf, read_mountain_params)?;
     let surface_material_adjustment = read_optional(buf, read_surface_material_adjustment)?;
 
@@ -1138,16 +1010,9 @@ fn read_chunk_gen_data(
         let overworld_gen_rules = read_optional(buf, read_overworld_rules)?;
         let multinoise_gen_rules = read_optional(buf, read_multinoise_rules)?;
         let legacy_world_gen_rules = read_optional(buf, read_legacy_rules)?;
-        let biome_replacements = if version >= 859 {
-            read_optional(buf, |buf| read_array(buf, read_biome_replacement))?
-        } else {
-            None
-        };
-        let village_type = if version >= 924 {
-            read_optional(buf, |buf| read_valid_u8_ordinal(buf, 4))?
-        } else {
-            None
-        };
+        let biome_replacements =
+            if version >= 859 { read_optional(buf, |buf| read_array(buf, read_biome_replacement))? } else { None };
+        let village_type = if version >= 924 { read_optional(buf, |buf| read_valid_u8_ordinal(buf, 4))? } else { None };
         Ok(BiomeDefinitionChunkGenData {
             climate,
             consolidated_features,
@@ -1179,9 +1044,7 @@ fn read_climate(buf: &mut Bytes) -> Result<BiomeClimateData, ProtocolError> {
     })
 }
 
-fn read_consolidated_feature(
-    buf: &mut Bytes,
-) -> Result<BiomeConsolidatedFeatureData, ProtocolError> {
+fn read_consolidated_feature(buf: &mut Bytes) -> Result<BiomeConsolidatedFeatureData, ProtocolError> {
     Ok(BiomeConsolidatedFeatureData {
         scatter: read_scatter(buf)?,
         feature: BiomeString::Index(read_u16(buf)?),
@@ -1227,12 +1090,8 @@ fn read_mountain_params(buf: &mut Bytes) -> Result<BiomeMountainParamsData, Prot
     })
 }
 
-fn read_surface_material_adjustment(
-    buf: &mut Bytes,
-) -> Result<BiomeSurfaceMaterialAdjustmentData, ProtocolError> {
-    Ok(BiomeSurfaceMaterialAdjustmentData {
-        biome_elements: read_array(buf, read_biome_element)?,
-    })
+fn read_surface_material_adjustment(buf: &mut Bytes) -> Result<BiomeSurfaceMaterialAdjustmentData, ProtocolError> {
+    Ok(BiomeSurfaceMaterialAdjustmentData { biome_elements: read_array(buf, read_biome_element)? })
 }
 
 fn read_biome_element(buf: &mut Bytes) -> Result<BiomeElementData, ProtocolError> {
@@ -1273,21 +1132,16 @@ fn read_capped_surface(buf: &mut Bytes) -> Result<BiomeCappedSurfaceData, Protoc
         floor_blocks: read_array(buf, read_block)?,
         ceiling_blocks: read_array(buf, read_block)?,
         sea_block: read_optional(buf, |buf| {
-            read_block(buf)?.ok_or_else(|| {
-                ProtocolError::DeserializeError("present capped sea block was null".to_owned())
-            })
+            read_block(buf)?
+                .ok_or_else(|| ProtocolError::DeserializeError("present capped sea block was null".to_owned()))
         })?,
         foundation_block: read_optional(buf, |buf| {
-            read_block(buf)?.ok_or_else(|| {
-                ProtocolError::DeserializeError(
-                    "present capped foundation block was null".to_owned(),
-                )
-            })
+            read_block(buf)?
+                .ok_or_else(|| ProtocolError::DeserializeError("present capped foundation block was null".to_owned()))
         })?,
         beach_block: read_optional(buf, |buf| {
-            read_block(buf)?.ok_or_else(|| {
-                ProtocolError::DeserializeError("present capped beach block was null".to_owned())
-            })
+            read_block(buf)?
+                .ok_or_else(|| ProtocolError::DeserializeError("present capped beach block was null".to_owned()))
         })?,
     })
 }
@@ -1301,24 +1155,16 @@ fn read_overworld_rules(buf: &mut Bytes) -> Result<BiomeOverworldGenRulesData, P
         pre_hills_edge_transformations: read_array(buf, read_conditional_transformation)?,
         post_shore_transformations: read_array(buf, read_conditional_transformation)?,
         climate_transformations: read_array(buf, |buf| {
-            Ok(BiomeWeightedTemperatureData {
-                temperature: read_valid_ordinal(buf, 4)?,
-                weight: read_u32(buf)?,
-            })
+            Ok(BiomeWeightedTemperatureData { temperature: read_valid_ordinal(buf, 4)?, weight: read_u32(buf)? })
         })?,
     })
 }
 
 fn read_weighted_biome(buf: &mut Bytes) -> Result<BiomeWeightedData, ProtocolError> {
-    Ok(BiomeWeightedData {
-        biome: BiomeString::Index(read_u16(buf)?),
-        weight: read_u32(buf)?,
-    })
+    Ok(BiomeWeightedData { biome: BiomeString::Index(read_u16(buf)?), weight: read_u32(buf)? })
 }
 
-fn read_conditional_transformation(
-    buf: &mut Bytes,
-) -> Result<BiomeConditionalTransformationData, ProtocolError> {
+fn read_conditional_transformation(buf: &mut Bytes) -> Result<BiomeConditionalTransformationData, ProtocolError> {
     Ok(BiomeConditionalTransformationData {
         weighted_biomes: read_array(buf, read_weighted_biome)?,
         condition_json: BiomeString::Index(read_u16(buf)?),
@@ -1337,9 +1183,7 @@ fn read_multinoise_rules(buf: &mut Bytes) -> Result<BiomeMultinoiseGenRulesData,
 }
 
 fn read_legacy_rules(buf: &mut Bytes) -> Result<BiomeLegacyWorldGenRulesData, ProtocolError> {
-    Ok(BiomeLegacyWorldGenRulesData {
-        legacy_pre_hills: read_array(buf, read_conditional_transformation)?,
-    })
+    Ok(BiomeLegacyWorldGenRulesData { legacy_pre_hills: read_array(buf, read_conditional_transformation)? })
 }
 
 fn read_biome_replacement(buf: &mut Bytes) -> Result<BiomeReplacementData, ProtocolError> {
@@ -1353,10 +1197,7 @@ fn read_biome_replacement(buf: &mut Bytes) -> Result<BiomeReplacementData, Proto
     })
 }
 
-fn read_surface_builder(
-    buf: &mut Bytes,
-    version: i32,
-) -> Result<BiomeSurfaceBuilderData, ProtocolError> {
+fn read_surface_builder(buf: &mut Bytes, version: i32) -> Result<BiomeSurfaceBuilderData, ProtocolError> {
     Ok(BiomeSurfaceBuilderData {
         surface_materials: read_optional(buf, read_surface_material)?,
         has_default_overworld_surface: read_bool(buf)?,
@@ -1369,30 +1210,16 @@ fn read_surface_builder(
     })
 }
 
-fn read_noise_gradient(
-    buf: &mut Bytes,
-    version: i32,
-) -> Result<BiomeNoiseGradientSurfaceData, ProtocolError> {
+fn read_noise_gradient(buf: &mut Bytes, version: i32) -> Result<BiomeNoiseGradientSurfaceData, ProtocolError> {
     Ok(BiomeNoiseGradientSurfaceData {
         non_replaceable_blocks: read_array(buf, read_i32)?,
         gradient_blocks: read_array(buf, |buf| {
             let (noise, threshold, range_min, range_max) = if version >= 1001 {
-                (
-                    Some(buf.read_string()?),
-                    read_f32(buf)?,
-                    read_f32(buf)?,
-                    read_f32(buf)?,
-                )
+                (Some(buf.read_string()?), read_f32(buf)?, read_f32(buf)?, read_f32(buf)?)
             } else {
                 (None, 0.0, 0.0, 0.0)
             };
-            Ok(NoiseBlockSpecifier {
-                noise,
-                threshold,
-                range_min,
-                range_max,
-                block: read_i32(buf)?,
-            })
+            Ok(NoiseBlockSpecifier { noise, threshold, range_min, range_max, block: read_i32(buf)? })
         })?,
         noise: buf.read_string()?,
         first_octave: read_i32(buf)?,
@@ -1511,17 +1338,13 @@ fn read_nbt_compound(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
 
     // Read name length
     if buf.remaining() < 2 {
-        return Err(ProtocolError::DeserializeError(
-            "Not enough data for NBT name length".into(),
-        ));
+        return Err(ProtocolError::DeserializeError("Not enough data for NBT name length".into()));
     }
     let name_len = buf.get_u16_le() as usize;
 
     // Skip name
     if buf.remaining() < name_len {
-        return Err(ProtocolError::DeserializeError(
-            "Not enough data for NBT name".into(),
-        ));
+        return Err(ProtocolError::DeserializeError("Not enough data for NBT name".into()));
     }
     buf.advance(name_len);
 
@@ -1540,9 +1363,7 @@ fn read_nbt_compound(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
 fn skip_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> {
     loop {
         if buf.remaining() < 1 {
-            return Err(ProtocolError::DeserializeError(
-                "Unexpected end of NBT data".into(),
-            ));
+            return Err(ProtocolError::DeserializeError("Unexpected end of NBT data".into()));
         }
 
         let tag_type = buf.get_u8();
@@ -1553,15 +1374,11 @@ fn skip_compound_contents(buf: &mut Bytes) -> Result<(), ProtocolError> {
 
         // Skip name
         if buf.remaining() < 2 {
-            return Err(ProtocolError::DeserializeError(
-                "Not enough data for NBT tag name length".into(),
-            ));
+            return Err(ProtocolError::DeserializeError("Not enough data for NBT tag name length".into()));
         }
         let name_len = buf.get_u16_le() as usize;
         if buf.remaining() < name_len {
-            return Err(ProtocolError::DeserializeError(
-                "Not enough data for NBT tag name content".into(),
-            ));
+            return Err(ProtocolError::DeserializeError("Not enough data for NBT tag name content".into()));
         }
         buf.advance(name_len);
 
@@ -1664,9 +1481,7 @@ fn skip_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolError> {
             buf.advance(len * 8);
         }
         _ => {
-            return Err(ProtocolError::DeserializeError(format!(
-                "Unknown NBT tag type: {tag_type}"
-            )));
+            return Err(ProtocolError::DeserializeError(format!("Unknown NBT tag type: {tag_type}")));
         }
     }
 
@@ -1854,11 +1669,7 @@ mod tests {
             definitions: vec![IndexedBiomeDefinition {
                 name: "minecraft:test".into(),
                 definition: BiomeDefinitionData {
-                    tags: Some(vec![
-                        "minecraft:test".into(),
-                        "overworld".into(),
-                        "overworld".into(),
-                    ]),
+                    tags: Some(vec!["minecraft:test".into(), "overworld".into(), "overworld".into()]),
                     ..Default::default()
                 },
             }],
@@ -1870,11 +1681,7 @@ mod tests {
         assert_eq!(biomes.definitions[0].name, BiomeString::Index(0));
         assert_eq!(
             biomes.definitions[0].definition.tags,
-            Some(vec![
-                BiomeString::Index(0),
-                BiomeString::Index(1),
-                BiomeString::Index(1),
-            ])
+            Some(vec![BiomeString::Index(0), BiomeString::Index(1), BiomeString::Index(1),])
         );
     }
 

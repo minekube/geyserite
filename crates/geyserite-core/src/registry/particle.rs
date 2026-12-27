@@ -75,10 +75,7 @@ mod tests {
         assert_eq!(old(ParticleType::Sneeze), Some(BedrockParticleType::Sneeze));
         assert_eq!(old(ParticleType::SonicBoom), Some(BedrockParticleType::SonicExplosion));
         assert_eq!(old(ParticleType::Snowflake), None);
-        let effect = |identifier: &str| ParticleMapping::Effect {
-            identifier: identifier.to_string(),
-            color: None,
-        };
+        let effect = |identifier: &str| ParticleMapping::Effect { identifier: identifier.to_string(), color: None };
         assert_eq!(particle_mapping(ParticleType::Ash), Some(&effect("geyseropt:ash")));
         assert_eq!(particle_mapping(ParticleType::Dust), Some(&ParticleMapping::BuiltIn));
         let slime = ParticleEventType::Particle(BedrockParticleType::Slime);

@@ -23,7 +23,10 @@ impl PacketTranslator<ClientboundSetExperiencePacket> for JavaSetExperienceTrans
         let attributes: Vec<_> = [
             player.remember_value(GeyserAttributeType::Experience, packet.experience_bar),
             player.remember_value(GeyserAttributeType::ExperienceLevel, packet.experience_level as f32),
-        ].into_iter().flatten().collect();
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
 
         tracing::debug!(
             "Sending experience update: bar={}, level={}, total={}",

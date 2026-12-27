@@ -677,8 +677,22 @@ enum LegacyFormat {
 /// The format of the text after a paragraph sign, and its length
 fn legacy_format(text: &str) -> Option<(LegacyFormat, usize)> {
     const COLOR_NAMES: [&str; 16] = [
-        "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
-        "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+        "black",
+        "dark_blue",
+        "dark_green",
+        "dark_aqua",
+        "dark_red",
+        "dark_purple",
+        "gold",
+        "gray",
+        "dark_gray",
+        "blue",
+        "green",
+        "aqua",
+        "red",
+        "light_purple",
+        "yellow",
+        "white",
     ];
     // Java also knows the others in upper case
     let code = text.chars().next().map(|code| if code == 'X' { code } else { code.to_ascii_lowercase() })?;
@@ -774,9 +788,7 @@ mod tests {
 
     #[test]
     fn only_arguments_of_keys_have_a_nesting_limit() {
-        let nest = |count, wrap: fn(Value) -> Value| {
-            (0..count).fold(Value::from("a"), |component, _| wrap(component))
-        };
+        let nest = |count, wrap: fn(Value) -> Value| (0..count).fold(Value::from("a"), |component, _| wrap(component));
         let convert = |component| to_bedrock(&Node::from(&component), "en_us", false);
         let argument = |inner| serde_json::json!({"translate": "%s", "with": [inner]});
         assert_eq!(convert(nest(30, argument)), "a");
@@ -838,9 +850,10 @@ mod tests {
     fn a_small_text_cannot_become_endless() {
         // Each level shows the next one twice
         let doubled = |levels: usize| {
-            (0..levels).fold(Value::from("a"), |inner, _| {
-                serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
-            })
+            (0..levels).fold(
+                Value::from("a"),
+                |inner, _| serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]}),
+            )
         };
         let to_plain_text = |component: &Value| to_plain_text(&component.into(), "en_us");
         let to_bedrock = |component: &Value| to_bedrock(&component.into(), "en_us", false);
@@ -866,16 +879,16 @@ mod tests {
             serde_json::json!({"text": "", "color": format!("#{}", "0".repeat(60_000))}),
         ] {
             let started = std::time::Instant::now();
-            let text = (0..45).fold(inner, |inner, _| {
-                serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
-            });
+            let text = (0..45).fold(
+                inner,
+                |inner, _| serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]}),
+            );
             assert_eq!(to_bedrock(&text), "");
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
         }
         // The same without a fallback, and a long argument that is shown often
-        let keys = (0..25).fold(Value::from("a"), |inner, _| {
-            serde_json::json!({"translate": "%1$s%1$s", "with": [inner]})
-        });
+        let keys =
+            (0..25).fold(Value::from("a"), |inner, _| serde_json::json!({"translate": "%1$s%1$s", "with": [inner]}));
         let text = to_bedrock(&keys);
         assert!((3000..=64 * 1024).contains(&text.len()) && text.chars().all(|c| c == 'a'), "{}", text.len());
         let often = serde_json::json!({

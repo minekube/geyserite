@@ -86,11 +86,19 @@ async fn create(source: Arc<dyn GeyserCommandSource>, options: Options) {
             }
         };
         let Ok(json) = serde_json::from_str::<Value>(&answer) else {
-            fail(&*source, "geyser.commands.dump.upload_error", &format!("Failed to parse dump response! got: {answer}"));
+            fail(
+                &*source,
+                "geyser.commands.dump.upload_error",
+                &format!("Failed to parse dump response! got: {answer}"),
+            );
             return;
         };
         let Some(key) = json["key"].as_str() else {
-            let problem = GeyserLocale::get_player_locale_string("geyser.commands.dump.upload_error_short", &source.locale(), &[]);
+            let problem = GeyserLocale::get_player_locale_string(
+                "geyser.commands.dump.upload_error_short",
+                &source.locale(),
+                &[],
+            );
             source.send_message(&format!("{RED}{problem}: {}", json["message"].as_str().unwrap_or(&answer)));
             return;
         };
@@ -100,7 +108,8 @@ async fn create(source: Arc<dyn GeyserCommandSource>, options: Options) {
     let message = GeyserLocale::get_player_locale_string("geyser.commands.dump.message", &source.locale(), &[]);
     source.send_message(&format!("{message} {DARK_AQUA}{place}"));
     if !source.is_console() {
-        let created = GeyserLocale::get_locale_string_log_args("geyser.commands.dump.created", &[&source.name(), &place]);
+        let created =
+            GeyserLocale::get_locale_string_log_args("geyser.commands.dump.created", &[&source.name(), &place]);
         tracing::info!("{created}");
     }
 }

@@ -33,7 +33,12 @@ mod tests {
     fn bytes(version: i32) -> Vec<u8> {
         let packet = PlayerSkinPacket {
             uuid: Uuid::from_u64_pair(1, 2),
-            skin: SerializedSkin { arm_size: "slim".into(), skin_color: "#0".into(), trusted: version >= 2168, ..Default::default() },
+            skin: SerializedSkin {
+                arm_size: "slim".into(),
+                skin_color: "#0".into(),
+                trusted: version >= 2168,
+                ..Default::default()
+            },
             new_skin_name: "new".into(),
             old_skin_name: "old".into(),
             trusted_skin: version < 2168,

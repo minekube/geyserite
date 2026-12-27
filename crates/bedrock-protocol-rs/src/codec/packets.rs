@@ -311,7 +311,12 @@ mod tests {
         for codec in crate::codec::codecs() {
             for id in 0..500 {
                 let recipient = packet_recipient(id, codec.protocol_version);
-                assert_eq!(recipient, codec.definition(id).map(|it| it.recipient), "{id} of {}", codec.protocol_version);
+                assert_eq!(
+                    recipient,
+                    codec.definition(id).map(|it| it.recipient),
+                    "{id} of {}",
+                    codec.protocol_version
+                );
             }
         }
     }

@@ -95,7 +95,6 @@ impl SidebarDisplaySlot {
     }
 }
 
-
 /// The key that sorts names like `String.CASE_INSENSITIVE_ORDER`, which only knows the cases that
 /// are a single character long.
 fn case_insensitive(score: &Arc<ScoreReference>) -> String {

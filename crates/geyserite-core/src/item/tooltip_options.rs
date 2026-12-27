@@ -52,18 +52,14 @@ pub fn from_components(components: &DataComponents) -> Box<dyn TooltipOptions> {
         } else if display.hidden_components.is_empty() {
             return Box::new(AllShown);
         }
-        return Box::new(CustomTooltip {
-            hidden: display.hidden_components.iter().copied().collect(),
-        });
+        return Box::new(CustomTooltip { hidden: display.hidden_components.iter().copied().collect() });
     }
     Box::new(AllShown)
 }
 
 /// Check if tooltip should be hidden entirely
 pub fn hide_tooltip(components: &DataComponents) -> bool {
-    components
-        .get_tooltip_display()
-        .is_some_and(|display| display.hide_tooltip)
+    components.get_tooltip_display().is_some_and(|display| display.hide_tooltip)
 }
 
 #[cfg(test)]

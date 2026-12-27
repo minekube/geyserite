@@ -34,11 +34,7 @@ impl SessionAcceptCodeOfConductEvent {
     /// * `connection` - The Geyser connection
     /// * `code_of_conduct` - The code of conduct sent by the server
     pub fn new(connection: Box<dyn GeyserConnection>, code_of_conduct: String) -> Self {
-        Self {
-            connection_event: ConnectionEvent::new(connection),
-            code_of_conduct,
-            skip_saving: false,
-        }
+        Self { connection_event: ConnectionEvent::new(connection), code_of_conduct, skip_saving: false }
     }
 
     /// Gets the code of conduct sent by the server
@@ -86,10 +82,7 @@ mod tests {
 
     #[test]
     fn test_default_skip_saving() {
-        let event = SessionAcceptCodeOfConductEvent::new(
-            Box::new(MockConnection),
-            "Test code of conduct".to_string(),
-        );
+        let event = SessionAcceptCodeOfConductEvent::new(Box::new(MockConnection), "Test code of conduct".to_string());
 
         // By default, skip_saving should be false
         assert!(!event.should_skip_saving());
@@ -98,10 +91,8 @@ mod tests {
 
     #[test]
     fn test_skip_saving() {
-        let mut event = SessionAcceptCodeOfConductEvent::new(
-            Box::new(MockConnection),
-            "Test code of conduct".to_string(),
-        );
+        let mut event =
+            SessionAcceptCodeOfConductEvent::new(Box::new(MockConnection), "Test code of conduct".to_string());
 
         event.skip_saving();
         assert!(event.should_skip_saving());

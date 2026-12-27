@@ -21,10 +21,7 @@ pub struct ResourcePackHolder {
 impl ResourcePackHolder {
     /// Creates a new ResourcePackHolder with the given pack and options
     pub fn new(pack: GeyserResourcePack, option_holder: OptionHolder) -> Self {
-        Self {
-            pack,
-            option_holder,
-        }
+        Self { pack, option_holder }
     }
 
     /// Creates a ResourcePackHolder with normal priority
@@ -32,8 +29,7 @@ impl ResourcePackHolder {
     /// This matches Java's `ResourcePackHolder.of(GeyserResourcePack pack)` which
     /// creates a holder with `new OptionHolder(PriorityOption.NORMAL)`.
     pub fn of(pack: GeyserResourcePack) -> Self {
-        let priority =
-            PriorityOption::new(PriorityOption::NORMAL).expect("NORMAL priority is always valid");
+        let priority = PriorityOption::new(PriorityOption::NORMAL).expect("NORMAL priority is always valid");
         Self::new(pack, OptionHolder::with_priority(priority))
     }
 
@@ -41,20 +37,14 @@ impl ResourcePackHolder {
     ///
     /// This is equivalent to Java's Lombok `@With` generated `withPack` method.
     pub fn with_pack(self, pack: GeyserResourcePack) -> Self {
-        Self {
-            pack,
-            option_holder: self.option_holder,
-        }
+        Self { pack, option_holder: self.option_holder }
     }
 
     /// Creates a new ResourcePackHolder with a different option holder, keeping the same pack.
     ///
     /// This is equivalent to Java's Lombok `@With` generated `withOptionHolder` method.
     pub fn with_option_holder(self, option_holder: OptionHolder) -> Self {
-        Self {
-            pack: self.pack,
-            option_holder,
-        }
+        Self { pack: self.pack, option_holder }
     }
 
     /// Returns the pack's UUID

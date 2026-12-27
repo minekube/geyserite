@@ -19,8 +19,22 @@ use super::registry_hasher::java_decimal;
 const DECORATIONS: [&str; 5] = ["bold", "italic", "underlined", "strikethrough", "obfuscated"];
 
 const COLORS: [&str; 16] = [
-    "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
-    "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+    "black",
+    "dark_blue",
+    "dark_green",
+    "dark_aqua",
+    "dark_red",
+    "dark_purple",
+    "gold",
+    "gray",
+    "dark_gray",
+    "blue",
+    "green",
+    "aqua",
+    "red",
+    "light_purple",
+    "yellow",
+    "white",
 ];
 
 /// `None` if it is no valid component
@@ -126,11 +140,9 @@ fn content(object: &Map<String, Value>) -> Option<Content> {
             map.accept("storage", key(field("storage")?))
         }
     } else if let Some(sprite) = field("sprite") {
-        map.optional("atlas", key(field("atlas").unwrap_or("blocks")), key("blocks"))
-            .accept("sprite", key(sprite))
+        map.optional("atlas", key(field("atlas").unwrap_or("blocks")), key("blocks")).accept("sprite", key(sprite))
     } else {
-        map.accept("player", player_profile(object.get("player")?)?)
-            .optional("hat", flag("hat").unwrap_or(true), true)
+        map.accept("player", player_profile(object.get("player")?)?).optional("hat", flag("hat").unwrap_or(true), true)
     };
     Some(Content::Other(map))
 }
@@ -198,8 +210,7 @@ pub fn hash_uuid(uuid: Uuid) -> HashCode {
 fn uuid(value: &Value) -> Option<HashCode> {
     match value {
         Value::Array(parts) => {
-            let parts: Option<Vec<_>> =
-                parts.iter().map(|part| part.as_i64().map(|part| part as i32)).collect();
+            let parts: Option<Vec<_>> = parts.iter().map(|part| part.as_i64().map(|part| part as i32)).collect();
             Some(int_array(&parts.filter(|parts| parts.len() == 4)?))
         }
         value => Uuid::parse_str(value.as_str()?).ok().map(hash_uuid),
@@ -324,9 +335,7 @@ fn hover_event(event: &Map<String, Value>) -> Option<Option<HashCode>> {
                 Some(name) => Some(component(name)?),
                 None => None,
             };
-            Some(Some(
-                map.accept("id", key(entity_type)).accept("uuid", id).nullable("name", name).build(),
-            ))
+            Some(Some(map.accept("id", key(entity_type)).accept("uuid", id).nullable("name", name).build()))
         }
         _ => Some(None),
     }
@@ -360,18 +369,19 @@ mod tests {
 
     #[test]
     fn arrays_append_to_their_first_component() {
-        assert_eq!(hash(json!(["a", "b", {"text": "c", "bold": true}])), hash(json!({
-            "text": "a", "extra": ["b", {"text": "c", "bold": 1}],
-        })));
+        assert_eq!(
+            hash(json!(["a", "b", {"text": "c", "bold": true}])),
+            hash(json!({
+                "text": "a", "extra": ["b", {"text": "c", "bold": 1}],
+            }))
+        );
     }
 
     #[test]
     fn events_only_keep_what_adventure_reads() {
         let action = |name: &str| ("action", name.hash_code());
         let event = |event: Value| hash(json!({"text": "", "click_event": event}));
-        let expected = |fields: &[(&str, HashCode)]| {
-            map(&[("text", "".hash_code()), ("click_event", map(fields))])
-        };
+        let expected = |fields: &[(&str, HashCode)]| map(&[("text", "".hash_code()), ("click_event", map(fields))]);
         assert_eq!(
             event(json!({"action": "open_url", "url": "https://minekube.com"})),
             expected(&[action("open_url"), ("url", "https://minekube.com".hash_code())])
@@ -380,19 +390,14 @@ mod tests {
             event(json!({"action": "change_page", "page": 42})),
             expected(&[action("change_page"), ("page", 42.hash_code())])
         );
-        assert_eq!(
-            event(json!({"action": "custom", "id": "a:b", "payload": {"c": 1}})),
-            expected(&[action("custom")])
-        );
+        assert_eq!(event(json!({"action": "custom", "id": "a:b", "payload": {"c": 1}})), expected(&[action("custom")]));
         assert_eq!(event(json!({"action": "show_dialog", "dialog": "a:b"})), "".hash_code());
     }
 
     #[test]
     fn hovered_things() {
         let event = |event: Value| hash(json!({"text": "", "hover_event": event}));
-        let expected = |fields: &[(&str, HashCode)]| {
-            map(&[("text", "".hash_code()), ("hover_event", map(fields))])
-        };
+        let expected = |fields: &[(&str, HashCode)]| map(&[("text", "".hash_code()), ("hover_event", map(fields))]);
         assert_eq!(
             event(json!({"action": "show_item", "id": "diamond", "count": 24, "components": {}})),
             expected(&[
@@ -433,10 +438,7 @@ mod tests {
             hash(json!({"nbt": "path", "interpret": false, "separator": "|", "block": "^1 ^7 ^-0.5"})),
             map(&[("nbt", string("path")), ("separator", string("|")), ("block", string("^1.0 ^7.0 ^-0.5"))])
         );
-        assert_eq!(
-            hash(json!({"sprite": "block/netherite"})),
-            map(&[("sprite", string("minecraft:block/netherite"))])
-        );
+        assert_eq!(hash(json!({"sprite": "block/netherite"})), map(&[("sprite", string("minecraft:block/netherite"))]));
         assert_eq!(
             hash(json!({"player": "Bob", "hat": false})),
             map(&[("player", map(&[("name", string("Bob"))])), ("hat", false.hash_code())])

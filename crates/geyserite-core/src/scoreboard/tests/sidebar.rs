@@ -26,7 +26,12 @@ async fn display_name_colors() {
 #[tokio::test]
 async fn number_format_fixed() {
     let t = Test::new().await;
-    t.objective(Add, "objective", r#"{"text":"objective","color":"aqua","bold":true}"#, Some(Fixed(colored("format", "aqua"))));
+    t.objective(
+        Add,
+        "objective",
+        r#"{"text":"objective","color":"aqua","bold":true}"#,
+        Some(Fixed(colored("format", "aqua"))),
+    );
     t.expect_none();
     t.display(Sidebar, "objective");
     t.expect(show("sidebar", "0", "§b§lobjective", 1));

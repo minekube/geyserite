@@ -15,10 +15,10 @@ use std::sync::{Arc, LazyLock};
 
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
-use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::clientbound::ClientboundTrackedWaypointPacket as JavaWireTrackedWaypointPacket;
 use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypointData;
 use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
+use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::{JavaProtocolError, MINECRAFT_CODEC};
 
@@ -29,128 +29,48 @@ use super::unhandled_packets::{log_failure, log_unhandled_java};
 use crate::session::cache::WaypointOperation;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
-use crate::translator::protocol::java::{
-    ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
-    JavaAddEntityMotionTranslator,
-    JavaAddEntityTranslator,
-    JavaAnimateTranslator,
-    JavaAwardStatsTranslator,
-    JavaBlockChangedAckTranslator,
-    JavaBlockDestructionTranslator,
-    JavaBlockEntityDataTranslator,
-    JavaBlockEventTranslator,
-    JavaBlockUpdateTranslator,
-    JavaBossEventTranslator,
-    JavaChangeDifficultyTranslator,
-    JavaChunkBatchFinishedTranslator,
-    JavaClearTitlesTranslator,
-    JavaCommandsTranslator,
-    JavaCooldownTranslator,
-    JavaCustomPayloadTranslator,
-    JavaDamageEventTranslator,
-    JavaEntityPositionSyncTranslator,
-    JavaLevelEventTranslator,
-    JavaLevelParticlesTranslator,
-    JavaDisconnectTranslator,
-    JavaDisguisedChatTranslator,
-    JavaEntityEventTranslator,
-    JavaExplodeTranslator,
-    JavaForgetLevelChunkTranslator, JavaLevelChunkWithLightTranslator,
-    JavaGameEventTranslator,
-    JavaInitializeBorderTranslator,
-    JavaKeepAliveTranslator,
-    JavaLoginTranslator,
-    JavaLowDiskSpaceWarningTranslator,
-    JavaMapItemDataTranslator,
-    JavaMoveEntityPosRotTranslator,
-    JavaMoveEntityPosTranslator,
-    JavaMoveEntityRotTranslator,
-    JavaMoveMinecartTranslator,
-    JavaMoveVehicleTranslator,
-    JavaOpenSignEditorTranslator,
-    JavaPingTranslator,
-    JavaPlayerAbilitiesTranslator,
-    JavaPlayerChatTranslator,
-    JavaPlayerCombatKillTranslator,
-    JavaPlayerInfoRemoveTranslator,
-    JavaPlayerInfoUpdateTranslator,
-    JavaPlayerLookAtTranslator,
-    JavaPlayerPositionTranslator,
-    JavaPlayerRotationTranslator,
-    JavaRemoveEntitiesTranslator,
-    JavaRemoveMobEffectTranslator,
-    JavaRespawnTranslator,
-    JavaRotateHeadTranslator,
-    JavaSectionBlocksUpdateTranslator,
-    JavaSetActionBarTextTranslator,
-    JavaSetEntityDataTranslator,
-    JavaSetEquipmentTranslator,
-    JavaSetPassengersTranslator,
-    JavaSetBorderCenterTranslator,
-    JavaSetBorderLerpSizeTranslator,
-    JavaSetBorderSizeTranslator,
-    JavaSetBorderWarningDelayTranslator,
-    JavaSetBorderWarningDistanceTranslator,
-    JavaSetCameraTranslator,
-    JavaSetChunkCacheCenterTranslator,
-    JavaSetChunkCacheRadiusTranslator,
-    JavaSetDefaultSpawnPositionTranslator,
-    JavaSetEntityLinkTranslator,
-    JavaSetEntityMotionTranslator,
-    JavaSetExperienceTranslator,
-    JavaSetHealthTranslator,
-    JavaSetHeldSlotTranslator,
-    JavaSetSubtitleTextTranslator,
-    JavaSetTimeTranslator,
-    JavaSetTitleTextTranslator,
-    JavaSetTitlesAnimationTranslator,
-    JavaSoundEntityTranslator,
-    JavaSoundTranslator,
-    JavaStopSoundTranslator,
-    JavaSwingAnimationTranslator,
-    JavaSystemChatTranslator,
-    JavaResourcePackPushTranslator,
-    JavaSelectAdvancementsTabTranslator,
-    JavaTakeItemEntityTranslator,
-    JavaTeleportEntityTranslator,
-    JavaTickingStateTranslator,
-    JavaTickingStepTranslator,
-    JavaTrackedWaypointTranslator,
-    JavaTransferPacketTranslator,
-    JavaUpdateAttributesTranslator,
-    JavaUpdateMobEffectTranslator,
-    JavaUpdateTagsTranslator,
-    JavaStartConfigurationTranslator,
-    JavaClearDialogTranslator,
-    JavaCookieRequestTranslator,
-    JavaServerLinksTranslator,
-    JavaStoreCookieTranslator,
-    JavaShowDialogGameTranslator,
-    JavaRecipeBookAddTranslator,
-    JavaRecipeBookRemoveTranslator,
-    JavaUpdateAdvancementsTranslator,
-    JavaUpdateRecipesTranslator,
+use crate::translator::protocol::java::inventory::{
+    JavaContainerCloseTranslator, JavaContainerSetContentTranslator, JavaContainerSetDataTranslator,
+    JavaContainerSetSlotTranslator, JavaMerchantOffersTranslator, JavaMountScreenOpenTranslator,
+    JavaOpenBookTranslator, JavaOpenScreenTranslator, JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator,
 };
 use crate::translator::protocol::java::scoreboard::{
-    JavaResetScoreTranslator,
-    JavaSetDisplayObjectiveTranslator,
-    JavaSetObjectiveTranslator,
-    JavaSetPlayerTeamTranslator,
-    JavaSetScoreTranslator,
+    JavaResetScoreTranslator, JavaSetDisplayObjectiveTranslator, JavaSetObjectiveTranslator,
+    JavaSetPlayerTeamTranslator, JavaSetScoreTranslator,
 };
-use crate::translator::protocol::java::inventory::{
-    JavaContainerCloseTranslator,
-    JavaContainerSetContentTranslator,
-    JavaContainerSetDataTranslator,
-    JavaContainerSetSlotTranslator,
-    JavaMerchantOffersTranslator,
-    JavaMountScreenOpenTranslator,
-    JavaOpenBookTranslator,
-    JavaOpenScreenTranslator,
-    JavaSetCursorItemTranslator,
-    JavaSetPlayerInventoryTranslator,
+use crate::translator::protocol::java::{
+    ClientboundTrackedWaypointPacket, JavaAddEntityMotionTranslator, JavaAddEntityTranslator, JavaAnimateTranslator,
+    JavaAwardStatsTranslator, JavaBlockChangedAckTranslator, JavaBlockDestructionTranslator,
+    JavaBlockEntityDataTranslator, JavaBlockEventTranslator, JavaBlockUpdateTranslator, JavaBossEventTranslator,
+    JavaChangeDifficultyTranslator, JavaChunkBatchFinishedTranslator, JavaClearDialogTranslator,
+    JavaClearTitlesTranslator, JavaCommandsTranslator, JavaCookieRequestTranslator, JavaCooldownTranslator,
+    JavaCustomPayloadTranslator, JavaDamageEventTranslator, JavaDisconnectTranslator, JavaDisguisedChatTranslator,
+    JavaEntityEventTranslator, JavaEntityPositionSyncTranslator, JavaExplodeTranslator, JavaForgetLevelChunkTranslator,
+    JavaGameEventTranslator, JavaInitializeBorderTranslator, JavaKeepAliveTranslator,
+    JavaLevelChunkWithLightTranslator, JavaLevelEventTranslator, JavaLevelParticlesTranslator, JavaLoginTranslator,
+    JavaLowDiskSpaceWarningTranslator, JavaMapItemDataTranslator, JavaMoveEntityPosRotTranslator,
+    JavaMoveEntityPosTranslator, JavaMoveEntityRotTranslator, JavaMoveMinecartTranslator, JavaMoveVehicleTranslator,
+    JavaOpenSignEditorTranslator, JavaPingTranslator, JavaPlayerAbilitiesTranslator, JavaPlayerChatTranslator,
+    JavaPlayerCombatKillTranslator, JavaPlayerInfoRemoveTranslator, JavaPlayerInfoUpdateTranslator,
+    JavaPlayerLookAtTranslator, JavaPlayerPositionTranslator, JavaPlayerRotationTranslator,
+    JavaRecipeBookAddTranslator, JavaRecipeBookRemoveTranslator, JavaRemoveEntitiesTranslator,
+    JavaRemoveMobEffectTranslator, JavaResourcePackPushTranslator, JavaRespawnTranslator, JavaRotateHeadTranslator,
+    JavaSectionBlocksUpdateTranslator, JavaSelectAdvancementsTabTranslator, JavaServerLinksTranslator,
+    JavaSetActionBarTextTranslator, JavaSetBorderCenterTranslator, JavaSetBorderLerpSizeTranslator,
+    JavaSetBorderSizeTranslator, JavaSetBorderWarningDelayTranslator, JavaSetBorderWarningDistanceTranslator,
+    JavaSetCameraTranslator, JavaSetChunkCacheCenterTranslator, JavaSetChunkCacheRadiusTranslator,
+    JavaSetDefaultSpawnPositionTranslator, JavaSetEntityDataTranslator, JavaSetEntityLinkTranslator,
+    JavaSetEntityMotionTranslator, JavaSetEquipmentTranslator, JavaSetExperienceTranslator, JavaSetHealthTranslator,
+    JavaSetHeldSlotTranslator, JavaSetPassengersTranslator, JavaSetSubtitleTextTranslator, JavaSetTimeTranslator,
+    JavaSetTitleTextTranslator, JavaSetTitlesAnimationTranslator, JavaShowDialogGameTranslator,
+    JavaSoundEntityTranslator, JavaSoundTranslator, JavaStartConfigurationTranslator, JavaStopSoundTranslator,
+    JavaStoreCookieTranslator, JavaSwingAnimationTranslator, JavaSystemChatTranslator, JavaTakeItemEntityTranslator,
+    JavaTeleportEntityTranslator, JavaTickingStateTranslator, JavaTickingStepTranslator, JavaTrackedWaypointTranslator,
+    JavaTransferPacketTranslator, JavaUpdateAdvancementsTranslator, JavaUpdateAttributesTranslator,
+    JavaUpdateMobEffectTranslator, JavaUpdateRecipesTranslator, JavaUpdateTagsTranslator, WaypointData, WaypointIcon,
+    WaypointIdentity, WaypointPayload,
 };
+use crate::translator::PacketTranslator;
 
 type Handler = fn(&JavaPacketHandler, &mut Bytes);
 
@@ -207,7 +127,10 @@ static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
     add::<ClientboundSetCameraPacket>(&mut handlers, JavaPacketHandler::handle_set_camera);
     add::<ClientboundSetChunkCacheCenterPacket>(&mut handlers, JavaPacketHandler::handle_set_chunk_cache_center);
     add::<ClientboundSetChunkCacheRadiusPacket>(&mut handlers, JavaPacketHandler::handle_set_chunk_cache_radius);
-    add::<ClientboundSetDefaultSpawnPositionPacket>(&mut handlers, JavaPacketHandler::handle_set_default_spawn_position);
+    add::<ClientboundSetDefaultSpawnPositionPacket>(
+        &mut handlers,
+        JavaPacketHandler::handle_set_default_spawn_position,
+    );
     add::<ClientboundSetTitlesAnimationPacket>(&mut handlers, JavaPacketHandler::handle_set_titles_animation);
     add::<ClientboundClearTitlesPacket>(&mut handlers, JavaPacketHandler::handle_clear_titles);
     add::<ClientboundPlayerInfoUpdatePacket>(&mut handlers, JavaPacketHandler::handle_player_info_update);
@@ -222,7 +145,10 @@ static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
     add::<ClientboundSetBorderLerpSizePacket>(&mut handlers, JavaPacketHandler::handle_set_border_lerp_size);
     add::<ClientboundSetBorderSizePacket>(&mut handlers, JavaPacketHandler::handle_set_border_size);
     add::<ClientboundSetBorderWarningDelayPacket>(&mut handlers, JavaPacketHandler::handle_set_border_warning_delay);
-    add::<ClientboundSetBorderWarningDistancePacket>(&mut handlers, JavaPacketHandler::handle_set_border_warning_distance);
+    add::<ClientboundSetBorderWarningDistancePacket>(
+        &mut handlers,
+        JavaPacketHandler::handle_set_border_warning_distance,
+    );
     add::<ClientboundUpdateTagsPacket>(&mut handlers, JavaPacketHandler::handle_update_tags);
     add::<ClientboundSoundEntityPacket>(&mut handlers, JavaPacketHandler::handle_sound_entity);
     add::<ClientboundSoundPacket>(&mut handlers, JavaPacketHandler::handle_sound);
@@ -355,7 +281,11 @@ impl JavaPacketHandler {
         tracing::debug!("[JAVA HANDLER] handle_add_entity called with {} bytes", data.len());
         match read::<ClientboundAddEntityPacket>(data) {
             Ok(pkt) => {
-                tracing::debug!("[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}", pkt.entity_id, pkt.entity_type);
+                tracing::debug!(
+                    "[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}",
+                    pkt.entity_id,
+                    pkt.entity_type
+                );
                 JavaAddEntityTranslator.translate(&self.session, pkt);
             }
             Err(e) => log_failure(&self.session, "AddEntity", &e),
@@ -476,7 +406,7 @@ impl JavaPacketHandler {
                     pkt.delta_movement.x, pkt.delta_movement.y, pkt.delta_movement.z
                 );
                 JavaPlayerPositionTranslator.translate(&self.session, pkt);
-            },
+            }
             Err(e) => log_failure(&self.session, "PlayerPosition", &e),
         }
     }
@@ -820,15 +750,11 @@ impl JavaPacketHandler {
 
                 let payload = match pkt.data {
                     JavaWireWaypointData::Empty => None,
-                    JavaWireWaypointData::Vec3i { x, y, z } => {
-                        Some(WaypointPayload::Vec3i { x, y, z })
-                    }
+                    JavaWireWaypointData::Vec3i { x, y, z } => Some(WaypointPayload::Vec3i { x, y, z }),
                     JavaWireWaypointData::Chunk { chunk_x, chunk_z } => {
                         Some(WaypointPayload::Chunk { chunk_x, chunk_z })
                     }
-                    JavaWireWaypointData::Azimuth { angle } => {
-                        Some(WaypointPayload::Azimuth { angle })
-                    }
+                    JavaWireWaypointData::Azimuth { angle } => Some(WaypointPayload::Azimuth { angle }),
                 };
 
                 let operation = match pkt.operation {
@@ -841,10 +767,7 @@ impl JavaPacketHandler {
                     operation,
                     waypoint: WaypointData {
                         identity,
-                        icon: WaypointIcon {
-                            style: pkt.icon.style,
-                            color: pkt.icon.color,
-                        },
+                        icon: WaypointIcon { style: pkt.icon.style, color: pkt.icon.color },
                         payload,
                     },
                 };

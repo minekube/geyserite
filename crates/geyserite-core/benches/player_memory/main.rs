@@ -31,10 +31,9 @@ use geyserite_core::Geyser;
 use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    AdvancementData, AdvancementDisplayDataProto, ClientboundPlayerInfoRemovePacket,
-    ClientboundPlayerInfoUpdatePacket, ClientboundSetDisplayObjectivePacket, ClientboundSetObjectivePacket,
-    ClientboundSetPlayerTeamPacket, ClientboundSetScorePacket, ClientboundTrackedWaypointPacket,
-    ClientboundUpdateAdvancementsPacket, CollisionRule,
+    AdvancementData, AdvancementDisplayDataProto, ClientboundPlayerInfoRemovePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundSetDisplayObjectivePacket, ClientboundSetObjectivePacket, ClientboundSetPlayerTeamPacket,
+    ClientboundSetScorePacket, ClientboundTrackedWaypointPacket, ClientboundUpdateAdvancementsPacket, CollisionRule,
     CriterionProgress, NameTagVisibility, ObjectiveAction, PlayerListEntry, PlayerListEntryAction, ScoreType,
     ScoreboardPosition, TeamAction, WaypointData, WaypointIcon, WaypointOperation,
 };
@@ -151,7 +150,8 @@ fn main() {
     }
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime");
     let args: Vec<String> = std::env::args().collect();
     let players = args.iter().position(|arg| arg == "--players").and_then(|index| args.get(index + 1));
     runtime.block_on(run(players.map_or(100, |players| players.parse().expect("a number"))));
@@ -169,7 +169,8 @@ async fn run(player_count: usize) {
         is_proxy: Box::new(|_| true),
         accepts: Box::new(|_, _| true),
     };
-    let mut listener = Listener::bind(SocketAddr::from(([127, 0, 0, 1], free_port())), raknet).await.expect("a listener");
+    let mut listener =
+        Listener::bind(SocketAddr::from(([127, 0, 0, 1], free_port())), raknet).await.expect("a listener");
     let peers = Peers::start(listener.address().port());
 
     let mut players = vec![Player::join(&mut listener, &peers).await];
@@ -229,7 +230,9 @@ async fn run(player_count: usize) {
     let measurement = Measurement::start();
     // What nobody else has, as for custom geometries
     let noise = |player: usize| {
-        let byte = |index: usize| ((index * 8 + player) as u32).wrapping_mul(0x9E37_79B9).rotate_left(11).wrapping_mul(0x85EB_CA6B) >> 24;
+        let byte = |index: usize| {
+            ((index * 8 + player) as u32).wrapping_mul(0x9E37_79B9).rotate_left(11).wrapping_mul(0x85EB_CA6B) >> 24
+        };
         (0..500_000).map(|index| byte(index) as u8).collect::<Vec<_>>()
     };
     drop((0..63).map(|player| Picture::new(&noise(player))).collect::<Vec<_>>());
@@ -282,7 +285,10 @@ async fn run(player_count: usize) {
         score_type: Some(ScoreType::Integer),
         number_format: None,
     }));
-    one(&packet(ClientboundSetDisplayObjectivePacket { position: ScoreboardPosition::Sidebar, name: "sidebar".into() }));
+    one(&packet(ClientboundSetDisplayObjectivePacket {
+        position: ScoreboardPosition::Sidebar,
+        name: "sidebar".into(),
+    }));
     players[0].session.wait_for_event_loop().await;
     let measurement = Measurement::start();
     changes[..15].iter().for_each(one);
@@ -296,7 +302,10 @@ async fn run(player_count: usize) {
         score_type: Some(ScoreType::Hearts),
         number_format: None,
     }));
-    one(&packet(ClientboundSetDisplayObjectivePacket { position: ScoreboardPosition::PlayerList, name: "health".into() }));
+    one(&packet(ClientboundSetDisplayObjectivePacket {
+        position: ScoreboardPosition::PlayerList,
+        name: "health".into(),
+    }));
     players[0].session.wait_for_event_loop().await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let measurement = Measurement::start();
@@ -317,7 +326,10 @@ async fn run(player_count: usize) {
             changes.iter().for_each(|change| java.handle_packet(change.clone()));
             let (count, made) = (changes.len(), MADE.load(Ordering::Relaxed) - made);
             let time = start.elapsed().as_secs_f64() * 1e6 / count as f64;
-            println!("a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)", made / count);
+            println!(
+                "a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)",
+                made / count
+            );
         }
     });
     players[0].session.wait_for_event_loop().await;
@@ -351,7 +363,9 @@ fn bedrock_skin(player: usize) -> SkinData {
     let player = if player % 2 == 0 { 0 } else { player };
     let pixel = |index: usize| {
         let (x, y) = (index % 128, index / 128);
-        let random = |value: usize| (value as u32).wrapping_mul(0x9E37_79B9).rotate_left(13).wrapping_mul(0x85EB_CA6B) as usize >> 8;
+        let random = |value: usize| {
+            (value as u32).wrapping_mul(0x9E37_79B9).rotate_left(13).wrapping_mul(0x85EB_CA6B) as usize >> 8
+        };
         let area = random(player * 10_000 + x / 16 + y / 16 * 8);
         let shade = random(player * 7 + index) % 4 * 6;
         [(area % 200 + shade) as u8, (area / 200 % 200 + shade) as u8, (area / 40_000 % 200 + shade) as u8, 255]
@@ -366,9 +380,13 @@ fn bedrock_skin(player: usize) -> SkinData {
 
 fn sidebar_line(tick: i32, line: i32) -> RawPacket {
     let display = match line % 3 {
-        0 => format!(r##"{{"text":"Kills: ","color":"#ffaa00","extra":[{{"text":"{tick}","color":"white","bold":true}}]}}"##),
+        0 => format!(
+            r##"{{"text":"Kills: ","color":"#ffaa00","extra":[{{"text":"{tick}","color":"white","bold":true}}]}}"##
+        ),
         1 => format!(r#"{{"text":"§aCoins: §f{tick}"}}"#),
-        _ => format!(r#"{{"text":"","extra":[{{"text":"Line "}},{{"text":"{line}","color":"red"}},{{"text":" {tick}"}}]}}"#),
+        _ => format!(
+            r#"{{"text":"","extra":[{{"text":"Line "}},{{"text":"{line}","color":"red"}},{{"text":" {tick}"}}]}}"#
+        ),
     };
     packet(ClientboundSetScorePacket {
         owner: format!("line {line}"),

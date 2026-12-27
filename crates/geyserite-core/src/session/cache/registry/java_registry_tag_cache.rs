@@ -13,8 +13,8 @@ use parking_lot::RwLock;
 use super::received::{Fingerprint, Received};
 use super::tag_cache::{TagCache, Tags};
 use super::RegistryDefaults;
-use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
 use crate::level::bedrock_dimension::bedrock_nether_id;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
 use crate::util::interner::{Interned, Interner};
 
 /// All players of a server have the same registries and tags, and most servers have the same ones
@@ -176,7 +176,12 @@ mod tests {
 
     #[test]
     fn a_registry_can_name_entries_of_one_that_comes_later() {
-        let song = |sound: &str| compound(&[("sound_event", Value::String(sound.to_string())), ("description", Value::String("A song".to_string()))]);
+        let song = |sound: &str| {
+            compound(&[
+                ("sound_event", Value::String(sound.to_string())),
+                ("description", Value::String("A song".to_string())),
+            ])
+        };
         let exclusive = |key: &str| {
             compound(&[
                 ("description", Value::String("Own".to_string())),
@@ -187,7 +192,11 @@ mod tests {
         cache.set_for_test(&[
             (
                 JavaRegistries::ENCHANTMENT.name,
-                &[("own:first", Some(exclusive("own:second"))), ("own:broken", Some(exclusive("own:none"))), ("own:second", Some(exclusive("")))],
+                &[
+                    ("own:first", Some(exclusive("own:second"))),
+                    ("own:broken", Some(exclusive("own:none"))),
+                    ("own:second", Some(exclusive(""))),
+                ],
             ),
             (JavaRegistries::JUKEBOX_SONG.name, &[("own:song", Some(song("own:sound")))]),
         ]);
@@ -198,7 +207,10 @@ mod tests {
         // Only the broken entry is missing, all others keep their ID
         assert!(enchantments.get(1).is_none());
         assert_eq!((enchantments.key(1), enchantments.id("own:second")), (Some("own:broken"), Some(2)));
-        assert_eq!(registries.registry(JavaRegistries::JUKEBOX_SONG).get(0).unwrap().sound_event.as_deref(), Some("own:sound"));
+        assert_eq!(
+            registries.registry(JavaRegistries::JUKEBOX_SONG).get(0).unwrap().sound_event.as_deref(),
+            Some("own:sound")
+        );
     }
 
     #[test]
@@ -311,9 +323,15 @@ mod tests {
     fn players_of_the_same_server_share_what_it_sent() {
         let join = |song: &str, tag: Vec<i32>| {
             let cache = JavaRegistryTagCache::default();
-            let song = compound(&[("sound_event", Value::String(song.to_string())), ("description", Value::String("A song".to_string()))]);
+            let song = compound(&[
+                ("sound_event", Value::String(song.to_string())),
+                ("description", Value::String("A song".to_string())),
+            ]);
             cache.set_for_test(&[(JavaRegistries::JUKEBOX_SONG.name, &[("own:shared", Some(song))])]);
-            cache.load_tags(HashMap::from([(ResourceKey::parse("item"), HashMap::from([(ResourceKey::parse("planks"), tag)]))]));
+            cache.load_tags(HashMap::from([(
+                ResourceKey::parse("item"),
+                HashMap::from([(ResourceKey::parse("planks"), tag)]),
+            )]));
             cache
         };
         let (one, same, other) = (join("own:one", vec![9, 8]), join("own:one", vec![8, 9]), join("own:other", vec![9]));

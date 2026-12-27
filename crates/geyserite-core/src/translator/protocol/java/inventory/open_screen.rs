@@ -10,8 +10,8 @@ pub use geyserite_protocol_java::packets::ClientboundOpenScreenPacket;
 
 use crate::inventory::{ContainerType, InventoryHolder, InventoryHolderRef};
 use crate::session::GeyserSession;
-use crate::translator::text::convert_message;
 use crate::translator::inventory::{old_smithing, InventoryTranslator};
+use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
 
@@ -50,13 +50,13 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         };
 
         let title = convert_message(&packet.title, &session.locale());
-        let inventory =
-            translator.create_inventory(session, title, packet.container_id, container_type);
+        let inventory = translator.create_inventory(session, title, packet.container_id, container_type);
         // Attempt to re-use existing open inventories, if possible. Pending inventories are also
         // considered, as a Java server can re-request the same inventory.
-        let reusable = current.as_ref().and_then(InventoryHolderRef::container).filter(|current| {
-            translator.can_reuse_inventory(session, &inventory, &current.inventory())
-        });
+        let reusable = current
+            .as_ref()
+            .and_then(InventoryHolderRef::container)
+            .filter(|current| translator.can_reuse_inventory(session, &inventory, &current.inventory()));
         let holder = Arc::new(InventoryHolder::new(inventory, translator));
         let new = InventoryHolderRef::Container(holder.clone());
         if let Some(reusable) = reusable {
@@ -90,9 +90,7 @@ fn is_smithing_title(title: &str) -> bool {
 
 /// Inventory titles are free-form components and must not be rendered in diagnostics.
 pub(crate) fn log_open_screen(container_id: i32, container_type: i32, title_len: usize) {
-    tracing::debug!(
-        "OpenScreen container_id={container_id} container_type={container_type} title_len={title_len}"
-    );
+    tracing::debug!("OpenScreen container_id={container_id} container_type={container_type} title_len={title_len}");
 }
 
 impl JavaOpenScreenTranslator {
@@ -117,11 +115,7 @@ mod tests {
         let session = Arc::new(standing_player().await);
         session.set_self_ref(&session);
         let is_old_smithing_table = |container_type: i32, title: &str| {
-            let packet = ClientboundOpenScreenPacket {
-                container_id: 1,
-                container_type,
-                title: title.to_string(),
-            };
+            let packet = ClientboundOpenScreenPacket { container_id: 1, container_type, title: title.to_string() };
             JavaOpenScreenTranslator.translate(&session, packet);
             let opened = session.current_inventory().and_then(|holder| holder.container().cloned());
             session.set_current_inventory(None);

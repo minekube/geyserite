@@ -111,11 +111,7 @@ impl VersionedPacket for SetScoreboardIdentityPacket {
                 (None, None)
             };
 
-            entries.push(SetScoreboardIdentityEntry {
-                scoreboard_id,
-                uuid,
-                player_id,
-            });
+            entries.push(SetScoreboardIdentityEntry { scoreboard_id, uuid, player_id });
         }
 
         Ok(Self { action, entries })
@@ -131,11 +127,7 @@ mod tests {
         let uuid = Uuid::new_v4();
         let original = SetScoreboardIdentityPacket {
             action: SetScoreboardIdentityAction::Add,
-            entries: vec![SetScoreboardIdentityEntry {
-                scoreboard_id: 7,
-                uuid: Some(uuid),
-                player_id: None,
-            }],
+            entries: vec![SetScoreboardIdentityEntry { scoreboard_id: 7, uuid: Some(uuid), player_id: None }],
         };
 
         let mut buf = BytesMut::new();
@@ -154,11 +146,7 @@ mod tests {
     fn test_roundtrip_v291_remove() {
         let original = SetScoreboardIdentityPacket {
             action: SetScoreboardIdentityAction::Remove,
-            entries: vec![SetScoreboardIdentityEntry {
-                scoreboard_id: 9,
-                uuid: None,
-                player_id: None,
-            }],
+            entries: vec![SetScoreboardIdentityEntry { scoreboard_id: 9, uuid: None, player_id: None }],
         };
 
         let mut buf = BytesMut::new();
@@ -175,11 +163,7 @@ mod tests {
     fn test_roundtrip_v2168_add_uses_player_id_not_uuid() {
         let original = SetScoreboardIdentityPacket {
             action: SetScoreboardIdentityAction::Add,
-            entries: vec![SetScoreboardIdentityEntry {
-                scoreboard_id: 7,
-                uuid: None,
-                player_id: Some(555),
-            }],
+            entries: vec![SetScoreboardIdentityEntry { scoreboard_id: 7, uuid: None, player_id: Some(555) }],
         };
 
         let mut buf = BytesMut::new();
@@ -198,11 +182,7 @@ mod tests {
     fn test_roundtrip_v2168_remove_has_no_player_id() {
         let original = SetScoreboardIdentityPacket {
             action: SetScoreboardIdentityAction::Remove,
-            entries: vec![SetScoreboardIdentityEntry {
-                scoreboard_id: 9,
-                uuid: None,
-                player_id: None,
-            }],
+            entries: vec![SetScoreboardIdentityEntry { scoreboard_id: 9, uuid: None, player_id: None }],
         };
 
         let mut buf = BytesMut::new();

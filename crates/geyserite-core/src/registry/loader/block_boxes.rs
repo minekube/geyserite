@@ -99,9 +99,8 @@ mod tests {
     }
 
     fn bytes(boxes: &[BoundingBox]) -> Vec<u8> {
-        let numbers = |it: &BoundingBox| {
-            [it.middle_x(), it.middle_y(), it.middle_z(), it.size_x(), it.size_y(), it.size_z()]
-        };
+        let numbers =
+            |it: &BoundingBox| [it.middle_x(), it.middle_y(), it.middle_z(), it.size_x(), it.size_y(), it.size_z()];
         boxes.iter().flat_map(numbers).flat_map(f64::to_le_bytes).collect()
     }
 
@@ -130,9 +129,8 @@ mod tests {
 
     #[test]
     fn every_block_state_has_the_boxes_of_the_mappings() {
-        let same = |left: &Option<BlockCollision>, right: &Option<BlockCollision>| {
-            format!("{left:?}") == format!("{right:?}")
-        };
+        let same =
+            |left: &Option<BlockCollision>, right: &Option<BlockCollision>| format!("{left:?}") == format!("{right:?}");
         for (java_id, expected) in (0..).zip(load_collisions()) {
             assert!(same(&collision(java_id), &expected), "{}", BlockState::from_java_id(java_id));
         }

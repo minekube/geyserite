@@ -49,11 +49,7 @@ pub struct CustomBlockProperty {
 
 impl CustomBlockProperty {
     pub fn new(name: String, values: Vec<PropertyValue>, property_type: PropertyType) -> Self {
-        Self {
-            name,
-            values,
-            property_type,
-        }
+        Self { name, values, property_type }
     }
 
     /// Gets the name of the property

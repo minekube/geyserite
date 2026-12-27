@@ -38,14 +38,14 @@ pub mod smithing;
 pub mod stonecutter;
 
 pub use base::{
-    InventoryTranslator, InventoryTranslatorRegistry, Outcome, Placement, SlotTranslator,
-    WindowSlot, PLAYER_INVENTORY_OFFSET, PLAYER_INVENTORY_SIZE,
+    InventoryTranslator, InventoryTranslatorRegistry, Outcome, Placement, SlotTranslator, WindowSlot,
+    PLAYER_INVENTORY_OFFSET, PLAYER_INVENTORY_SIZE,
 };
 pub use creative::{plan_creative_item, plan_creative_request, CreativePlan, CreativeRequest};
 pub use player::{update_crafting_grid, PlayerInventoryTranslator};
 pub use request::{
-    plan_auto_crafting, plan_crafting, plan_request, AutoCraftingPlan, PlanResult, Rejected, RequestInfo,
-    RequestPlan, WindowView,
+    plan_auto_crafting, plan_crafting, plan_request, AutoCraftingPlan, PlanResult, Rejected, RequestInfo, RequestPlan,
+    WindowView,
 };
 
 /// The translators by the type of container. Mounts aren't part of it, see `mount.rs`.
@@ -94,9 +94,7 @@ mod tests {
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
-        ContainerType::VALUES.iter().map(move |&kind| {
-            (kind, registry.get(kind).expect("every type has a translator"))
-        })
+        ContainerType::VALUES.iter().map(move |&kind| (kind, registry.get(kind).expect("every type has a translator")))
     }
 
     #[test]
@@ -120,8 +118,10 @@ mod tests {
     #[test]
     fn every_window_leads_to_the_slots_it_was_made_from() {
         for (container_type, translator) in translators() {
-            let slots: std::collections::HashSet<_> =
-                (0..translator.window_size()).filter_map(|slot| translator.window_slot(slot)).map(|slot| format!("{slot:?}")).collect();
+            let slots: std::collections::HashSet<_> = (0..translator.window_size())
+                .filter_map(|slot| translator.window_slot(slot))
+                .map(|slot| format!("{slot:?}"))
+                .collect();
             assert_eq!(slots.len() as i32, translator.window_size(), "{container_type:?}");
             assert_eq!(translator.window_slot(translator.window_size()), None);
         }

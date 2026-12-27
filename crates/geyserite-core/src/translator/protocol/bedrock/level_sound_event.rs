@@ -12,7 +12,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrock_protocol_rs::packet::{LevelSoundEventPacket, sound_events};
+use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
 
 /// Translator for Bedrock level sound event packets
 pub struct BedrockLevelSoundEventTranslator;
@@ -24,9 +24,7 @@ impl PacketTranslator<LevelSoundEventPacket> for BedrockLevelSoundEventTranslato
         session.send_packet(&packet);
 
         match packet.sound {
-            sound_events::ATTACK_NODAMAGE
-            | sound_events::ATTACK
-            | sound_events::ATTACK_STRONG => {
+            sound_events::ATTACK_NODAMAGE | sound_events::ATTACK | sound_events::ATTACK_STRONG => {
                 // Send attack cooldown to the Bedrock client
                 // Bedrock doesn't natively support attack cooldown, so we fake it
                 // by sending a cooldown packet when the client attacks

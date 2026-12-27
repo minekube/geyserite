@@ -121,7 +121,11 @@ pub(crate) use wire_id;
 
 /// Fails instead of panicking when fewer than `size` bytes are left.
 pub fn need(buf: &Bytes, size: usize) -> ProtocolResult<()> {
-    if buf.remaining() < size { Err(ProtocolError::BufferUnderflow) } else { Ok(()) }
+    if buf.remaining() < size {
+        Err(ProtocolError::BufferUnderflow)
+    } else {
+        Ok(())
+    }
 }
 
 /// The length of a list, `max` at most. `readArray(buffer, array, function, maxLength)`.
@@ -137,7 +141,11 @@ pub fn check_len(len: usize, max: usize) -> ProtocolResult<usize> {
 }
 
 /// Reads `len` entries. Only the bytes that are there decide how much memory is reserved.
-pub fn read_entries<T>(buf: &mut Bytes, len: usize, mut read: impl FnMut(&mut Bytes) -> ProtocolResult<T>) -> ProtocolResult<Vec<T>> {
+pub fn read_entries<T>(
+    buf: &mut Bytes,
+    len: usize,
+    mut read: impl FnMut(&mut Bytes) -> ProtocolResult<T>,
+) -> ProtocolResult<Vec<T>> {
     let mut list = Vec::with_capacity(len.min(buf.remaining()).min(4096));
     for _ in 0..len {
         list.push(read(buf)?);
@@ -151,7 +159,11 @@ pub fn read_list<T>(buf: &mut Bytes, read: impl FnMut(&mut Bytes) -> ProtocolRes
     read_entries(buf, len, read)
 }
 
-pub fn write_list<T>(buf: &mut BytesMut, list: &[T], mut write: impl FnMut(&mut BytesMut, &T) -> ProtocolResult<()>) -> ProtocolResult<()> {
+pub fn write_list<T>(
+    buf: &mut BytesMut,
+    list: &[T],
+    mut write: impl FnMut(&mut BytesMut, &T) -> ProtocolResult<()>,
+) -> ProtocolResult<()> {
     buf.write_unsigned_var_int(list.len() as u32);
     list.iter().try_for_each(|entry| write(buf, entry))
 }
@@ -183,11 +195,22 @@ pub fn read_big_flags(buf: &mut Bytes, count: u32) -> ProtocolResult<Vec<u32>> {
 }
 
 /// `readOptional`: a boolean, then the value if there is one.
-pub fn read_optional<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> ProtocolResult<T>) -> ProtocolResult<Option<T>> {
-    if buf.read_bool()? { read(buf).map(Some) } else { Ok(None) }
+pub fn read_optional<T>(
+    buf: &mut Bytes,
+    read: impl FnOnce(&mut Bytes) -> ProtocolResult<T>,
+) -> ProtocolResult<Option<T>> {
+    if buf.read_bool()? {
+        read(buf).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
-pub fn write_optional<T>(buf: &mut BytesMut, value: Option<&T>, write: impl FnOnce(&mut BytesMut, &T) -> ProtocolResult<()>) -> ProtocolResult<()> {
+pub fn write_optional<T>(
+    buf: &mut BytesMut,
+    value: Option<&T>,
+    write: impl FnOnce(&mut BytesMut, &T) -> ProtocolResult<()>,
+) -> ProtocolResult<()> {
     buf.write_bool(value.is_some());
     value.map_or(Ok(()), |value| write(buf, value))
 }
@@ -427,11 +450,17 @@ impl<T, C: Codec<T>, const SINCE: i32> Codec<Option<T>> for OptSince<SINCE, C> {
         if version >= SINCE {
             return Opt::<C>::write(value, buf, version);
         }
-        let value = value.as_ref().ok_or_else(|| ProtocolError::SerializeError(format!("a value is missing, version {version} needs it")))?;
+        let value = value
+            .as_ref()
+            .ok_or_else(|| ProtocolError::SerializeError(format!("a value is missing, version {version} needs it")))?;
         C::write(value, buf, version)
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Option<T>> {
-        if version >= SINCE { Opt::<C>::read(buf, version) } else { C::read(buf, version).map(Some) }
+        if version >= SINCE {
+            Opt::<C>::read(buf, version)
+        } else {
+            C::read(buf, version).map(Some)
+        }
     }
 }
 

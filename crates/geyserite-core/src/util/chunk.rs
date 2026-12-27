@@ -113,21 +113,13 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
         // https://github.com/GeyserMC/Geyser/issues/3490
         let radius = (square_to_circle(session.server_render_distance()) << 4) as u32;
 
-        let packet = NetworkChunkPublisherUpdatePacket {
-            position: BlockPos { x, y, z },
-            radius,
-            saved_chunks: Vec::new(),
-        };
+        let packet =
+            NetworkChunkPublisherUpdatePacket { position: BlockPos { x, y, z }, radius, saved_chunks: Vec::new() };
 
         session.send_packet(&packet);
         session.set_last_chunk_position(Some(new_chunk_pos));
 
-        tracing::trace!(
-            "Updated chunk position to ({}, {}), radius={}",
-            new_chunk_x,
-            new_chunk_z,
-            radius
-        );
+        tracing::trace!("Updated chunk position to ({}, {}), radius={}", new_chunk_x, new_chunk_z, radius);
     }
 }
 
@@ -193,13 +185,7 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 /// This is used when switching dimensions or entering configuration state.
 ///
 /// Based on Java's ChunkUtils.sendEmptyChunks()
-pub fn send_empty_chunks(
-    session: &GeyserSession,
-    position_x: i32,
-    position_z: i32,
-    radius: i32,
-    force_update: bool,
-) {
+pub fn send_empty_chunks(session: &GeyserSession, position_x: i32, position_z: i32, radius: i32, force_update: bool) {
     let chunk_x = position_x >> 4;
     let chunk_z = position_z >> 4;
 
@@ -227,11 +213,7 @@ pub fn load_dimension(session: &GeyserSession) {
             "{}",
             GeyserLocale::get_locale_string_log_args(
                 "geyser.network.translator.chunk.out_of_bounds",
-                &[
-                    &bedrock.min_y.to_string(),
-                    &bedrock.max_y().to_string(),
-                    &session.dimension().unwrap_or_default(),
-                ],
+                &[&bedrock.min_y.to_string(), &bedrock.max_y().to_string(), &session.dimension().unwrap_or_default(),],
             )
         );
     }

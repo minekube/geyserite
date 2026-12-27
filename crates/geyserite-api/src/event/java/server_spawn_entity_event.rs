@@ -85,8 +85,7 @@ mod tests {
     fn no_definition_cancels_the_event_for_good() {
         let pig = Box::leak(Box::new(Pig(Identifier::parse("minecraft:pig").unwrap())));
         let definition = MockDefinition::shared("test:pig");
-        let mut event =
-            ServerSpawnEntityEvent::new(Box::new(MockConnection), 5, Uuid::nil(), pig, definition.clone());
+        let mut event = ServerSpawnEntityEvent::new(Box::new(MockConnection), 5, Uuid::nil(), pig, definition.clone());
         assert_eq!(event.entity_type().identifier().to_string(), "minecraft:pig");
         assert_eq!(event.connection().name(), "test_player");
         assert!(!event.is_cancelled());

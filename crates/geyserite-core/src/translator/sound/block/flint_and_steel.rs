@@ -19,9 +19,10 @@ impl SoundInteractionTranslator<BlockState> for FlintAndSteelInteractionTranslat
     /// `state` is intentionally unused - matches Java, which never reads `state` in this
     /// translator either (the ignite sound doesn't depend on which block was right-clicked).
     fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), _state: BlockState) {
-        let packet = LevelSoundEventPacket::new(sound_events::IGNITE, Vector3f::new(position.0, position.1, position.2))
-            .with_extra_data(-1)
-            .with_identifier(":");
+        let packet =
+            LevelSoundEventPacket::new(sound_events::IGNITE, Vector3f::new(position.0, position.1, position.2))
+                .with_extra_data(-1)
+                .with_identifier(":");
         session.send_packet(&packet);
     }
 }

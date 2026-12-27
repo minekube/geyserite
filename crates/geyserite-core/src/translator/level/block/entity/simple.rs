@@ -14,13 +14,7 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct BeaconBlockEntityTranslator;
 
 impl BlockEntityTranslator for BeaconBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         for key in ["primary", "secondary"] {
             // The effects here generally map one-to-one Java <-> Bedrock. Only the newer ones get
@@ -35,13 +29,7 @@ impl BlockEntityTranslator for BeaconBlockEntityTranslator {
 pub struct CopperBlockEntityTranslator;
 
 impl BlockEntityTranslator for CopperBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        _: Option<&Compound>,
-        state: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, _: Option<&Compound>, state: BlockState) {
         // Copper golem poses are set through block states on Java and through NBT on bedrock
         let pose = match state.value("copper_golem_pose") {
             Some("sitting") => 1,
@@ -61,13 +49,7 @@ impl BlockEntityTranslator for CopperBlockEntityTranslator {
 pub struct ShulkerBoxBlockEntityTranslator;
 
 impl BlockEntityTranslator for ShulkerBoxBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        _: Option<&Compound>,
-        state: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, _: Option<&Compound>, state: BlockState) {
         if let Some(facing) = state.facing() {
             bedrock.insert("facing".into(), Value::Byte(facing as i8));
         }

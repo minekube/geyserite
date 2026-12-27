@@ -97,13 +97,17 @@ fn address(typed: &str, default_port: u16) -> Result<(String, u16, bool), String
         return Err("ip is not a valid IP, and instead a placeholder. Please specify the IP to check.".to_owned());
     }
     if host == "0.0.0.0" {
-        return Err("Please specify the IP that you would connect with. 0.0.0.0 in the config tells Geyser to the listen \
+        return Err(
+            "Please specify the IP that you would connect with. 0.0.0.0 in the config tells Geyser to the listen \
                     on the server's IPv4."
-            .to_owned());
+                .to_owned(),
+        );
     }
     if host == "localhost" || host == "::1" || ["127.", "10.", "192.168."].iter().any(|local| host.starts_with(local)) {
-        return Err("This tool checks if connections from other networks are possible, so you cannot check a local IP."
-            .to_owned());
+        return Err(
+            "This tool checks if connections from other networks are possible, so you cannot check a local IP."
+                .to_owned(),
+        );
     }
     match u16::try_from(port) {
         Ok(port @ 1..=65534) => Ok((host, port, words.len() == 2)),
@@ -135,8 +139,10 @@ fn hints(config: &GeyserConfig, port: u16, port_given: bool) -> Vec<String> {
         hint("Re-run the command with the port in the config, or change the `bedrock` `broadcast-port` in the config.");
     }
     if config.bedrock.address != "0.0.0.0" {
-        hint("The address specified in `bedrock` `address` is not \"0.0.0.0\" - this may cause issues unless this is \
-              deliberate and intentional.");
+        hint(
+            "The address specified in `bedrock` `address` is not \"0.0.0.0\" - this may cause issues unless this is \
+              deliberate and intentional.",
+        );
     }
     if advanced.use_haproxy_protocol() {
         hint("You have proxies listed in the `haproxy-protocol-whitelisted-ips` setting, which turns HAProxy protocol on. \
@@ -256,7 +262,8 @@ mod tests {
         let mut config = GeyserConfig::default();
         config.advanced.bedrock.broadcast_port = config.bedrock.port;
         assert!(hints(&config, 19132, false).is_empty());
-        assert!(hints(&config, 19133, true)[0].contains("(19133) is not the same as you set in your Geyser configuration (19132)"));
+        assert!(hints(&config, 19133, true)[0]
+            .contains("(19133) is not the same as you set in your Geyser configuration (19132)"));
 
         config.advanced.bedrock.broadcast_port = 25000;
         assert!(hints(&config, 19132, true)[0].contains("broadcast port set in your Geyser configuration (25000)"));
@@ -265,7 +272,9 @@ mod tests {
 
     #[test]
     fn explains_the_answer() {
-        let say = |json: &str| verdict(serde_json::from_str(json).unwrap(), "Geyser Connection Test 1234").unwrap()[0].clone();
+        let say = |json: &str| {
+            verdict(serde_json::from_str(json).unwrap(), "Geyser Connection Test 1234").unwrap()[0].clone()
+        };
         let online = r#"{"success":true,"cache":{"fromCache":null},"ping":{"tcpFirst":false,"pong":{"motd":"Geyser Connection Test 1234"}}}"#;
         assert_eq!(say(online), "Your server is likely online and working as of now!");
         assert!(say(&online.replace("null}", "true,\"secondsSince\":12}")).ends_with("as of 12 seconds ago!"));

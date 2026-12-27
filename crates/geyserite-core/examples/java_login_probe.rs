@@ -25,14 +25,17 @@ use uuid::Uuid;
 
 fn read<T: MinecraftPacket>(state: ProtocolState, id: i32, data: &Bytes) -> Option<T> {
     let expected = MINECRAFT_CODEC.get_registry(state)?.get_clientbound_id::<T>()?;
-    if id == expected { T::deserialize(&mut data.clone()).ok() } else { None }
+    if id == expected {
+        T::deserialize(&mut data.clone()).ok()
+    } else {
+        None
+    }
 }
 
 /// Decodes the packet as the server means it: nothing may be left over
 fn check(state: ProtocolState, id: i32, data: &Bytes) -> (String, Result<()>) {
-    let Some(definition) = MINECRAFT_CODEC
-        .get_registry(state)
-        .and_then(|registry| registry.get_clientbound_definition(id))
+    let Some(definition) =
+        MINECRAFT_CODEC.get_registry(state).and_then(|registry| registry.get_clientbound_definition(id))
     else {
         return (format!("{state:?} unknown {id}"), Err(anyhow!("no such packet")));
     };
@@ -103,12 +106,19 @@ async fn main() -> Result<()> {
                     server.send_packet(&answer.packet)?;
                     reader.apply(&answer.settings);
                 } else if let Some(packet) = read::<ClientboundLoginFinishedPacket>(state, id, &data) {
-                    println!("LoginFinished {:?}, encrypted before: {}", packet.options, reader.codec().is_encryption_enabled());
+                    println!(
+                        "LoginFinished {:?}, encrypted before: {}",
+                        packet.options,
+                        reader.codec().is_encryption_enabled()
+                    );
                     let answer = login.finished(packet.options)?;
                     server.send_packet(&answer.packet)?;
                     reader.apply(&answer.settings);
                     server.set_state_sync(ProtocolState::Configuration);
-                    server.send(&ServerboundCustomPayloadPacket::new("minecraft:brand".into(), b"\x08Geyserite".to_vec()))?;
+                    server.send(&ServerboundCustomPayloadPacket::new(
+                        "minecraft:brand".into(),
+                        b"\x08Geyserite".to_vec(),
+                    ))?;
                     server.send(&ServerboundClientInformationPacket::new("en_us".to_string(), 4))?;
                 }
             }
@@ -157,7 +167,11 @@ async fn main() -> Result<()> {
     for (name, count) in &packets {
         println!("{count:6} {name}");
     }
-    println!("encrypted: {}, compression: {}", reader.codec().is_encryption_enabled(), reader.codec().compression_threshold());
+    println!(
+        "encrypted: {}, compression: {}",
+        reader.codec().is_encryption_enabled(),
+        reader.codec().compression_threshold()
+    );
     if let Some(reason) = goodbye {
         println!("the server ended it: {reason}");
     }

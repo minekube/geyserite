@@ -24,8 +24,22 @@ use crate::registry::BedrockBlockState;
 
 /// The colors in the order of Java
 const COLORS: [&str; 16] = [
-    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray",
-    "cyan", "purple", "blue", "brown", "green", "red", "black",
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
 ];
 
 #[derive(Default)]
@@ -87,8 +101,7 @@ impl ConversionHelper {
             }
         }
         // A change of the name doesn't affect which of the changes apply
-        let changes: Vec<_> =
-            self.states.iter().filter(|change| (change.applies_to)(&state.identifier)).collect();
+        let changes: Vec<_> = self.states.iter().filter(|change| (change.applies_to)(&state.identifier)).collect();
         for change in changes {
             if let Some(name) = change.new_name {
                 state.identifier = name.to_string();
@@ -112,8 +125,7 @@ impl ConversionHelper {
     ///
     /// Ported from: `ConversionHelper.isJavaOnly`
     pub fn is_java_only(&self, identifier: &str) -> bool {
-        self.items.contains_key(identifier)
-            || self.parent.is_some_and(|parent| parent.is_java_only(identifier))
+        self.items.contains_key(identifier) || self.parent.is_some_and(|parent| parent.is_java_only(identifier))
     }
 
     /// Ported from: `ConversionHelper.remapEntity`
@@ -150,9 +162,7 @@ impl ConversionHelper {
 
     fn item_of_block(&mut self, new: &str, fallback: &str) {
         let item = |block: &str| {
-            JavaBlock::by_identifier(block)
-                .unwrap_or_else(|| panic!("{block} is no block"))
-                .item_identifier()
+            JavaBlock::by_identifier(block).unwrap_or_else(|| panic!("{block} is no block")).item_identifier()
         };
         // Some blocks have no item, such as brittle ice
         let Some(new) = item(new) else { return };
@@ -187,9 +197,7 @@ mod tests {
     /// Ported from: `ConversionHelpersTest`
     #[test]
     fn versions_in_between_use_the_helper_of_the_version_below() {
-        let helper = |version| {
-            ConversionHelper::for_protocol_version(version).map(|helper| helper as *const _)
-        };
+        let helper = |version| ConversionHelper::for_protocol_version(version).map(|helper| helper as *const _);
         assert_eq!(helper(2168), helper(2169));
         assert!(helper(2168) != helper(2193));
         assert!(helper(2193) != helper(2225));
@@ -230,20 +238,13 @@ mod tests {
     fn older_versions_lack_newer_states() {
         use crate::registry::BedrockBlockStateValue::{Byte, Int};
 
-        let state = |identifier: &str, states: &[(&str, crate::registry::BedrockBlockStateValue)]| {
-            BedrockBlockState {
-                identifier: namespaced(identifier),
-                states: states.iter().map(|(name, value)| (name.to_string(), value.clone())).collect(),
-            }
+        let state = |identifier: &str, states: &[(&str, crate::registry::BedrockBlockStateValue)]| BedrockBlockState {
+            identifier: namespaced(identifier),
+            states: states.iter().map(|(name, value)| (name.to_string(), value.clone())).collect(),
         };
-        let remap = |version, state| {
-            ConversionHelper::for_protocol_version(version).unwrap().remap_block(state)
-        };
+        let remap = |version, state| ConversionHelper::for_protocol_version(version).unwrap().remap_block(state);
         let repeater = state("powered_repeater", &[("locked", Byte(1)), ("repeater_delay", Int(2))]);
-        assert_eq!(
-            remap(2225, repeater),
-            state("powered_repeater", &[("repeater_delay", Int(2))])
-        );
+        assert_eq!(remap(2225, repeater), state("powered_repeater", &[("repeater_delay", Int(2))]));
         let icicle = state("icicle", &[("attached_bit", Byte(1)), ("hanging", Byte(1))]);
         assert_eq!(remap(2225, icicle.clone()), icicle);
         assert_eq!(remap(2193, icicle), state("pointed_dripstone", &[("hanging", Byte(1))]));

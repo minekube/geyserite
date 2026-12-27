@@ -148,31 +148,17 @@ impl VersionedPacket for EmotePacket {
         let emote_id = buf.read_string()?;
 
         // v729+: emote duration
-        let emote_duration = if version >= 729 {
-            buf.read_unsigned_var_int()?
-        } else {
-            0
-        };
+        let emote_duration = if version >= 729 { buf.read_unsigned_var_int()? } else { 0 };
 
         // v589+: xuid and platform ID
-        let (xuid, platform_id) = if version >= 589 {
-            (buf.read_string()?, buf.read_string()?)
-        } else {
-            (String::new(), String::new())
-        };
+        let (xuid, platform_id) =
+            if version >= 589 { (buf.read_string()?, buf.read_string()?) } else { (String::new(), String::new()) };
 
         // All versions: flags (single byte)
         let flags_byte = buf.read_u8()?;
         let flags = Self::flags_from_byte(flags_byte);
 
-        Ok(Self {
-            runtime_entity_id,
-            emote_id,
-            xuid,
-            platform_id,
-            flags,
-            emote_duration,
-        })
+        Ok(Self { runtime_entity_id, emote_id, xuid, platform_id, flags, emote_duration })
     }
 }
 

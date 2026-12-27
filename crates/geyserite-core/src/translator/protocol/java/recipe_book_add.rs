@@ -127,8 +127,8 @@ impl Default for JavaRecipeBookAddTranslator {
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::packet::{CraftingDataType, ItemDescriptor, ItemDescriptorWithCount};
-    use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, PotionContents, ResourceKey};
     use geyserite_protocol_java::data::component::TrimPatternHolder;
+    use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, PotionContents, ResourceKey};
     use geyserite_protocol_java::packets::clientbound::RecipeBookEntry;
 
     use super::*;
@@ -155,10 +155,7 @@ mod tests {
     }
 
     /// Adds the display as recipe 7, and returns its recipes for Bedrock
-    fn add(
-        session: &GeyserSession,
-        display: RecipeDisplayData,
-    ) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
+    fn add(session: &GeyserSession, display: RecipeDisplayData) -> Vec<bedrock_protocol_rs::packet::RecipeData> {
         let packet = ClientboundRecipeBookAddPacket {
             entries: vec![RecipeBookEntry {
                 id: 7,
@@ -177,7 +174,10 @@ mod tests {
         let net_id = first;
         match cache.crafting_recipes().next() {
             Some(recipe) => recipe.as_recipe_data(session, 7, net_id, &mut Default::default()),
-            None => cache.smithing_recipes().flat_map(|it| it.as_recipe_data(session, 7, net_id, &mut Default::default())).collect(),
+            None => cache
+                .smithing_recipes()
+                .flat_map(|it| it.as_recipe_data(session, 7, net_id, &mut Default::default()))
+                .collect(),
         }
     }
 
@@ -207,10 +207,7 @@ mod tests {
             RecipeDisplayData::Shaped {
                 width: 1,
                 height: 2,
-                ingredients: vec![
-                    item(&session, "arrow"),
-                    stack(&session, "lingering_potion", 1, poison),
-                ],
+                ingredients: vec![item(&session, "arrow"), stack(&session, "lingering_potion", 1, poison)],
                 result: arrow.clone(),
                 crafting_station: SlotDisplay::Empty,
             },
@@ -218,10 +215,7 @@ mod tests {
 
         assert_eq!(recipes.len(), 1);
         let potion = i32::from(Potion::Poison.bedrock_id());
-        assert_eq!(
-            identifiers(&recipes[0].inputs),
-            [("minecraft:arrow", 0), ("minecraft:lingering_potion", potion)]
-        );
+        assert_eq!(identifiers(&recipes[0].inputs), [("minecraft:arrow", 0), ("minecraft:lingering_potion", potion)]);
         let output = &recipes[0].outputs[0];
         assert_eq!((output.damage, output.count), (potion + 1, 8));
         assert!(recipes[0].assume_symmetry);
@@ -253,7 +247,11 @@ mod tests {
         // The same items again are no other recipe
         session.recipe_cache().clear_recipe_book();
         let same = || vec![item(&session, "stone"); 20];
-        assert_eq!(add(&session, smithing([same(), same(), vec![item(&session, "dirt"), item(&session, "stone")]], result)).len(), 2);
+        assert_eq!(
+            add(&session, smithing([same(), same(), vec![item(&session, "dirt"), item(&session, "stone")]], result))
+                .len(),
+            2
+        );
     }
 
     #[tokio::test]
@@ -394,7 +392,8 @@ mod tests {
 
         /// For every version what is new, and what the client gets instead
         type Replaced = &'static [(&'static str, &'static str)];
-        const NONE: Replaced = &[("snow_bricks", "snow_bricks"), ("ice_ball", "ice_ball"), ("pink_wool_slab", "pink_wool_slab")];
+        const NONE: Replaced =
+            &[("snow_bricks", "snow_bricks"), ("ice_ball", "ice_ball"), ("pink_wool_slab", "pink_wool_slab")];
         const TWENTY_SIX_SIXTY: Replaced =
             &[("snow_bricks", "quartz_bricks"), ("ice_ball", "snowball"), ("icicle", "icicle")];
         const TWENTY_SIX_FIFTY: Replaced =
@@ -440,7 +439,11 @@ mod tests {
             JavaRecipeBookAddTranslator.translate(&session, packet);
             let recipes = session.take_sent::<CraftingDataPacket>().remove(0).crafting_data;
             let unlocked = session.take_sent::<UnlockedRecipesPacket>().remove(0);
-            assert_eq!((recipes.len(), unlocked.unlocked_recipes.len()), (java_items.len(), java_items.len()), "{game_version}");
+            assert_eq!(
+                (recipes.len(), unlocked.unlocked_recipes.len()),
+                (java_items.len(), java_items.len()),
+                "{game_version}"
+            );
 
             let name_of = |output: &ItemData| match output.runtime_id {
                 // In a stack air has always this number
@@ -537,10 +540,7 @@ mod tests {
         let dye = item(&session, "red_dye");
         let result = SlotDisplay::Dyed { dye: Box::new(dye.clone()), target: Box::new(bundle.clone()) };
         let recipes = add(&session, shapeless(vec![bundle, dye], result));
-        assert_eq!(
-            identifiers(&recipes[0].inputs),
-            [("minecraft:leather_boots", 0), ("minecraft:red_dye", 0)]
-        );
+        assert_eq!(identifiers(&recipes[0].inputs), [("minecraft:leather_boots", 0), ("minecraft:red_dye", 0)]);
         // Tools and armor won't appear in the recipe book with NBT
         assert!(recipes[0].outputs[0].nbt_data.is_empty());
     }
@@ -569,10 +569,7 @@ mod tests {
         };
         let recipes = add(&session, shapeless(vec![planks, remainder], item(&session, "stick")));
         assert_eq!(recipes.len(), 1);
-        assert_eq!(
-            identifiers(&recipes[0].inputs),
-            [("minecraft:planks", 0), ("minecraft:milk_bucket", 0)]
-        );
+        assert_eq!(identifiers(&recipes[0].inputs), [("minecraft:planks", 0), ("minecraft:milk_bucket", 0)]);
     }
 
     #[tokio::test]
@@ -600,10 +597,7 @@ mod tests {
             &session,
             RecipeDisplayData::Smithing {
                 template: item(&session, "netherite_upgrade_smithing_template"),
-                base: SlotDisplay::Composite(vec![
-                    item(&session, "diamond_sword"),
-                    item(&session, "iron_sword"),
-                ]),
+                base: SlotDisplay::Composite(vec![item(&session, "diamond_sword"), item(&session, "iron_sword")]),
                 addition: item(&session, "netherite_ingot"),
                 result: item(&session, "netherite_sword"),
                 crafting_station: SlotDisplay::Empty,

@@ -17,8 +17,7 @@ use geyserite_api::item::custom::v2::component::java::JavaTool;
 use geyserite_api::util::Holders;
 use geyserite_protocol_java::data::component::{ToolData, ToolRule};
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, HolderSet, InstrumentHolder, JukeboxSongHolder,
-    TrimMaterialHolder,
+    DataComponentType, DataComponentValue, HolderSet, InstrumentHolder, JukeboxSongHolder, TrimMaterialHolder,
 };
 
 use crate::registry::java::{JavaRegistries, JavaRegistryKey, JavaRegistryProvider};
@@ -51,7 +50,11 @@ impl ResolvableComponent {
         #[derive(serde::Deserialize)]
         #[serde(tag = "type", rename_all = "snake_case")]
         enum Kind {
-            Holder { allows_direct_over_network: bool, registry: String, reference: String },
+            Holder {
+                allows_direct_over_network: bool,
+                registry: String,
+                reference: String,
+            },
             HolderSet {
                 registry: Option<String>,
                 #[serde(default)]
@@ -60,18 +63,15 @@ impl ResolvableComponent {
         }
 
         let component = json["component"].as_str().unwrap_or_default();
-        let component = DataComponentType::from_key(component)
-            .ok_or_else(|| format!("unknown component \"{component}\""))?;
+        let component =
+            DataComponentType::from_key(component).ok_or_else(|| format!("unknown component \"{component}\""))?;
         let reference = match serde_json::from_value(json).map_err(|error| error.to_string())? {
-            Kind::Holder { allows_direct_over_network, registry, reference: entry } => {
-                match allows_direct_over_network {
-                    true => Reference::Holder { registry, entry },
-                    false => Reference::Id { registry, entry },
-                }
-            }
-            Kind::HolderSet { registry, references } => {
-                Reference::Set { registry, entries: references }
-            }
+            Kind::Holder { allows_direct_over_network, registry, reference: entry } => match allows_direct_over_network
+            {
+                true => Reference::Holder { registry, entry },
+                false => Reference::Id { registry, entry },
+            },
+            Kind::HolderSet { registry, references } => Reference::Set { registry, entries: references },
         };
         // Finds out at the start if we don't know what to do with it
         let registry = match &reference {
@@ -110,9 +110,7 @@ impl ResolvableComponent {
             Reference::Holder { registry, entry } | Reference::Id { registry, entry } => {
                 self.value(id(registry, entry)?)
             }
-            Reference::Set { registry: None, .. } => {
-                Some(DataComponentValue::HolderSet(HolderSet::Direct(Vec::new())))
-            }
+            Reference::Set { registry: None, .. } => Some(DataComponentValue::HolderSet(HolderSet::Direct(Vec::new()))),
             Reference::Set { registry: Some(registry), entries } => {
                 let ids = entries.iter().map(|entry| id(registry, entry));
                 Some(DataComponentValue::HolderSet(HolderSet::Direct(ids.collect::<Option<_>>()?)))

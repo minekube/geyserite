@@ -20,22 +20,11 @@ pub enum Direction {
 
 impl Direction {
     /// All direction values
-    pub const VALUES: [Direction; 6] = [
-        Direction::Down,
-        Direction::Up,
-        Direction::North,
-        Direction::South,
-        Direction::West,
-        Direction::East,
-    ];
+    pub const VALUES: [Direction; 6] =
+        [Direction::Down, Direction::Up, Direction::North, Direction::South, Direction::West, Direction::East];
 
     /// Horizontal directions only
-    pub const HORIZONTAL: [Direction; 4] = [
-        Direction::North,
-        Direction::East,
-        Direction::South,
-        Direction::West,
-    ];
+    pub const HORIZONTAL: [Direction; 4] = [Direction::North, Direction::East, Direction::South, Direction::West];
 
     /// Get the reversed direction index
     fn reversed_id(&self) -> usize {

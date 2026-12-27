@@ -63,7 +63,8 @@ fn read_terminal(
     run: &impl Fn(&str),
     stop: impl Fn(),
 ) -> rustyline::Result<()> {
-    let config = Config::builder().completion_type(CompletionType::List).bracketed_paste(false).auto_add_history(true).build();
+    let config =
+        Config::builder().completion_type(CompletionType::List).bracketed_paste(false).auto_add_history(true).build();
     let mut editor = Editor::<Suggestions, DefaultHistory>::with_config(config)?;
     editor.set_helper(Some(Suggestions(geyser)));
     let mut printer = editor.create_external_printer()?;
@@ -93,7 +94,8 @@ impl Completer for Suggestions {
     fn complete(&self, line: &str, position: usize, _: &Context<'_>) -> rustyline::Result<(usize, Vec<String>)> {
         let typed = &line[..position];
         let word = typed.rfind(char::is_whitespace).map_or(0, |space| space + 1);
-        let suggestions = self.0.command_registry().map_or_else(Vec::new, |commands| commands.suggestions(&*console(), typed));
+        let suggestions =
+            self.0.command_registry().map_or_else(Vec::new, |commands| commands.suggestions(&*console(), typed));
         Ok((word, suggestions))
     }
 }

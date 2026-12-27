@@ -29,7 +29,10 @@ async fn expand(entries: &[String], may_fetch: bool) -> Vec<String> {
         } else {
             match fetch(entry).await {
                 Ok(list) => expanded.extend(
-                    list.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).map(str::to_owned),
+                    list.lines()
+                        .map(str::trim)
+                        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                        .map(str::to_owned),
                 ),
                 // A list that cannot be fetched must not widen trust, so it contributes nothing
                 Err(error) => {
@@ -63,7 +66,8 @@ mod tests {
     async fn serve(status: &str, body: &str) -> (String, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/list", listener.local_addr().unwrap());
-        let response = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let response =
+            format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         let fetches = Arc::new(AtomicUsize::new(0));
         let counter = fetches.clone();
         tokio::spawn(async move {

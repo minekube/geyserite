@@ -70,7 +70,8 @@ fn container_slots() {
     for (version, entries) in type_map("CONTAINER_SLOT_TYPES") {
         // A list with one container that has no number
         let bytes_of = |id| [1, id as u8, 0];
-        let read = |id| ContainerRegistryCleanupPacket::deserialize(&mut Bytes::copy_from_slice(&bytes_of(id)), version);
+        let read =
+            |id| ContainerRegistryCleanupPacket::deserialize(&mut Bytes::copy_from_slice(&bytes_of(id)), version);
         for &(name, id) in &entries {
             let packet = read(id).unwrap();
             // Some of the names in Java end with what they are
@@ -160,24 +161,82 @@ fn entity_data() {
         ($($name:ident),*) => { [$((stringify!($name), entity_data_id::$name)),*] };
     }
     let ours = ids![
-        FLAGS, FLAGS_2, STRUCTURAL_INTEGRITY, HURT_DIRECTION, ROW_TIME_LEFT, ROW_TIME_RIGHT,
-        PLAYER_FLAGS, BED_POSITION, SEAT_HAS_ROTATION, SEAT_ROTATION_OFFSET_DEGREES, BOAT_BUBBLE_TIME,
-        IS_BUOYANT, BUOYANCY_DATA, VARIANT, COLOR, NAME, OWNER_EID, TARGET_EID, AIR_SUPPLY,
-        EFFECT_COLOR, EFFECT_AMBIENCE, DISPLAY_FIREWORK, DISPLAY_BLOCK_STATE, HORSE_FLAGS,
-        WITHER_SKULL_DANGEROUS, CUSTOM_DISPLAY, AUX_VALUE_DATA, UNKNOWN_HORSE_INT_25,
-        VISIBLE_MOB_EFFECTS, HURT_TICKS, CARRY_BLOCK_STATE, SCALE, LEASH_HOLDER, AIR_SUPPLY_MAX,
-        MARK_VARIANT, WIDTH, HEIGHT, WITHER_INVULNERABLE_TICKS, WITHER_TARGET_A, WITHER_TARGET_B,
-        WITHER_TARGET_C, WITHER_AERIAL_ATTACK, SEAT_OFFSET, SEAT_LOCK_RIDER_ROTATION,
-        SEAT_LOCK_RIDER_ROTATION_DEGREES, FUSE_TIME, STRENGTH_MAX, STRENGTH, TRADE_TIER,
-        MAX_TRADE_TIER, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_CASTING_COLOR, NAMETAG_ALWAYS_SHOW,
-        COLOR_2, SCORE, SITTING_AMOUNT, SITTING_AMOUNT_PREVIOUS, EATING_COUNTER, TRADE_EXPERIENCE,
-        INTERACT_TEXT, SKIN_ID, LOW_TIER_CURED_TRADE_DISCOUNT, HIGH_TIER_CURED_TRADE_DISCOUNT,
-        NEARBY_CURED_TRADE_DISCOUNT, NEARBY_CURED_DISCOUNT_TIME_STAMP, HITBOX,
-        FREEZING_EFFECT_STRENGTH, PLAYER_LAST_DEATH_POS, PLAYER_LAST_DEATH_DIMENSION, PLAYER_HAS_DIED,
-        SEAT_THIRD_PERSON_CAMERA_RADIUS, SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING
+        FLAGS,
+        FLAGS_2,
+        STRUCTURAL_INTEGRITY,
+        HURT_DIRECTION,
+        ROW_TIME_LEFT,
+        ROW_TIME_RIGHT,
+        PLAYER_FLAGS,
+        BED_POSITION,
+        SEAT_HAS_ROTATION,
+        SEAT_ROTATION_OFFSET_DEGREES,
+        BOAT_BUBBLE_TIME,
+        IS_BUOYANT,
+        BUOYANCY_DATA,
+        VARIANT,
+        COLOR,
+        NAME,
+        OWNER_EID,
+        TARGET_EID,
+        AIR_SUPPLY,
+        EFFECT_COLOR,
+        EFFECT_AMBIENCE,
+        DISPLAY_FIREWORK,
+        DISPLAY_BLOCK_STATE,
+        HORSE_FLAGS,
+        WITHER_SKULL_DANGEROUS,
+        CUSTOM_DISPLAY,
+        AUX_VALUE_DATA,
+        UNKNOWN_HORSE_INT_25,
+        VISIBLE_MOB_EFFECTS,
+        HURT_TICKS,
+        CARRY_BLOCK_STATE,
+        SCALE,
+        LEASH_HOLDER,
+        AIR_SUPPLY_MAX,
+        MARK_VARIANT,
+        WIDTH,
+        HEIGHT,
+        WITHER_INVULNERABLE_TICKS,
+        WITHER_TARGET_A,
+        WITHER_TARGET_B,
+        WITHER_TARGET_C,
+        WITHER_AERIAL_ATTACK,
+        SEAT_OFFSET,
+        SEAT_LOCK_RIDER_ROTATION,
+        SEAT_LOCK_RIDER_ROTATION_DEGREES,
+        FUSE_TIME,
+        STRENGTH_MAX,
+        STRENGTH,
+        TRADE_TIER,
+        MAX_TRADE_TIER,
+        CONTROLLING_RIDER_SEAT_INDEX,
+        EVOKER_SPELL_CASTING_COLOR,
+        NAMETAG_ALWAYS_SHOW,
+        COLOR_2,
+        SCORE,
+        SITTING_AMOUNT,
+        SITTING_AMOUNT_PREVIOUS,
+        EATING_COUNTER,
+        TRADE_EXPERIENCE,
+        INTERACT_TEXT,
+        SKIN_ID,
+        LOW_TIER_CURED_TRADE_DISCOUNT,
+        HIGH_TIER_CURED_TRADE_DISCOUNT,
+        NEARBY_CURED_TRADE_DISCOUNT,
+        NEARBY_CURED_DISCOUNT_TIME_STAMP,
+        HITBOX,
+        FREEZING_EFFECT_STRENGTH,
+        PLAYER_LAST_DEATH_POS,
+        PLAYER_LAST_DEATH_DIMENSION,
+        PLAYER_HAS_DIED,
+        SEAT_THIRD_PERSON_CAMERA_RADIUS,
+        SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING
     ];
     for (version, entries) in type_map("ENTITY_DATA") {
-        let theirs: BTreeMap<_, _> = entries.iter().map(|(name, id)| (name.split(':').next().unwrap(), *id as u32)).collect();
+        let theirs: BTreeMap<_, _> =
+            entries.iter().map(|(name, id)| (name.split(':').next().unwrap(), *id as u32)).collect();
         for (name, id) in ours {
             // The newest version has all of them, an older one may lack some
             let known = theirs.get(name).or((version < 2259).then_some(&id));

@@ -135,12 +135,10 @@ fn write_pack(
         add(path.to_string(), &content.ok_or_else(|| format!("there is no {path}"))?)?;
     }
     let [header, module] = pack_uuids(skulls).map(|uuid| uuid.to_string());
-    let manifest =
-        resource("manifest.json").replace("${uuid1}", &header).replace("${uuid2}", &module);
+    let manifest = resource("manifest.json").replace("${uuid1}", &header).replace("${uuid2}", &module);
     add(MANIFEST.to_string(), manifest.as_bytes())?;
     let textures: Vec<_> = skulls.iter().map(|skull| texture_entry(&skull.skin_hash)).collect();
-    let textures =
-        resource("textures/terrain_texture.json").replace("${texture_data}", &textures.join(",\n"));
+    let textures = resource("textures/terrain_texture.json").replace("${texture_data}", &textures.join(",\n"));
     add("textures/terrain_texture.json".to_string(), textures.as_bytes())?;
 
     // A quarter of the directions a head on the floor can look to, the blocks are rotated for the
@@ -168,9 +166,7 @@ fn write_pack(
 
 fn texture_entry(skin_hash: &str) -> String {
     let texture = truncate_hash(skin_hash);
-    format!(
-        "\"geyser.{skin_hash}_player_skin\":{{\"textures\":\"textures/blocks/{texture}\"}}"
-    )
+    format!("\"geyser.{skin_hash}_player_skin\":{{\"textures\":\"textures/blocks/{texture}\"}}")
 }
 
 /// Bedrock doesn't download a pack again that it has with the same UUIDs, so they depend on the
@@ -232,9 +228,7 @@ mod tests {
         let head = head_texture(&skin);
         assert_eq!(head.dimensions(), (48, 16));
         // The face, the face of the hat, the top of the head, the bottom of the hat
-        for ((x, y), from) in
-            [((8, 0), (8, 8)), ((8, 8), (40, 8)), ((32, 0), (8, 0)), ((47, 15), (55, 7))]
-        {
+        for ((x, y), from) in [((8, 0), (8, 8)), ((8, 8), (40, 8)), ((32, 0), (8, 0)), ((47, 15), (55, 7))] {
             assert_eq!(head.get_pixel(x, y).0[..2], [from.0, from.1]);
         }
     }
@@ -259,19 +253,13 @@ mod tests {
         let texture = truncate_hash(HASH);
         let skin = file_in(&pack, &format!("textures/blocks/{texture}.png"));
         assert_eq!(image::load_from_memory(&skin).unwrap().width(), 48);
-        let json = |path: &str| -> serde_json::Value {
-            parse(&file_in(&pack, path))
-        };
+        let json = |path: &str| -> serde_json::Value { parse(&file_in(&pack, path)) };
         assert_eq!(
-            json("textures/terrain_texture.json")["texture_data"]
-                [format!("geyser.{HASH}_player_skin")]["textures"],
+            json("textures/terrain_texture.json")["texture_data"][format!("geyser.{HASH}_player_skin")]["textures"],
             format!("textures/blocks/{texture}")
         );
         let attachable = json(&format!("attachables/{texture}.json"));
-        assert_eq!(
-            attachable["minecraft:attachable"]["description"]["identifier"],
-            skulls[0].identifier()
-        );
+        assert_eq!(attachable["minecraft:attachable"]["description"]["identifier"], skulls[0].identifier());
         for quadrant in ["a", "b", "c", "d"] {
             json(&format!("models/blocks/player_skull_floor_{quadrant}.geo.json"));
         }

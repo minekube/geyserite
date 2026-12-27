@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{
-    ContainerType, InventorySlotPacket, ItemStackRequest, ItemStackRequestAction,
-};
+use bedrock_protocol_rs::packet::{ContainerType, InventorySlotPacket, ItemStackRequest, ItemStackRequestAction};
 use bedrock_protocol_rs::types::ItemData;
 
 use super::base::Outcome;
@@ -29,8 +27,7 @@ pub fn translator() -> BlockTranslator {
         ContainerType::SmithingTable,
         &["minecraft:smithing_table"],
     );
-    let slots =
-        named_slots([(SmithingTableInput, 51), (SmithingTableMaterial, 52), (SmithingTableResult, 50)]);
+    let slots = named_slots([(SmithingTableInput, 51), (SmithingTableMaterial, 52), (SmithingTableResult, 50)]);
     BlockTranslator {
         output: Some(2),
         opened: show_template,
@@ -59,9 +56,7 @@ fn special_request(
 
     let moves_template = request.actions.iter().any(|action| match action {
         Drop { source, .. } => container_of(source) == SmithingTableTemplate,
-        Take { source, destination, .. }
-        | Place { source, destination, .. }
-        | Swap { source, destination } => {
+        Take { source, destination, .. } | Place { source, destination, .. } | Swap { source, destination } => {
             [source, destination].into_iter().any(|slot| container_of(slot) == SmithingTableTemplate)
         }
         _ => false,
@@ -138,10 +133,9 @@ mod tests {
         let source = slot(ContainerSlotType::CreatedOutput, 50);
         let take = Take { count: 1, source, destination: slot(ContainerSlotType::Cursor, 0) };
 
-        for actions in [
-            vec![craft.clone(), results.clone(), consume.clone(), take.clone()],
-            vec![craft, consume, results, take],
-        ] {
+        for actions in
+            [vec![craft.clone(), results.clone(), consume.clone(), take.clone()], vec![craft, consume, results, take]]
+        {
             let sword = mappings.get_by_identifier("minecraft:netherite_sword").unwrap().java_id;
             holder.set_item(&session, 2, GeyserItemStack::new(sword, 1));
             session.set_cursor(GeyserItemStack::EMPTY);
@@ -150,8 +144,7 @@ mod tests {
 
             assert_eq!(session.player_inventory().read().cursor().java_id(), sword);
             let sent = session.take_sent::<ItemStackResponsePacket>();
-            let containers: Vec<_> =
-                sent[0].entries[0].containers.iter().map(|it| it.container.container).collect();
+            let containers: Vec<_> = sent[0].entries[0].containers.iter().map(|it| it.container.container).collect();
             assert_eq!(containers, [SmithingTableResult, ContainerSlotType::Cursor]);
         }
     }

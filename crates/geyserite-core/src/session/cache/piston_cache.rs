@@ -270,16 +270,12 @@ impl PistonCache {
     ///
     /// Ported from: `PistonBlockEntity.checkCollision`
     pub fn check_collision(&self, block_pos: (i32, i32, i32), bounding_box: &BoundingBox) -> bool {
-        self.moving_block(block_pos).is_some_and(|(_, collision, (x, y, z))| {
-            collision.check_intersection(x, y, z, bounding_box)
-        })
+        self.moving_block(block_pos)
+            .is_some_and(|(_, collision, (x, y, z))| collision.check_intersection(x, y, z, bounding_box))
     }
 
     /// The block that started at `block_pos`, and where it is now
-    fn moving_block(
-        &self,
-        block_pos: (i32, i32, i32),
-    ) -> Option<(BlockState, BlockCollision, (f64, f64, f64))> {
+    fn moving_block(&self, block_pos: (i32, i32, i32)) -> Option<(BlockState, BlockCollision, (f64, f64, f64))> {
         let piston = self.pistons.get(self.moving_blocks.get(&block_pos)?)?;
         let state = piston.block_at(block_pos);
         let collision = BlockUtils::get_collision(state.java_id())?;
@@ -315,17 +311,8 @@ impl PistonState {
     const REMOVAL_DELAY: i64 = 5;
 
     /// Create a new piston state
-    pub fn new(
-        position: (i32, i32, i32),
-        direction: Direction,
-        sticky: bool,
-        extended: bool,
-    ) -> Self {
-        let (action, progress) = if extended {
-            (PistonAction::Pushing, 1.0)
-        } else {
-            (PistonAction::Pulling, 0.0)
-        };
+    pub fn new(position: (i32, i32, i32), direction: Direction, sticky: bool, extended: bool) -> Self {
+        let (action, progress) = if extended { (PistonAction::Pushing, 1.0) } else { (PistonAction::Pulling, 0.0) };
 
         Self {
             position,
@@ -363,9 +350,7 @@ impl PistonState {
     pub fn is_done(&self) -> bool {
         match self.action {
             PistonAction::Pushing => self.progress == 1.0 && self.last_progress == 1.0,
-            PistonAction::Pulling | PistonAction::CancelledMidPush => {
-                self.progress == 0.0 && self.last_progress == 0.0
-            }
+            PistonAction::Pulling | PistonAction::CancelledMidPush => self.progress == 0.0 && self.last_progress == 0.0,
         }
     }
 
@@ -420,9 +405,7 @@ impl PistonState {
         };
         JavaBlock::by_identifier("piston_head")
             .and_then(|block| {
-                block.states().find(|state| {
-                    state.value("facing") == Some(facing) && !state.is_true("short")
-                })
+                block.states().find(|state| state.value("facing") == Some(facing) && !state.is_true("short"))
             })
             .unwrap_or(BlockState::from_java_id(0))
     }

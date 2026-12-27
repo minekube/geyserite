@@ -70,7 +70,9 @@ fn raw(buf: &mut Bytes, max: usize, read: impl FnOnce(&mut Bytes) -> ProtocolRes
 fn compound(buf: &mut Bytes, format: Format) -> ProtocolResult<()> {
     let tag_type = buf.read_u8()?;
     if tag_type != 10 {
-        return Err(ProtocolError::DeserializeError(format!("Expected a compound but received the NBT type {tag_type}")));
+        return Err(ProtocolError::DeserializeError(format!(
+            "Expected a compound but received the NBT type {tag_type}"
+        )));
     }
     skip(buf, 8, format, MAX_DEPTH)?;
     skip(buf, 10, format, MAX_DEPTH)

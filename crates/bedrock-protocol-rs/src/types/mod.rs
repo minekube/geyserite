@@ -2,13 +2,13 @@
 //!
 //! Ported from: org/cloudburstmc/protocol/common/util/VarInts.java
 
-pub mod enums;
-pub mod nbt;
 mod container;
 mod datastore;
 mod entity_data;
+pub mod enums;
 pub(crate) mod item;
 mod join_info;
+pub mod nbt;
 mod skin;
 mod structure;
 mod varint;
@@ -23,9 +23,9 @@ pub use join_info::*;
 pub use skin::*;
 pub use structure::*;
 pub use varint::*;
-pub use vector::*;
-pub use vector::trig_math;
 pub use vector::generic_math;
+pub use vector::trig_math;
+pub use vector::*;
 
 use std::convert::Infallible;
 use thiserror::Error;

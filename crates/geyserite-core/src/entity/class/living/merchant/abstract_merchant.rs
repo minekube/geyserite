@@ -26,8 +26,7 @@ impl EntityClass for AbstractMerchantEntity {
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
         let villager = cx.class().find::<VillagerEntity>();
-        let can_trade =
-            villager.is_none_or(|villager| !cx.flag(EntityFlag::Sleeping) && villager.can_trade_with());
+        let can_trade = villager.is_none_or(|villager| !cx.flag(EntityFlag::Sleeping) && villager.can_trade_with());
         if can_trade && !cx.is(item, "villager_spawn_egg") && !cx.class().is_baby(cx) {
             InteractiveTag::Trade
         } else {
@@ -36,11 +35,8 @@ impl EntityClass for AbstractMerchantEntity {
     }
 
     fn mob_interact(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractionResult {
-        let is_busy = if cx.class().is::<VillagerEntity>() {
-            cx.flag(EntityFlag::Sleeping)
-        } else {
-            cx.flag(EntityFlag::Baby)
-        };
+        let is_busy =
+            if cx.class().is::<VillagerEntity>() { cx.flag(EntityFlag::Sleeping) } else { cx.flag(EntityFlag::Baby) };
         if is_busy || cx.is(item, "villager_spawn_egg") {
             self.parent.mob_interact(cx, hand, item)
         } else {

@@ -136,7 +136,8 @@ impl ChunkBatches {
                 self.chunks_per_tick = (most < CHUNKS_PER_TICK).then_some(most.max(FEWEST_CHUNKS_PER_TICK));
             }
         } else if unsent <= HARDLY_ANYTHING {
-            self.chunks_per_tick = self.chunks_per_tick.map(|chunks| chunks * 2.0).filter(|chunks| *chunks < CHUNKS_PER_TICK);
+            self.chunks_per_tick =
+                self.chunks_per_tick.map(|chunks| chunks * 2.0).filter(|chunks| *chunks < CHUNKS_PER_TICK);
         }
         self.unanswered -= 1;
         self.since = Some(now);
@@ -259,8 +260,8 @@ mod tests {
     use super::super::listener_for_test;
     use super::super::waiting_budget::Budget;
     use super::*;
-    use crate::network::outbox::noise;
     use crate::network::downstream::CaughtUp;
+    use crate::network::outbox::noise;
     use geyserite_protocol_java::packets::serverbound::ServerboundChunkBatchReceivedPacket;
     use geyserite_protocol_java::MinecraftPacket;
 
@@ -434,7 +435,9 @@ mod tests {
         fn tick(&mut self, session: &GeyserSession) {
             let answers = std::mem::take(&mut *session.sent_java_packets.lock());
             for (_, mut answer) in answers {
-                self.quota.answered(ServerboundChunkBatchReceivedPacket::deserialize(&mut answer).unwrap().desired_chunks_per_tick);
+                self.quota.answered(
+                    ServerboundChunkBatchReceivedPacket::deserialize(&mut answer).unwrap().desired_chunks_per_tick,
+                );
             }
             let batch = self.quota.next(self.chunks - self.sent);
             for _ in 0..batch {

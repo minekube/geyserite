@@ -42,9 +42,9 @@ impl BlockChangeMessageType {
             0 => Ok(Self::None),
             1 => Ok(Self::Create),
             2 => Ok(Self::Destroy),
-            other => Err(ProtocolError::DeserializeError(format!(
-                "Invalid BlockChangeEntry.MessageType ordinal: {other}"
-            ))),
+            other => {
+                Err(ProtocolError::DeserializeError(format!("Invalid BlockChangeEntry.MessageType ordinal: {other}")))
+            }
         }
     }
 }
@@ -120,8 +120,7 @@ impl UpdateSubChunkBlocksPacket {
     pub const PACKET_ID: u32 = 172;
 
     fn write_entry(buf: &mut BytesMut, entry: &SubChunkBlockChangeEntry, version: i32) {
-        Vector3i::new(entry.position_x, entry.position_y, entry.position_z)
-            .serialize_block_position(buf, version);
+        Vector3i::new(entry.position_x, entry.position_y, entry.position_z).serialize_block_position(buf, version);
         buf.write_unsigned_var_int(entry.runtime_id);
         buf.write_unsigned_var_int(entry.update_flags);
         buf.write_unsigned_var_long(entry.message_entity_id as u64);
@@ -129,11 +128,8 @@ impl UpdateSubChunkBlocksPacket {
     }
 
     fn read_entry(buf: &mut Bytes, version: i32) -> Result<SubChunkBlockChangeEntry, ProtocolError> {
-        let Vector3i {
-            x: position_x,
-            y: position_y,
-            z: position_z,
-        } = Vector3i::deserialize_block_position(buf, version)?;
+        let Vector3i { x: position_x, y: position_y, z: position_z } =
+            Vector3i::deserialize_block_position(buf, version)?;
         let runtime_id = buf.read_unsigned_var_int()?;
         let update_flags = buf.read_unsigned_var_int()?;
         let message_entity_id = buf.read_unsigned_var_long()? as i64;
@@ -174,8 +170,7 @@ impl VersionedPacket for UpdateSubChunkBlocksPacket {
 
     // Version parameter unused: single wire format since this packet was added in v465.
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        Vector3i::new(self.position_x, self.position_y, self.position_z)
-            .serialize_block_position(buf, version);
+        Vector3i::new(self.position_x, self.position_y, self.position_z).serialize_block_position(buf, version);
         Self::write_array(buf, &self.standard_blocks, version);
         Self::write_array(buf, &self.extra_blocks, version);
         Ok(())
@@ -183,21 +178,12 @@ impl VersionedPacket for UpdateSubChunkBlocksPacket {
 
     // Version parameter unused: single wire format since this packet was added in v465.
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let Vector3i {
-            x: position_x,
-            y: position_y,
-            z: position_z,
-        } = Vector3i::deserialize_block_position(buf, version)?;
+        let Vector3i { x: position_x, y: position_y, z: position_z } =
+            Vector3i::deserialize_block_position(buf, version)?;
         let standard_blocks = Self::read_array(buf, version)?;
         let extra_blocks = Self::read_array(buf, version)?;
 
-        Ok(Self {
-            position_x,
-            position_y,
-            position_z,
-            standard_blocks,
-            extra_blocks,
-        })
+        Ok(Self { position_x, position_y, position_z, standard_blocks, extra_blocks })
     }
 }
 

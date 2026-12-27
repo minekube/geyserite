@@ -25,9 +25,7 @@ impl PacketTranslator<ServerboundEntityPickRequestPacket> for BedrockEntityPickR
         // Only works in creative mode (instabuild)
         // As of Java Edition 1.19.3, this packet is only accepted in creative
         if !session.instabuild() {
-            tracing::trace!(
-                "Entity pick ignored - not in creative mode"
-            );
+            tracing::trace!("Entity pick ignored - not in creative mode");
             return;
         }
 
@@ -40,16 +38,9 @@ impl PacketTranslator<ServerboundEntityPickRequestPacket> for BedrockEntityPickR
             // Send pick item from entity packet to Java server
             session.send_pick_item_from_entity(java_id, false);
 
-            tracing::debug!(
-                "Entity pick: runtime_id={} -> java_id={}",
-                packet.runtime_entity_id,
-                java_id
-            );
+            tracing::debug!("Entity pick: runtime_id={} -> java_id={}", packet.runtime_entity_id, java_id);
         } else {
-            tracing::warn!(
-                "Entity pick for unknown entity {}",
-                packet.runtime_entity_id
-            );
+            tracing::warn!("Entity pick for unknown entity {}", packet.runtime_entity_id);
         }
     }
 }

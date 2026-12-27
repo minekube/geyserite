@@ -13,19 +13,16 @@ use geyserite_api::item::custom::v2::component::geyser::{block_placer, GeyserBlo
 use geyserite_api::util::Holders;
 use geyserite_api::{
     CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, EventRegistrar,
-    GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent, Identifier,
-    NonVanillaCustomItemDefinitionBuilder,
+    GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent, Identifier, NonVanillaCustomItemDefinitionBuilder,
 };
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::inventory::GeyserItemStack;
-use geyserite_core::item::ResolvableComponent;
 use geyserite_core::item::custom_v2::{
     GeyserCustomItemBedrockOptionsBuilder, GeyserNonVanillaCustomItemDefinitionBuilder,
 };
+use geyserite_core::item::ResolvableComponent;
 use geyserite_core::level::block::java_block::JavaBlock;
-use geyserite_core::level::block::{
-    is_waterlogged, BlockState, GeyserCustomBlockData, GeyserJavaBlockState,
-};
+use geyserite_core::level::block::{is_waterlogged, BlockState, GeyserCustomBlockData, GeyserJavaBlockState};
 use geyserite_core::level::physics::BoundingBox;
 use geyserite_core::network::SUPPORTED_PROTOCOLS;
 use geyserite_core::registry::java::{JavaRegistries, JavaRegistryProvider};
@@ -69,8 +66,7 @@ fn define_blocks(event: &mut GeyserDefineCustomBlocksEvent) {
 
 fn define_items(event: &mut GeyserDefineCustomItemsEvent) {
     let id = Identifier::parse("mymod:crate").unwrap();
-    let mut item =
-        GeyserNonVanillaCustomItemDefinitionBuilder::new(id.clone(), id.clone(), ITEM_ID);
+    let mut item = GeyserNonVanillaCustomItemDefinitionBuilder::new(id.clone(), id.clone(), ITEM_ID);
     let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
     options.creative_category(CreativeCategory::Construction);
     item.bedrock_options(Box::new(options)).unwrap();
@@ -131,7 +127,10 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         assert_eq!(blocks.get_bedrock_block_id(chest), block(0).runtime_id);
         assert_eq!(blocks.get_vanilla_bedrock_block(chest).identifier, "minecraft:chest");
         assert_eq!(blocks.get_vanilla_bedrock_block(first).identifier, "mymod:crate");
-        assert_eq!([chest, first, first + 1, 0, -1].map(|id| blocks.is_replaced(id)), [true, false, false, false, false]);
+        assert_eq!(
+            [chest, first, first + 1, 0, -1].map(|id| blocks.is_replaced(id)),
+            [true, false, false, false, false]
+        );
         assert_eq!(blocks.custom_block_count(), 8);
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {

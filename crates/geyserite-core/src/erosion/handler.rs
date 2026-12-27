@@ -20,9 +20,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::cancellation::cancel;
 use super::off_workers;
-use super::packet::{
-    BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE,
-};
+use super::packet::{BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE};
 use crate::entity::Entity;
 use crate::level::block::can_piston_move_block;
 use crate::level::block::BlockState;
@@ -74,12 +72,7 @@ impl ActiveHandler {
     }
 
     fn new(transport: Transport) -> Self {
-        Self {
-            transport,
-            pending: Mutex::default(),
-            lookup: Mutex::default(),
-            next_transaction_id: AtomicI32::new(1),
-        }
+        Self { transport, pending: Mutex::default(), lookup: Mutex::default(), next_transaction_id: AtomicI32::new(1) }
     }
 
     /// Tells the server who we are
@@ -299,8 +292,7 @@ fn move_piston(session: &GeyserSession, event: PistonEvent) {
     blocks.retain(|(_, state)| can_piston_move_block(*state, event.is_extend));
 
     let known = session.piston_cache().read().get_piston(&event.position).cloned();
-    let piston = known.unwrap_or_else(|| {
-        PistonState::new(event.position, direction, event.is_sticky, !event.is_extend)
-    });
+    let piston =
+        known.unwrap_or_else(|| PistonState::new(event.position, direction, event.is_sticky, !event.is_extend));
     piston::start(session, piston, action, blocks.into_iter().collect());
 }

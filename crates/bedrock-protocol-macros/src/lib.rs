@@ -122,7 +122,11 @@ impl FieldInput {
 }
 
 /// The statements that write the fields, the ones that read them, and the names they get
-fn fields(fields: &[FieldInput], own: bool, krate: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream2, Vec<Ident>)> {
+fn fields(
+    fields: &[FieldInput],
+    own: bool,
+    krate: &TokenStream2,
+) -> syn::Result<(TokenStream2, TokenStream2, Vec<Ident>)> {
     let (mut writes, mut reads, mut names) = (Vec::new(), Vec::new(), Vec::new());
     for (index, field) in fields.iter().enumerate() {
         let name = field.ident.clone().unwrap_or_else(|| format_ident!("field_{index}"));
@@ -152,12 +156,17 @@ fn struct_body(input: &ast::Fields<FieldInput>, krate: &TokenStream2) -> syn::Re
 }
 
 /// The bodies of `write` and `read` of an enum
-fn enum_body(name: &Ident, variants: &[VariantInput], attrs: &[Attribute]) -> syn::Result<(TokenStream2, TokenStream2)> {
+fn enum_body(
+    name: &Ident,
+    variants: &[VariantInput],
+    attrs: &[Attribute],
+) -> syn::Result<(TokenStream2, TokenStream2)> {
     let tag = attribute::<Type>(attrs, "tag")?.ok_or_else(|| syn::Error::new_spanned(name, "needs #[tag(...)]"))?;
     let (mut writes, mut reads) = (Vec::new(), Vec::new());
     for variant in variants {
         let ident = &variant.ident;
-        let id = attribute::<syn::LitInt>(&variant.attrs, "id")?.ok_or_else(|| syn::Error::new_spanned(ident, "needs #[id(...)]"))?;
+        let id = attribute::<syn::LitInt>(&variant.attrs, "id")?
+            .ok_or_else(|| syn::Error::new_spanned(ident, "needs #[id(...)]"))?;
         let (write, read, names) = fields(&variant.fields.fields, false, &quote!(crate))?;
         let pattern = match variant.fields.style {
             ast::Style::Unit => quote!(Self::#ident),
@@ -232,8 +241,10 @@ impl PacketInput {
         let (write, read) = struct_body(fields, &krate)?;
         let (mut write_overrides, mut read_overrides) = (Vec::new(), Vec::new());
         for (since, module) in self.overrides()? {
-            write_overrides.push(quote!(if wire_version >= #since { return super::#module::serialize(buf, self, wire_version); }));
-            read_overrides.push(quote!(if wire_version >= #since { return super::#module::deserialize(buf, wire_version); }));
+            write_overrides
+                .push(quote!(if wire_version >= #since { return super::#module::serialize(buf, self, wire_version); }));
+            read_overrides
+                .push(quote!(if wire_version >= #since { return super::#module::deserialize(buf, wire_version); }));
         }
 
         Ok(quote! {

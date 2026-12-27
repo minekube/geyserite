@@ -10,8 +10,8 @@
 //!
 //! Link: https://github.com/CloudburstMC/math
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 /// 3D vector with f32 components
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -103,11 +103,7 @@ impl Vector3f {
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-            z: buf.get_f32_le(),
-        })
+        Ok(Self { x: buf.get_f32_le(), y: buf.get_f32_le(), z: buf.get_f32_le() })
     }
 }
 
@@ -166,11 +162,7 @@ impl Vector3i {
     ///
     /// Ported from: `BaseBedrockCodecHelper.readVector3i`
     pub fn deserialize_var(buf: &mut Bytes) -> ProtocolResult<Self> {
-        Ok(Self {
-            x: buf.read_var_int()?,
-            y: buf.read_var_int()?,
-            z: buf.read_var_int()?,
-        })
+        Ok(Self { x: buf.read_var_int()?, y: buf.read_var_int()?, z: buf.read_var_int()? })
     }
 
     /// Serialize as a block position, whose Y encoding depends on the version.
@@ -186,11 +178,7 @@ impl Vector3i {
     ///
     /// Ported from: `BedrockCodecHelper.readBlockPosition`
     pub fn deserialize_block_position(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
-        Ok(Self {
-            x: buf.read_var_int()?,
-            y: buf.read_block_y(version)?,
-            z: buf.read_var_int()?,
-        })
+        Ok(Self { x: buf.read_var_int()?, y: buf.read_block_y(version)?, z: buf.read_var_int()? })
     }
 
     /// Serialize as little-endian i32s
@@ -205,11 +193,7 @@ impl Vector3i {
         if buf.remaining() < 12 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            x: buf.get_i32_le(),
-            y: buf.get_i32_le(),
-            z: buf.get_i32_le(),
-        })
+        Ok(Self { x: buf.get_i32_le(), y: buf.get_i32_le(), z: buf.get_i32_le() })
     }
 }
 
@@ -259,11 +243,7 @@ impl Vector3d {
         if buf.remaining() < 24 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            x: buf.get_f64_le(),
-            y: buf.get_f64_le(),
-            z: buf.get_f64_le(),
-        })
+        Ok(Self { x: buf.get_f64_le(), y: buf.get_f64_le(), z: buf.get_f64_le() })
     }
 }
 
@@ -306,10 +286,7 @@ impl Vector2f {
         if buf.remaining() < 8 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            x: buf.get_f32_le(),
-            y: buf.get_f32_le(),
-        })
+        Ok(Self { x: buf.get_f32_le(), y: buf.get_f32_le() })
     }
 }
 
@@ -372,10 +349,7 @@ impl Vector2i {
         if buf.remaining() < 8 {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            x: buf.get_i32_le(),
-            y: buf.get_i32_le(),
-        })
+        Ok(Self { x: buf.get_i32_le(), y: buf.get_i32_le() })
     }
 }
 

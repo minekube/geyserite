@@ -65,7 +65,10 @@ impl VersionedPacket for ClientboundUpdateSoundDataPacket {
         buf.put_i64_le(self.server_sound_handle);
         if version >= 2225 {
             let [change] = &self.changes[..] else {
-                return Err(ProtocolError::SerializeError(format!("one change of a sound, not {}", self.changes.len())));
+                return Err(ProtocolError::SerializeError(format!(
+                    "one change of a sound, not {}",
+                    self.changes.len()
+                )));
             };
             let mut data = BytesMut::new();
             change.write(&mut data, version)?;

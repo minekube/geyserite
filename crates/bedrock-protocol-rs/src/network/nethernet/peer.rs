@@ -13,8 +13,8 @@ use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use str0m::channel::ChannelId;
 use sctp_proto::TransportStats as SctpStats;
+use str0m::channel::ChannelId;
 use str0m::{Event, IceConnectionState, Input, Output};
 use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
@@ -103,9 +103,9 @@ impl JoinFailure {
     /// What an operator can do about it, for a player to be called `who`.
     pub fn message(&self, who: &str) -> String {
         match self.progress {
-            JoinProgress::PeerConnected => format!(
-                "{who} reached this server over NetherNet, but the connection did not finish setting up."
-            ),
+            JoinProgress::PeerConnected => {
+                format!("{who} reached this server over NetherNet, but the connection did not finish setting up.")
+            }
             JoinProgress::IceConnected => format!(
                 "{who} could not connect over NetherNet: their device answered this server, but the connection \
                  stalled after that. A firewall or a hosting provider's DDoS filter may be dropping other packets \
@@ -326,9 +326,7 @@ impl NetherNetChannel {
             return Err(ConnectionError::Closed);
         }
         shared.handed_over.fetch_add(message.len(), Ordering::AcqRel);
-        self.commands
-            .send(Command::Send(message))
-            .map_err(|_| ConnectionError::Closed)
+        self.commands.send(Command::Send(message)).map_err(|_| ConnectionError::Closed)
     }
 
     /// The next message, or `None` once the connection has ended.
@@ -678,7 +676,11 @@ impl Peer {
             {
                 // Java's transport gives up on unacknowledged data a little before it gives up on the path
                 let waiting = self.held() > 0;
-                return Err(Ended(Some(if waiting { DisconnectReason::TimedOut } else { DisconnectReason::ConnectionLost })));
+                return Err(Ended(Some(if waiting {
+                    DisconnectReason::TimedOut
+                } else {
+                    DisconnectReason::ConnectionLost
+                })));
             }
             Event::Connected => self.progress = JoinProgress::PeerConnected,
             Event::ChannelOpen(id, label) => self.on_open(id, &label)?,
@@ -717,10 +719,7 @@ impl Peer {
             self.wire.rtc.direct_api().close_data_channel(id);
             return Ok(());
         }
-        *slot = Some(DataChannel {
-            id,
-            assembler: MessageAssembler::new(reliable),
-        });
+        *slot = Some(DataChannel { id, assembler: MessageAssembler::new(reliable) });
 
         let (Some(_), Some(_), Some(remote)) = (&self.reliable, &self.unreliable, self.selected) else {
             return Ok(());
@@ -814,9 +813,8 @@ impl Peer {
     /// What the client has not acknowledged, also what the transport does not have yet.
     fn held(&mut self) -> usize {
         let id = self.reliable.as_ref().map(|channel| channel.id);
-        let in_transport = id
-            .and_then(|id| self.wire.rtc.channel(id))
-            .map_or(0, |mut channel| channel.buffered_amount());
+        let in_transport =
+            id.and_then(|id| self.wire.rtc.channel(id)).map_or(0, |mut channel| channel.buffered_amount());
         in_transport + self.waiting.bytes
     }
 

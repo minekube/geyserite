@@ -15,11 +15,9 @@ use std::io::Read;
 /// # Errors
 /// Returns an error if the JSON is invalid or cannot be deserialized into the target type
 pub fn from_bytes<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, serde_json::Error> {
-    let s = std::str::from_utf8(bytes)
-        .map_err(|e| serde_json::Error::io(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("Invalid UTF-8: {e}")
-        )))?;
+    let s = std::str::from_utf8(bytes).map_err(|e| {
+        serde_json::Error::io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid UTF-8: {e}")))
+    })?;
     serde_json::from_str(s)
 }
 
@@ -48,7 +46,7 @@ pub fn parse_json(s: &str) -> Result<Value, serde_json::Error> {
     } else {
         Err(serde_json::Error::io(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("Invalid JSON: not an object: {s}")
+            format!("Invalid JSON: not an object: {s}"),
         )))
     }
 }
@@ -111,9 +109,6 @@ mod tests {
         let json = br#"{"name":"typed","value":100}"#;
         let cursor = std::io::Cursor::new(json);
         let result: TestData = from_stream_typed(cursor).unwrap();
-        assert_eq!(result, TestData {
-            name: "typed".to_string(),
-            value: 100,
-        });
+        assert_eq!(result, TestData { name: "typed".to_string(), value: 100 });
     }
 }

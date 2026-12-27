@@ -35,20 +35,11 @@ fn spawn_info() -> Vec<u8> {
 }
 
 fn assert_spawn_info(info: &PlayerSpawnInfo) {
-    assert_eq!(
-        (info.dimension, info.world_name.as_str()),
-        (3, "m:w")
-    );
-    assert_eq!(
-        (info.game_mode, info.previous_gamemode),
-        (GameMode::Creative, Some(GameMode::Survival))
-    );
+    assert_eq!((info.dimension, info.world_name.as_str()), (3, "m:w"));
+    assert_eq!((info.game_mode, info.previous_gamemode), (GameMode::Creative, Some(GameMode::Survival)));
     assert!(info.is_flat);
     let death = info.last_death_pos.as_ref().unwrap();
-    assert_eq!(
-        (death.dimension.as_str(), death.position),
-        ("m:b", BlockPos::new(1, 2, 3))
-    );
+    assert_eq!((death.dimension.as_str(), death.position), ("m:b", BlockPos::new(1, 2, 3)));
     assert_eq!((info.portal_cooldown, info.sea_level), (4, 63));
 }
 
@@ -68,7 +59,7 @@ fn login() {
         [1],
         [2],
         text("m:a"),
-        text("m:b"),   // entity, hardcore, worlds
+        text("m:b"), // entity, hardcore, worlds
         [20, 10, 8], // players, view distance, simulation distance
         [0, 1, 0],   // reduced debug info, respawn screen, limited crafting
         spawn_info(),
@@ -76,14 +67,7 @@ fn login() {
     ]);
     assert_eq!((login.entity_id, login.is_hardcore), (9, true));
     assert_eq!(login.world_names, ["m:a", "m:b"]);
-    assert_eq!(
-        (
-            login.max_players,
-            login.view_distance,
-            login.simulation_distance
-        ),
-        (20, 10, 8)
-    );
+    assert_eq!((login.max_players, login.view_distance, login.simulation_distance), (20, 10, 8));
     assert!(login.enable_respawn_screen && login.online_mode && !login.enforces_secure_chat);
     assert_spawn_info(&login.spawn_info);
 }
@@ -108,27 +92,19 @@ fn add_entity(entity_type: i32, data: &[u8]) -> Vec<u8> {
 fn entities_appear_with_the_data_of_their_type() {
     let arrow: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Arrow as i32, &[8]));
     assert_eq!((arrow.x, arrow.y, arrow.z), (1.0, 2.0, 3.0));
-    assert_eq!(
-        (arrow.pitch, arrow.yaw, arrow.head_yaw),
-        (90.0, -180.0, 45.0)
-    );
+    assert_eq!((arrow.pitch, arrow.yaw, arrow.head_yaw), (90.0, -180.0, 45.0));
     assert!(matches!(arrow.data, ObjectData::Projectile { owner_id: 8 }));
 
     let block: ClientboundAddEntityPacket = packet(&add_entity(EntityType::FallingBlock as i32, &[0x81, 0x80, 0x08]));
-    assert!(matches!(
-        block.data,
-        ObjectData::FallingBlock {
-            block_state: 1,
-            metadata: 2
-        }
-    ));
+    assert!(matches!(block.data, ObjectData::FallingBlock { block_state: 1, metadata: 2 }));
     let warden: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Warden as i32, &[1]));
     assert!(matches!(warden.data, ObjectData::Warden { emerging: true }));
     let pig: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Pig as i32, &[0]));
     assert!(matches!(pig.data, ObjectData::None));
 
     fails::<ClientboundAddEntityPacket>(&add_entity(EntityType::ItemFrame as i32, &[6])); // no such direction
-    fails::<ClientboundAddEntityPacket>(&add_entity(EntityType::VALUES.len() as i32, &[0])); // no such entity
+    fails::<ClientboundAddEntityPacket>(&add_entity(EntityType::VALUES.len() as i32, &[0]));
+    // no such entity
 }
 
 #[test]
@@ -179,36 +155,16 @@ fn entity_metadata() {
     use EntityMetadataValue as Value;
     let value = |id: usize| &metadata.metadata[id].value;
     assert_eq!(metadata.metadata.len(), 27);
-    assert!(metadata
-        .metadata
-        .iter()
-        .enumerate()
-        .all(|(index, entry)| usize::from(entry.id) == index));
+    assert!(metadata.metadata.iter().enumerate().all(|(index, entry)| usize::from(entry.id) == index));
     assert!(matches!(value(1), Value::Int(300)));
     assert!(matches!(value(2), Value::Long(128)));
     assert!(matches!(value(8), Value::ItemStack(item) if (item.item_id, item.count) == (40, 2)));
-    assert!(matches!(
-        value(11),
-        Value::BlockPos(BlockPos { x: 1, y: 2, z: 3 })
-    ));
+    assert!(matches!(value(11), Value::BlockPos(BlockPos { x: 1, y: 2, z: 3 })));
     assert!(matches!(value(17), Value::Particles(particles)
         if matches!(particles[..], [Particle { data: ParticleData::Block(9), .. }])));
-    assert!(matches!(
-        value(18),
-        Value::VillagerData {
-            villager_type: 1,
-            profession: 2,
-            level: 3
-        }
-    ));
+    assert!(matches!(value(18), Value::VillagerData { villager_type: 1, profession: 2, level: 3 }));
     assert!(matches!(value(20), Value::OptionalUnsignedInt(Some(5))));
-    assert!(matches!(
-        value(22),
-        Value::Variant {
-            type_id: 25,
-            variant: 3
-        }
-    ));
+    assert!(matches!(value(22), Value::Variant { type_id: 25, variant: 3 }));
     assert_eq!(*value(24), Value::PaintingVariant(Box::new(PaintingVariantHolder::Id(1))));
     fails::<ClientboundSetEntityDataPacket>(&[5, 0, 44, 0, 255]); // no such type
 }
@@ -232,15 +188,9 @@ fn player_list() {
         [2, 1], // order, hat
     ]);
     let entry = &info.entries[0];
-    assert_eq!(
-        (entry.name.as_deref(), entry.properties.len()),
-        (Some("Steve"), 1)
-    );
+    assert_eq!((entry.name.as_deref(), entry.properties.len()), (Some("Steve"), 1));
     assert!(entry.chat_session.is_none() && entry.listed && entry.show_hat);
-    assert_eq!(
-        (entry.game_mode, entry.latency, entry.list_order),
-        (GameMode::Creative, 42, 2)
-    );
+    assert_eq!((entry.game_mode, entry.latency, entry.list_order), (GameMode::Creative, 42, 2));
     assert_eq!(entry.display_name.as_deref(), Some("\"a\""));
 
     // Only what the actions name is sent
@@ -253,14 +203,8 @@ fn stop_sound() {
     let stop: ClientboundStopSoundPacket = packet(&bytes![[3, 4], text("minecraft:x")]);
     assert_eq!(stop.category, Some(SoundCategory::Block));
     assert!(stop.sound.is_some());
-    assert!(packet::<ClientboundStopSoundPacket>(&[1, 0])
-        .sound
-        .is_none());
-    assert!(
-        packet::<ClientboundStopSoundPacket>(&bytes![[2], text("minecraft:x")])
-            .category
-            .is_none()
-    );
+    assert!(packet::<ClientboundStopSoundPacket>(&[1, 0]).sound.is_none());
+    assert!(packet::<ClientboundStopSoundPacket>(&bytes![[2], text("minecraft:x")]).category.is_none());
     packet::<ClientboundStopSoundPacket>(&[0]);
     fails::<ClientboundStopSoundPacket>(&[1, 11]);
 }
@@ -268,25 +212,14 @@ fn stop_sound() {
 #[test]
 fn teams() {
     let parameters = bytes![TEXT, TEXT, TEXT, [2, 1], [1, 12], [3]];
-    let team: ClientboundSetPlayerTeamPacket = packet(&bytes![
-        text("t"),
-        [0],
-        parameters,
-        [2],
-        text("a"),
-        text("b")
-    ]);
-    assert_eq!(
-        team.name_tag_visibility,
-        Some(NameTagVisibility::HideForOtherTeams)
-    );
+    let team: ClientboundSetPlayerTeamPacket = packet(&bytes![text("t"), [0], parameters, [2], text("a"), text("b")]);
+    assert_eq!(team.name_tag_visibility, Some(NameTagVisibility::HideForOtherTeams));
     assert_eq!(team.collision_rule, Some(CollisionRule::Never));
     assert_eq!(team.color, Some(TeamColor::Red));
     assert!(team.friendly_fire && team.see_friendly_invisibles);
     assert_eq!(team.players, ["a", "b"]);
 
-    let update: ClientboundSetPlayerTeamPacket =
-        packet(&bytes![text("t"), [2], TEXT, TEXT, TEXT, [0, 0], [0], [2]]);
+    let update: ClientboundSetPlayerTeamPacket = packet(&bytes![text("t"), [2], TEXT, TEXT, TEXT, [0, 0], [0], [2]]);
     assert_eq!((update.color, update.friendly_fire), (None, false));
     packet::<ClientboundSetPlayerTeamPacket>(&bytes![text("t"), [1]]);
     packet::<ClientboundSetPlayerTeamPacket>(&bytes![text("t"), [3, 1], text("a")]);
@@ -296,54 +229,27 @@ fn teams() {
 
 #[test]
 fn objectives_and_scores() {
-    let objective: ClientboundSetObjectivePacket =
-        packet(&bytes![text("o"), [0], TEXT, [1], [1, 2], TEXT]);
+    let objective: ClientboundSetObjectivePacket = packet(&bytes![text("o"), [0], TEXT, [1], [1, 2], TEXT]);
     assert_eq!(objective.score_type, Some(ScoreType::Hearts));
-    assert_eq!(
-        objective.number_format,
-        Some(NumberFormat::Fixed("\"a\"".to_string()))
-    );
+    assert_eq!(objective.number_format, Some(NumberFormat::Fixed("\"a\"".to_string())));
     packet::<ClientboundSetObjectivePacket>(&bytes![text("o"), [1]]);
 
-    let score: ClientboundSetScorePacket =
-        packet(&bytes![text("Steve"), text("o"), [7], [1], TEXT, [1, 0]]);
-    assert_eq!(
-        (score.owner.as_str(), score.objective.as_str(), score.value),
-        ("Steve", "o", 7)
-    );
+    let score: ClientboundSetScorePacket = packet(&bytes![text("Steve"), text("o"), [7], [1], TEXT, [1, 0]]);
+    assert_eq!((score.owner.as_str(), score.objective.as_str(), score.value), ("Steve", "o", 7));
     assert_eq!(score.number_format, Some(NumberFormat::Blank));
 }
 
 #[test]
 fn mount_screen() {
     let screen: ClientboundMountScreenOpenPacket = packet(&bytes![[2, 5], 9i32.to_be_bytes()]);
-    assert_eq!(
-        (
-            screen.container_id,
-            screen.inventory_columns,
-            screen.entity_id
-        ),
-        (2, 5, 9)
-    );
+    assert_eq!((screen.container_id, screen.inventory_columns, screen.entity_id), (2, 5, 9));
 }
 
 #[test]
 fn attributes() {
-    let update: ClientboundUpdateAttributesPacket = packet(&bytes![
-        [5, 1, 23],
-        20f64.to_be_bytes(),
-        [1],
-        text("minecraft:m"),
-        0.5f64.to_be_bytes(),
-        [2],
-    ]);
-    assert_eq!(
-        (
-            update.attributes[0].attribute_id,
-            update.attributes[0].value
-        ),
-        (23, 20.0)
-    );
+    let update: ClientboundUpdateAttributesPacket =
+        packet(&bytes![[5, 1, 23], 20f64.to_be_bytes(), [1], text("minecraft:m"), 0.5f64.to_be_bytes(), [2],]);
+    assert_eq!((update.attributes[0].attribute_id, update.attributes[0].value), (23, 20.0));
     assert_eq!(update.attributes[0].modifiers.len(), 1);
     fails::<ClientboundUpdateAttributesPacket>(&bytes![[5, 1, 40], 20f64.to_be_bytes(), [0]]);
 }
@@ -366,31 +272,11 @@ fn trades() {
     ]);
     let offer = &offers.offers[0];
     assert_eq!((offer.cost_a.item_id, offer.cost_a.count), (40, 2));
-    assert_eq!(
-        offer
-            .cost_a
-            .components
-            .get_int(crate::data::DataComponentType::Damage),
-        Some(7)
-    );
+    assert_eq!(offer.cost_a.components.get_int(crate::data::DataComponentType::Damage), Some(7));
     assert_eq!((offer.result.item_id, offer.result.count), (41, 1));
-    assert_eq!(
-        offer.cost_b.as_ref().map(|cost| (cost.item_id, cost.count)),
-        Some((42, 3))
-    );
-    assert_eq!(
-        (
-            offer.uses,
-            offer.max_uses,
-            offer.xp,
-            offer.special_price_diff
-        ),
-        (1, 2, 3, -4)
-    );
-    assert_eq!(
-        (offer.price_multiplier, offer.demand, offer.out_of_stock),
-        (0.5, 6, true)
-    );
+    assert_eq!(offer.cost_b.as_ref().map(|cost| (cost.item_id, cost.count)), Some((42, 3)));
+    assert_eq!((offer.uses, offer.max_uses, offer.xp, offer.special_price_diff), (1, 2, 3, -4));
+    assert_eq!((offer.price_multiplier, offer.demand, offer.out_of_stock), (0.5, 6, true));
     assert_eq!((offers.villager_level, offers.villager_xp), (5, 100));
     assert!(offers.show_progress && !offers.can_restock);
 }
@@ -426,19 +312,10 @@ fn advancements() {
         [1],
     ]);
     let advancement = &update.advancements[0];
-    assert_eq!(
-        (advancement.id.as_str(), advancement.parent.as_deref()),
-        ("x", Some("p"))
-    );
+    assert_eq!((advancement.id.as_str(), advancement.parent.as_deref()), ("x", Some("p")));
     let display = advancement.display.as_ref().unwrap();
-    assert_eq!(
-        (display.icon.item_id, display.frame_type, display.flags),
-        (40, 1, 3)
-    );
-    assert_eq!(
-        (display.background.as_deref(), advancement.x, advancement.y),
-        (Some("bg"), 1.0, 2.0)
-    );
+    assert_eq!((display.icon.item_id, display.frame_type, display.flags), (40, 1, 3));
+    assert_eq!((display.background.as_deref(), advancement.x, advancement.y), (Some("bg"), 1.0, 2.0));
     assert_eq!(advancement.requirements, [["a", "b"]]);
     assert_eq!(update.removed, ["old"]);
     assert_eq!(update.progress[0].1[0].achieved, Some(8));
@@ -447,27 +324,16 @@ fn advancements() {
 
 #[test]
 fn registry_data() {
-    let data: ClientboundRegistryDataPacket = packet(&bytes![
-        text("m:r"),
-        [2],
-        text("m:a"),
-        [0],
-        text("m:b"),
-        [1],
-        [10, 1, 0, 1, b'k', 5, 0],
-    ]);
+    let data: ClientboundRegistryDataPacket =
+        packet(&bytes![text("m:r"), [2], text("m:a"), [0], text("m:b"), [1], [10, 1, 0, 1, b'k', 5, 0],]);
     assert_eq!(data.registry_id, "m:r");
     assert!(data.entries[0].data.is_none() && data.entries[1].data.is_some());
 }
 
 #[test]
 fn server_links() {
-    let links: ClientboundServerLinksPacket =
-        packet(&bytes![[2], [1, 9], text("u"), [0], TEXT, text("v")]);
-    assert!(matches!(
-        links.links[0].link_type,
-        ServerLinkType::BuiltIn(9)
-    ));
+    let links: ClientboundServerLinksPacket = packet(&bytes![[2], [1, 9], text("u"), [0], TEXT, text("v")]);
+    assert!(matches!(links.links[0].link_type, ServerLinkType::BuiltIn(9)));
     assert!(matches!(&links.links[1].link_type, ServerLinkType::Custom(text) if text == "\"a\""));
     assert_eq!(links.links[1].url, "v");
     fails::<ClientboundServerLinksPacket>(&bytes![[1], [1, 10], text("u")]);
@@ -499,13 +365,7 @@ fn chunks() {
 /// Java forgets to write the properties, so there is no vector for this packet
 #[test]
 fn transfer() {
-    let transfer: ClientboundTransferPacket = packet(&bytes![
-        text("h"),
-        [0xDD, 0xC7, 1],
-        [1],
-        text("k"),
-        text("v")
-    ]);
+    let transfer: ClientboundTransferPacket = packet(&bytes![text("h"), [0xDD, 0xC7, 1], [1], text("k"), text("v")]);
     assert_eq!((transfer.host.as_str(), transfer.port), ("h", 25565));
     let property = &transfer.properties[0];
     assert_eq!((property.name.as_str(), property.value.as_str()), ("k", "v"));
@@ -561,20 +421,15 @@ fn explosion() {
         2f32.to_be_bytes(),
         [6], // a flame with weight 6
     ]);
-    assert_eq!(
-        (explode.center_x, explode.center_y, explode.center_z),
-        (1.0, 2.0, 3.0)
-    );
+    assert_eq!((explode.center_x, explode.center_y, explode.center_z), (1.0, 2.0, 3.0));
     assert_eq!((explode.radius, explode.block_count), (4.0, 5));
-    assert_eq!(
-        explode.explosion_particle.map(|particle| particle.particle_type),
-        Some(ParticleType::Explosion)
-    );
+    assert_eq!(explode.explosion_particle.map(|particle| particle.particle_type), Some(ParticleType::Explosion));
     assert!(
         matches!(&explode.explosion_sound, Some(Sound::Custom { name, range: Some(16.0) }) if name == "minecraft:boom")
     );
     let blocks = explode.block_particles.entries.iter();
-    let blocks: Vec<_> = blocks.map(|it| (it.data.particle.clone(), it.data.scaling, it.data.speed, it.weight)).collect();
+    let blocks: Vec<_> =
+        blocks.map(|it| (it.data.particle.clone(), it.data.scaling, it.data.speed, it.weight)).collect();
     let block = Particle::with_data(ParticleType::Block, ParticleData::Block(3394));
     assert_eq!(blocks, [(block, 0.5, 1.0, 7), (Particle::new(ParticleType::Flame), 1.0, 2.0, 6)]);
 }
@@ -599,14 +454,8 @@ fn player_chat() {
         TEXT,
         [0],
     ]);
-    assert_eq!(
-        (chat.global_index, chat.index, chat.content.as_str()),
-        (1, 2, "hi")
-    );
-    assert_eq!(
-        (chat.timestamp, chat.salt, chat.last_seen_messages.len()),
-        (3, 4, 2)
-    );
+    assert_eq!((chat.global_index, chat.index, chat.content.as_str()), (1, 2, "hi"));
+    assert_eq!((chat.timestamp, chat.salt, chat.last_seen_messages.len()), (3, 4, 2));
     assert!(matches!(chat.chat_type, ChatTypeHolder::Id(1)));
 }
 
@@ -624,10 +473,7 @@ fn signed_command() {
         [6],
     ]);
     assert_eq!(command.signatures[0].name, "message");
-    assert_eq!(
-        (command.offset, command.acknowledged, command.checksum),
-        (2, [1, 0, 8], 6)
-    );
+    assert_eq!((command.offset, command.acknowledged, command.checksum), (2, [1, 0, 8], 6));
 }
 
 #[test]
@@ -653,20 +499,10 @@ fn structure_block() {
 
 #[test]
 fn use_item_on() {
-    let used: ServerboundUseItemOnPacket = packet(&bytes![
-        [1],
-        POS,
-        [1],
-        0.5f32.to_be_bytes(),
-        1f32.to_be_bytes(),
-        0.25f32.to_be_bytes(),
-        [0, 1, 7],
-    ]);
+    let used: ServerboundUseItemOnPacket =
+        packet(&bytes![[1], POS, [1], 0.5f32.to_be_bytes(), 1f32.to_be_bytes(), 0.25f32.to_be_bytes(), [0, 1, 7],]);
     assert_eq!((used.x, used.y, used.z), (1, 2, 3));
-    assert_eq!(
-        (used.cursor_x, used.cursor_y, used.cursor_z),
-        (0.5, 1.0, 0.25)
-    );
+    assert_eq!((used.cursor_x, used.cursor_y, used.cursor_z), (0.5, 1.0, 0.25));
     assert!(!used.inside_block && used.world_border_hit);
     assert_eq!(used.sequence, 7);
 }

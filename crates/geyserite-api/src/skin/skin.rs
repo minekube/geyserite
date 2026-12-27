@@ -25,11 +25,7 @@ impl Skin {
     /// - `skin_data`: The raw skin image data in ARGB format
     /// - `failed`: If the skin failed to load
     pub fn new(texture_url: String, skin_data: Vec<u8>, failed: bool) -> Self {
-        Self {
-            texture_url,
-            skin_data,
-            failed,
-        }
+        Self { texture_url, skin_data, failed }
     }
 
     /// Create a new skin that loaded successfully

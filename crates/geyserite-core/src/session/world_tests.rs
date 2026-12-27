@@ -122,7 +122,8 @@ async fn the_layer_of_a_spectator_has_no_speeds() {
     session.set_walk_speed(0.1);
     session.send_adventure_settings();
     let abilities = session.take_sent::<UpdateAbilitiesPacket>().pop().unwrap();
-    let speeds: Vec<_> = abilities.ability_layers.iter().map(|it| (it.layer_type, it.fly_speed, it.walk_speed)).collect();
+    let speeds: Vec<_> =
+        abilities.ability_layers.iter().map(|it| (it.layer_type, it.fly_speed, it.walk_speed)).collect();
     assert_eq!(speeds[0], (AbilityLayerType::Spectator, 0.0, 0.0));
     assert_eq!((speeds[1].1, speeds[1].2), (0.05, 0.1));
 }

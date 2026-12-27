@@ -126,8 +126,7 @@ fn client_biome(identifier: &Identifier, appearance: &CustomBiomeAppearance, key
     if let Some(precipitation) = appearance.precipitation() {
         add("precipitation", json!({ precipitation.kind().name(): precipitation.density() }));
     }
-    let client_biome =
-        json!({ "description": { "identifier": identifier.to_string() }, "components": components });
+    let client_biome = json!({ "description": { "identifier": identifier.to_string() }, "components": components });
     json!({ "format_version": "1.21.120", "minecraft:client_biome": client_biome }).to_string()
 }
 
@@ -144,9 +143,7 @@ fn has_water_fog(appearance: &CustomBiomeAppearance) -> bool {
 fn fog(appearance: &CustomBiomeAppearance, key: &str) -> Option<String> {
     let mut distance = Map::new();
     if let Some(color) = appearance.fog_color() {
-        let fog = |start: f64, end: f64, color| {
-            json!({ "fog_start": start, "fog_end": end, "fog_color": hex(color), "render_distance_type": "render" })
-        };
+        let fog = |start: f64, end: f64, color| json!({ "fog_start": start, "fog_end": end, "fog_color": hex(color), "render_distance_type": "render" });
         distance.insert("air".to_owned(), fog(0.92, 1.0, color));
         // It replaces the one in the air when it rains, and would be grey otherwise
         distance.insert("weather".to_owned(), fog(0.23, 0.7, darkened_by_rain(color)));
@@ -196,8 +193,7 @@ fn atmosphere([red, green, blue]: [u8; 3], key: &str) -> String {
 }
 
 fn water() -> String {
-    let settings =
-        json!({ "description": { "identifier": WATER_IDENTIFIER }, "biome_water_color_contribution": 1.0 });
+    let settings = json!({ "description": { "identifier": WATER_IDENTIFIER }, "biome_water_color_contribution": 1.0 });
     // The first version that has this contribution
     json!({ "format_version": "1.26.0", "minecraft:water_settings": settings }).to_string()
 }

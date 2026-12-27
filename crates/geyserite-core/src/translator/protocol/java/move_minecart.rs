@@ -40,9 +40,7 @@ mod tests {
 
     use super::*;
     use crate::entity::Vec3f;
-    use crate::translator::protocol::bedrock::player_auth_input::tests::{
-        finish_movement, spawn, standing_player,
-    };
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{finish_movement, spawn, standing_player};
 
     #[tokio::test]
     async fn minecarts_go_to_the_last_step() {

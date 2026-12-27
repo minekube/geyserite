@@ -6,9 +6,7 @@
 use std::path::Path;
 
 use geyserite_api::pack::option::{PriorityOption, ResourcePackOption};
-use geyserite_api::pack::{
-    ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType,
-};
+use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType};
 use uuid::Uuid;
 
 use crate::pack::{GeyserResourcePack, ResourcePackHolder, ResourcePacks};

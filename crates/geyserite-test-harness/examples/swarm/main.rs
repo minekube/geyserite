@@ -32,12 +32,16 @@ const PAUSE: Duration = Duration::from_millis(500);
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
-    let mut flag = |name: &str| arguments.iter().position(|it| it == name).map(|index| arguments.remove(index)).is_some();
+    let mut flag =
+        |name: &str| arguments.iter().position(|it| it == name).map(|index| arguments.remove(index)).is_some();
     let walks = flag("--walk");
     let transport = if flag("--raknet") { Transport::RakNet } else { Transport::NetherNet };
     let (nether, village) = (flag("--nether"), flag("--village"));
     let together = flag("--together");
-    let tapped = arguments.iter().position(|it| it == "--tap").map(|index| arguments.drain(index..index + 3).collect::<Vec<_>>());
+    let tapped = arguments
+        .iter()
+        .position(|it| it == "--tap")
+        .map(|index| arguments.drain(index..index + 3).collect::<Vec<_>>());
     let tap = match &tapped {
         Some(tapped) => Some(tap::listen(tapped[1].parse()?, tapped[2].parse()?).await?),
         None => None,
@@ -47,7 +51,16 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
     let count: usize = arguments.get(3).map_or(Ok(100), |it| it.parse())?;
     let seconds: u64 = arguments.get(4).map_or(Ok(30), |it| it.parse())?;
-    let options = Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false, is_original: false, answers_at_once: false };
+    let options = Options {
+        server,
+        transport,
+        version: NEWEST,
+        keeps: Keeps::Nothing,
+        keeps_blocks: false,
+        downloads_packs: false,
+        is_original: false,
+        answers_at_once: false,
+    };
 
     console.run("defaultgamemode creative").await?;
     let dimension = if nether { "minecraft:the_nether" } else { "minecraft:overworld" };
@@ -79,7 +92,11 @@ async fn main() -> Result<()> {
         let (x, z) = place(index);
         console.run(&format!("gamemode creative swarm{index}")).await?;
         console.run(&format!("execute in {dimension} run tp swarm{index} {x} {HEIGHT} {z}")).await?;
-        client.until_within(Duration::from_secs(60), "they are teleported", |state| (state.feet().x - x as f32).abs() < 2.0).await?;
+        client
+            .until_within(Duration::from_secs(60), "they are teleported", |state| {
+                (state.feet().x - x as f32).abs() < 2.0
+            })
+            .await?;
         clients.push(client);
         // Joining at the same time is something else
         sleep(PAUSE).await;
@@ -155,7 +172,10 @@ fn report(mut walks: Vec<Walk>) {
     let late: Vec<_> = walks.iter().filter(|walk| walk.took.as_secs_f32() > 7.0).collect();
     println!(
         "{} walks take {:?} (median), {:?} (longest), {} more than 7 s",
-        walks.len(), walks[walks.len() / 2].took, longest.took, late.len()
+        walks.len(),
+        walks[walks.len() / 2].took,
+        longest.took,
+        late.len()
     );
     let put_back = late.iter().filter(|walk| walk.teleports > 0).count();
     let slow_clients = late.iter().filter(|walk| (walk.ticks as f32) < walk.took.as_secs_f32() * 20.0 * 0.8).count();
@@ -166,8 +186,12 @@ fn report(mut walks: Vec<Walk>) {
 /// input of one client over the proxy, the server and the proxy again to the other client.
 async fn delays(clients: Vec<Arc<Client>>, end: Instant, tap: Option<tap::Tap>) -> Vec<(&'static str, Vec<Duration>)> {
     let start = Instant::now();
-    let pairs: Vec<_> = (1..clients.len()).filter(|index| place(*index).0 / DISTANCE == place(index - 1).0 / DISTANCE
-        && place(*index).1 / DISTANCE == place(index - 1).1 / DISTANCE).collect();
+    let pairs: Vec<_> = (1..clients.len())
+        .filter(|index| {
+            place(*index).0 / DISTANCE == place(index - 1).0 / DISTANCE
+                && place(*index).1 / DISTANCE == place(index - 1).1 / DISTANCE
+        })
+        .collect();
     // Where the one who walks was, and what the other one saw last
     let mut paths = vec![(VecDeque::<(Instant, f32)>::new(), f32::NAN); clients.len()];
     let mut steps = vec![Vec::<(Instant, f32, f32)>::new(); clients.len()];
@@ -235,7 +259,11 @@ fn show(what: &str, mut times: Vec<Duration>) {
     let part = |share: usize| times[(times.len() - 1) * share / 1000];
     println!(
         "{what} {:?} (median), {:?} (90 %), {:?} (99 %), {:?} (99.9 %), {longest:?} (longest) of {}",
-        part(500), part(900), part(990), part(999), times.len()
+        part(500),
+        part(900),
+        part(990),
+        part(999),
+        times.len()
     );
 }
 

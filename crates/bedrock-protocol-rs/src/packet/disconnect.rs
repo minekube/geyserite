@@ -244,7 +244,8 @@ mod tests {
     /// The formats of `BedrockCompat.disconnectCompat`
     #[test]
     fn clients_that_are_too_old_can_read_why_they_have_to_leave() {
-        let packet = DisconnectPacket { reason: DisconnectFailReason::OutdatedClient, ..DisconnectPacket::with_message("old") };
+        let packet =
+            DisconnectPacket { reason: DisconnectFailReason::OutdatedClient, ..DisconnectPacket::with_message("old") };
         for (version, expected) in [
             (291, &b"\0\x03old"[..]),
             (621, b"\0\x03old"),

@@ -173,7 +173,11 @@ mod tests {
         let name = |index| format!("SameSlot{index}");
         let equipment = (0..50).map(|index| {
             let mut data_components = geyserite_protocol_java::data::DataComponents::new();
-            data_components.set_profile(ResolvableProfile { name: Some(name(index)), dynamic: true, ..Default::default() });
+            data_components.set_profile(ResolvableProfile {
+                name: Some(name(index)),
+                dynamic: true,
+                ..Default::default()
+            });
             let item = ItemStackJava { item_id: head, count: 1, data_components };
             EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item }
         });
@@ -216,17 +220,13 @@ mod tests {
         buf.extend_from_slice(custom_name.as_bytes());
 
         let mut bytes: Bytes = buf.freeze();
-        let packet = ClientboundSetEquipmentPacket::deserialize(&mut bytes)
-            .expect("packet should deserialize");
+        let packet = ClientboundSetEquipmentPacket::deserialize(&mut bytes).expect("packet should deserialize");
 
         assert_eq!(packet.entity_id, 42);
         assert_eq!(packet.equipment.len(), 1);
         let java_item = &packet.equipment[0].item;
         assert_eq!(java_item.item_id, 895);
-        assert!(
-            !java_item.data_components.is_empty(),
-            "data component patch should have been parsed, not discarded"
-        );
+        assert!(!java_item.data_components.is_empty(), "data component patch should have been parsed, not discarded");
 
         let converted = GeyserItemStack::from(java_item);
         assert_eq!(converted.java_id(), 895);

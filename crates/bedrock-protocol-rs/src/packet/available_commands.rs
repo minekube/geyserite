@@ -50,8 +50,7 @@ const ARG_FLAG_SOFT_ENUM: i32 = 0x4000000;
 
 /// Permission level string names used in v898+ serialization.
 /// Order matches CommandPermissionLevel enum ordinal values.
-const PERMISSION_LEVEL_STRINGS: [&str; 6] =
-    ["any", "gamedirectors", "admin", "host", "owner", "internal"];
+const PERMISSION_LEVEL_STRINGS: [&str; 6] = ["any", "gamedirectors", "admin", "host", "owner", "internal"];
 
 /// Command permission level
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -124,10 +123,7 @@ pub struct ChainedSubCommandValue {
 
 impl ChainedSubCommandValue {
     pub fn new(first: impl Into<String>, second: impl Into<String>) -> Self {
-        Self {
-            first: first.into(),
-            second: second.into(),
-        }
+        Self { first: first.into(), second: second.into() }
     }
 }
 
@@ -142,17 +138,11 @@ pub struct ChainedSubCommandData {
 
 impl ChainedSubCommandData {
     pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            values: Vec::new(),
-        }
+        Self { name: name.into(), values: Vec::new() }
     }
 
     pub fn with_values(name: impl Into<String>, values: Vec<ChainedSubCommandValue>) -> Self {
-        Self {
-            name: name.into(),
-            values,
-        }
+        Self { name: name.into(), values }
     }
 }
 
@@ -330,15 +320,7 @@ impl VersionedPacket for AvailableCommandsPacket {
         // Write commands
         buf.write_unsigned_var_int(self.commands.len() as u32);
         for command in &self.commands {
-            write_command(
-                buf,
-                command,
-                &enums,
-                &soft_enums,
-                &postfixes,
-                &subcommands,
-                version,
-            )?;
+            write_command(buf, command, &enums, &soft_enums, &postfixes, &subcommands, version)?;
         }
 
         // Write soft enums
@@ -406,13 +388,7 @@ impl VersionedPacket for AvailableCommandsPacket {
         let mut commands = Vec::new();
         let mut enum_uses = Vec::new();
         for _ in 0..commands_count {
-            commands.push(read_command(
-                buf,
-                &mut enum_uses,
-                &postfixes,
-                &subcommands_list,
-                version,
-            )?);
+            commands.push(read_command(buf, &mut enum_uses, &postfixes, &subcommands_list, version)?);
         }
 
         // Read soft enums
@@ -445,8 +421,7 @@ impl VersionedPacket for AvailableCommandsPacket {
         }
 
         // The enums are only complete now
-        let [enums, soft_enums] =
-            [enums, soft_enums].map(|enums| enums.into_iter().map(Arc::new).collect::<Vec<_>>());
+        let [enums, soft_enums] = [enums, soft_enums].map(|enums| enums.into_iter().map(Arc::new).collect::<Vec<_>>());
         let mut enum_uses = enum_uses.into_iter();
         let mut next_enum = || {
             let (known, index) = match enum_uses.next() {
@@ -546,11 +521,7 @@ fn write_enums(
 }
 
 /// Read enums with version-specific index sizes.
-fn read_enums(
-    buf: &mut Bytes,
-    enum_values: &[String],
-    version: i32,
-) -> Result<Vec<CommandEnumData>, ProtocolError> {
+fn read_enums(buf: &mut Bytes, enum_values: &[String], version: i32) -> Result<Vec<CommandEnumData>, ProtocolError> {
     let enums_count = buf.read_unsigned_var_int()? as usize;
     let mut enums = Vec::new();
     for _ in 0..enums_count {
@@ -606,11 +577,7 @@ fn write_subcommand(
 }
 
 /// Read chained subcommand data.
-fn read_subcommand(
-    buf: &mut Bytes,
-    values: &[String],
-    version: i32,
-) -> Result<ChainedSubCommandData, ProtocolError> {
+fn read_subcommand(buf: &mut Bytes, values: &[String], version: i32) -> Result<ChainedSubCommandData, ProtocolError> {
     let name = buf.read_string()?;
     let mut subcommand = ChainedSubCommandData::new(name);
     let values_count = buf.read_unsigned_var_int()? as usize;
@@ -618,18 +585,13 @@ fn read_subcommand(
         // v898+: Uses VarInt
         // v594-v897: Uses u16
         let (first_idx, second_idx) = if version >= 898 {
-            (
-                buf.read_unsigned_var_int()? as usize,
-                buf.read_unsigned_var_int()? as usize,
-            )
+            (buf.read_unsigned_var_int()? as usize, buf.read_unsigned_var_int()? as usize)
         } else {
             (buf.read_u16_le()? as usize, buf.read_u16_le()? as usize)
         };
         let first = values.get(first_idx).cloned().unwrap_or_default();
         let second = values.get(second_idx).cloned().unwrap_or_default();
-        subcommand
-            .values
-            .push(ChainedSubCommandValue { first, second });
+        subcommand.values.push(ChainedSubCommandValue { first, second });
     }
     Ok(subcommand)
 }
@@ -677,10 +639,7 @@ fn write_command(
     if version >= 594 {
         buf.write_unsigned_var_int(command.subcommands.len() as u32);
         for subcommand in &command.subcommands {
-            let index = subcommands
-                .iter()
-                .position(|s| *s == subcommand)
-                .unwrap_or(0);
+            let index = subcommands.iter().position(|s| *s == subcommand).unwrap_or(0);
             // v898+: i32, v594-v897: u16
             if version >= 898 {
                 buf.put_i32_le(index as i32);
@@ -759,11 +718,7 @@ fn read_command(
     // Read flags
     // v448+: u16
     // v291-v447: u8
-    let flag_bits: u16 = if version >= 448 {
-        buf.read_u16_le()?
-    } else {
-        buf.read_u8()? as u16
-    };
+    let flag_bits: u16 = if version >= 448 { buf.read_u16_le()? } else { buf.read_u8()? as u16 };
     let mut flags = HashSet::new();
     for i in 0..9u16 {
         if flag_bits & (1u16 << i) != 0 {
@@ -803,11 +758,7 @@ fn read_command(
         let subcommands_count = buf.read_unsigned_var_int()? as usize;
         for _ in 0..subcommands_count {
             // v898+: i32 (unsigned read), v594-v897: u16
-            let index = if version >= 898 {
-                buf.read_i32_le()? as u32 as usize
-            } else {
-                buf.read_u16_le()? as usize
-            };
+            let index = if version >= 898 { buf.read_i32_le()? as u32 as usize } else { buf.read_u16_le()? as usize };
             if index < subcommands_list.len() {
                 subcommands.push(subcommands_list[index].clone());
             }
@@ -829,32 +780,17 @@ fn read_command(
     let mut overloads = Vec::new();
     for _ in 0..overloads_count {
         // v448+: Read chaining flag
-        let chaining = if version >= 448 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let chaining = if version >= 448 { buf.read_bool()? } else { false };
 
         let params_count = buf.read_unsigned_var_int()? as usize;
         let mut parameters = Vec::new();
         for _ in 0..params_count {
             parameters.push(read_parameter(buf, enum_uses, postfixes, version)?);
         }
-        overloads.push(CommandOverloadData {
-            chaining,
-            parameters,
-        });
+        overloads.push(CommandOverloadData { chaining, parameters });
     }
 
-    Ok(CommandData {
-        name,
-        description,
-        flags,
-        permission,
-        aliases: None,
-        subcommands,
-        overloads,
-    })
+    Ok(CommandData { name, description, flags, permission, aliases: None, subcommands, overloads })
 }
 
 fn read_parameter(
@@ -877,7 +813,10 @@ fn read_parameter(
     if symbol & ARG_FLAG_POSTFIX != 0 {
         let index = (symbol & !ARG_FLAG_POSTFIX) as usize;
         postfix = Some(postfixes.get(index).cloned().ok_or_else(|| {
-            ProtocolError::DeserializeError(format!("The parameter {name} uses the postfix {index} of {}", postfixes.len()))
+            ProtocolError::DeserializeError(format!(
+                "The parameter {name} uses the postfix {index} of {}",
+                postfixes.len()
+            ))
         })?);
     } else if symbol & ARG_FLAG_VALID == 0 {
         return Err(ProtocolError::DeserializeError(format!("No type for the parameter {name}")));
@@ -890,14 +829,7 @@ fn read_parameter(
     }
     enum_uses.push(enum_use);
 
-    Ok(CommandParamData {
-        name,
-        optional,
-        enum_data: None,
-        param_type,
-        postfix,
-        options,
-    })
+    Ok(CommandParamData { name, optional, enum_data: None, param_type, postfix, options })
 }
 
 #[cfg(test)]
@@ -926,10 +858,7 @@ mod tests {
             permission: CommandPermissionLevel::Any,
             aliases: None,
             subcommands: vec![],
-            overloads: vec![CommandOverloadData {
-                chaining: false,
-                parameters: vec![],
-            }],
+            overloads: vec![CommandOverloadData { chaining: false, parameters: vec![] }],
         }]);
 
         let mut buf = BytesMut::new();
@@ -1093,10 +1022,9 @@ mod tests {
         let equal = Arc::new(CommandEnumData::hard_enum("item", items("a")));
         let other = Arc::new(CommandEnumData::hard_enum("item", items("b")));
         let single = |name| Arc::new(CommandEnumData::hard_enum("same", vec![format!("{name}")]));
-        for (enums, different) in [
-            ([vec![shared; 20_000], vec![equal, other]].concat(), 2),
-            ((0..20_000).map(single).collect(), 20_000),
-        ] {
+        for (enums, different) in
+            [([vec![shared; 20_000], vec![equal, other]].concat(), 2), ((0..20_000).map(single).collect(), 20_000)]
+        {
             let packet = packet(enums);
             let mut buf = BytesMut::new();
             let start = std::time::Instant::now();
@@ -1128,49 +1056,22 @@ mod tests {
 
     #[test]
     fn test_command_permission_string_conversion() {
-        assert_eq!(
-            CommandPermissionLevel::from_string("any"),
-            CommandPermissionLevel::Any
-        );
-        assert_eq!(
-            CommandPermissionLevel::from_string("gamedirectors"),
-            CommandPermissionLevel::GameDirectors
-        );
-        assert_eq!(
-            CommandPermissionLevel::from_string("admin"),
-            CommandPermissionLevel::Admin
-        );
-        assert_eq!(
-            CommandPermissionLevel::from_string("host"),
-            CommandPermissionLevel::Host
-        );
-        assert_eq!(
-            CommandPermissionLevel::from_string("owner"),
-            CommandPermissionLevel::Owner
-        );
-        assert_eq!(
-            CommandPermissionLevel::from_string("internal"),
-            CommandPermissionLevel::Internal
-        );
+        assert_eq!(CommandPermissionLevel::from_string("any"), CommandPermissionLevel::Any);
+        assert_eq!(CommandPermissionLevel::from_string("gamedirectors"), CommandPermissionLevel::GameDirectors);
+        assert_eq!(CommandPermissionLevel::from_string("admin"), CommandPermissionLevel::Admin);
+        assert_eq!(CommandPermissionLevel::from_string("host"), CommandPermissionLevel::Host);
+        assert_eq!(CommandPermissionLevel::from_string("owner"), CommandPermissionLevel::Owner);
+        assert_eq!(CommandPermissionLevel::from_string("internal"), CommandPermissionLevel::Internal);
         // Test unknown defaults to Any
-        assert_eq!(
-            CommandPermissionLevel::from_string("unknown"),
-            CommandPermissionLevel::Any
-        );
+        assert_eq!(CommandPermissionLevel::from_string("unknown"), CommandPermissionLevel::Any);
 
         // Test to_string_name roundtrip
         assert_eq!(CommandPermissionLevel::Any.to_string_name(), "any");
-        assert_eq!(
-            CommandPermissionLevel::GameDirectors.to_string_name(),
-            "gamedirectors"
-        );
+        assert_eq!(CommandPermissionLevel::GameDirectors.to_string_name(), "gamedirectors");
         assert_eq!(CommandPermissionLevel::Admin.to_string_name(), "admin");
         assert_eq!(CommandPermissionLevel::Host.to_string_name(), "host");
         assert_eq!(CommandPermissionLevel::Owner.to_string_name(), "owner");
-        assert_eq!(
-            CommandPermissionLevel::Internal.to_string_name(),
-            "internal"
-        );
+        assert_eq!(CommandPermissionLevel::Internal.to_string_name(), "internal");
     }
 
     #[test]

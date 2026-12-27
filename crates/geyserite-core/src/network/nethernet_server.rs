@@ -148,7 +148,8 @@ fn plan_with(
     if advanced.prefer_signaling_proxy_address {
         if !builtin {
             warn!("\"prefer-signaling-proxy-address\" does nothing, as built-in signaling is not running.");
-        } else if advanced.haproxy_protocol_whitelisted_ips.is_empty() && advanced.signaling_trusted_proxies.is_empty() {
+        } else if advanced.haproxy_protocol_whitelisted_ips.is_empty() && advanced.signaling_trusted_proxies.is_empty()
+        {
             warn!(
                 "\"prefer-signaling-proxy-address\" does nothing, as neither \"haproxy-protocol-whitelisted-ips\" nor \
                  \"signaling-trusted-proxies\" lists a proxy in front of built-in signaling."
@@ -208,17 +209,14 @@ async fn listen(
 
     let identity_file = config_folder.join("nethernet").join("identity.pem");
     // Created on the first start and kept afterwards, as clients pin its public key
-    let identity = OperatorIdentity::load_or_create(
-        &identity_file,
-        &format!("{NAME}-{}", config.gameplay.server_name),
-    )
-    .with_context(|| {
-        format!(
+    let identity = OperatorIdentity::load_or_create(&identity_file, &format!("{NAME}-{}", config.gameplay.server_name))
+        .with_context(|| {
+            format!(
             "Built-in signaling will not start! Could not load or create this server's identity file, {}. Only delete \
              that file if it cannot be recovered: a new identity means every player has to confirm this server again",
             identity_file.display()
         )
-    })?;
+        })?;
 
     let trust: Arc<dyn TokenTrust> = if advanced.validate_bedrock_login {
         Arc::new(MinecraftAuth)
@@ -466,10 +464,7 @@ impl TokenTrust for MinecraftAuth {
         Box::pin(prefetch_full_token_keys())
     }
 
-    fn claims<'a>(
-        &'a self,
-        token: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>> {
+    fn claims<'a>(&'a self, token: &'a str) -> Pin<Box<dyn Future<Output = Result<Claims, String>> + Send + 'a>> {
         Box::pin(async move {
             validate_full_token(token).await.map_err(|error| error.to_string())?;
             AnyToken.claims(token).await
@@ -506,7 +501,9 @@ mod tests {
     #[test]
     fn only_a_mode_that_names_the_external_service_starts_it() {
         let address: SocketAddr = "192.0.2.1:19132".parse().unwrap();
-        let starts = |yaml: &str| plan_with(&config(yaml), address, address.port(), |_| None).map(|plan| (plan.builtin, plan.external));
+        let starts = |yaml: &str| {
+            plan_with(&config(yaml), address, address.port(), |_| None).map(|plan| (plan.builtin, plan.external))
+        };
         assert_eq!(starts("{}").unwrap(), (true, false));
         assert_eq!(starts("bedrock: { signaling: { mode: builtin, nxs: { token: secret } } }").unwrap(), (true, false));
         assert_eq!(starts("bedrock: { signaling: { mode: nxs } }").unwrap(), (false, true));
@@ -544,7 +541,8 @@ mod tests {
     #[test]
     fn announces_what_is_configured_or_else_what_stun_finds() {
         let read = |yaml: &str, given: &[(&str, &str)]| {
-            let property = |name: &str| given.iter().find(|(known, _)| *known == name).map(|(_, value)| value.to_string());
+            let property =
+                |name: &str| given.iter().find(|(known, _)| *known == name).map(|(_, value)| value.to_string());
             let addresses = advertised_addresses(&config(yaml), property);
             stun_servers(&config(yaml), &addresses, property)
                 .map(|servers| (addresses, !servers.is_empty()))

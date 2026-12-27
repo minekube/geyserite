@@ -89,7 +89,10 @@ impl SubChunkData {
         if self.result != SubChunkRequestResult::SuccessAllAir || !cache {
             OptSince::<2168, ByteArray>::write(&self.data, buf, version)?;
         }
-        let maps = [(self.height_map_type, &self.height_map_data), (self.render_height_map_type, &self.render_height_map_data)];
+        let maps = [
+            (self.height_map_type, &self.height_map_data),
+            (self.render_height_map_type, &self.render_height_map_data),
+        ];
         for (map_type, map) in maps {
             U8::write(&map_type, buf, version)?;
             if map_type == HeightMapDataType::HasData {
@@ -115,7 +118,16 @@ impl SubChunkData {
         let (height_map_type, height_map_data) = height_map()?;
         let (render_height_map_type, render_height_map_data) = height_map()?;
         let blob_id = cache.then(|| u64::read(buf, version)).transpose()?;
-        Ok(Self { position, result, data, height_map_type, height_map_data, render_height_map_type, render_height_map_data, blob_id })
+        Ok(Self {
+            position,
+            result,
+            data,
+            height_map_type,
+            height_map_data,
+            render_height_map_type,
+            render_height_map_data,
+            blob_id,
+        })
     }
 }
 

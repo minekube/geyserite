@@ -52,10 +52,7 @@ mod tests {
     fn packet() -> MovementPredictionSyncPacket {
         MovementPredictionSyncPacket {
             unique_entity_id: 123,
-            flags: BTreeSet::from([
-                EntityFlag::OnFire,
-                EntityFlag::NameplateDepthTested,
-            ]),
+            flags: BTreeSet::from([EntityFlag::OnFire, EntityFlag::NameplateDepthTested]),
             bounding_box: Vector3f::new(0.6, 1.8, 0.6),
             speed: 1.0,
             underwater_speed: 2.0,

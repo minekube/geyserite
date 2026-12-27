@@ -57,7 +57,13 @@ mod tests {
         // The client is about to be there
         let target = Vec3f::new(5.0, 64.0, 3.0);
         session.set_unconfirmed_teleport(Some(TeleportCache::new(
-            &session, target, Vec3f::zero(), 0.0, 0.0, 1, TeleportType::KeepVelocity,
+            &session,
+            target,
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            1,
+            TeleportType::KeepVelocity,
         )));
         assert_eq!(play(&session, player.entity_id()), [expected(5.0)]);
     }

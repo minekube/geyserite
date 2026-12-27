@@ -74,11 +74,7 @@ impl BiomeIdentifiers {
     ///
     /// Returns 0 (ocean) as default if no mapping is found.
     pub fn get_bedrock_id(java_identifier: &str) -> i32 {
-        BIOME_IDENTIFIERS
-            .get()
-            .and_then(|map| map.get(java_identifier))
-            .copied()
-            .unwrap_or(0)
+        BIOME_IDENTIFIERS.get().and_then(|map| map.get(java_identifier)).copied().unwrap_or(0)
     }
 
     /// Marks a Java biome with no direct Bedrock equivalent - a dimension-appropriate fallback
@@ -94,11 +90,7 @@ impl BiomeIdentifiers {
     /// Ported from: `BiomeTranslator.loadServerBiome`'s
     /// `getOrDefault(javaIdentifier, UNKNOWN_BIOME)`.
     pub fn get_bedrock_id_or_unknown(java_identifier: &str) -> i32 {
-        BIOME_IDENTIFIERS
-            .get()
-            .and_then(|map| map.get(java_identifier))
-            .copied()
-            .unwrap_or(Self::UNKNOWN_BIOME)
+        BIOME_IDENTIFIERS.get().and_then(|map| map.get(java_identifier)).copied().unwrap_or(Self::UNKNOWN_BIOME)
     }
 
     /// Check if the registry has been loaded
@@ -119,10 +111,9 @@ pub fn vanilla_biomes() -> &'static BiomeDefinitions {
     static BIOMES: LazyLock<BiomeDefinitions> = LazyLock::new(|| {
         let json = crate::resources::text("bedrock/stripped_biome_definitions.json");
         let biomes: IndexMap<String, JsonBiome> = serde_json::from_str(&json).expect("the file is valid");
-        let definitions = biomes.into_iter().map(|(name, biome)| IndexedBiomeDefinition {
-            name: name.into(),
-            definition: biome.into(),
-        });
+        let definitions = biomes
+            .into_iter()
+            .map(|(name, biome)| IndexedBiomeDefinition { name: name.into(), definition: biome.into() });
         BiomeDefinitions { definitions: definitions.collect(), strings: Vec::new() }
     });
     &BIOMES
@@ -195,18 +186,12 @@ mod tests {
         BiomeIdentifiers::load();
         // A real biome that happens to map to Bedrock ID 0 must NOT read as unknown.
         // (Whichever Java biome maps to Bedrock's ocean id 0 - found via get_bedrock_id.)
-        assert_ne!(
-            BiomeIdentifiers::get_bedrock_id_or_unknown("minecraft:unknown_made_up_biome"),
-            0
-        );
+        assert_ne!(BiomeIdentifiers::get_bedrock_id_or_unknown("minecraft:unknown_made_up_biome"), 0);
         assert_eq!(
             BiomeIdentifiers::get_bedrock_id_or_unknown("minecraft:unknown_made_up_biome"),
             BiomeIdentifiers::UNKNOWN_BIOME
         );
-        assert_eq!(
-            BiomeIdentifiers::get_bedrock_id_or_unknown("minecraft:plains"),
-            1
-        );
+        assert_eq!(BiomeIdentifiers::get_bedrock_id_or_unknown("minecraft:plains"), 1);
     }
 
     #[test]

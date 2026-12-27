@@ -30,22 +30,21 @@ pub mod updater;
 
 // Re-exports for convenience
 pub use banner::{
-    convert_banner_patterns_from_nbt, get_loom_button_index,
-    is_ominous_banner, is_ominous_banner_nbt, BannerPattern, DyeColor, NO_ITEM_REQUIRED_PATTERNS,
+    convert_banner_patterns_from_nbt, get_loom_button_index, is_ominous_banner, is_ominous_banner_nbt, BannerPattern,
+    DyeColor, NO_ITEM_REQUIRED_PATTERNS,
 };
 pub use click::{Click, ClickPlan};
 pub use enchantment::BedrockEnchantment;
+pub use geyserite_protocol_java::packets::ContainerType;
 pub use holder::{InventoryHolder, InventoryHolderRef};
 pub use instrument::{BedrockInstrument, GeyserInstrument};
-pub use geyserite_protocol_java::packets::ContainerType;
 pub use inventory::{EnchantOptionField, EnchantOptionState, Inventory, MerchantState};
 pub use item_stack::{can_stack, GeyserItemStack};
 pub use player_inventory::PlayerInventory;
 pub use potion::Potion;
 pub use recipe::{
-    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe,
-    GeyserSmithingRecipe, GeyserStonecutterData, RecipeData,
-    SlotDisplay,
+    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe, GeyserStonecutterData,
+    RecipeData, SlotDisplay,
 };
 pub use recipe_cache::RecipeCache;
 pub use slot::{BedrockContainerSlot, ContainerSlotType, SlotType};

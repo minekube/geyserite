@@ -238,7 +238,8 @@ fn states_of(block: &nbtx::NbtMap) -> Result<Vec<Arc<str>>> {
     let mut states: Vec<BTreeMap<&str, String>> = vec![BTreeMap::new()];
     for property in properties {
         let Value::Compound(property) = property else { bail!("a property that is not a compound") };
-        let (Some(Value::String(name)), Some(Value::List(values))) = (property.get("name"), property.get("enum")) else {
+        let (Some(Value::String(name)), Some(Value::List(values))) = (property.get("name"), property.get("enum"))
+        else {
             bail!("a property without a name or values")
         };
         let with = |value: &Value| {
@@ -248,20 +249,23 @@ fn states_of(block: &nbtx::NbtMap) -> Result<Vec<Arc<str>>> {
                 Value::Int(value) => value.to_string(),
                 other => format!("{other:?}"),
             };
-            states.iter().map(|state| state.iter().map(|(name, value)| (*name, value.clone())).chain([(&**name, value.clone())]).collect())
+            states
+                .iter()
+                .map(|state| {
+                    state.iter().map(|(name, value)| (*name, value.clone())).chain([(&**name, value.clone())]).collect()
+                })
                 .collect::<Vec<_>>()
         };
         states = values.iter().flat_map(with).collect();
     }
-    let describe = |state: BTreeMap<&str, String>| state.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>();
+    let describe =
+        |state: BTreeMap<&str, String>| state.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>();
     Ok(states.into_iter().map(|state| describe(state).join(",").into()).collect())
 }
 
 /// FNV-1 with 64 bits
 fn hash(name: &str) -> u64 {
-    name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
-        hash.wrapping_mul(0x100_0000_01b3) ^ u64::from(byte)
-    })
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| hash.wrapping_mul(0x100_0000_01b3) ^ u64::from(byte))
 }
 
 fn read_palette(version: &str) -> Result<Palette> {

@@ -84,10 +84,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip() {
-        let packet = SpawnExperienceOrbPacket::with_position_and_amount(
-            (100.5, 64.0, 200.25),
-            50,
-        );
+        let packet = SpawnExperienceOrbPacket::with_position_and_amount((100.5, 64.0, 200.25), 50);
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 291).unwrap();

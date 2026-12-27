@@ -5,10 +5,10 @@
 //!
 //! Sent by the server to provide enchantment options when a player uses an enchanting table.
 
-use bytes::{Bytes, BytesMut, Buf, BufMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 use super::VersionedPacket;
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Single enchantment data
 ///
@@ -51,10 +51,7 @@ impl EnchantData {
         if !buf.has_remaining() {
             return Err(ProtocolError::BufferUnderflow);
         }
-        Ok(Self {
-            enchant_type,
-            level: buf.get_u8(),
-        })
+        Ok(Self { enchant_type, level: buf.get_u8() })
     }
 }
 
@@ -90,15 +87,7 @@ impl EnchantOptionData {
         enchant_name: String,
         enchant_net_id: u32,
     ) -> Self {
-        Self {
-            cost,
-            primary_slot,
-            enchants0,
-            enchants1,
-            enchants2,
-            enchant_name,
-            enchant_net_id,
-        }
+        Self { cost, primary_slot, enchants0, enchants1, enchants2, enchant_name, enchant_net_id }
     }
 
     /// Serialize enchant option data
@@ -173,15 +162,7 @@ impl EnchantOptionData {
         let enchant_name = buf.read_string()?;
         let enchant_net_id = buf.read_unsigned_var_int()?;
 
-        Ok(Self {
-            cost,
-            primary_slot,
-            enchants0,
-            enchants1,
-            enchants2,
-            enchant_name,
-            enchant_net_id,
-        })
+        Ok(Self { cost, primary_slot, enchants0, enchants1, enchants2, enchant_name, enchant_net_id })
     }
 }
 
@@ -199,9 +180,7 @@ pub struct PlayerEnchantOptionsPacket {
 impl PlayerEnchantOptionsPacket {
     /// Create a new empty packet
     pub fn new() -> Self {
-        Self {
-            options: Vec::new(),
-        }
+        Self { options: Vec::new() }
     }
 
     /// Create with options

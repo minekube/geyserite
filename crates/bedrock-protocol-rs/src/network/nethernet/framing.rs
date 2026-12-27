@@ -66,23 +66,13 @@ pub(super) struct MessageAssembler {
 
 impl MessageAssembler {
     pub fn new(reliable: bool) -> Self {
-        Self {
-            reliable,
-            segments: Vec::new(),
-            size: 0,
-            since: None,
-            expected: None,
-            dropping: false,
-        }
+        Self { reliable, segments: Vec::new(), size: 0, since: None, expected: None, dropping: false }
     }
 
     /// Takes one segment and returns the message it completes, if any.
     pub fn decode(&mut self, segment: &[u8]) -> Result<Option<Bytes>, BrokenFraming> {
         if self.reliable && !(2..=MAX_ADVERTISED_MESSAGE_SIZE).contains(&segment.len()) {
-            return Err(self.broken(
-                DisconnectReason::BadPacket,
-                format!("A frame of {} bytes", segment.len()),
-            ));
+            return Err(self.broken(DisconnectReason::BadPacket, format!("A frame of {} bytes", segment.len())));
         }
         let Some((&remaining, payload)) = segment.split_first() else {
             debug!("Empty message on the unreliable channel");
@@ -91,10 +81,9 @@ impl MessageAssembler {
 
         if let Some(expected) = self.expected.filter(|expected| *expected != remaining) {
             if self.reliable {
-                return Err(self.broken(
-                    DisconnectReason::BadPacket,
-                    format!("Expected segment {expected}, got {remaining}"),
-                ));
+                return Err(
+                    self.broken(DisconnectReason::BadPacket, format!("Expected segment {expected}, got {remaining}"))
+                );
             }
             // A countdown only ever falls. A higher one opens a new message, a lower one means
             // that segments of this message went missing, so its countdown is followed out and
@@ -164,10 +153,7 @@ impl MessageAssembler {
 
     fn broken(&mut self, reason: DisconnectReason, what: String) -> BrokenFraming {
         self.clear();
-        BrokenFraming {
-            reason,
-            what: format!("{what} on the reliable channel"),
-        }
+        BrokenFraming { reason, what: format!("{what} on the reliable channel") }
     }
 
     fn clear(&mut self) {
@@ -189,10 +175,7 @@ mod tests {
     }
 
     fn join(assembler: &mut MessageAssembler, frames: &[&[u8]]) -> Vec<Bytes> {
-        frames
-            .iter()
-            .filter_map(|frame| assembler.decode(frame).unwrap())
-            .collect()
+        frames.iter().filter_map(|frame| assembler.decode(frame).unwrap()).collect()
     }
 
     #[test]
@@ -220,10 +203,7 @@ mod tests {
     #[test]
     fn joins_segments_and_starts_over() {
         let mut assembler = MessageAssembler::new(true);
-        let messages = join(
-            &mut assembler,
-            &[&[2, b'a'], &[1, b'b', b'c'], &[0, b'd'], &[0, b'e']],
-        );
+        let messages = join(&mut assembler, &[&[2, b'a'], &[1, b'b', b'c'], &[0, b'd'], &[0, b'e']]);
         assert_eq!(messages, [Bytes::from("abcd"), Bytes::from("e")]);
     }
 
@@ -269,11 +249,7 @@ mod tests {
             let mut assembler = MessageAssembler::new(true);
             let (last, first) = frames.split_last().unwrap();
             assert!(join(&mut assembler, first).is_empty());
-            assert_eq!(
-                assembler.decode(last).unwrap_err().reason,
-                DisconnectReason::BadPacket,
-                "{frames:?}"
-            );
+            assert_eq!(assembler.decode(last).unwrap_err().reason, DisconnectReason::BadPacket, "{frames:?}");
         }
         let oversized = vec![0; MAX_ADVERTISED_MESSAGE_SIZE + 1];
         assert!(MessageAssembler::new(true).decode(&oversized).is_err());

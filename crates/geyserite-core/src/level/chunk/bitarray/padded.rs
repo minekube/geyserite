@@ -31,11 +31,7 @@ impl PaddedBitArray {
             expected_words
         );
 
-        Self {
-            words,
-            version,
-            size,
-        }
+        Self { words, version, size }
     }
 
     pub fn set(&mut self, index: usize, value: u32) {

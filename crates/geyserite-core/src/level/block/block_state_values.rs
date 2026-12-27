@@ -5,8 +5,8 @@
 
 use std::sync::OnceLock;
 
-use super::{BlockClass, BlockState, Fluid, JavaBlock};
 use super::java_block::NonVanillaBlocks;
+use super::{BlockClass, BlockState, Fluid, JavaBlock};
 use crate::level::physics::PistonBehavior;
 
 const NUM_FLUID_LEVELS: f64 = 9.0;
@@ -33,9 +33,7 @@ pub fn is_block_attached(first: i32, second: i32) -> bool {
 
 /// Ported from: `BlockStateValues.canPistonDestroyBlock`
 pub fn can_piston_destroy_block(state: i32) -> bool {
-    BlockState::from_java_id(state)
-        .block()
-        .is_some_and(|block| block.push_reaction() == PistonBehavior::Popped)
+    BlockState::from_java_id(state).block().is_some_and(|block| block.push_reaction() == PistonBehavior::Popped)
 }
 
 /// Ported from: `BlockStateValues.canPistonMoveBlock`

@@ -31,29 +31,17 @@ pub struct StopSoundPacket {
 impl StopSoundPacket {
     /// Create a packet to stop a specific sound
     pub fn stop_sound(name: impl Into<String>) -> Self {
-        Self {
-            sound_name: name.into(),
-            stopping_all_sound: false,
-            stop_music_legacy: false,
-        }
+        Self { sound_name: name.into(), stopping_all_sound: false, stop_music_legacy: false }
     }
 
     /// Create a packet to stop all sounds
     pub fn stop_all() -> Self {
-        Self {
-            sound_name: String::new(),
-            stopping_all_sound: true,
-            stop_music_legacy: false,
-        }
+        Self { sound_name: String::new(), stopping_all_sound: true, stop_music_legacy: false }
     }
 
     /// Create a packet to stop all sounds and legacy music (v712+)
     pub fn stop_all_with_music() -> Self {
-        Self {
-            sound_name: String::new(),
-            stopping_all_sound: true,
-            stop_music_legacy: true,
-        }
+        Self { sound_name: String::new(), stopping_all_sound: true, stop_music_legacy: true }
     }
 }
 

@@ -42,9 +42,7 @@ pub async fn populate(geyser: &Geyser) {
     for skin_hash in skin_hashes(&event).await {
         match define_skull(&skin_hash, folder).await {
             Ok(skull) => _ = skulls.insert(skin_hash, Arc::new(skull)),
-            Err(error) => tracing::error!(
-                "The skull texture {skin_hash} will not be added as a custom block: {error}"
-            ),
+            Err(error) => tracing::error!("The skull texture {skin_hash} will not be added as a custom block: {error}"),
         }
     }
     if !skulls.is_empty() {
@@ -60,10 +58,7 @@ fn register_mappings(event: &mut GeyserDefineCustomSkullsEvent, folder: &Path) {
         &mut |texture_type, textures| {
             for texture in textures {
                 if !event.register(texture.clone(), texture_type) {
-                    tracing::warn!(
-                        "Not adding the {texture_type:?} {} of a skull twice!",
-                        runtime_detail(&texture)
-                    );
+                    tracing::warn!("Not adding the {texture_type:?} {} of a skull twice!", runtime_detail(&texture));
                 }
             }
             Ok(())
@@ -73,8 +68,7 @@ fn register_mappings(event: &mut GeyserDefineCustomSkullsEvent, folder: &Path) {
 
 /// The skins of everything that was registered. Names and UUIDs have to be looked up for it.
 async fn skin_hashes(event: &GeyserDefineCustomSkullsEvent) -> Vec<String> {
-    let mut hashes: Vec<_> =
-        event.textures(SkullTextureType::SkinHash).map(str::to_string).collect();
+    let mut hashes: Vec<_> = event.textures(SkullTextureType::SkinHash).map(str::to_string).collect();
     let mut profiles = Vec::new();
     for username in event.textures(SkullTextureType::Username) {
         profiles.push((username, request_textures_from_username(username).await));
@@ -93,10 +87,9 @@ async fn skin_hashes(event: &GeyserDefineCustomSkullsEvent) -> Vec<String> {
         let hash = profile.ok_or("its textures can't be requested".to_string());
         match hash.and_then(|profile| skin_hash(&profile)) {
             Ok(hash) => hashes.push(hash),
-            Err(error) => tracing::warn!(
-                "The skull {} will not be added as a custom block: {error}",
-                runtime_detail(texture)
-            ),
+            Err(error) => {
+                tracing::warn!("The skull {} will not be added as a custom block: {error}", runtime_detail(texture))
+            }
         }
     }
     hashes
@@ -138,9 +131,7 @@ fn migrate_legacy_config(file: &Path, mappings_folder: &Path) {
             );
             return;
         }
-        tracing::info!(
-            "Migrating legacy custom-skulls.yml file to \"custom_mappings/{MIGRATED_FILE}\"..."
-        );
+        tracing::info!("Migrating legacy custom-skulls.yml file to \"custom_mappings/{MIGRATED_FILE}\"...");
         let mappings = serde_json::json!({
             "format_version": 1,
             "skulls": {
@@ -180,8 +171,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let config = folder.path().join("custom-skulls.yml");
         let mappings = folder.path().join("custom_mappings");
-        std::fs::write(&config, "player-usernames:\n  - Alex\nplayer-uuids:\nskin-hashes: [ab]\n")
-            .unwrap();
+        std::fs::write(&config, "player-usernames:\n  - Alex\nplayer-uuids:\nskin-hashes: [ab]\n").unwrap();
 
         migrate_legacy_config(&config, &mappings);
         assert!(!config.exists());

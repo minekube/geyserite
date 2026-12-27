@@ -31,7 +31,8 @@ pub async fn shield(live: &Live) -> Result<()> {
     live.command("item replace entity @e[type=husk,tag=live,limit=1] weapon.mainhand with minecraft:iron_axe").await?;
     ensure!(hit(live, &steve, SOUTH).await? == 0.0, "the shield does not stop the axe");
     let is_shield = |it: &PlayerStartItemCooldownPacket| it.item_category == "shield";
-    let cooldown = steve.packet::<PlayerStartItemCooldownPacket>(since, "the axe disables the shield", is_shield).await?;
+    let cooldown =
+        steve.packet::<PlayerStartItemCooldownPacket>(since, "the axe disables the shield", is_shield).await?;
     ensure!(cooldown.cooldown_duration == 100, "the shield is disabled for {} ticks", cooldown.cooldown_duration);
     steve.until("the shield is lowered", |state| !state.metadata.has_flag(EntityFlag::Blocking)).await?;
     ensure!(hit(live, &steve, SOUTH).await? > 0.0, "the disabled shield stops a hit");
@@ -103,7 +104,8 @@ pub async fn throwing(live: &Live) -> Result<()> {
     steve.press(Keys::NONE, 3).await?;
     steve.use_item().await?;
     let is_pearl = |it: &PlayerStartItemCooldownPacket| it.item_category == "minecraft:ender_pearl";
-    let cooldown = steve.packet::<PlayerStartItemCooldownPacket>(since, "they can not throw again right away", is_pearl).await?;
+    let cooldown =
+        steve.packet::<PlayerStartItemCooldownPacket>(since, "they can not throw again right away", is_pearl).await?;
     ensure!(cooldown.cooldown_duration == 20, "they have to wait {} ticks", cooldown.cooldown_duration);
     steve.use_item().await?;
     steve.until("the pearl takes them to the wall", |state| state.feet().z > 9.0).await?;
@@ -132,7 +134,9 @@ pub async fn throwing(live: &Live) -> Result<()> {
         .await?;
 
     // With the 7 points that a level needs at first, only the level is more
-    let experience = |state: &ClientState| ["minecraft:player.level", "minecraft:player.experience"].map(|name| state.attributes.get(name).copied());
+    let experience = |state: &ClientState| {
+        ["minecraft:player.level", "minecraft:player.experience"].map(|name| state.attributes.get(name).copied())
+    };
     let before = experience(&steve.state());
     take(live, &steve, "minecraft:experience_bottle", 2).await?;
     steve.look(SOUTH, 90.0);

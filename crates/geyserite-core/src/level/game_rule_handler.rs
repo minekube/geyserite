@@ -94,7 +94,8 @@ impl GameRuleHandler {
         }
         session.send_form(form.on_values(move |session, values| {
             if let Some(mut values) = values {
-                let changes = rules.iter().map(|(id, rule, previous)| Some((*id, change(rule, previous, &mut values)?)));
+                let changes =
+                    rules.iter().map(|(id, rule, previous)| Some((*id, change(rule, previous, &mut values)?)));
                 let changes: Vec<(i32, String)> = changes.flatten().collect();
                 if session.op_permission_level() >= 2 && !changes.is_empty() {
                     session.send_java_packet(&ServerboundSetGameRulePacket::new(changes));
@@ -186,10 +187,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&form.form_data).unwrap();
         // By category: misc, mobs, player and updates
         let kinds: Vec<_> = json["content"].as_array().unwrap().iter().map(|field| &field["type"]).collect();
-        assert_eq!(
-            kinds,
-            ["label", "input", "label", "toggle", "label", "toggle", "toggle", "label", "input"]
-        );
+        assert_eq!(kinds, ["label", "input", "label", "toggle", "label", "toggle", "toggle", "label", "input"]);
 
         // The speed of a minecart can be 1 to 1000
         session.form_cache().handle_response(

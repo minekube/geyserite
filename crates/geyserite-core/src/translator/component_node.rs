@@ -176,7 +176,14 @@ mod tests {
             r#""just a text""#,
             r#"[["a"],{},[]]"#,
             // Not JSON, or not only
-            "{broken", "[1,]", r#"{"text":"a"} b"#, r#"{"text":1e999}"#, "plain", "", "12", "true",
+            "{broken",
+            "[1,]",
+            r#"{"text":"a"} b"#,
+            r#"{"text":1e999}"#,
+            "plain",
+            "",
+            "12",
+            "true",
         ] {
             let value = crate::translator::text::parse_component(message);
             assert_eq!(to_value(Node::parse(message)), value, "{message}");

@@ -17,9 +17,7 @@ use crate::translator::level::block::entity::{
 use crate::translator::PacketTranslator;
 use crate::util::block_entity_utils::update_block_entity;
 use crate::util::nbt_map::{as_compound, Compound, NbtMapExt};
-use crate::util::structure_block_utils::{
-    calculate_offset, send_empty_structure_data, send_structure_data,
-};
+use crate::util::structure_block_utils::{calculate_offset, send_empty_structure_data, send_structure_data};
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundBlockEntityDataPacket;

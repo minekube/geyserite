@@ -15,8 +15,8 @@ mod migrations;
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
 use geyserite_api::{BedrockListener, RemoteServer};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use custom_skulls::GeyserCustomSkullConfiguration;

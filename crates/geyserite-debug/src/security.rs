@@ -40,41 +40,18 @@ fn patterns() -> &'static [(SecretKind, Regex)] {
     static PATTERNS: OnceLock<Vec<(SecretKind, Regex)>> = OnceLock::new();
     PATTERNS.get_or_init(|| {
         [
-            (
-                SecretKind::Jwt,
-                r"[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
-            ),
-            (
-                SecretKind::CredentialLabel,
-                r"(?i)\b(access_token|refresh_token|id_token|client_secret|authorization)\b",
-            ),
-            (
-                SecretKind::BearerToken,
-                r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}",
-            ),
-            (
-                SecretKind::PrivateKey,
-                r"(?i)-----BEGIN(?: [A-Z0-9]+)? PRIVATE KEY-----",
-            ),
-            (
-                SecretKind::Email,
-                r"(?i)\b[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+\b",
-            ),
-            (
-                SecretKind::Uuid,
-                r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b",
-            ),
+            (SecretKind::Jwt, r"[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+            (SecretKind::CredentialLabel, r"(?i)\b(access_token|refresh_token|id_token|client_secret|authorization)\b"),
+            (SecretKind::BearerToken, r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
+            (SecretKind::PrivateKey, r"(?i)-----BEGIN(?: [A-Z0-9]+)? PRIVATE KEY-----"),
+            (SecretKind::Email, r"(?i)\b[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+\b"),
+            (SecretKind::Uuid, r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b"),
             (SecretKind::LongNumericIdentifier, r"\b[0-9]{16,20}\b"),
             (SecretKind::Url, r#"(?i)\bhttps?://[^\s"']+"#),
             (SecretKind::OpaqueToken, r"\b[A-Za-z0-9_+/=-]{80,}\b"),
         ]
         .into_iter()
-        .map(|(kind, pattern)| {
-            (
-                kind,
-                Regex::new(pattern).expect("built-in secret scanner pattern must compile"),
-            )
-        })
+        .map(|(kind, pattern)| (kind, Regex::new(pattern).expect("built-in secret scanner pattern must compile")))
         .collect()
     })
 }
@@ -100,10 +77,7 @@ mod tests {
     fn rejects_each_supported_secret_shape_without_returning_the_value() {
         let cases = [
             ("aaaaaaaa.bbbbbbbb.cccccccc", SecretKind::Jwt),
-            (
-                r#"{"refresh_token":"not-printed"}"#,
-                SecretKind::CredentialLabel,
-            ),
+            (r#"{"refresh_token":"not-printed"}"#, SecretKind::CredentialLabel),
             ("Bearer abcdefghijklmnop", SecretKind::BearerToken),
             ("-----BEGIN PRIVATE KEY-----", SecretKind::PrivateKey),
             ("player@example.invalid", SecretKind::Email),

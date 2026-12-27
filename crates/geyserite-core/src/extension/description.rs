@@ -64,10 +64,7 @@ pub struct Dependency {
 
 impl Default for Dependency {
     fn default() -> Self {
-        Self {
-            required: true,
-            load: LoadOrder::Before,
-        }
+        Self { required: true, load: LoadOrder::Before }
     }
 }
 
@@ -134,30 +131,20 @@ impl ExtensionDescription {
         let source: ExtensionYamlSource = serde_yaml::from_reader(reader)?;
 
         // Validate required fields
-        let id = source
-            .id
-            .ok_or(InvalidDescriptionError::MissingField("id"))?;
+        let id = source.id.ok_or(InvalidDescriptionError::MissingField("id"))?;
         if !ID_PATTERN.is_match(&id) {
             return Err(InvalidDescriptionError::InvalidId(ID_PATTERN.to_string()));
         }
 
-        let name = source
-            .name
-            .ok_or(InvalidDescriptionError::MissingField("name"))?;
+        let name = source.name.ok_or(InvalidDescriptionError::MissingField("name"))?;
         if !NAME_PATTERN.is_match(&name) {
             return Err(InvalidDescriptionError::InvalidName(NAME_PATTERN.to_string()));
         }
 
-        let version = source
-            .version
-            .unwrap_or_else(|| "1.0.0".to_string());
-        let main = source
-            .main
-            .ok_or(InvalidDescriptionError::MissingField("main"))?;
+        let version = source.version.unwrap_or_else(|| "1.0.0".to_string());
+        let main = source.main.ok_or(InvalidDescriptionError::MissingField("main"))?;
 
-        let api = source
-            .api
-            .ok_or(InvalidDescriptionError::MissingField("api"))?;
+        let api = source.api.ok_or(InvalidDescriptionError::MissingField("api"))?;
         if !API_VERSION_PATTERN.is_match(&api) {
             return Err(InvalidDescriptionError::InvalidApiVersion(api));
         }
@@ -237,10 +224,7 @@ impl ExtensionDescription {
 
     /// Get the full API version string
     pub fn api_version(&self) -> String {
-        format!(
-            "{}.{}.{}",
-            self.human_api_version, self.major_api_version, self.minor_api_version
-        )
+        format!("{}.{}.{}", self.human_api_version, self.major_api_version, self.minor_api_version)
     }
 
     /// Get the dependencies
@@ -271,12 +255,7 @@ pub struct ExtensionDescriptionBuilder {
 impl ExtensionDescriptionBuilder {
     /// Create a new builder
     pub fn new() -> Self {
-        Self {
-            human_api_version: 2,
-            major_api_version: 9,
-            minor_api_version: 0,
-            ..Default::default()
-        }
+        Self { human_api_version: 2, major_api_version: 9, minor_api_version: 0, ..Default::default() }
     }
 
     /// Set the ID
@@ -415,15 +394,9 @@ dependencies:
         let desc = ExtensionDescription::from_yaml_str(yaml).unwrap();
         assert_eq!(desc.dependencies().len(), 2);
         assert!(desc.dependencies().get("other-ext").unwrap().required);
-        assert_eq!(
-            desc.dependencies().get("other-ext").unwrap().load,
-            LoadOrder::Before
-        );
+        assert_eq!(desc.dependencies().get("other-ext").unwrap().load, LoadOrder::Before);
         assert!(!desc.dependencies().get("optional-ext").unwrap().required);
-        assert_eq!(
-            desc.dependencies().get("optional-ext").unwrap().load,
-            LoadOrder::After
-        );
+        assert_eq!(desc.dependencies().get("optional-ext").unwrap().load, LoadOrder::After);
     }
 
     #[test]

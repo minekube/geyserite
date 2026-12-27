@@ -80,12 +80,18 @@ pub async fn lids(stage: &Stage<'_>) -> Result<()> {
     stage.end_step(&steve, "Alex is there").await?;
     for (name, blocks) in [
         ("a chest", vec![put(0, 0, Z, "chest[facing=north]")]),
-        ("a double chest", vec![put(0, 0, Z, "chest[facing=north,type=left]"), put(-1, 0, Z, "chest[facing=north,type=right]")]),
+        (
+            "a double chest",
+            vec![put(0, 0, Z, "chest[facing=north,type=left]"), put(-1, 0, Z, "chest[facing=north,type=right]")],
+        ),
         ("a trapped chest", vec![put(0, 0, Z, "trapped_chest[facing=north]"), put(1, 0, Z, "redstone_wire")]),
-        ("a double trapped chest", vec![
-            put(0, 0, Z, "trapped_chest[facing=north,type=left]"),
-            put(-1, 0, Z, "trapped_chest[facing=north,type=right]"),
-        ]),
+        (
+            "a double trapped chest",
+            vec![
+                put(0, 0, Z, "trapped_chest[facing=north,type=left]"),
+                put(-1, 0, Z, "trapped_chest[facing=north,type=right]"),
+            ],
+        ),
         ("a copper chest", vec![put(0, 0, Z, "copper_chest[facing=north]")]),
         ("a barrel", vec![put(0, 0, Z, "barrel[facing=up]")]),
         ("an ender chest", vec![put(0, 0, Z, "ender_chest[facing=north]")]),
@@ -115,7 +121,8 @@ pub async fn lids(stage: &Stage<'_>) -> Result<()> {
 /// Redstone moves doors, pistons and whatever else has two states.
 pub async fn by_redstone(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
-    let door = |kind: &str| vec![put(0, 0, Z, &format!("{kind}[half=lower]")), put(0, 1, Z, &format!("{kind}[half=upper]"))];
+    let door =
+        |kind: &str| vec![put(0, 0, Z, &format!("{kind}[half=lower]")), put(0, 1, Z, &format!("{kind}[half=upper]"))];
     let one = |block: &str| vec![put(0, 0, Z, block)];
     for (name, blocks) in [
         ("an iron door", door("iron_door")),
@@ -136,17 +143,23 @@ pub async fn by_redstone(stage: &Stage<'_>) -> Result<()> {
         ("a crafter without items", one("crafter[orientation=up_north]")),
         ("a piston", one("piston[facing=up]")),
         ("a piston with a chest above", vec![put(0, 0, Z, "piston[facing=up]"), put(0, 1, Z, "chest")]),
-        ("a piston with many blocks", vec![
-            put(0, 0, Z, "piston[facing=east]"),
-            format!("fill {} {} minecraft:oak_planks", at(1, 0, Z), at(4, 0, Z)),
-        ]),
+        (
+            "a piston with many blocks",
+            vec![
+                put(0, 0, Z, "piston[facing=east]"),
+                format!("fill {} {} minecraft:oak_planks", at(1, 0, Z), at(4, 0, Z)),
+            ],
+        ),
         ("a sticky piston", vec![put(0, 0, Z, "sticky_piston[facing=up]"), put(0, 1, Z, "gold_block")]),
-        ("a sticky piston with slime", vec![
-            put(0, 0, Z, "sticky_piston[facing=up]"),
-            put(0, 1, Z, "slime_block"),
-            put(1, 1, Z, "oak_planks"),
-            put(0, 2, Z, "honey_block"),
-        ]),
+        (
+            "a sticky piston with slime",
+            vec![
+                put(0, 0, Z, "sticky_piston[facing=up]"),
+                put(0, 1, Z, "slime_block"),
+                put(1, 1, Z, "oak_planks"),
+                put(0, 2, Z, "honey_block"),
+            ],
+        ),
         ("a wall of command blocks", one("command_block{Command:\"say hello\"}")),
         ("a structure block", one("structure_block[mode=load]")),
         ("a copper golem statue", one("copper_golem_statue")),
@@ -168,21 +181,38 @@ pub async fn by_redstone(stage: &Stage<'_>) -> Result<()> {
 pub async fn music(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     for (instrument, block) in [
-        ("harp", "dirt"), ("basedrum", "stone"), ("snare", "sand"), ("hat", "glass"), ("bass", "oak_planks"), ("flute", "clay"),
-        ("bell", "gold_block"), ("guitar", "white_wool"), ("chime", "packed_ice"), ("xylophone", "bone_block"),
-        ("iron_xylophone", "iron_block"), ("cow_bell", "soul_sand"), ("didgeridoo", "pumpkin"), ("bit", "emerald_block"),
-        ("banjo", "hay_block"), ("pling", "glowstone"), ("trumpet", "copper_block"),
+        ("harp", "dirt"),
+        ("basedrum", "stone"),
+        ("snare", "sand"),
+        ("hat", "glass"),
+        ("bass", "oak_planks"),
+        ("flute", "clay"),
+        ("bell", "gold_block"),
+        ("guitar", "white_wool"),
+        ("chime", "packed_ice"),
+        ("xylophone", "bone_block"),
+        ("iron_xylophone", "iron_block"),
+        ("cow_bell", "soul_sand"),
+        ("didgeridoo", "pumpkin"),
+        ("bit", "emerald_block"),
+        ("banjo", "hay_block"),
+        ("pling", "glowstone"),
+        ("trumpet", "copper_block"),
     ] {
         let blocks = [put(0, 0, Z, block), put(0, 1, Z, "note_block[note=7]"), put(0, 1, Z + 1, "redstone_block")];
         stage.step(&steve, instrument, &blocks).await?;
         stage.step(&steve, &format!("no power for {instrument}"), &[put(0, 1, Z + 1, "air")]).await?;
     }
-    for head in ["skeleton_skull", "wither_skeleton_skull", "zombie_head", "creeper_head", "dragon_head", "piglin_head", "player_head"] {
-        let blocks = [
-            put(0, 0, Z, "note_block[note=3]"),
-            put(0, 1, Z, head),
-            put(0, 0, Z + 1, "redstone_block"),
-        ];
+    for head in [
+        "skeleton_skull",
+        "wither_skeleton_skull",
+        "zombie_head",
+        "creeper_head",
+        "dragon_head",
+        "piglin_head",
+        "player_head",
+    ] {
+        let blocks = [put(0, 0, Z, "note_block[note=3]"), put(0, 1, Z, head), put(0, 0, Z + 1, "redstone_block")];
         stage.step(&steve, &format!("a note block below {head}"), &blocks).await?;
         stage.step(&steve, &format!("no power below {head}"), &[put(0, 0, Z + 1, "air")]).await?;
     }
@@ -193,8 +223,27 @@ pub async fn music(stage: &Stage<'_>) -> Result<()> {
     }
     stage.step(&steve, "a jukebox", &[put(0, 0, Z, "jukebox")]).await?;
     for disc in [
-        "13", "cat", "blocks", "chirp", "far", "mall", "mellohi", "stal", "strad", "ward", "11", "wait", "otherside", "5",
-        "pigstep", "relic", "creator", "creator_music_box", "precipice", "tears", "lava_chicken",
+        "13",
+        "cat",
+        "blocks",
+        "chirp",
+        "far",
+        "mall",
+        "mellohi",
+        "stal",
+        "strad",
+        "ward",
+        "11",
+        "wait",
+        "otherside",
+        "5",
+        "pigstep",
+        "relic",
+        "creator",
+        "creator_music_box",
+        "precipice",
+        "tears",
+        "lava_chicken",
     ] {
         stage.step(&steve, &format!("takes {disc}"), &[hold(&format!("music_disc_{disc}"))]).await?;
         click(stage, &steve, &format!("plays {disc}")).await?;
@@ -230,10 +279,8 @@ pub async fn bells(stage: &Stage<'_>) -> Result<()> {
 /// A pyramid with a beacon, whose effect a player chooses
 pub async fn beacon(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
-    let pyramid = [
-        format!("fill {} {} minecraft:iron_block", at(-1, 0, Z), at(1, 0, Z + 2)),
-        put(0, 1, Z + 1, "beacon"),
-    ];
+    let pyramid =
+        [format!("fill {} {} minecraft:iron_block", at(-1, 0, Z), at(1, 0, Z + 2)), put(0, 1, Z + 1, "beacon")];
     stage.step(&steve, "puts a beacon", &pyramid).await?;
     // It looks at its pyramid every four seconds
     sleep(Duration::from_secs(5)).await;
@@ -245,7 +292,9 @@ pub async fn beacon(stage: &Stage<'_>) -> Result<()> {
     steve.move_some(1, own(0), (ContainerSlotType::BeaconPayment, 27)).await?;
     stage.end_step(&steve, "pays").await?;
     // Haste
-    steve.order(|it| it.action(ItemStackRequestAction::BeaconPayment { primary_effect: 3, secondary_effect: 0 })).await?;
+    steve
+        .order(|it| it.action(ItemStackRequestAction::BeaconPayment { primary_effect: 3, secondary_effect: 0 }))
+        .await?;
     stage.end_step(&steve, "chooses an effect").await?;
     sleep(Duration::from_secs(5)).await;
     stage.end_step(&steve, "the beacon works").await?;
@@ -303,7 +352,9 @@ pub async fn signs(stage: &Stage<'_>) -> Result<()> {
 async fn write(steve: &Client, id: &str, text: &str) -> Result<()> {
     use nbtx::Value;
     let side = |text: &str| {
-        Value::Compound([("Text".to_owned(), Value::String(text.to_owned())), ("IgnoreLighting".to_owned(), Value::Byte(0))].into())
+        Value::Compound(
+            [("Text".to_owned(), Value::String(text.to_owned())), ("IgnoreLighting".to_owned(), Value::Byte(0))].into(),
+        )
     };
     let sign = Value::Compound(
         [
@@ -363,10 +414,41 @@ pub async fn beds(stage: &Stage<'_>) -> Result<()> {
 pub async fn fills(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     for (block, items) in [
-        ("composter", vec!["pumpkin_pie", "pumpkin_pie", "pumpkin_pie", "pumpkin_pie", "pumpkin_pie", "pumpkin_pie", "pumpkin_pie", "stone"]),
-        ("cauldron", vec!["potion[potion_contents=water]", "potion[potion_contents=water]", "glass_bottle", "water_bucket", "bucket"]),
-        ("cauldron", vec!["lava_bucket", "bucket", "powder_snow_bucket", "bucket", "potion[potion_contents=swiftness]"]),
-        ("water_cauldron[level=3]", vec!["leather_boots[dyed_color=255]", "red_shulker_box", "white_banner[banner_patterns=[{pattern:\"creeper\",color:\"red\"}]]"]),
+        (
+            "composter",
+            vec![
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "pumpkin_pie",
+                "stone",
+            ],
+        ),
+        (
+            "cauldron",
+            vec![
+                "potion[potion_contents=water]",
+                "potion[potion_contents=water]",
+                "glass_bottle",
+                "water_bucket",
+                "bucket",
+            ],
+        ),
+        (
+            "cauldron",
+            vec!["lava_bucket", "bucket", "powder_snow_bucket", "bucket", "potion[potion_contents=swiftness]"],
+        ),
+        (
+            "water_cauldron[level=3]",
+            vec![
+                "leather_boots[dyed_color=255]",
+                "red_shulker_box",
+                "white_banner[banner_patterns=[{pattern:\"creeper\",color:\"red\"}]]",
+            ],
+        ),
         ("respawn_anchor", vec!["glowstone", "glowstone", "glowstone", "glowstone"]),
         ("campfire[lit=false]", vec!["flint_and_steel", "beef", "potato", "cod", "chicken", "beef", "wooden_shovel"]),
         ("candle", vec!["candle", "candle", "candle", "flint_and_steel"]),
@@ -376,7 +458,10 @@ pub async fn fills(stage: &Stage<'_>) -> Result<()> {
         ("decorated_pot", vec!["stick 3", "stone", "stick"]),
         ("chiseled_bookshelf[facing=north]", vec!["book", "stick"]),
         ("flower_pot", vec!["cactus", "poppy", "stick"]),
-        ("lectern[facing=north]", vec!["written_book[written_book_content={title:\"T\",author:\"A\",pages:[\"one\",\"two\"]}]"]),
+        (
+            "lectern[facing=north]",
+            vec!["written_book[written_book_content={title:\"T\",author:\"A\",pages:[\"one\",\"two\"]}]"],
+        ),
         ("dirt", vec!["iron_shovel", "iron_hoe"]),
         ("grass_block", vec!["bone_meal"]),
         ("stripped_oak_log", vec!["iron_axe"]),
@@ -405,14 +490,29 @@ pub async fn brewing(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     let item = |slot: &str, item: &str| format!("item replace block {} {slot} with minecraft:{item}", at(0, 0, Z));
     for (name, block, filling, time) in [
-        ("a brewing stand", "brewing_stand", vec![
-            item("container.0", "potion[potion_contents=water]"),
-            item("container.2", "potion[potion_contents=awkward]"),
-            item("container.4", "blaze_powder 2"),
-            item("container.3", "nether_wart"),
-        ], "{BrewTime:20s}"),
-        ("a furnace", "furnace[facing=north]", vec![item("container.1", "coal 2"), item("container.0", "raw_iron 1")], "{cooking_time_spent:190s}"),
-        ("a smoker", "smoker[facing=north]", vec![item("container.1", "stick 2"), item("container.0", "beef 2")], "{cooking_time_spent:90s}"),
+        (
+            "a brewing stand",
+            "brewing_stand",
+            vec![
+                item("container.0", "potion[potion_contents=water]"),
+                item("container.2", "potion[potion_contents=awkward]"),
+                item("container.4", "blaze_powder 2"),
+                item("container.3", "nether_wart"),
+            ],
+            "{BrewTime:20s}",
+        ),
+        (
+            "a furnace",
+            "furnace[facing=north]",
+            vec![item("container.1", "coal 2"), item("container.0", "raw_iron 1")],
+            "{cooking_time_spent:190s}",
+        ),
+        (
+            "a smoker",
+            "smoker[facing=north]",
+            vec![item("container.1", "stick 2"), item("container.0", "beef 2")],
+            "{cooking_time_spent:90s}",
+        ),
     ] {
         for is_open in [false, true] {
             let step = |what: &str| format!("{what} {name} that is {}", if is_open { "open" } else { "closed" });
@@ -445,10 +545,14 @@ pub async fn touched(stage: &Stage<'_>) -> Result<()> {
         ("a stone plate", vec![put(0, 0, Z, "stone_pressure_plate")]),
         ("a golden plate", vec![put(0, 0, Z, "light_weighted_pressure_plate")]),
         ("a big dripleaf", vec![put(0, 0, Z, "big_dripleaf")]),
-        ("a tripwire", vec![
-            put(-1, 0, Z, "stone"), put(2, 0, Z, "stone"),
-            put(0, 0, Z, "tripwire[attached=true,east=true,west=true]"),
-        ]),
+        (
+            "a tripwire",
+            vec![
+                put(-1, 0, Z, "stone"),
+                put(2, 0, Z, "stone"),
+                put(0, 0, Z, "tripwire[attached=true,east=true,west=true]"),
+            ],
+        ),
         ("farmland", vec![put(0, -1, Z, "farmland")]),
         ("a target", vec![put(0, 0, Z, "target")]),
         ("a sculk sensor", vec![put(0, 0, Z, "sculk_sensor")]),

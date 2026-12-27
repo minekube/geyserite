@@ -15,10 +15,10 @@ use geyserite_protocol_java::data::BlockEntityType;
 
 use super::java_block::BlockClass;
 use super::{is_waterlogged, BlockState};
+use crate::entity::class::{item_frame_at, Cx, ItemFrameEntity};
 use crate::registry::BlockMappings;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{bedrock_only_tag, block_entity_tag, Position};
-use crate::entity::class::{item_frame_at, Cx, ItemFrameEntity};
 use crate::util::block_entity_utils::update_block_entity;
 
 const AIR: i32 = 0;
@@ -103,9 +103,7 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
             let block_entity_type = block.and_then(super::java_block::JavaBlock::block_entity_type);
             block_entity_type.and_then(|it| block_entity_tag(session, it, position, None, state))
         }
-        BlockClass::ShulkerBoxBlock => {
-            block_entity_tag(session, BlockEntityType::ShulkerBox, position, None, state)
-        }
+        BlockClass::ShulkerBoxBlock => block_entity_tag(session, BlockEntityType::ShulkerBox, position, None, state),
         _ => bedrock_only_tag(&mappings, state, position),
     };
     if let Some(tag) = tag {
@@ -114,26 +112,17 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
 }
 
 /// Ported from: `Block.sendBlockUpdatePacket`, `SkullBlock.sendBlockUpdatePacket`
-fn send_block_packets(
-    session: &GeyserSession,
-    mappings: &BlockMappings,
-    state: BlockState,
-    position: Position,
-) {
+fn send_block_packets(session: &GeyserSession, mappings: &BlockMappings, state: BlockState, position: Position) {
     let (x, y, z) = position;
     let is_player_head = state.block().is_some_and(super::java_block::JavaBlock::is_player_head);
     // Its block entity isn't sent again if a head only turns
-    let defined_head = is_player_head
-        .then(|| session.skull_cache().write().update_skull(session, position, state))
-        .flatten();
+    let defined_head =
+        is_player_head.then(|| session.skull_cache().write().update_skull(session, position, state)).flatten();
     let id = defined_head.unwrap_or_else(|| mappings.get_bedrock_block_id(state.java_id()) as u32);
     session.send_packet(&UpdateBlockPacket::new(x, y, z, id));
 
-    let liquid = if is_waterlogged(state.java_id()) {
-        mappings.bedrock_water_id
-    } else {
-        mappings.bedrock_air.runtime_id
-    };
+    let liquid =
+        if is_waterlogged(state.java_id()) { mappings.bedrock_water_id } else { mappings.bedrock_air.runtime_id };
     session.send_packet(&UpdateBlockPacket::waterlog(x, y, z, liquid as u32));
 }
 
@@ -150,10 +139,7 @@ fn send_door(session: &GeyserSession, state: BlockState, position: Position) {
     let is_upper = state.value("half") == Some("upper");
     let last_lower_door = session.last_lower_door_position();
     session.set_last_lower_door_position(None);
-    if last_lower_door == Some(position)
-        && !is_upper
-        && block_at(position).java_id() == state.java_id()
-    {
+    if last_lower_door == Some(position) && !is_upper && block_at(position).java_id() == state.java_id() {
         // We already updated the lower door block (manually in the workaround below). Sending the
         // door updates twice would cause visual glitches on the client side.
         return;
@@ -220,9 +206,7 @@ mod tests {
     async fn opening_the_upper_door_opens_the_lower_one() {
         let session = GeyserSession::for_test().await;
         session.chunk_cache().write().add_empty_chunk(0, 0);
-        let door = |half, open| {
-            state("oak_door", &[("facing", "east"), ("half", half), ("open", open)]).java_id()
-        };
+        let door = |half, open| state("oak_door", &[("facing", "east"), ("half", half), ("open", open)]).java_id();
         let lower = || session.chunk_cache().read().get_block_at(1, 64, 1);
         update_block(&session, door("lower", "false"), (1, 64, 1));
 

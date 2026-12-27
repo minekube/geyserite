@@ -16,9 +16,9 @@ pub use geyserite_protocol_java::data::EntityType as JavaEntityType;
 
 use super::class::{Cx, EntityClass, Root};
 use super::metadata::MetadataType;
+use super::network_entity::vanilla_definition;
 use crate::network::unhandled_packets::log_failure;
 use crate::registry::populator::conversion::ConversionHelper;
-use super::network_entity::vanilla_definition;
 
 /// Applies one metadata value. Returns the type it expects if it gets another one.
 type Translator = Arc<dyn Fn(Cx, &EntityMetadataValue) -> Result<(), &'static str> + Send + Sync>;

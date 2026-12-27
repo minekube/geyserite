@@ -24,8 +24,17 @@ const MAX_EXTENSIONS: usize = 16;
 
 pub(super) const DISCOVERY: &[&str] = &["provider", "protocols", "signatures", "authorization", "limits"];
 pub(super) const CHALLENGE: &[&str] = &[
-    "protocol", "signature", "challengeId", "nonce", "audience", "thumbprint", "context", "contextDigest",
-    "expiresAt", "serverTime", "pow",
+    "protocol",
+    "signature",
+    "challengeId",
+    "nonce",
+    "audience",
+    "thumbprint",
+    "context",
+    "contextDigest",
+    "expiresAt",
+    "serverTime",
+    "pow",
 ];
 pub(super) const REGISTRATION: &[&str] =
     &["protocol", "provider", "registrationId", "instanceId", "keyId", "leaseGeneration"];

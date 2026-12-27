@@ -45,9 +45,7 @@ impl ChestCollision {
 
         // How far the player could have fallen with the velocity of the last tick
         let movement = (0.0, velocity, 0.0);
-        let (_, fall, _) = CollisionManager::correct_movement_for_collisions(
-            session, movement, &previous, true, false,
-        );
+        let (_, fall, _) = CollisionManager::correct_movement_for_collisions(session, movement, &previous, true, false);
         let fall = fall.max(velocity);
         // Better don't move the player silently if they fell almost as far, and never move them up
         if (velocity - fall).abs() <= COLLISION_TOLERANCE || fall > COLLISION_TOLERANCE {

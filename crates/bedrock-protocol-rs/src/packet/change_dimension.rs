@@ -53,12 +53,7 @@ impl ChangeDimensionPacket {
 
     /// Create a new ChangeDimensionPacket
     pub fn new(dimension: i32, position: Vector3f, respawn: bool) -> Self {
-        Self {
-            dimension,
-            position,
-            respawn,
-            loading_screen_id: None,
-        }
+        Self { dimension, position, respawn, loading_screen_id: None }
     }
 
     /// Create a dimension change to the Overworld
@@ -78,12 +73,7 @@ impl ChangeDimensionPacket {
 
     /// Create with a loading screen ID (v712+)
     pub fn with_loading_screen(dimension: i32, position: Vector3f, respawn: bool, loading_screen_id: i32) -> Self {
-        Self {
-            dimension,
-            position,
-            respawn,
-            loading_screen_id: Some(loading_screen_id),
-        }
+        Self { dimension, position, respawn, loading_screen_id: Some(loading_screen_id) }
     }
 }
 
@@ -148,12 +138,7 @@ impl VersionedPacket for ChangeDimensionPacket {
             None
         };
 
-        Ok(Self {
-            dimension,
-            position,
-            respawn,
-            loading_screen_id,
-        })
+        Ok(Self { dimension, position, respawn, loading_screen_id })
     }
 }
 
@@ -163,10 +148,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v291() {
-        let original = ChangeDimensionPacket::to_nether(
-            Vector3f::new(100.5, 64.0, -200.25),
-            false,
-        );
+        let original = ChangeDimensionPacket::to_nether(Vector3f::new(100.5, 64.0, -200.25), false);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 291).unwrap();
@@ -184,10 +166,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v712_without_loading_screen() {
-        let original = ChangeDimensionPacket::to_end(
-            Vector3f::new(0.0, 100.0, 0.0),
-            true,
-        );
+        let original = ChangeDimensionPacket::to_end(Vector3f::new(0.0, 100.0, 0.0), true);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 712).unwrap();
@@ -202,12 +181,7 @@ mod tests {
 
     #[test]
     fn test_roundtrip_v712_with_loading_screen() {
-        let original = ChangeDimensionPacket::with_loading_screen(
-            0,
-            Vector3f::new(50.0, 70.0, 50.0),
-            false,
-            12345,
-        );
+        let original = ChangeDimensionPacket::with_loading_screen(0, Vector3f::new(50.0, 70.0, 50.0), false, 12345);
 
         let mut buf = BytesMut::new();
         original.serialize(&mut buf, 712).unwrap();

@@ -17,11 +17,19 @@ impl EntityClass for SnowGolemEntity {
     inherit!();
 
     fn test_mob_interaction(&self, cx: Cx, _hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
-        if can_be_sheared(cx, item) { InteractiveTag::Shear } else { InteractiveTag::None }
+        if can_be_sheared(cx, item) {
+            InteractiveTag::Shear
+        } else {
+            InteractiveTag::None
+        }
     }
 
     fn mob_interact(&self, cx: Cx, _hand: Hand, item: &GeyserItemStack) -> InteractionResult {
-        if can_be_sheared(cx, item) { InteractionResult::Success } else { InteractionResult::Pass }
+        if can_be_sheared(cx, item) {
+            InteractionResult::Success
+        } else {
+            InteractionResult::Pass
+        }
     }
 }
 

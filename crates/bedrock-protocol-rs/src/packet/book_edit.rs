@@ -102,13 +102,19 @@ mod tests {
     #[test]
     fn every_action_has_the_bytes_of_cloudburst() {
         let packet = |action| BookEditPacket { action, inventory_slot: 2, ..Default::default() };
-        let text = |action| BookEditPacket { page_number: 1, text: "t".into(), photo_name: "p".into(), ..packet(action) };
+        let text =
+            |action| BookEditPacket { page_number: 1, text: "t".into(), photo_name: "p".into(), ..packet(action) };
         assert_eq!(bytes(&text(BookEditAction::ReplacePage)), [4, 0, 2, 1, b't', 1, b'p']);
         assert_eq!(bytes(&text(BookEditAction::AddPage)), [4, 1, 2, 1, b't', 1, b'p']);
         assert_eq!(bytes(&BookEditPacket { page_number: 3, ..packet(BookEditAction::DeletePage) }), [4, 2, 6]);
         let swap = BookEditPacket { page_number: 3, secondary_page_number: 4, ..packet(BookEditAction::SwapPages) };
         assert_eq!(bytes(&swap), [4, 3, 6, 8]);
-        let sign = BookEditPacket { title: "t".into(), author: "a".into(), xuid: "1".into(), ..packet(BookEditAction::SignBook) };
+        let sign = BookEditPacket {
+            title: "t".into(),
+            author: "a".into(),
+            xuid: "1".into(),
+            ..packet(BookEditAction::SignBook)
+        };
         assert_eq!(bytes(&sign), [4, 4, 1, b't', 1, b'a', 1, b'1']);
     }
 

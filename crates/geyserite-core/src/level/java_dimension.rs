@@ -148,11 +148,8 @@ mod tests {
 
     #[test]
     fn the_declared_clock_wins_if_it_is_valid() {
-        let clock = |id, clock| {
-            read(id, &[("default_clock", text(clock)), ("skybox", text("end"))])
-                .unwrap()
-                .default_clock
-        };
+        let clock =
+            |id, clock| read(id, &[("default_clock", text(clock)), ("skybox", text("end"))]).unwrap().default_clock;
         assert_eq!(clock("minecraft:overworld", "custom:clock").as_deref(), Some("custom:clock"));
         let overworld = clock("minecraft:overworld", "Not Valid!");
         assert_eq!(overworld.as_deref(), Some("minecraft:overworld"));

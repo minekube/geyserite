@@ -10,9 +10,7 @@ use bytes::{Bytes, BytesMut};
 
 use super::clientbound::BlockPos;
 use super::plain::ChunkPosition;
-use super::wire::{
-    fields, ordinal, packet, Bool, Float, Int, List, Long, Nullable, Text, VarInt, Wire,
-};
+use super::wire::{fields, ordinal, packet, Bool, Float, Int, List, Long, Nullable, Text, VarInt, Wire};
 use crate::error::Result;
 use crate::packet::{read_bool, read_varint, write_bool, write_varint};
 
@@ -303,20 +301,14 @@ mod tests {
 
     #[test]
     fn tick_time_has_no_flag() {
-        assert!(matches!(
-            entity_value(&[&[0]]),
-            DebugInfo::DedicatedServerTickTime
-        ));
+        assert!(matches!(entity_value(&[&[0]]), DebugInfo::DedicatedServerTickTime));
     }
 
     #[test]
     fn removed_subscription() {
         let read: ClientboundDebugBlockValuePacket = packet(&[&POS[..], &[7, 0]].concat());
         assert_eq!(read.block_pos, BlockPos::new(1, 2, 3));
-        assert!(matches!(
-            read.update,
-            DebugUpdate::Removed(DebugSubscription::BeeHives)
-        ));
+        assert!(matches!(read.update, DebugUpdate::Removed(DebugSubscription::BeeHives)));
         fails::<ClientboundDebugBlockValuePacket>(&[&POS[..], &[16, 0]].concat());
     }
 
@@ -333,18 +325,14 @@ mod tests {
     #[test]
     fn events_have_no_flag() {
         let read: ClientboundDebugEventPacket = packet(&[&[15, 4][..], &POS].concat());
-        let DebugInfo::GameEvents(event) = read.info else {
-            panic!()
-        };
+        let DebugInfo::GameEvents(event) = read.info else { panic!() };
         assert_eq!((event.event_id, event.pos), (4, BlockPos::new(1, 2, 3)));
         packet::<ClientboundDebugEventPacket>(&[&[14][..], &POS].concat());
     }
 
     #[test]
     fn mobs() {
-        let DebugInfo::Bees(bee) = entity_value(&[&[1, 1, 1], &POS, &[0, 9, 1], &POS]) else {
-            panic!()
-        };
+        let DebugInfo::Bees(bee) = entity_value(&[&[1, 1, 1], &POS, &[0, 9, 1], &POS]) else { panic!() };
         assert!(bee.hive_pos.is_some() && bee.flower_pos.is_none());
         assert_eq!((bee.travel_ticks, bee.blacklisted_hives.len()), (9, 1));
 
@@ -358,59 +346,26 @@ mod tests {
         ]) else {
             panic!()
         };
-        assert_eq!(
-            (brain.name.as_str(), brain.xp, brain.anger_level),
-            ("n", 3, 5)
-        );
-        assert_eq!(
-            (brain.activities, brain.gossips),
-            (vec!["a".into()], vec!["g".into()])
-        );
+        assert_eq!((brain.name.as_str(), brain.xp, brain.anger_level), ("n", 3, 5));
+        assert_eq!((brain.activities, brain.gossips), (vec!["a".into()], vec!["g".into()]));
         assert_eq!((brain.pois.len(), brain.potential_pois.len()), (0, 1));
 
-        let DebugInfo::Breezes(breeze) = entity_value(&[&[3, 1, 1, 8, 0]]) else {
-            panic!()
-        };
+        let DebugInfo::Breezes(breeze) = entity_value(&[&[3, 1, 1, 8, 0]]) else { panic!() };
         assert_eq!((breeze.attack_target, breeze.jump_target), (Some(8), None));
 
-        let DebugInfo::GoalSelectors(goals) = entity_value(&[&[4, 1, 1, 2, 1, 1, b'g']]) else {
-            panic!()
-        };
-        assert_eq!(
-            (
-                goals[0].priority,
-                goals[0].is_running,
-                goals[0].name.as_str()
-            ),
-            (2, true, "g")
-        );
+        let DebugInfo::GoalSelectors(goals) = entity_value(&[&[4, 1, 1, 2, 1, 1, b'g']]) else { panic!() };
+        assert_eq!((goals[0].priority, goals[0].is_running, goals[0].name.as_str()), (2, true, "g"));
     }
 
     #[test]
     fn entity_path() {
-        let node = [
-            &[0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3][..],
-            &ONE,
-            &ONE,
-            &[1, 25],
-            &ONE,
-        ]
-        .concat();
-        let DebugInfo::EntityPaths(path) = entity_value(&[
-            &[5, 1, 1, 0, 0, 0, 4],
-            &POS,
-            &[1],
-            &node,
-            &[0, 0, 1],
-            &node,
-            &ONE,
-        ]) else {
+        let node = [&[0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3][..], &ONE, &ONE, &[1, 25], &ONE].concat();
+        let DebugInfo::EntityPaths(path) =
+            entity_value(&[&[5, 1, 1, 0, 0, 0, 4], &POS, &[1], &node, &[0, 0, 1], &node, &ONE])
+        else {
             panic!()
         };
-        assert_eq!(
-            (path.reached, path.next_node_index, path.max_node_distance),
-            (true, 4, 1.0)
-        );
+        assert_eq!((path.reached, path.next_node_index, path.max_node_distance), (true, 4, 1.0));
         assert_eq!((path.nodes.len(), path.target_nodes.len()), (1, 0));
         assert_eq!((path.open_set.len(), path.closed_set.len()), (0, 1));
         assert_eq!(path.nodes[0].path_type, PathType::OnTopOfDropDown);
@@ -419,43 +374,18 @@ mod tests {
     #[test]
     fn blocks_and_structures() {
         let info = entity_value(&[&[6, 1, 2]]);
-        assert!(matches!(
-            info,
-            DebugInfo::EntityBlockIntersections(EntityBlockIntersection::InAir)
-        ));
-        let DebugInfo::BeeHives(hive) = entity_value(&[&[7, 1, 1, 2, 3, 1]]) else {
-            panic!()
-        };
-        assert_eq!(
-            (
-                hive.block_type,
-                hive.occupant_count,
-                hive.honey_level,
-                hive.sedated
-            ),
-            (1, 2, 3, true)
-        );
-        let DebugInfo::Pois(poi) = entity_value(&[&[8, 1], &POS, &[4, 5]]) else {
-            panic!()
-        };
+        assert!(matches!(info, DebugInfo::EntityBlockIntersections(EntityBlockIntersection::InAir)));
+        let DebugInfo::BeeHives(hive) = entity_value(&[&[7, 1, 1, 2, 3, 1]]) else { panic!() };
+        assert_eq!((hive.block_type, hive.occupant_count, hive.honey_level, hive.sedated), (1, 2, 3, true));
+        let DebugInfo::Pois(poi) = entity_value(&[&[8, 1], &POS, &[4, 5]]) else { panic!() };
         assert_eq!((poi.poi_type, poi.free_ticket_count), (4, 5));
-        assert!(matches!(
-            entity_value(&[&[9, 1, 6]]),
-            DebugInfo::RedstoneWireOrientations(6)
-        ));
-        assert!(
-            matches!(entity_value(&[&[11, 1, 1], &POS]), DebugInfo::Raids(raids) if raids.len() == 1)
-        );
-        let DebugInfo::Structures(structures) =
-            entity_value(&[&[12, 1, 1], &POS, &POS, &[1], &POS, &POS, &[1]])
-        else {
+        assert!(matches!(entity_value(&[&[9, 1, 6]]), DebugInfo::RedstoneWireOrientations(6)));
+        assert!(matches!(entity_value(&[&[11, 1, 1], &POS]), DebugInfo::Raids(raids) if raids.len() == 1));
+        let DebugInfo::Structures(structures) = entity_value(&[&[12, 1, 1], &POS, &POS, &[1], &POS, &POS, &[1]]) else {
             panic!()
         };
         assert!(structures[0].pieces[0].is_start);
-        assert!(matches!(
-            entity_value(&[&[13, 1, 16]]),
-            DebugInfo::GameEventListeners(16)
-        ));
+        assert!(matches!(entity_value(&[&[13, 1, 16]]), DebugInfo::GameEventListeners(16)));
     }
 
     #[test]
@@ -465,13 +395,7 @@ mod tests {
         fails::<ClientboundDebugSamplePacket>(&[0, 1]);
 
         let read: ServerboundDebugSubscriptionRequestPacket = packet(&[2, 0, 15]);
-        assert_eq!(
-            read.subscriptions,
-            [
-                DebugSubscription::DedicatedServerTickTime,
-                DebugSubscription::GameEvents
-            ]
-        );
+        assert_eq!(read.subscriptions, [DebugSubscription::DedicatedServerTickTime, DebugSubscription::GameEvents]);
         fails::<ServerboundDebugSubscriptionRequestPacket>(&[&[33][..], &[0; 33]].concat());
     }
 }

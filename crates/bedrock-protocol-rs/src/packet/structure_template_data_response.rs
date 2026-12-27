@@ -134,12 +134,7 @@ impl VersionedPacket for StructureTemplateDataResponsePacket {
             StructureTemplateResponseType::None
         };
 
-        Ok(Self {
-            name,
-            save,
-            tag,
-            response_type,
-        })
+        Ok(Self { name, save, tag, response_type })
     }
 }
 

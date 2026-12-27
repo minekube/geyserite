@@ -60,15 +60,17 @@ impl HostIdentity {
     }
 
     fn read(certificate: &[u8], key: &[u8]) -> Result<Self, String> {
-        let certificate = CertificateDer::from_pem_slice(certificate).map_err(|error| format!("{CERTIFICATE}: {error}"))?;
+        let certificate =
+            CertificateDer::from_pem_slice(certificate).map_err(|error| format!("{CERTIFICATE}: {error}"))?;
         let key = PrivatePkcs8KeyDer::from_pem_slice(key).map_err(|error| format!("{KEY}: {error}"))?;
         let private_key = key.secret_pkcs8_der().to_vec();
         // Java takes RSA as well, but the DTLS library here only signs with ECDSA. The pair is
         // created with ECDSA on both sides, so this is only about one that somebody put there.
-        let signing = rustls::crypto::ring::sign::any_ecdsa_type(&key.into())
-            .map_err(|_| {
-                format!("Unsupported DTLS certificate key type: {CERTIFICATE} and {KEY} have to be ECDSA with P-256 or P-384")
-            })?;
+        let signing = rustls::crypto::ring::sign::any_ecdsa_type(&key.into()).map_err(|_| {
+            format!(
+                "Unsupported DTLS certificate key type: {CERTIFICATE} and {KEY} have to be ECDSA with P-256 or P-384"
+            )
+        })?;
         CertifiedKey::new(vec![certificate.clone()], signing)
             .keys_match()
             .map_err(|_| "Certificate/private key mismatch".to_owned())?;

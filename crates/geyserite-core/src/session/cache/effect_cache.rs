@@ -140,7 +140,8 @@ mod tests {
     #[test]
     fn effects_are_in_the_order_of_java() {
         let mut cache = EntityEffectCache::new();
-        let effects = [Effect::Speed, Effect::Haste, Effect::JumpBoost, Effect::NightVision, Effect::Luck, Effect::Freezing];
+        let effects =
+            [Effect::Speed, Effect::Haste, Effect::JumpBoost, Effect::NightVision, Effect::Luck, Effect::Freezing];
         effects.iter().rev().for_each(|&effect| cache.set_effect(effect, 0));
         assert_eq!(cache.entity_effects().iter().copied().collect::<Vec<_>>(), effects);
     }

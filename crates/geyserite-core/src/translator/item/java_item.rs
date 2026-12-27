@@ -14,12 +14,10 @@
 use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::ItemData;
-use geyserite_protocol_java::data::component::{
-    BannerPatternLayer, FireworkExplosion, Fireworks, Holder,
-};
+use geyserite_protocol_java::data::component::{BannerPatternLayer, FireworkExplosion, Fireworks, Holder};
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, Enchantment, InstrumentHolder,
-    ItemEnchantments, TooltipDisplay,
+    DataComponentType, DataComponentValue, DataComponents, Enchantment, InstrumentHolder, ItemEnchantments,
+    TooltipDisplay,
 };
 use nbtx::Value;
 
@@ -59,8 +57,9 @@ pub fn item_data_to_java(
                 components.set_potion_contents(potion.to_component());
             }
         }
-        "minecraft:ominous_bottle" if damage != 0 => components
-            .put(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(damage)),
+        "minecraft:ominous_bottle" if damage != 0 => {
+            components.put(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(damage))
+        }
         "minecraft:goat_horn" => components.put(
             DataComponentType::Instrument,
             // This could cause an issue since -1 is returned for non-vanilla goat horns
@@ -133,17 +132,11 @@ fn translate_nbt(
         banner if banner.ends_with("_banner") && number(tag.get("Type")) == Some(1) => {
             let layers = OMINOUS_BANNER_PATTERN.iter().map(|(pattern, color)| BannerPatternLayer {
                 pattern: Holder::RegistryId(
-                    registries
-                        .registry(JavaRegistries::BANNER_PATTERN)
-                        .id(pattern.java_identifier())
-                        .unwrap_or(-1),
+                    registries.registry(JavaRegistries::BANNER_PATTERN).id(pattern.java_identifier()).unwrap_or(-1),
                 ),
                 color_id: i32::from(color.ordinal()),
             });
-            components.put(
-                DataComponentType::BannerPatterns,
-                DataComponentValue::BannerPatterns(layers.collect()),
-            );
+            components.put(DataComponentType::BannerPatterns, DataComponentValue::BannerPatterns(layers.collect()));
             // The ominous banner item in the Java creative menu just has banner patterns hidden
             // as of 1.21.5
             components.put(
@@ -156,13 +149,10 @@ fn translate_nbt(
             );
             components.put(
                 DataComponentType::ItemName,
-                DataComponentValue::TextComponent(
-                    r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string(),
-                ),
+                DataComponentValue::TextComponent(r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string()),
             );
             // Decides the color of the name
-            components
-                .put(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
+            components.put(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
         }
         _ => {}
     }
@@ -180,17 +170,8 @@ pub(crate) fn fireworks(tag: &Compound) -> Option<Fireworks> {
 /// Ported from: `FireworkRocketItem.translateExplosionToJava`
 fn explosion(tag: &Compound) -> Option<FireworkExplosion> {
     let Some(Value::ByteArray(colors)) = tag.get("FireworkColor") else { return None };
-    let colors = colors
-        .iter()
-        .map(|color| FireworkColor::from_bedrock_id(i32::from(*color)).rgb_value())
-        .collect();
-    Some(FireworkExplosion {
-        shape_id: 0,
-        colors,
-        fade_colors: Vec::new(),
-        has_trail: false,
-        has_twinkle: false,
-    })
+    let colors = colors.iter().map(|color| FireworkColor::from_bedrock_id(i32::from(*color)).rgb_value()).collect();
+    Some(FireworkExplosion { shape_id: 0, colors, fade_colors: Vec::new(), has_trail: false, has_twinkle: false })
 }
 
 fn compounds(list: Option<&Value>) -> impl Iterator<Item = &Compound> {
@@ -298,11 +279,8 @@ mod tests {
             ("Flight".to_string(), Value::Byte(3)),
             ("Explosions".to_string(), Value::List(vec![Value::Compound(explosion)])),
         ]);
-        let rocket = translate(
-            "minecraft:firework_rocket",
-            0,
-            Some(number_tag("Fireworks", Value::Compound(fireworks))),
-        );
+        let rocket =
+            translate("minecraft:firework_rocket", 0, Some(number_tag("Fireworks", Value::Compound(fireworks))));
         let expected = Fireworks {
             flight_duration: 3,
             explosions: vec![FireworkExplosion {
@@ -322,15 +300,13 @@ mod tests {
     /// Ported from: `BannerItemTest`
     #[test]
     fn an_ominous_banner_gets_its_patterns_and_rarity_but_no_color() {
-        let banner =
-            translate("minecraft:white_banner", 15, Some(number_tag("Type", Value::Int(1))));
+        let banner = translate("minecraft:white_banner", 15, Some(number_tag("Type", Value::Int(1))));
         let rarity = DataComponentValue::Int(Rarity::Uncommon as i32);
         assert_eq!(component(&banner, DataComponentType::Rarity), Some(rarity));
         let name = r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string();
         let name = DataComponentValue::TextComponent(name);
         assert_eq!(component(&banner, DataComponentType::ItemName), Some(name));
-        let Some(DataComponentValue::BannerPatterns(patterns)) =
-            component(&banner, DataComponentType::BannerPatterns)
+        let Some(DataComponentValue::BannerPatterns(patterns)) = component(&banner, DataComponentType::BannerPatterns)
         else {
             panic!("the banner has no patterns")
         };
@@ -340,8 +316,7 @@ mod tests {
         let mapping = mappings.get_by_identifier("minecraft:white_banner").unwrap();
         let named = |name: &str| {
             let mut components = banner.component_patch().unwrap();
-            components
-                .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
+            components.put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
             custom_name(Some(&components), &components, &mapping, "en_us").unwrap()
         };
         assert_eq!(named(r#"{"text":"Ominous Banner"}"#), "§r§eOminous Banner");

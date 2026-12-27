@@ -33,7 +33,11 @@ pub struct PacketDefinition {
 }
 
 impl PacketDefinition {
-    pub(super) fn new<P: BedrockPacket + VersionedPacket>(id: u32, class: &'static str, recipient: PacketRecipient) -> Self {
+    pub(super) fn new<P: BedrockPacket + VersionedPacket>(
+        id: u32,
+        class: &'static str,
+        recipient: PacketRecipient,
+    ) -> Self {
         Self {
             id,
             name: class.strip_suffix("Packet").unwrap_or(class),
@@ -81,10 +85,9 @@ impl BedrockCodec {
     }
 
     pub fn try_encode(&self, buf: &mut BytesMut, packet: &dyn BedrockPacket) -> ProtocolResult<()> {
-        let definition = self
-            .by_type
-            .get(&packet.as_any().type_id())
-            .ok_or_else(|| ProtocolError::SerializeError(format!("{} has no such packet: {packet:?}", self.protocol_version)))?;
+        let definition = self.by_type.get(&packet.as_any().type_id()).ok_or_else(|| {
+            ProtocolError::SerializeError(format!("{} has no such packet: {packet:?}", self.protocol_version))
+        })?;
         (definition.encode)(packet, buf, self.protocol_version)
     }
 

@@ -58,9 +58,7 @@ pub fn play_entity_sound(session: &GeyserSession, java: &str, entity: &EntityRef
 
 /// `GeyserSession.playSoundEvent` of Java. `sound` is an id of `sound_events`.
 pub fn play_sound_event(session: &GeyserSession, sound: u32, position: Vector3f) {
-    session.send_packet(
-        &LevelSoundEventPacket::new(sound, position).with_identifier(":").with_extra_data(-1),
-    );
+    session.send_packet(&LevelSoundEventPacket::new(sound, position).with_identifier(":").with_extra_data(-1));
 }
 
 #[cfg(test)]

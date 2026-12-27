@@ -62,8 +62,8 @@ impl ItemRegistries {
             return Some(Arc::clone(mappings));
         }
         let vanilla = items.vanilla(version)?;
-        let mappings = items.versions[version]
-            .get_or_init(|| Arc::new(items.with_custom_items(vanilla, version, false)));
+        let mappings =
+            items.versions[version].get_or_init(|| Arc::new(items.with_custom_items(vanilla, version, false)));
         Some(Arc::clone(mappings))
     }
 

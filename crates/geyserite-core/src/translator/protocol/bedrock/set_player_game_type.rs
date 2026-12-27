@@ -30,10 +30,7 @@ impl PacketTranslator<SetPlayerGameTypePacket> for BedrockSetPlayerGameTypeTrans
         // Only proceed if player has op permission level >= 2
         let op_level = session.op_permission_level();
         if op_level < 2 {
-            tracing::debug!(
-                "Game mode change denied - op level {} < 2",
-                op_level
-            );
+            tracing::debug!("Game mode change denied - op level {} < 2", op_level);
             return;
         }
 
@@ -57,11 +54,7 @@ impl PacketTranslator<SetPlayerGameTypePacket> for BedrockSetPlayerGameTypeTrans
             _ => GameMode::Survival,
         };
 
-        tracing::debug!(
-            "Sending game mode change request: {:?} (bedrock type {})",
-            java_mode,
-            requested_game_type
-        );
+        tracing::debug!("Sending game mode change request: {:?} (bedrock type {})", java_mode, requested_game_type);
 
         // Send the change request to Java server
         session.send_change_game_mode(java_mode);
@@ -101,12 +94,9 @@ mod tests {
 
         session.set_op_permission_level(2);
         assert_eq!(ask(&session, 2), (vec![], vec![2]), "it has that already");
-        for (game_type, mode) in [
-            (0, GameMode::Survival),
-            (1, GameMode::Creative),
-            (5, GameMode::Survival),
-            (6, GameMode::Spectator),
-        ] {
+        for (game_type, mode) in
+            [(0, GameMode::Survival), (1, GameMode::Creative), (5, GameMode::Survival), (6, GameMode::Spectator)]
+        {
             let mut request = bytes::BytesMut::new();
             ServerboundChangeGameModePacket::new(mode).encode(&mut request);
             let request = (ServerboundChangeGameModePacket::PACKET_ID, request.freeze());

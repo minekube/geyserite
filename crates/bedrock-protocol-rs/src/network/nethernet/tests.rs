@@ -185,10 +185,8 @@ impl Dialer {
         api.set_remote_fingerprint(Fingerprint { hash_func, bytes });
         api.start_dtls(theirs.dtls_active).unwrap();
         api.start_sctp(true);
-        let reliable = api.create_data_channel(ChannelConfig {
-            label: RELIABLE_CHANNEL_LABEL.to_owned(),
-            ..Default::default()
-        });
+        let reliable =
+            api.create_data_channel(ChannelConfig { label: RELIABLE_CHANNEL_LABEL.to_owned(), ..Default::default() });
         api.create_data_channel(ChannelConfig {
             label: UNRELIABLE_CHANNEL_LABEL.to_owned(),
             ordered: false,
@@ -220,13 +218,7 @@ impl Player {
         Self::signal(server, Dialer::new("127.0.0.1:0").await, proxied, headers, kind).await
     }
 
-    async fn signal(
-        server: &NetherNetListener,
-        mut dialer: Dialer,
-        proxied: &[u8],
-        headers: &str,
-        kind: &str,
-    ) -> Self {
+    async fn signal(server: &NetherNetListener, mut dialer: Dialer, proxied: &[u8], headers: &str, kind: &str) -> Self {
         let answer = dialer.ask(server, proxied, headers, kind).await;
         dialer.connect(&answer)
     }
@@ -348,7 +340,10 @@ async fn a_client_joins_talks_and_leaves() {
     assert_eq!(stats.path, "host -> host");
     assert!(stats.round_trip.is_some_and(|time| time < Duration::from_secs(1)), "{stats:?}");
     assert!(stats.bytes_sent > 25_000 && stats.datagrams_sent > 20, "{stats:?}");
-    assert!(stats.bytes_received > stats.datagrams_received && stats.unread == 0 && stats.queued_to_send == 0, "{stats:?}");
+    assert!(
+        stats.bytes_received > stats.datagrams_received && stats.unread == 0 && stats.queued_to_send == 0,
+        "{stats:?}"
+    );
     // What str0m doesn't show of its SCTP association
     let sctp = stats.sctp;
     assert!(sctp.rtt < sctp.rto && sctp.rto <= Duration::from_secs(60), "{sctp:?}");
@@ -365,7 +360,10 @@ async fn a_client_that_sends_more_than_is_read_has_to_wait() {
     const MESSAGES: usize = 1000;
     let mut server = NetherNetListener::bind(config()).await.unwrap();
     let key = SigningKey::generate();
-    let client = super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap()).await.unwrap();
+    let client =
+        super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap())
+            .await
+            .unwrap();
     let connection = accept(&mut server).await;
     let send = || async {
         for _ in 0..MESSAGES {
@@ -562,7 +560,10 @@ async fn joins_through_a_relay_under_its_own_address() {
     assert!(!player.answer.contains(&format!(" {} typ", server.webrtc_port())), "{}", player.answer);
 
     let (signaled, reported) = connection.nethernet_addresses().unwrap();
-    assert_eq!((signaled.address.to_string(), signaled.source), ("198.51.100.1:19132".to_owned(), AddressSource::SignalingProxyProtocol));
+    assert_eq!(
+        (signaled.address.to_string(), signaled.source),
+        ("198.51.100.1:19132".to_owned(), AddressSource::SignalingProxyProtocol)
+    );
     assert_eq!((reported.address, reported.source), (player.address, AddressSource::IceProxyProtocol));
     assert_eq!(reported.via, Some(relay.flow(player.address)));
 }
@@ -586,10 +587,7 @@ async fn a_client_behind_turn_keeps_the_signaled_address() {
 async fn a_client_that_went_silent_is_gone_after_a_while() {
     let relay = Relay::start().await;
     let mut server = relay.server().await;
-    let players = [
-        Player::join(&server, b"", "", "typ host").await,
-        Player::join(&server, b"", "", "typ host").await,
-    ];
+    let players = [Player::join(&server, b"", "", "typ host").await, Player::join(&server, b"", "", "typ host").await];
     let connections = [accept(&mut server).await, accept(&mut server).await];
     // Until all that opening a connection takes is acknowledged
     let quiet = |connection: &Connection| connection.nethernet_stats().is_some_and(|stats| stats.round_trip.is_some());
@@ -662,7 +660,8 @@ async fn refuses_settings_that_leave_players_outside() {
     let bind = |config: NetherNetConfig| async { NetherNetListener::bind(config).await.err().unwrap().to_string() };
     let stun_servers = || StunServers::parse(&["stun:127.0.0.1:3478".to_owned()]).unwrap();
 
-    let refused = bind(NetherNetConfig { stun_servers: stun_servers(), media_relays: localhost().await, ..config() }).await;
+    let refused =
+        bind(NetherNetConfig { stun_servers: stun_servers(), media_relays: localhost().await, ..config() }).await;
     assert!(refused.contains("STUN"), "{refused}");
     let advertised_addresses = vec!["1.1.1.1".to_owned()];
     let refused = bind(NetherNetConfig { stun_servers: stun_servers(), advertised_addresses, ..config() }).await;
@@ -698,10 +697,12 @@ fn no_datagram_or_offer_panics() {
     let mut random = StdRng::seed_from_u64(1);
     for round in 0..200_000 {
         // A binding request or its answer, with attributes whose lengths can be wrong
-        let mut message = vec![random.gen_range(0..2), if random.gen() { 1 } else { random.gen() }, 0, 0, 0x21, 0x12, 0xA4, 0x42];
+        let mut message =
+            vec![random.gen_range(0..2), if random.gen() { 1 } else { random.gen() }, 0, 0, 0x21, 0x12, 0xA4, 0x42];
         message.extend(random.gen::<[u8; 12]>());
         for _ in 0..random.gen_range(0..5) {
-            let kinds = [0x0001, 0x0006, 0x0008, 0x0009, 0x0020, 0x0024, 0x0025, 0x8028, 0x8029, 0x802A, random.gen::<u16>()];
+            let kinds =
+                [0x0001, 0x0006, 0x0008, 0x0009, 0x0020, 0x0024, 0x0025, 0x8028, 0x8029, 0x802A, random.gen::<u16>()];
             let kind = kinds[random.gen_range(0..kinds.len())];
             let length = random.gen_range(0..32u16);
             message.extend(kind.to_be_bytes());
@@ -783,7 +784,8 @@ async fn a_message_that_is_not_complete_counts() {
     let connection = accept(&mut server).await;
     send_all_but_the_last(&player).await;
     player.sender.send([vec![0], vec![7; SEGMENT]].concat()).unwrap();
-    eventually("it is complete", || rak_rs::unfinished_bytes() < OTHERS && connection.unread_bytes() > 40 * SEGMENT).await;
+    eventually("it is complete", || rak_rs::unfinished_bytes() < OTHERS && connection.unread_bytes() > 40 * SEGMENT)
+        .await;
     // It also ends with the connection
     send_all_but_the_last(&player).await;
     drop(player.sender);

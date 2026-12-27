@@ -11,15 +11,8 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct DoubleChestBlockEntityTranslator;
 
 impl BlockEntityTranslator for DoubleChestBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        _: Option<&Compound>,
-        state: BlockState,
-    ) {
-        let (Some(half @ ("left" | "right")), Some(facing)) = (state.value("type"), state.facing())
-        else {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, _: Option<&Compound>, state: BlockState) {
+        let (Some(half @ ("left" | "right")), Some(facing)) = (state.value("type"), state.facing()) else {
             return;
         };
         let is_left = half == "left";
@@ -71,8 +64,7 @@ mod tests {
         // The test position is 1, 2, 3
         let left = map([("pairx", Value::Int(1)), ("pairz", Value::Int(4))]);
         assert_eq!(translate("chest", &chest("left"), None).await, left);
-        let right =
-            map([("pairx", Value::Int(1)), ("pairz", Value::Int(2)), ("pairlead", Value::Int(1))]);
+        let right = map([("pairx", Value::Int(1)), ("pairz", Value::Int(2)), ("pairlead", Value::Int(1))]);
         assert_eq!(translate("trapped_chest", &chest("right"), None).await, right);
         assert_eq!(translate("chest", &chest("single"), None).await, map([]));
     }

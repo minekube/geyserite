@@ -1,5 +1,7 @@
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{AddPaintingPacket, EntityLinkType, PlayerAuthInputData, SetEntityLinkPacket, UpdateTradePacket};
+use bedrock_protocol_rs::packet::{
+    AddPaintingPacket, EntityLinkType, PlayerAuthInputData, SetEntityLinkPacket, UpdateTradePacket,
+};
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, SeenEntity};
 use geyserite_test_harness::process::is_original;
 
@@ -40,9 +42,7 @@ pub async fn dropped_item(live: &Live) -> Result<()> {
     live.command("data merge entity @e[type=item,tag=live,limit=1] {PickupDelay:0}").await?;
     steve.walk_to(3102.5, 0.5).await?;
     is_gone(&steve, "minecraft:item").await?;
-    steve
-        .until("they have the emeralds", |state| state.slot(0, 0) == ("minecraft:emerald", 3))
-        .await?;
+    steve.until("they have the emeralds", |state| state.slot(0, 0) == ("minecraft:emerald", 3)).await?;
     steve.leave().await;
     Ok(())
 }
@@ -58,9 +58,7 @@ pub async fn item_frame(live: &Live) -> Result<()> {
     ))
     .await?;
     let place = (X, GROUND, 3);
-    steve
-        .until("there is an item frame", |state| state.block(X, GROUND, 3) == Some("minecraft:frame"))
-        .await?;
+    steve.until("there is an item frame", |state| state.block(X, GROUND, 3) == Some("minecraft:frame")).await?;
     let shows = |state: &ClientState, item: &str| {
         state.block_entities.get(&place).is_some_and(|it| format!("{it:?}").contains(item))
     };
@@ -71,7 +69,8 @@ pub async fn item_frame(live: &Live) -> Result<()> {
             state.block_entities.get(&place).is_some_and(|it| it.get("ItemRotation") == Some(&nbtx::Value::Float(45.0)))
         })
         .await?;
-    live.command("data merge entity @e[type=item_frame,tag=live,limit=1] {Item:{id:\"minecraft:map\",count:1}}").await?;
+    live.command("data merge entity @e[type=item_frame,tag=live,limit=1] {Item:{id:\"minecraft:map\",count:1}}")
+        .await?;
     steve.until("an empty map is in the item frame", |state| shows(state, "map")).await?;
     live.command("kill @e[type=item_frame,tag=live]").await?;
     steve.until("the item frame is gone", |state| state.block(X, GROUND, 3) == Some("minecraft:air")).await?;
@@ -89,7 +88,10 @@ pub async fn first_painting(live: &Live) -> Result<()> {
     let steve = arrive(live, X).await?;
     live.command(&format!("fill {X} {GROUND} 4 {X} {} 4 minecraft:stone", GROUND + 1)).await?;
     let since = steve.now();
-    live.command(&format!("summon minecraft:painting {X} {GROUND} 3 {{Tags:[\"live\"],facing:2b,variant:\"minecraft:alban\"}}")).await?;
+    live.command(&format!(
+        "summon minecraft:painting {X} {GROUND} 3 {{Tags:[\"live\"],facing:2b,variant:\"minecraft:alban\"}}"
+    ))
+    .await?;
     let painting = steve.packet::<AddPaintingPacket>(since, "there is a painting", |_| true).await?;
     ensure!(painting.motive == "Alban", "they see {painting:?}");
     live.command("kill @e[type=painting,tag=live]").await?;

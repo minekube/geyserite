@@ -229,7 +229,13 @@ mod tests {
             xuid: "x".into(),
             platform_chat_id: "c".into(),
             build_platform: BUILD_PLATFORM_UNKNOWN,
-            skin: SerializedSkin { play_fab_id: "fab".into(), arm_size: "wide".into(), skin_color: "#0".into(), trusted: true, ..Default::default() },
+            skin: SerializedSkin {
+                play_fab_id: "fab".into(),
+                arm_size: "wide".into(),
+                skin_color: "#0".into(),
+                trusted: true,
+                ..Default::default()
+            },
             host: true,
             color: 0xffaabbcc,
             trusted_skin: true,

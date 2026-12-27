@@ -22,26 +22,14 @@ use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::state::ProtocolState;
 
 use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
-    JavaFinishConfigurationTranslator,
-    JavaSelectKnownPacksTranslator,
-    JavaUpdateEnabledFeaturesTranslator,
-    JavaServerLinksTranslator,
-    JavaCodeOfConductTranslator,
-    JavaCookieRequestTranslator,
-    JavaStoreCookieTranslator,
-    JavaShowDialogueConfigurationTranslator,
-    JavaKeepAliveTranslator,
-    JavaDisconnectTranslator,
-    JavaTransferPacketTranslator,
-    JavaCustomPayloadTranslator,
-    JavaResourcePackPushTranslator,
-    JavaUpdateTagsTranslator,
-    JavaClearDialogTranslator,
-    JavaCommandsTranslator,
-    JavaRegistryDataTranslator,
+    JavaClearDialogTranslator, JavaCodeOfConductTranslator, JavaCommandsTranslator, JavaCookieRequestTranslator,
+    JavaCustomPayloadTranslator, JavaDisconnectTranslator, JavaFinishConfigurationTranslator, JavaKeepAliveTranslator,
+    JavaRegistryDataTranslator, JavaResourcePackPushTranslator, JavaSelectKnownPacksTranslator,
+    JavaServerLinksTranslator, JavaShowDialogueConfigurationTranslator, JavaStoreCookieTranslator,
+    JavaTransferPacketTranslator, JavaUpdateEnabledFeaturesTranslator, JavaUpdateTagsTranslator,
 };
+use crate::translator::PacketTranslator;
 
 /// Handler for Java Configuration state packets
 pub struct JavaConfigHandler {
@@ -117,7 +105,8 @@ impl JavaConfigHandler {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
                     crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::FinishConfigSeen,
                 );
-                let translator_pkt = crate::translator::protocol::java::finish_configuration::ClientboundFinishConfigurationPacket;
+                let translator_pkt =
+                    crate::translator::protocol::java::finish_configuration::ClientboundFinishConfigurationPacket;
                 JavaFinishConfigurationTranslator.translate(&self.session, translator_pkt);
             }
             Err(e) => log_failure(&self.session, "FinishConfiguration", &e),

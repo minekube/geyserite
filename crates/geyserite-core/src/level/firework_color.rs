@@ -40,8 +40,8 @@ pub enum FireworkColor {
 impl FireworkColor {
     /// The colors of the dyes in Java, in the order of the enum
     const RGB_VALUES: [i32; 16] = [
-        1973019, 11743532, 3887386, 5320730, 2437522, 8073150, 2651799, 11250603, 4408131, 14188952, 4312372,
-        14602026, 6719955, 12801229, 15435844, 15790320,
+        1973019, 11743532, 3887386, 5320730, 2437522, 8073150, 2651799, 11250603, 4408131, 14188952, 4312372, 14602026,
+        6719955, 12801229, 15435844, 15790320,
     ];
 
     pub fn rgb_value(&self) -> i32 {
@@ -152,7 +152,7 @@ mod tests {
     fn test_from_java_rgb() {
         // Exact match
         assert_eq!(FireworkColor::from_java_rgb(1973019), 0); // Black
-        
+
         // Pure red (0xFF0000) maps to orange in the Bedrock palette
         // because Bedrock's "Red" (0xB3312C) is darker
         let red_result = FireworkColor::from_java_rgb(0xFF0000);

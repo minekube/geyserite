@@ -210,7 +210,12 @@ impl GeyserConnection for SessionConnection {
         if let Some(avatar) = self.find_avatar(player) {
             let shown = SkinData::new(
                 Skin::with_failed(skin.texture_url.as_str(), skin.skin_data.as_slice(), skin.failed),
-                Cape::with_failed(cape.texture_url.as_str(), cape.cape_id.as_str(), cape.cape_data.as_slice(), cape.failed),
+                Cape::with_failed(
+                    cape.texture_url.as_str(),
+                    cape.cape_id.as_str(),
+                    cape.cape_data.as_slice(),
+                    cape.failed,
+                ),
                 SkinGeometry::new(geometry.geometry_name.as_str(), geometry.geometry_data.as_str()),
             );
             send_skin_packet(&self.session, &avatar, &shown);

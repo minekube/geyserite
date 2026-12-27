@@ -67,10 +67,8 @@ impl BedrockInstrument {
     /// Get instrument from Java identifier
     pub fn from_java_identifier(identifier: &str) -> Option<Self> {
         // Handle both with and without minecraft: prefix
-        let clean = identifier
-            .strip_prefix("minecraft:")
-            .unwrap_or(identifier);
-        
+        let clean = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
+
         match clean {
             "ponder_goat_horn" => Some(BedrockInstrument::Ponder),
             "sing_goat_horn" => Some(BedrockInstrument::Sing),
@@ -117,9 +115,7 @@ impl GeyserInstrument {
     /// The instrument of an item, `None` if the server doesn't have it in its registry
     pub fn from_component(registries: &JavaRegistryProvider, component: &InstrumentHolder) -> Option<Self> {
         match component {
-            InstrumentHolder::RegistryId(id) => {
-                registries.registry(JavaRegistries::INSTRUMENT).get(*id).cloned()
-            }
+            InstrumentHolder::RegistryId(id) => registries.registry(JavaRegistries::INSTRUMENT).get(*id).cloned(),
             InstrumentHolder::Custom(instrument) => Some(Self::from_custom(instrument)),
         }
     }
@@ -170,20 +166,14 @@ mod tests {
             BedrockInstrument::from_java_identifier("minecraft:ponder_goat_horn"),
             Some(BedrockInstrument::Ponder)
         );
-        assert_eq!(
-            BedrockInstrument::from_java_identifier("dream_goat_horn"),
-            Some(BedrockInstrument::Dream)
-        );
+        assert_eq!(BedrockInstrument::from_java_identifier("dream_goat_horn"), Some(BedrockInstrument::Dream));
     }
 
     /// The registry has its own order: a horn of the server, dream and ponder
     fn registries() -> JavaRegistryProvider {
         let text = |text: &str| Value::String(text.to_string());
-        let custom = [
-            ("sound_event", text("modpack:horn")),
-            ("range", Value::Float(32.0)),
-            ("description", text("Horn")),
-        ];
+        let custom =
+            [("sound_event", text("modpack:horn")), ("range", Value::Float(32.0)), ("description", text("Horn"))];
         let custom = custom.map(|(key, value)| (key.to_string(), value)).into();
         let cache = JavaRegistryTagCache::default();
         cache.set_for_test(&[(

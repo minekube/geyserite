@@ -32,7 +32,11 @@ struct TestDisk {
 }
 
 fn fail_if(fails: &AtomicBool) -> io::Result<()> {
-    if fails.load(Ordering::Relaxed) { Err(io::ErrorKind::ReadOnlyFilesystem.into()) } else { Ok(()) }
+    if fails.load(Ordering::Relaxed) {
+        Err(io::ErrorKind::ReadOnlyFilesystem.into())
+    } else {
+        Ok(())
+    }
 }
 
 impl Disk for Arc<TestDisk> {
@@ -516,7 +520,10 @@ fn cold_reads() {
             })
             .collect();
         times.sort_unstable();
-        println!("cold: {is_cold}, median {:?}, 90 % {:?}, 99 % {:?}, slowest {:?}", times[500], times[900], times[990], times[999]);
+        println!(
+            "cold: {is_cold}, median {:?}, 90 % {:?}, 99 % {:?}, slowest {:?}",
+            times[500], times[900], times[990], times[999]
+        );
     }
 }
 
@@ -524,7 +531,10 @@ fn cold_reads() {
 fn the_file_can_get_a_size() {
     const LIMIT: u64 = 64 << 20;
     let maximum = |setting| maximum_length(setting, LIMIT);
-    assert_eq!([None, Some("true"), Some("nonsense"), Some("1g"), Some("9g")].map(maximum), [256 << 20, 256 << 20, 256 << 20, 1 << 30, u32::MAX]);
+    assert_eq!(
+        [None, Some("true"), Some("nonsense"), Some("1g"), Some("9g")].map(maximum),
+        [256 << 20, 256 << 20, 256 << 20, 1 << 30, u32::MAX]
+    );
 }
 
 #[test]

@@ -10,8 +10,8 @@
 //! - Immediate respawn setting
 
 use bedrock_protocol_rs::packet::{
-    CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket,
-    MoveMode, MovePlayerPacket, PlaySoundPacket, ShowCreditsPacket, TeleportationCause,
+    CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket, MoveMode,
+    MovePlayerPacket, PlaySoundPacket, ShowCreditsPacket, TeleportationCause,
 };
 use geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket;
 use geyserite_protocol_java::packets::common::GameMode;

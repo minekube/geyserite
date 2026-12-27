@@ -10,13 +10,7 @@ use crate::util::nbt_map::{Compound, NbtMapExt};
 pub struct EndGatewayBlockEntityTranslator;
 
 impl BlockEntityTranslator for EndGatewayBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
+    fn translate_tag(&self, _: &GeyserSession, bedrock: &mut Compound, java: Option<&Compound>, _: BlockState) {
         let Some(java) = java else { return };
         bedrock.insert("Age".into(), Value::Int(java.int("Age")));
         // Java sometimes does not provide this tag, but Bedrock crashes if it doesn't exist

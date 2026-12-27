@@ -17,8 +17,8 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::VersionedPacket;
 use crate::packet::container_open::ContainerType;
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 47
@@ -49,29 +49,17 @@ impl ContainerClosePacket {
 
     /// Create a new ContainerClosePacket
     pub fn new(id: i8) -> Self {
-        Self {
-            id,
-            server_initiated: false,
-            container_type: ContainerType::default(),
-        }
+        Self { id, server_initiated: false, container_type: ContainerType::default() }
     }
 
     /// Create a server-initiated close packet
     pub fn server_close(id: i8) -> Self {
-        Self {
-            id,
-            server_initiated: true,
-            container_type: ContainerType::default(),
-        }
+        Self { id, server_initiated: true, container_type: ContainerType::default() }
     }
 
     /// Create a server-initiated close packet with container type (v685+)
     pub fn server_close_with_type(id: i8, container_type: ContainerType) -> Self {
-        Self {
-            id,
-            server_initiated: true,
-            container_type,
-        }
+        Self { id, server_initiated: true, container_type }
     }
 }
 
@@ -110,17 +98,9 @@ impl VersionedPacket for ContainerClosePacket {
         };
 
         // v419+: server initiated (boolean)
-        let server_initiated = if version >= 419 {
-            buf.read_bool()?
-        } else {
-            false
-        };
+        let server_initiated = if version >= 419 { buf.read_bool()? } else { false };
 
-        Ok(Self {
-            id,
-            server_initiated,
-            container_type,
-        })
+        Ok(Self { id, server_initiated, container_type })
     }
 }
 

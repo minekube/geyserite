@@ -143,13 +143,25 @@ async fn scoreboard_of_cubecraft() {
     t.expect(set("0", &[(9, 2, "§r§0§8§r")]));
     t.team("SB_l-9", EMPTY, EMPTY, Always, None, &[]);
     t.join("SB_l-9", &["§0§9"]);
-    t.update_team("SB_l-9", r##"{"text":"","extra":[{"text":"24/09/24 (g2208)","color":"#777777"}]}"##, EMPTY, Always, None);
+    t.update_team(
+        "SB_l-9",
+        r##"{"text":"","extra":[{"text":"24/09/24 (g2208)","color":"#777777"}]}"##,
+        EMPTY,
+        Always,
+        None,
+    );
     t.expect_none();
     t.score("§0§9", "sidebar", 1);
     t.expect(set("0", &[(10, 1, "§824/09/24 (g2208)§r§0§9§r")]));
     t.team("SB_l-10", EMPTY, EMPTY, Always, None, &[]);
     t.join("SB_l-10", &["§0§a"]);
-    t.update_team("SB_l-10", r##"{"text":"","extra":[{"text":"play.cubecraft.net","color":"gold"}]}"##, EMPTY, Always, None);
+    t.update_team(
+        "SB_l-10",
+        r##"{"text":"","extra":[{"text":"play.cubecraft.net","color":"gold"}]}"##,
+        EMPTY,
+        Always,
+        None,
+    );
     t.expect_none();
     t.score("§0§a", "sidebar", 0);
     t.expect(set("0", &[(11, 0, "§6play.cubecraft.net§r§0§a§r")]));

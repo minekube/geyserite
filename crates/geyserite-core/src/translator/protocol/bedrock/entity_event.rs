@@ -35,9 +35,9 @@ impl PacketTranslator<EntityEventPacket> for BedrockEntityEventTranslator {
                 let trade_index = packet.data;
                 session.send_select_trade(trade_index);
                 session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
-                    let merchant = session.open_inventory().filter(|open| {
-                        open.inventory().container_type() == Some(ContainerType::Merchant)
-                    });
+                    let merchant = session
+                        .open_inventory()
+                        .filter(|open| open.inventory().container_type() == Some(ContainerType::Merchant));
                     if let Some(merchant) = merchant {
                         select_trade(&session, &merchant, trade_index);
                     }

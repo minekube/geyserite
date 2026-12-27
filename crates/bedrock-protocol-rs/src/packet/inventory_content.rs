@@ -1,8 +1,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/InventoryContentPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/InventoryContentPacket.java
 
-use crate::wire::prelude::*;
 use crate::types::{FullContainerName, ItemData};
+use crate::wire::prelude::*;
 
 /// All the items of a container
 #[derive(BedrockPacket, Debug, Clone, Default)]

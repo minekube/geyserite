@@ -6,15 +6,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{
-    CreativeItemCategory, ItemDefinition, ItemVersion,
-};
+use bedrock_protocol_rs::packet::{CreativeItemCategory, ItemDefinition, ItemVersion};
 use geyserite_api::block::custom::CustomBlockData;
 use geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar;
 use geyserite_api::item::custom::v2::component::geyser::{block_placer, GeyserBlockPlacer};
-use geyserite_api::item::custom::v2::{
-    CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder,
-};
+use geyserite_api::item::custom::v2::{CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder};
 use geyserite_api::{CreativeCategory, Identifier};
 use geyserite_protocol_java::data::DataComponentType;
 
@@ -23,10 +19,10 @@ use super::custom_item_context::CustomItemContext;
 use super::network_nbt::to_network_nbt;
 use super::{BlockRegistryPopulator, CustomBlockRegistryPopulator};
 use crate::item::component_converters::resolvable_components;
-use crate::item::{CustomItems, GeyserCustomMappingData, BEDROCK_MAX_STACK_SIZE};
 use crate::item::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
-use crate::registry::r#type::NonVanillaItem;
+use crate::item::{CustomItems, GeyserCustomMappingData, BEDROCK_MAX_STACK_SIZE};
 use crate::registry::bedrock_items::keep;
+use crate::registry::r#type::NonVanillaItem;
 use crate::registry::{BlockRegistries, ItemMapping, ItemMappings};
 
 const PLAYER_HEAD: &str = "minecraft:player_head";
@@ -88,19 +84,18 @@ fn add_items(
             let runtime_id = *next_id;
             *next_id += 1;
             let identifier = definition.bedrock_identifier();
-            let context =
-                match CustomItemContext::new(definition.clone(), mapping, runtime_id, protocol) {
-                    Ok(context) => context,
-                    Err(error) => {
-                        if is_first {
-                            tracing::error!(
-                                "Not registering custom item (bedrock identifier={identifier})! \
+            let context = match CustomItemContext::new(definition.clone(), mapping, runtime_id, protocol) {
+                Ok(context) => context,
+                Err(error) => {
+                    if is_first {
+                        tracing::error!(
+                            "Not registering custom item (bedrock identifier={identifier})! \
                                  {error}"
-                            );
-                        }
-                        continue;
+                        );
                     }
-                };
+                    continue;
+                }
+            };
             if is_first {
                 warn_about_stack_size(&context);
             }
@@ -124,8 +119,7 @@ fn add_non_vanilla_items(
     mappings: &mut ItemMappings,
     is_first: bool,
 ) {
-    let mut definitions: Vec<_> =
-        custom_items.non_vanilla_definitions().into_values().flatten().collect();
+    let mut definitions: Vec<_> = custom_items.non_vanilla_definitions().into_values().flatten().collect();
     // This is also the order of the creative inventory
     definitions.sort_unstable_by_key(|definition| definition.java_id());
 
@@ -137,9 +131,7 @@ fn add_non_vanilla_items(
             Ok(context) => context,
             Err(error) => {
                 if is_first {
-                    tracing::error!(
-                        "Not registering non-vanilla custom item (identifier={identifier})! {error}"
-                    );
+                    tracing::error!("Not registering non-vanilla custom item (identifier={identifier})! {error}");
                 }
                 continue;
             }
@@ -164,8 +156,7 @@ fn add_non_vanilla_items(
             translation_string: definition.translation_string().map(keep),
         };
         let resolvable_components = resolvable_components(definition.components());
-        NonVanillaItem { identifier, java_id, components: context.components, resolvable_components }
-            .register();
+        NonVanillaItem { identifier, java_id, components: context.components, resolvable_components }.register();
         mappings.add_non_vanilla_item(definition, mapping);
     }
 }
@@ -344,18 +335,18 @@ pub(crate) fn mappings_with_items_of(registry: &CustomItemRegistry, protocol: i3
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::ItemData;
     use geyserite_api::item::custom::v2::add_component;
     use geyserite_api::item::custom::v2::component::java;
     use geyserite_api::util::Holders;
     use geyserite_api::NonVanillaCustomItemDefinitionBuilder;
-    use bedrock_protocol_rs::packet::ItemData;
     use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
     use geyserite_protocol_java::data::{DataComponentValue, DataComponents, HolderSet};
 
     use super::*;
     use crate::inventory::GeyserItemStack;
-    use crate::level::block::geyser_custom_block_data::CreativeCategory as BlockCategory;
     use crate::item::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
+    use crate::level::block::geyser_custom_block_data::CreativeCategory as BlockCategory;
     use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockDataBuilder};
     use crate::registry::custom_types::CustomSkull;
     use crate::registry::populator::block::mappings_with_blocks;
@@ -366,9 +357,8 @@ mod tests {
 
     fn head(skin_hash: &str) -> DataComponents {
         use base64::Engine;
-        let textures = format!(
-            r#"{{"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/{skin_hash}"}}}}}}"#
-        );
+        let textures =
+            format!(r#"{{"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/{skin_hash}"}}}}}}"#);
         let profile = ResolvableProfile {
             name: Some("Alex".to_string()),
             properties: vec![ProfileProperty {
@@ -421,11 +411,7 @@ mod tests {
         };
         assert_eq!(id("invalid"), None);
         let expected = [
-            (
-                id("sword").unwrap(),
-                CreativeItemCategory::Equipment,
-                "itemGroup.name.sword".to_string(),
-            ),
+            (id("sword").unwrap(), CreativeItemCategory::Equipment, "itemGroup.name.sword".to_string()),
             // Only the groups of Bedrock exist
             (id("everywhere").unwrap(), CreativeItemCategory::All, String::new()),
         ];
@@ -504,8 +490,7 @@ mod tests {
         );
 
         // What the client is told while joining
-        let mut definitions: Vec<_> =
-            mappings.custom_item_definitions(DEFAULT_BEDROCK_PROTOCOL).collect();
+        let mut definitions: Vec<_> = mappings.custom_item_definitions(DEFAULT_BEDROCK_PROTOCOL).collect();
         definitions.sort_unstable_by_key(|item| item.runtime_id);
         let names = definitions.iter().map(|it| (it.identifier.as_str(), it.runtime_id));
         assert_eq!(names.collect::<Vec<_>>(), [("mymod:pickaxe", 20_000), ("mypack:coin", 20_001)]);
@@ -544,26 +529,15 @@ mod tests {
         // The parts that depend on the registries of the server
         let cache = session.component_cache().read();
         let components = pickaxe.gather_components("mymod:pickaxe", &cache);
-        assert_eq!(
-            components.get(DataComponentType::MaxDamage),
-            Some(&DataComponentValue::Int(100))
-        );
+        assert_eq!(components.get(DataComponentType::MaxDamage), Some(&DataComponentValue::Int(100)));
         assert_eq!(
             components.get(DataComponentType::Repairable),
             Some(&DataComponentValue::HolderSet(HolderSet::Direct(vec![1, 2])))
         );
-        let Some(DataComponentValue::Tool(tool)) = components.get(DataComponentType::Tool) else {
-            panic!("no tool")
-        };
+        let Some(DataComponentValue::Tool(tool)) = components.get(DataComponentType::Tool) else { panic!("no tool") };
         let rules: Vec<_> = tool.rules.iter().map(|rule| (rule.blocks.clone(), rule.speed)).collect();
         let tag = "minecraft:mineable/pickaxe".to_string();
-        assert_eq!(
-            rules,
-            [
-                (HolderSet::Direct(vec![MOD_CRATE_ID]), Some(7.0)),
-                (HolderSet::Tag(tag), Some(5.0)),
-            ]
-        );
+        assert_eq!(rules, [(HolderSet::Direct(vec![MOD_CRATE_ID]), Some(7.0)), (HolderSet::Tag(tag), Some(5.0)),]);
         assert_eq!((tool.default_mining_speed, tool.damage_per_block), (1.5, 0));
         drop(cache);
 
@@ -582,10 +556,8 @@ mod tests {
         let block = |builder: GeyserCustomBlockDataBuilder| -> Arc<dyn CustomBlockData> {
             builder.name("crate".to_string()).build().unwrap()
         };
-        let blocks = [
-            block(GeyserCustomBlockData::non_vanilla_builder("mymod")),
-            block(GeyserCustomBlockData::builder()),
-        ];
+        let blocks =
+            [block(GeyserCustomBlockData::non_vanilla_builder("mymod")), block(GeyserCustomBlockData::builder())];
         const PROTOCOL: i32 = 912_346;
         BlockRegistries::blocks().register(PROTOCOL, Arc::new(mappings_with_blocks(&blocks)));
         let mut mappings = ItemRegistries::vanilla(DEFAULT_BEDROCK_PROTOCOL);
@@ -659,9 +631,7 @@ mod tests {
         let skull_name = format!("player_skull_{HASH}");
         let skull_definition = definition(&skull_name);
         assert!(skull_definition.component_based);
-        let has = |text: &str| {
-            skull_definition.component_data.windows(text.len()).any(|part| part == text.as_bytes())
-        };
+        let has = |text: &str| skull_definition.component_data.windows(text.len()).any(|part| part == text.as_bytes());
         assert!(has("minecraft:block_placer") && has(skull.identifier()));
         assert!(has("minecraft:wearable") && has("slot.armor.head"));
         assert!(has("item.player_head.name"));
@@ -672,9 +642,8 @@ mod tests {
         session.set_item_mappings(mappings);
         let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
         let item = |name, components| GeyserItemStack::with_data_components(id(name), 2, components);
-        let shown = |item: &GeyserItemStack| -> BedrockItemData {
-            ItemTranslator::translate_to_bedrock(&session, item)
-        };
+        let shown =
+            |item: &GeyserItemStack| -> BedrockItemData { ItemTranslator::translate_to_bedrock(&session, item) };
 
         let custom_head = item(PLAYER_HEAD, head(HASH));
         let shown_head = shown(&custom_head);

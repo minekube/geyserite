@@ -38,12 +38,7 @@ pub struct RawPacket {
 impl RawPacket {
     /// Create a new raw packet
     pub fn new(id: i32, data: Bytes) -> Self {
-        Self {
-            id,
-            data,
-            diagnostic_kind: OutboundDiagnosticKind::None,
-            settings_after: None,
-        }
+        Self { id, data, diagnostic_kind: OutboundDiagnosticKind::None, settings_after: None }
     }
 
     /// Everything after this packet is sent with the settings
@@ -93,9 +88,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(JavaProtocolError::Decoding(
-                "Incomplete VarInt".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Incomplete VarInt".to_string()));
         }
 
         let byte = buf.get_u8();
@@ -107,9 +100,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
         shift += 7;
         if shift >= 32 {
-            return Err(JavaProtocolError::Decoding(
-                "VarInt too large".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("VarInt too large".to_string()));
         }
     }
 
@@ -154,8 +145,7 @@ pub fn read_string_max(buf: &mut impl Buf, max: usize) -> Result<String> {
     if length > max * 3 {
         return Err(decoding(format!("String of {length} bytes, but the limit is {max} characters")));
     }
-    let string = String::from_utf8(read_bytes(buf, length)?)
-        .map_err(|e| decoding(format!("Invalid UTF-8: {e}")))?;
+    let string = String::from_utf8(read_bytes(buf, length)?).map_err(|e| decoding(format!("Invalid UTF-8: {e}")))?;
     if string.encode_utf16().count() > max {
         return Err(decoding(format!("String is longer than {max} characters")));
     }
@@ -223,18 +213,11 @@ pub(crate) fn write_uuid(buf: &mut impl BufMut, uuid: Uuid) {
 }
 
 /// Read a value that has a boolean in front, which tells whether it exists
-pub(crate) fn read_nullable<B: Buf, T>(
-    buf: &mut B,
-    read: impl FnOnce(&mut B) -> Result<T>,
-) -> Result<Option<T>> {
+pub(crate) fn read_nullable<B: Buf, T>(buf: &mut B, read: impl FnOnce(&mut B) -> Result<T>) -> Result<Option<T>> {
     read_bool(buf)?.then(|| read(buf)).transpose()
 }
 
-pub(crate) fn write_nullable<B: BufMut, T>(
-    buf: &mut B,
-    value: Option<T>,
-    write: impl FnOnce(&mut B, T),
-) {
+pub(crate) fn write_nullable<B: BufMut, T>(buf: &mut B, value: Option<T>, write: impl FnOnce(&mut B, T)) {
     write_bool(buf, value.is_some());
     if let Some(value) = value {
         write(buf, value);
@@ -242,10 +225,7 @@ pub(crate) fn write_nullable<B: BufMut, T>(
 }
 
 /// Read a list with its length in front
-pub(crate) fn read_list<B: Buf, T>(
-    buf: &mut B,
-    read: impl FnMut(&mut B) -> Result<T>,
-) -> Result<Vec<T>> {
+pub(crate) fn read_list<B: Buf, T>(buf: &mut B, read: impl FnMut(&mut B) -> Result<T>) -> Result<Vec<T>> {
     read_list_max(buf, usize::MAX, read)
 }
 
@@ -306,11 +286,7 @@ macro_rules! numbered {
 pub(crate) use numbered;
 
 /// Read a VarInt that is the id of a value
-pub(crate) fn read_enum<T>(
-    buf: &mut impl Buf,
-    name: &str,
-    from_id: impl FnOnce(i32) -> Option<T>,
-) -> Result<T> {
+pub(crate) fn read_enum<T>(buf: &mut impl Buf, name: &str, from_id: impl FnOnce(i32) -> Option<T>) -> Result<T> {
     let id = read_varint(buf)?;
     known(id, name, from_id)
 }
@@ -339,9 +315,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(JavaProtocolError::Decoding(
-                "Incomplete VarLong".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("Incomplete VarLong".to_string()));
         }
 
         let byte = buf.get_u8();
@@ -353,9 +327,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
         shift += 7;
         if shift >= 64 {
-            return Err(JavaProtocolError::Decoding(
-                "VarLong too large".to_string(),
-            ));
+            return Err(JavaProtocolError::Decoding("VarLong too large".to_string()));
         }
     }
 
@@ -391,9 +363,6 @@ mod tests {
         assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
 
         let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
-        assert_eq!(
-            tagged.diagnostic_kind(),
-            OutboundDiagnosticKind::JavaChatCommand
-        );
+        assert_eq!(tagged.diagnostic_kind(), OutboundDiagnosticKind::JavaChatCommand);
     }
 }

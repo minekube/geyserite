@@ -106,44 +106,29 @@ impl VersionedPacket for UnlockedRecipesPacket {
             unlocked_recipes.push(buf.read_string()?);
         }
 
-        Ok(Self {
-            action,
-            unlocked_recipes,
-        })
+        Ok(Self { action, unlocked_recipes })
     }
 }
 
 impl UnlockedRecipesPacket {
     /// Create a new packet with initial recipes
     pub fn initial(recipes: Vec<String>) -> Self {
-        Self {
-            action: UnlockedRecipesAction::InitiallyUnlocked,
-            unlocked_recipes: recipes,
-        }
+        Self { action: UnlockedRecipesAction::InitiallyUnlocked, unlocked_recipes: recipes }
     }
 
     /// Create a new packet for newly unlocked recipes
     pub fn newly_unlocked(recipes: Vec<String>) -> Self {
-        Self {
-            action: UnlockedRecipesAction::NewlyUnlocked,
-            unlocked_recipes: recipes,
-        }
+        Self { action: UnlockedRecipesAction::NewlyUnlocked, unlocked_recipes: recipes }
     }
 
     /// Create a packet to remove recipes
     pub fn remove(recipes: Vec<String>) -> Self {
-        Self {
-            action: UnlockedRecipesAction::RemoveUnlocked,
-            unlocked_recipes: recipes,
-        }
+        Self { action: UnlockedRecipesAction::RemoveUnlocked, unlocked_recipes: recipes }
     }
 
     /// Create a packet to remove all recipes
     pub fn remove_all() -> Self {
-        Self {
-            action: UnlockedRecipesAction::RemoveAll,
-            unlocked_recipes: Vec::new(),
-        }
+        Self { action: UnlockedRecipesAction::RemoveAll, unlocked_recipes: Vec::new() }
     }
 }
 

@@ -11,8 +11,8 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use super::clientbound::{BlockPos, MessageSignature};
 use super::wire::{
-    fields, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List,
-    Long, Nullable, Text, VarInt, Wire,
+    fields, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List, Long, Nullable, Text,
+    VarInt, Wire,
 };
 use crate::data::level::LightUpdateData;
 use crate::data::recipe::RecipeDisplayData;
@@ -70,10 +70,7 @@ impl Wire for ChunkPosition {
 
     fn read(buf: &mut Bytes) -> Result<Self> {
         let packed = buf.try_get_i64()?;
-        Ok(Self {
-            x: packed as i32,
-            z: (packed >> 32) as i32,
-        })
+        Ok(Self { x: packed as i32, z: (packed >> 32) as i32 })
     }
 
     fn write(buf: &mut BytesMut, value: &Self) {
@@ -250,11 +247,7 @@ impl MinecraftPacket for ServerboundSeenAdvancementsPacket {
             1 => Some(false),
             _ => None,
         })?;
-        Ok(if opened {
-            Self::OpenedTab(read_string(buf)?)
-        } else {
-            Self::ClosedScreen
-        })
+        Ok(if opened { Self::OpenedTab(read_string(buf)?) } else { Self::ClosedScreen })
     }
 }
 
@@ -268,8 +261,7 @@ mod tests {
 
     #[test]
     fn chunk_biomes_have_x_in_the_low_half() {
-        let packet: ClientboundChunksBiomesPacket =
-            packet(&[1, 0xFF, 0xFF, 0xFF, 0xFE, 0, 0, 0, 5, 2, 7, 8]);
+        let packet: ClientboundChunksBiomesPacket = packet(&[1, 0xFF, 0xFF, 0xFF, 0xFE, 0, 0, 0, 5, 2, 7, 8]);
         assert_eq!(packet.chunks[0].position, ChunkPosition { x: 5, z: -2 });
         assert_eq!(packet.chunks[0].buffer, [7, 8]);
     }
@@ -278,10 +270,7 @@ mod tests {
     fn command_suggestions() {
         let bytes = [&[9, 1, 2, 2, 1, b'x', 0, 1, b'y', 1][..], &TEXT].concat();
         let packet: ClientboundCommandSuggestionsPacket = packet(&bytes);
-        assert_eq!(
-            (packet.transaction_id, packet.start, packet.length),
-            (9, 1, 2)
-        );
+        assert_eq!((packet.transaction_id, packet.start, packet.length), (9, 1, 2));
         assert_eq!(packet.suggestions[0].text, "x");
         assert_eq!(packet.suggestions[0].tooltip, None);
         assert!(packet.suggestions[1].tooltip.is_some());
@@ -297,13 +286,7 @@ mod tests {
     #[test]
     fn report_details_have_a_limit() {
         let read: ClientboundCustomReportDetailsPacket = packet(&[1, 1, b'a', 1, b'b']);
-        assert_eq!(
-            (
-                read.details[0].title.as_str(),
-                read.details[0].description.as_str()
-            ),
-            ("a", "b")
-        );
+        assert_eq!((read.details[0].title.as_str(), read.details[0].description.as_str()), ("a", "b"));
         let mut long = vec![1, 0x81, 1];
         long.extend([b'a'; 129]);
         long.extend([1, b'b']);
@@ -321,16 +304,7 @@ mod tests {
     #[test]
     fn light_update() {
         // Sky light of the sections 0 and 1, no block light, the masks have one byte each
-        let bytes = [
-            &[1, 2][..],
-            &[1, 1],
-            &[0],
-            &[1, 2],
-            &[0],
-            &[1, 3, 4, 5, 6],
-            &[0],
-        ]
-        .concat();
+        let bytes = [&[1, 2][..], &[1, 1], &[0], &[1, 2], &[0], &[1, 3, 4, 5, 6], &[0]].concat();
         let read: ClientboundLightUpdatePacket = packet(&bytes);
         assert_eq!((read.x, read.z), (1, 2));
         assert_eq!(read.light_data.sky_light, [vec![4, 5, 6]]);
@@ -342,10 +316,7 @@ mod tests {
         // Stonecutter recipe with three empty slots
         let read: ClientboundPlaceGhostRecipePacket = packet(&[7, 3, 0, 0, 0]);
         assert_eq!(read.container_id, 7);
-        assert!(matches!(
-            read.recipe_display,
-            RecipeDisplayData::Stonecutter { .. }
-        ));
+        assert!(matches!(read.recipe_display, RecipeDisplayData::Stonecutter { .. }));
     }
 
     #[test]
@@ -353,14 +324,8 @@ mod tests {
         packet::<ClientboundDelimiterPacket>(&[]);
         packet::<ClientboundPlayerCombatEnterPacket>(&[]);
         packet::<ClientboundResetChatPacket>(&[]);
-        assert_eq!(
-            packet::<ClientboundPlayerCombatEndPacket>(&[0x80, 1]).duration,
-            128
-        );
-        assert_eq!(
-            packet::<ClientboundSetSimulationDistancePacket>(&[12]).simulation_distance,
-            12
-        );
+        assert_eq!(packet::<ClientboundPlayerCombatEndPacket>(&[0x80, 1]).duration, 128);
+        assert_eq!(packet::<ClientboundSetSimulationDistancePacket>(&[12]).simulation_distance, 12);
 
         let read: ClientboundGameTestHighlightPosPacket = packet(&[POS, [0; 8]].concat());
         assert_eq!(read.absolute_pos, BlockPos::new(1, 2, 3));
@@ -400,14 +365,8 @@ mod tests {
     #[test]
     fn small_serverbound_packets() {
         let read: ServerboundBlockEntityTagQueryPacket = packet(&[&[4][..], &POS].concat());
-        assert_eq!(
-            (read.transaction_id, read.position),
-            (4, BlockPos::new(1, 2, 3))
-        );
-        assert_eq!(
-            packet::<ServerboundChangeDifficultyPacket>(&[3]).difficulty,
-            3
-        );
+        assert_eq!((read.transaction_id, read.position), (4, BlockPos::new(1, 2, 3)));
+        assert_eq!(packet::<ServerboundChangeDifficultyPacket>(&[3]).difficulty, 3);
         assert_eq!(packet::<ServerboundChatAckPacket>(&[6]).offset, 6);
         let read: ServerboundCommandSuggestionPacket = packet(&[2, 2, b'/', b'a']);
         assert_eq!((read.transaction_id, read.text.as_str()), (2, "/a"));
@@ -417,14 +376,8 @@ mod tests {
         assert_eq!((read.levels, read.keep_jigsaws), (7, true));
         assert!(packet::<ServerboundLockDifficultyPacket>(&[1]).locked);
         let read: ServerboundPlaceRecipePacket = packet(&[1, 0x80, 2, 1]);
-        assert_eq!(
-            (read.container_id, read.recipe, read.use_max_items),
-            (1, 256, true)
-        );
-        assert_eq!(
-            packet::<ServerboundRecipeBookSeenRecipePacket>(&[5]).recipe,
-            5
-        );
+        assert_eq!((read.container_id, read.recipe, read.use_max_items), (1, 256, true));
+        assert_eq!(packet::<ServerboundRecipeBookSeenRecipePacket>(&[5]).recipe, 5);
         let read: ServerboundSetTestBlockPacket = packet(&[&POS[..], &[2, 1, b'm']].concat());
         assert_eq!((read.mode, read.message.as_str()), (2, "m"));
         let read: ServerboundTeleportToEntityPacket = packet(&UUID);
@@ -443,10 +396,7 @@ mod tests {
     #[test]
     fn seen_advancements() {
         let read: ServerboundSeenAdvancementsPacket = packet(&[0, 1, b'a']);
-        assert_eq!(
-            read,
-            ServerboundSeenAdvancementsPacket::OpenedTab("a".into())
-        );
+        assert_eq!(read, ServerboundSeenAdvancementsPacket::OpenedTab("a".into()));
         let read: ServerboundSeenAdvancementsPacket = packet(&[1]);
         assert_eq!(read, ServerboundSeenAdvancementsPacket::ClosedScreen);
         fails::<ServerboundSeenAdvancementsPacket>(&[2]);
@@ -459,14 +409,7 @@ mod tests {
         assert_eq!(read.action, 3);
         assert_eq!(read.data.test.as_deref(), Some("t"));
         assert_eq!(read.data.size, [4, 5, 6]);
-        assert_eq!(
-            (
-                read.data.rotation,
-                read.data.ignore_entities,
-                read.data.status
-            ),
-            (2, true, 1)
-        );
+        assert_eq!((read.data.rotation, read.data.ignore_entities, read.data.status), (2, true, 1));
         assert!(read.data.error_message.is_some());
     }
 }

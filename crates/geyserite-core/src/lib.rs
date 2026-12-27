@@ -13,8 +13,8 @@ pub mod bootstrap;
 pub mod command;
 pub mod config;
 pub mod constants;
-pub mod dump;
 pub mod downstream_lifecycle_diagnostic;
+pub mod dump;
 pub mod entity;
 pub mod erosion;
 pub mod event;
@@ -56,10 +56,10 @@ pub mod util;
 
 pub use bootstrap::GeyserBootstrap;
 pub use constants::*;
+pub use downstream_lifecycle_diagnostic::{
+    configure_downstream_lifecycle_diagnostic, validate_downstream_lifecycle_diagnostic_filename,
+};
 pub use geyser::Geyser;
 pub use geyser_impl::GeyserImpl;
 pub use geyser_logger::GeyserLogger;
 pub use permissions::Permissions;
-pub use downstream_lifecycle_diagnostic::{
-    configure_downstream_lifecycle_diagnostic, validate_downstream_lifecycle_diagnostic_filename,
-};

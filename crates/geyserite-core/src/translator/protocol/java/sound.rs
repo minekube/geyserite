@@ -20,19 +20,9 @@ pub struct JavaSoundTranslator;
 
 impl PacketTranslator<ClientboundSoundPacket> for JavaSoundTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSoundPacket) {
-        let position = Vector3f::new(
-            packet.x as f32,
-            packet.y as f32,
-            packet.z as f32,
-        );
+        let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
 
-        play_sound(
-            session,
-            &packet.sound.name(),
-            position,
-            packet.volume,
-            packet.pitch,
-        );
+        play_sound(session, &packet.sound.name(), position, packet.volume, packet.pitch);
 
         send_brush_dust_for_observers(session, &packet.sound, position);
     }
@@ -78,10 +68,7 @@ fn send_brush_dust_for_observers(
 /// [`send_brush_dust_for_observers`] so the identity check is directly testable without a live
 /// `GeyserSession`.
 fn is_brush_sound(name: &str) -> bool {
-    matches!(
-        name,
-        "item.brush.brushing.generic" | "item.brush.brushing.sand" | "item.brush.brushing.gravel"
-    )
+    matches!(name, "item.brush.brushing.generic" | "item.brush.brushing.sand" | "item.brush.brushing.gravel")
 }
 
 #[cfg(test)]

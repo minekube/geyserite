@@ -44,7 +44,11 @@ impl VersionedPacket for ResourcePackClientResponsePacket {
         let id = id.ok_or_else(|| ProtocolError::SerializeError("no response can't be sent since 2168".into()))?;
         buf.write_unsigned_var_int(id);
         buf.write_string(RESPONSE_NAMES[id as usize]);
-        if self.response == ResourcePackResponse::SendPacks { self.pack_ids.write(buf, version) } else { Ok(()) }
+        if self.response == ResourcePackResponse::SendPacks {
+            self.pack_ids.write(buf, version)
+        } else {
+            Ok(())
+        }
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
@@ -65,7 +69,8 @@ mod tests {
     use super::*;
 
     fn bytes(response: ResourcePackResponse, pack_ids: &[&str], version: i32) -> Vec<u8> {
-        let packet = ResourcePackClientResponsePacket { response, pack_ids: pack_ids.iter().map(ToString::to_string).collect() };
+        let packet =
+            ResourcePackClientResponsePacket { response, pack_ids: pack_ids.iter().map(ToString::to_string).collect() };
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, version).unwrap();
         assert_eq!(ResourcePackClientResponsePacket::deserialize(&mut buf.clone().freeze(), version).unwrap(), packet);
@@ -76,13 +81,18 @@ mod tests {
     fn has_the_bytes_of_cloudburst() {
         assert_eq!(bytes(ResourcePackResponse::SendPacks, &["a"], 1001), [2, 1, 0, 1, b'a']);
         assert_eq!(bytes(ResourcePackResponse::Completed, &[], 1001), [4, 0, 0]);
-        assert_eq!(bytes(ResourcePackResponse::SendPacks, &["a"], 2168), [&[1, 11][..], b"downloading", &[1, 1, b'a']].concat());
+        assert_eq!(
+            bytes(ResourcePackResponse::SendPacks, &["a"], 2168),
+            [&[1, 11][..], b"downloading", &[1, 1, b'a']].concat()
+        );
         assert_eq!(bytes(ResourcePackResponse::Refused, &[], 2168), [&[0, 6][..], b"cancel"].concat());
     }
 
     #[test]
     fn unknown_responses_are_errors() {
-        let read = |bytes: &'static [u8], version| ResourcePackClientResponsePacket::deserialize(&mut Bytes::from_static(bytes), version);
+        let read = |bytes: &'static [u8], version| {
+            ResourcePackClientResponsePacket::deserialize(&mut Bytes::from_static(bytes), version)
+        };
         assert!(read(&[0xff, 0xff, 0xff, 0xff, 0xf, 0], 2168).is_err());
         assert!(read(&[0xff, 1, 0], 2168).is_err());
         assert!(read(&[4, 0], 2168).is_err());

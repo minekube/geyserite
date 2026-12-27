@@ -8,9 +8,7 @@
 
 use std::collections::HashMap;
 
-use bedrock_protocol_rs::packet::{
-    ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
-};
+use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket};
 
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::level::block::{BlockClass, BlockState};
@@ -183,8 +181,7 @@ impl BlockInventoryHolder {
     /// another title. Those have to be opened anew for the title to appear, and the delay of a
     /// virtual block hides the first one.
     pub fn can_reuse_container(&self, session: &GeyserSession, previous: &Inventory) -> bool {
-        !previous.is_using_real_block()
-            && find_available_world_space(session) == Some(previous.holder_position())
+        !previous.is_using_real_block() && find_available_world_space(session) == Some(previous.holder_position())
     }
 
     /// Returns false if there is no place for the inventory
@@ -249,12 +246,7 @@ impl BlockInventoryHolder {
     /// Closes the window, and shows what is really at the position of its block.
     ///
     /// The client ignores the packet for some blocks, so those have to go for a moment.
-    pub fn close_inventory(
-        &self,
-        session: &GeyserSession,
-        holder: &InventoryHolder,
-        closes_with_packet: bool,
-    ) {
+    pub fn close_inventory(&self, session: &GeyserSession, holder: &InventoryHolder, closes_with_packet: bool) {
         let (id, position, displayed, real_block, lectern, container_type) = {
             let inventory = holder.inventory();
             (
@@ -342,9 +334,17 @@ mod tests {
     fn blocks_with_contents_are_not_replaced() {
         let state = |block| crate::level::block::java_block::state(block, &[]).java_id();
         for block in [
-            "chest", "waxed_oxidized_copper_chest", "oak_hanging_sign", "light_blue_shulker_box",
-            "bamboo_shelf", "sculk_sensor", "calibrated_sculk_sensor", "vault", "barrel",
-            "repeating_command_block", "wither_skeleton_wall_skull",
+            "chest",
+            "waxed_oxidized_copper_chest",
+            "oak_hanging_sign",
+            "light_blue_shulker_box",
+            "bamboo_shelf",
+            "sculk_sensor",
+            "calibrated_sculk_sensor",
+            "vault",
+            "barrel",
+            "repeating_command_block",
+            "wither_skeleton_wall_skull",
         ] {
             assert!(has_block_entity(state(block)), "{block}");
         }

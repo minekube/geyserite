@@ -32,7 +32,10 @@ impl SessionManager {
 
     /// The player in the game with this Xbox account
     pub fn session_by_xuid(&self, xuid: &str) -> Option<Arc<GeyserSession>> {
-        self.sessions.iter().find(|session| session.xuid().as_deref() == Some(xuid)).map(|session| session.value().clone())
+        self.sessions
+            .iter()
+            .find(|session| session.xuid().as_deref() == Some(xuid))
+            .map(|session| session.value().clone())
     }
 
     /// Called once the player logged in to Geyser
@@ -140,7 +143,11 @@ mod tests {
         for session in [pending, playing] {
             assert!(session.is_closed());
             let sent = session.sent_packets.lock();
-            let reason = crate::text::GeyserLocale::get_player_locale_string("geyser.core.shutdown.kick.message", &session.locale(), &[]);
+            let reason = crate::text::GeyserLocale::get_player_locale_string(
+                "geyser.core.shutdown.kick.message",
+                &session.locale(),
+                &[],
+            );
             assert!(sent.last().unwrap().windows(reason.len()).any(|part| part == reason.as_bytes()));
         }
     }

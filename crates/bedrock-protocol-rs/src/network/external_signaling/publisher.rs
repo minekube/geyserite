@@ -384,8 +384,7 @@ mod tests {
 
     #[test]
     fn assisted_joins_have_a_use_for_failed_endpoints() {
-        let selection =
-            Selection::new(&[], all(&["8.8.8.8:19132", "10.0.0.8:19132"]), Family::ALL.to_vec()).unwrap();
+        let selection = Selection::new(&[], all(&["8.8.8.8:19132", "10.0.0.8:19132"]), Family::ALL.to_vec()).unwrap();
         let mut publisher = Publisher::new(selection, PORT, true);
         assert!(publisher.use_servers(&servers(), |_| None));
         assert!(!publisher.use_servers(&servers(), |_| None), "nothing new");
