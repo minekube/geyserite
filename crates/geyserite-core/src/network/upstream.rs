@@ -224,6 +224,11 @@ impl UpstreamSession {
         self.outbox.bytes() + self.connection.unsent_bytes()
     }
 
+    /// Whether the client gets more right away, so that it doesn't wait in memory here
+    pub fn has_room(&self) -> bool {
+        self.outbox.bytes() == 0 && !transport_is_full(&self.outbox, &self.connection())
+    }
+
     /// Whether so much has to be compressed for all players that nobody may translate ahead
     pub fn is_full(&self) -> bool {
         self.outbox.share().is_full()

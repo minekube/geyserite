@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/util/WebUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
+use crate::pack::url::{RemotePack, RemotePackFile};
 use crate::util::background::in_background;
 use crate::util::web::{
     get_user_agent, ConnectError, PostError, PostResponse, RemotePackMetadata, SrvRecord, WebError, WebResult,
@@ -325,10 +326,16 @@ impl WebUtils {
     /// Checks a remote pack URL to see if it is valid.
     /// If it is, it will download the pack file and return a path to it.
     ///
-    /// Based on Java's WebUtils.downloadRemotePack()
-    pub async fn download_remote_pack(url: &str, force: bool) -> Result<PathBuf, String> {
-        let cache_dir = get_remote_pack_cache_dir();
+    /// Based on Java's WebUtils.downloadRemotePack(). Whatever stops this, nothing of the download stays.
+    pub(crate) async fn download_remote_pack(url: &str, force: bool) -> Result<RemotePack, String> {
+        Self::download_remote_pack_to(get_remote_pack_cache_dir(), url, force).await
+    }
 
+    pub(crate) async fn download_remote_pack_to(
+        cache_dir: PathBuf,
+        url: &str,
+        force: bool,
+    ) -> Result<RemotePack, String> {
         // Ensure cache directory exists
         tokio::fs::create_dir_all(&cache_dir)
             .await
@@ -402,7 +409,7 @@ impl WebUtils {
                 find_cached_pack(&metadata_path, |cached| cached.matches(content_length, etag.as_deref(), last_modified))
             };
             if let Some(cached) = in_background(find).await.map_err(|e| e.to_string())? {
-                debug!("Using cached pack ({}) for {}.", cached.display(), url);
+                debug!("Using cached pack ({}) for {}.", cached.path().display(), url);
                 return Ok(cached);
             }
         }
@@ -416,7 +423,8 @@ impl WebUtils {
         let download_path = cache_dir.join(format!("{url_hash}_{timestamp}.zip"));
 
         // Never in memory as a whole, as a pack can be larger than what a small container has
-        let mut file = tokio::fs::File::create(&download_path)
+        let download = RemotePackFile::temporary(download_path);
+        let mut file = tokio::fs::File::create(download.path())
             .await
             .map_err(|e| format!("Failed to create pack file: {e}"))?;
         let mut size = 0;
@@ -432,7 +440,6 @@ impl WebUtils {
 
         // Verify size
         if size != content_length {
-            let _ = tokio::fs::remove_file(&download_path).await;
             return Err(format!(
                 "Size mismatch with resource pack at url: {url}. Downloaded pack has {size} bytes, expected {content_length} bytes!"
             ));
@@ -441,27 +448,21 @@ impl WebUtils {
         // A pack can have hundreds of megabytes, and players may be online
         let finish = move || {
             // Check if this is a zip containing a zip (some servers do this)
-            let final_path = check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp)
+            let pack = check_and_extract_nested_zip(download, &cache_dir, url_hash, timestamp)
                 .map_err(|e| format!("Encountered exception while reading downloaded resource pack: {e}"))?;
 
-            let metadata = RemotePackMetadata::new(content_length, etag, last_modified, final_path.clone());
-            if let Err(e) = save_pack_metadata(&metadata_path, &metadata) {
-                // Clean up on failure
-                let _ = fs::remove_file(&metadata_path);
-                let _ = fs::remove_file(&final_path);
-                return Err(format!("Failed to write cached pack metadata: {e}"));
-            }
-            Ok(final_path)
+            let metadata = RemotePackMetadata::new(content_length, etag, last_modified, pack.path().to_owned());
+            Ok::<_, String>(RemotePack::downloaded(pack, metadata_path, metadata))
         };
-        let final_path = in_background(finish).await.map_err(|e| e.to_string())??;
+        let pack = in_background(finish).await.map_err(|e| e.to_string())??;
 
         debug!(
             "Successfully downloaded remote pack! URL: {} (to: {})",
             url,
-            final_path.display()
+            pack.path().display()
         );
 
-        Ok(final_path)
+        Ok(pack)
     }
 
     /// Map reqwest error to WebError
@@ -523,13 +524,13 @@ fn touch_file(path: &Path) -> std::io::Result<()> {
 }
 
 /// The pack in the cache, which is deleted if the one at the URL is another one now
-fn find_cached_pack(metadata_path: &Path, is_same: impl Fn(&RemotePackMetadata) -> bool) -> Option<PathBuf> {
+fn find_cached_pack(metadata_path: &Path, is_same: impl Fn(&RemotePackMetadata) -> bool) -> Option<RemotePack> {
     let cached = load_pack_metadata(metadata_path).ok()?;
     if is_same(&cached) && cached.file_path.exists() {
         // Touch files to update last modified
         let _ = touch_file(&cached.file_path);
         let _ = touch_file(metadata_path);
-        return Some(cached.file_path);
+        return Some(RemotePack::cached(metadata_path.to_owned(), cached));
     }
     debug!("Deleting cached pack ({}) as it appears to have changed!", cached.file_path.display());
     let _ = fs::remove_file(metadata_path);
@@ -567,7 +568,7 @@ fn load_pack_metadata(path: &Path) -> std::io::Result<RemotePackMetadata> {
 }
 
 /// Save pack metadata to cache file
-fn save_pack_metadata(path: &Path, metadata: &RemotePackMetadata) -> std::io::Result<()> {
+pub(crate) fn save_pack_metadata(path: &Path, metadata: &RemotePackMetadata) -> std::io::Result<()> {
     let mut file = File::create(path)?;
     writeln!(file, "{}", metadata.size)?;
     writeln!(file, "{}", metadata.etag.as_deref().unwrap_or(""))?;
@@ -578,14 +579,14 @@ fn save_pack_metadata(path: &Path, metadata: &RemotePackMetadata) -> std::io::Re
 
 /// Check if a zip contains only zips and extract if so
 fn check_and_extract_nested_zip(
-    zip_path: &Path,
+    zip_file: RemotePackFile,
     cache_dir: &Path,
     url_hash: i32,
     timestamp: u128,
-) -> Result<PathBuf, String> {
+) -> Result<RemotePackFile, String> {
     use zip::ZipArchive;
 
-    let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {e}"))?;
+    let file = File::open(zip_file.path()).map_err(|e| format!("Failed to open zip: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read zip: {e}"))?;
 
     // Check if all entries are zips
@@ -597,20 +598,18 @@ fn check_and_extract_nested_zip(
     });
 
     if !all_zips || archive.is_empty() {
-        return Ok(zip_path.to_path_buf());
+        return Ok(zip_file);
     }
 
     // Extract the first zip
     let mut inner = archive.by_index(0).map_err(|e| format!("Failed to read inner zip: {e}"))?;
-    let extracted_path = cache_dir.join(format!("{url_hash}_{timestamp}_unzipped.zip"));
+    let extracted = RemotePackFile::temporary(cache_dir.join(format!("{url_hash}_{timestamp}_unzipped.zip")));
 
-    let mut outfile = File::create(&extracted_path).map_err(|e| format!("Failed to create extracted file: {e}"))?;
+    let mut outfile = File::create(extracted.path()).map_err(|e| format!("Failed to create extracted file: {e}"))?;
     std::io::copy(&mut inner, &mut outfile).map_err(|e| format!("Failed to extract: {e}"))?;
 
-    // Remove the original nested zip
-    let _ = fs::remove_file(zip_path);
-
-    Ok(extracted_path)
+    // The zip around it is deleted here
+    Ok(extracted)
 }
 
 #[cfg(test)]
@@ -765,12 +764,12 @@ mod tests {
     fn a_pack_in_the_cache_is_used_until_it_changes() {
         let folder = tempfile::tempdir().unwrap();
         let (metadata, pack) = (folder.path().join("5.metadata"), folder.path().join("5_1.zip"));
-        assert_eq!(find_cached_pack(&metadata, |_| true), None);
+        assert!(find_cached_pack(&metadata, |_| true).is_none());
         fs::write(&pack, "pack").unwrap();
         save_pack_metadata(&metadata, &RemotePackMetadata::new(4, Some("a".to_owned()), 7, pack.clone())).unwrap();
         let find = |etag| find_cached_pack(&metadata, |cached| cached.matches(4, Some(etag), 7));
-        assert_eq!(find("a"), Some(pack.clone()));
-        assert_eq!(find("b"), None);
+        assert_eq!(find("a").unwrap().path(), pack);
+        assert!(find("b").is_none());
         assert!(!metadata.exists() && !pack.exists());
     }
 

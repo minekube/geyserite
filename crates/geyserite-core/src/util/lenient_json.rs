@@ -1,4 +1,5 @@
-//! Reads JSON as Gson does, which Java Geyser uses for mappings files and the textures of heads
+//! Reads JSON as Gson does, which Java Geyser uses for mappings files, the textures of heads and the manifests of
+//! resource packs
 //!
 //! It is always lenient there: comments, texts without quotes or with single ones, `;` instead of `,`,
 //! `=` instead of `:` and commas too many in a list are fine. Only behind the end it is strict.

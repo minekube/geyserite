@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineResourcePacksEventImpl.java
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use geyserite_api::pack::option::{PriorityOption, ResourcePackOption};
@@ -12,35 +11,35 @@ use geyserite_api::pack::{
 };
 use uuid::Uuid;
 
-use crate::pack::{GeyserResourcePack, ResourcePackHolder};
+use crate::pack::{GeyserResourcePack, ResourcePackHolder, ResourcePacks};
 use crate::util::geyser_integrated_pack_util::{self as integrated_pack, INTEGRATED_PACK_UUID};
 
 pub struct GeyserDefineResourcePacksEventImpl {
-    packs: HashMap<Uuid, ResourcePackHolder>,
+    packs: ResourcePacks,
 }
 
 impl GeyserDefineResourcePacksEventImpl {
     /// Starts with Geyser's own pack, unless the config turned that off
     pub fn new(config_folder: &Path) -> Self {
-        let mut event = Self { packs: HashMap::new() };
+        let mut event = Self { packs: ResourcePacks::default() };
         if let Some(pack) = integrated_pack::load(config_folder) {
-            event.packs.insert(INTEGRATED_PACK_UUID, ResourcePackHolder::of(pack));
+            event.packs.insert(ResourcePackHolder::of(pack));
             let low = PriorityOption::new(PriorityOption::LOW).expect("a valid priority");
             event.register_options(INTEGRATED_PACK_UUID, vec![Box::new(low)]).expect("the pack was just added");
         }
         event
     }
 
-    pub fn packs(&self) -> &HashMap<Uuid, ResourcePackHolder> {
+    pub fn packs(&self) -> &ResourcePacks {
         &self.packs
     }
 
-    pub fn into_packs(self) -> HashMap<Uuid, ResourcePackHolder> {
+    pub fn into_packs(self) -> ResourcePacks {
         self.packs
     }
 
     pub fn resource_packs(&self) -> Vec<&dyn ResourcePack> {
-        self.packs.values().map(|holder| holder.pack() as &dyn ResourcePack).collect()
+        self.packs.iter().rev().map(|holder| holder.pack() as &dyn ResourcePack).collect()
     }
 
     pub fn register(
@@ -57,7 +56,7 @@ impl GeyserDefineResourcePacksEventImpl {
         }
         let mut holder = ResourcePackHolder::of(pack.clone());
         holder.option_holder_mut().validate_and_add(pack, options)?;
-        self.packs.insert(uuid, holder);
+        self.packs.insert(holder);
         Ok(())
     }
 

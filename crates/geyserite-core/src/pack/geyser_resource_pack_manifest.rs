@@ -10,6 +10,8 @@ use std::fmt;
 use uuid::Uuid;
 use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
 
+use crate::util::lenient_json;
+
 /// Geyser resource pack manifest
 ///
 /// This is the deserialization format for Bedrock resource pack manifest.json files. Any field can
@@ -182,55 +184,11 @@ impl fmt::Display for Version {
 
 impl GeyserResourcePackManifest {
     /// Takes the mistakes that Gson takes in Java.
-    pub fn parse(json: &str) -> Result<Self, serde_json::Error> {
-        let mut manifest: Value = serde_json::from_str(&strict_json(json))?;
+    pub fn parse(json: &str) -> Result<Self, String> {
+        let mut manifest = lenient_json::parse(json)?;
         remove_nulls(&mut manifest);
-        Self::deserialize(manifest)
+        Self::deserialize(manifest).map_err(|error| error.to_string())
     }
-}
-
-/// Removes comments, escapes line breaks in texts and writes `null` where a list misses an element, as
-/// after its last comma.
-fn strict_json(json: &str) -> String {
-    let mut result = String::with_capacity(json.len());
-    let mut rest = json.trim_start_matches('\u{feff}').chars().peekable();
-    let mut in_string = false;
-    while let Some(c) = rest.next() {
-        match (in_string, c, rest.peek()) {
-            (true, '\\', _) => {
-                result.push(c);
-                result.extend(rest.next());
-                continue;
-            }
-            (true, '\0'..='\x1f', _) => {
-                result.push_str(&format!("\\u{:04x}", u32::from(c)));
-                continue;
-            }
-            (_, '"', _) => in_string = !in_string,
-            (false, '#', _) | (false, '/', Some('/')) => {
-                while rest.next_if(|&c| c != '\n').is_some() {}
-                continue;
-            }
-            (false, '/', Some('*')) => {
-                rest.next();
-                while let Some(c) = rest.next() {
-                    if c == '*' && rest.next_if_eq(&'/').is_some() {
-                        break;
-                    }
-                }
-                continue;
-            }
-            (false, ',' | ']', _) => {
-                let before = result.trim_end();
-                if before.ends_with(',') || c == ',' && before.ends_with('[') {
-                    result.push_str("null");
-                }
-            }
-            _ => {}
-        }
-        result.push(c);
-    }
-    result
 }
 
 /// What is `null` is as if it was missing.

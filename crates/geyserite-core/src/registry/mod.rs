@@ -41,7 +41,7 @@ pub use effect::sound_level_event;
 pub use bedrock_items::{ItemMapping, ItemMappings, ItemPackets};
 pub use item::ItemRegistries;
 pub use particle::particle_mapping;
-pub use registries::Registries;
+pub use registries::{Registries, ResourcePackRegistry};
 pub use sound::SoundRegistries;
 pub use types::*;
 
