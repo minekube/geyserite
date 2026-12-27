@@ -134,6 +134,19 @@ impl Tree {
         }
     }
 
+    /// The order of the fields in a JSON object does not count.
+    pub fn json(value: &serde_json::Value) -> Self {
+        match value {
+            serde_json::Value::Object(fields) => {
+                let mut fields: Vec<_> = fields.iter().map(|(name, value)| (name.clone(), Self::json(value))).collect();
+                fields.sort_by(|a, b| a.0.cmp(&b.0));
+                Self::Map(String::new(), fields)
+            }
+            serde_json::Value::Array(values) => Self::List(values.iter().map(Self::json).collect()),
+            value => Self::leaf(value),
+        }
+    }
+
     fn nbt_map<'a>(entries: impl Iterator<Item = (&'a String, &'a Value)>) -> Self {
         // Items that differ in something Bedrock can not show have different ones. It does not matter which.
         let is_hash = |key: &str| key == "GeyserHash";

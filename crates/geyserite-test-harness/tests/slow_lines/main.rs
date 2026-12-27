@@ -29,6 +29,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::process::is_original;
 use geyserite_test_harness::{proxy_binary, Geyserite};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -161,6 +162,7 @@ async fn slow_lines() -> Result<()> {
             keeps: Keeps::Nothing,
             keeps_blocks: false,
             downloads_packs: false,
+            is_original: is_original(),
             answers_at_once: false,
         };
         clients.push(Client::join(Player::new(&format!("{kind}{index}")), &options).await?);

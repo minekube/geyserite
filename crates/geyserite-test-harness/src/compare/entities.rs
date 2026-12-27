@@ -8,10 +8,10 @@ use crate::client::EYES;
 /// The fields of an entity
 type Fields = BTreeMap<String, Tree>;
 
-/// What a client knows about every entity and score. How many packets say it, and when, depends on the threads
+/// What a client knows about every entity, score and waypoint. How many packets say it, and when, depends on the threads
 /// and ticks of the proxy, so only the result can be compared.
 #[derive(Default, Clone)]
-pub struct Entities(BTreeMap<String, Fields>, Scores);
+pub struct Entities(BTreeMap<String, Fields>, Scores, BTreeMap<String, Fields>);
 
 /// Who has a score and which one, by the ids of the objective and the score
 type Scores = BTreeMap<(String, String), (String, Tree)>;
@@ -25,6 +25,10 @@ impl Entities {
         }
         if packet == "SetScore" {
             self.take_scores(tree);
+            return false;
+        }
+        if packet == "LocatorBar" {
+            self.take_waypoints(tree);
             return false;
         }
         if packet == "RemoveObjective" {
@@ -43,8 +47,12 @@ impl Entities {
         let is_own = id == "<the player>";
         let is_known = id.starts_with('<') && !id.starts_with("<unknown");
         let mut nobody = Fields::new();
-        let fields = if is_known { self.0.entry(id).or_default() } else { &mut nobody };
-        match packet {
+        // The server throws them in a random direction
+        let is_item = id.starts_with("<item ");
+        // Whatever is said about somebody who is gone means nothing to a client
+        let is_there = is_known && (packet.starts_with("Add") || is_own || self.0.contains_key(&id));
+        let fields = if is_there { self.0.entry(id).or_default() } else { &mut nobody };
+        let is_more = match packet {
             "AddEntity" | "AddPlayer" | "AddItemEntity" | "AddPainting" => {
                 fields.clear();
                 // So a move to where it already is changes nothing. The server repeats the place now and then.
@@ -84,6 +92,8 @@ impl Entities {
             "MoveEntityDelta" => {
                 use MoveEntityDeltaFlag as Flag;
                 let flags: u16 = tree.get("flags").and_then(Tree::as_leaf).and_then(|it| it.parse().ok()).unwrap_or_default();
+                let place = |fields: &Fields| ["x", "y", "z"].map(|name| fields.get(name).cloned());
+                let before = place(fields);
                 let names = [
                     (Flag::HasX, "x"),
                     (Flag::HasY, "y"),
@@ -95,10 +105,19 @@ impl Entities {
                 for (_, name) in names.into_iter().filter(|(flag, _)| flags & flag.bit() != 0) {
                     fields.extend(tree.get(name).map(|value| (name.to_owned(), rounded(value))));
                 }
+                // Whether it moves smoothly to its new place, which only this packet decides
+                if place(fields) != before {
+                    let snaps = flags & Flag::Teleporting.bit() != 0 || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
+                    fields.insert((if snaps { "snaps" } else { "glides" }).to_owned(), Tree::leaf(true));
+                }
                 false
             }
             _ => true,
+        };
+        if is_item {
+            fields.retain(|name, _| !matches!(&**name, "x" | "y" | "z" | "yaw" | "motion"));
         }
+        is_more
     }
 
     /// The proxy decides by the time how many scores one packet has
@@ -118,10 +137,26 @@ impl Entities {
         }
     }
 
+    /// There is a packet for each step that anybody takes
+    fn take_waypoints(&mut self, tree: &mut Tree) {
+        let Some(Tree::List(payloads)) = tree.get_mut("waypoints") else { return };
+        for payload in payloads {
+            let handle = payload.get("group_handle").map(Tree::to_string).unwrap_or_default();
+            if payload.get("action_flag").and_then(Tree::as_leaf) == Some("Remove") {
+                self.2.remove(&handle);
+            } else if let Some(Tree::Map(_, fields)) = payload.get_mut("waypoint") {
+                let fields = std::mem::take(fields).into_iter().filter(|(name, _)| name != "update_flag");
+                self.2.entry(handle).or_default().extend(fields);
+            }
+        }
+    }
+
     pub fn tree(&self) -> Tree {
-        let entity = |(id, fields): (&String, &Fields)| {
-            (format!("[{id}]"), Tree::Map(String::new(), fields.iter().map(|(name, value)| (name.clone(), value.clone())).collect()))
+        let named = |name: String, fields: &Fields| {
+            (name, Tree::Map(String::new(), fields.iter().map(|(name, value)| (name.clone(), value.clone())).collect()))
         };
+        let entities = self.0.iter().map(|(id, fields)| named(format!("[{id}]"), fields));
+        let waypoints = self.2.iter().map(|(handle, fields)| named(format!("[waypoint {handle}]"), fields));
         let mut scores = BTreeMap::<_, Vec<_>>::new();
         for ((objective, _), score) in &self.1 {
             scores.entry(format!("[scores of {objective}]")).or_default().push(score.clone());
@@ -130,7 +165,7 @@ impl Entities {
             scores.sort_by(|(one, _), (other, _)| one.cmp(other));
             (objective, Tree::Map(String::new(), scores))
         });
-        Tree::Map(String::new(), self.0.iter().map(entity).chain(scores).collect())
+        Tree::Map(String::new(), entities.chain(waypoints).chain(scores).collect())
     }
 }
 
@@ -230,6 +265,22 @@ mod tests {
 
         assert!(one.take("RemoveObjective", &mut map(&[("objective_id", Tree::leaf(1))])));
         assert_eq!(one.tree(), Tree::Map(String::new(), Vec::new()));
+    }
+
+    #[test]
+    fn a_waypoint_is_where_it_was_last() {
+        let packet = |action: &str, x: i32| {
+            let waypoint = map(&[("update_flag", Tree::leaf(x)), ("x", Tree::leaf(x))]);
+            let payload = [("group_handle", Tree::leaf("Alex")), ("waypoint", waypoint), ("action_flag", Tree::leaf(action))];
+            map(&[("waypoints", Tree::List(vec![map(&payload)]))])
+        };
+        let mut waypoints = Entities::default();
+        for x in [1, 2] {
+            assert!(!waypoints.take("LocatorBar", &mut packet("Update", x)));
+        }
+        assert_eq!(waypoints.tree(), map(&[("[waypoint Alex]", map(&[("x", Tree::leaf(2))]))]));
+        waypoints.take("LocatorBar", &mut packet("Remove", 3));
+        assert_eq!(waypoints.tree(), map(&[]));
     }
 
     #[test]

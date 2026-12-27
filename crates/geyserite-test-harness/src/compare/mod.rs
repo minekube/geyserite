@@ -4,6 +4,7 @@
 //! Every packet becomes a [`Tree`] of its fields, so all of them can be compared in the same way and
 //! the report can say which field differs.
 
+mod blocks;
 mod diff;
 mod entities;
 mod recording;

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -30,6 +31,8 @@ pub struct Stage<'a> {
     pub proxy: SocketAddr,
     /// Players who join here are players of a Java server for the proxy that is recorded
     pub elsewhere: SocketAddr,
+    /// The Java Geyser, one of the two
+    original: SocketAddr,
     /// Of all players
     version: Version,
     recording: Mutex<Recording>,
@@ -37,13 +40,18 @@ pub struct Stage<'a> {
 }
 
 impl<'a> Stage<'a> {
-    pub fn new(paper: &'a Paper, version: Version, proxy: SocketAddr, elsewhere: SocketAddr) -> Self {
-        Self { paper, proxy, elsewhere, version, recording: Mutex::default(), joined: Mutex::default() }
+    pub fn new(paper: &'a Paper, version: Version, [proxy, elsewhere]: [SocketAddr; 2], original: SocketAddr) -> Self {
+        Self { paper, proxy, elsewhere, original, version, recording: Mutex::default(), joined: Mutex::default() }
     }
 
     pub fn finish(self) -> (Recording, Vec<Watch>) {
         let joined = self.joined.into_inner().unwrap_or_else(PoisonError::into_inner);
         (self.recording.into_inner().unwrap_or_else(PoisonError::into_inner), joined)
+    }
+
+    /// Keeps all packets of these types, to print them later.
+    pub fn show(&self, packets: &[&str]) {
+        self.recording().shown = packets.iter().map(|packet| (*packet).to_owned()).collect();
     }
 
     fn recording(&self) -> MutexGuard<'_, Recording> {
@@ -55,6 +63,10 @@ impl<'a> Stage<'a> {
         let client = self.join_over(self.proxy, name).await?;
         self.joined.lock().unwrap_or_else(PoisonError::into_inner).push(client.watch());
         self.settle(&client).await?;
+        // Whoever died in a scenario that failed is still dead, and gets no chunks
+        if client.state().attributes.get("minecraft:health") == Some(&0.0) {
+            client.respawn().await?;
+        }
         self.all_chunks(&client).await;
         self.end_step(&client, "join").await?;
         Ok(client)
@@ -69,6 +81,7 @@ impl<'a> Stage<'a> {
             keeps: Keeps::Everything,
             keeps_blocks: true,
             downloads_packs: false,
+            is_original: proxy == self.original,
             answers_at_once: false,
         };
         let client = Client::join(Player::new(name), &options).await?;
@@ -86,6 +99,14 @@ impl<'a> Stage<'a> {
         self.settle(&client).await?;
         self.recording().steps.clear();
         Ok(client)
+    }
+
+    /// Lets nobody die of what happens around them.
+    pub async fn protect(&self, client: &Client) -> Result<()> {
+        for effect in ["resistance", "fire_resistance"] {
+            self.command(&format!("effect give {} minecraft:{effect} infinite 4 true", client.name())).await?;
+        }
+        Ok(())
     }
 
     /// Teleports somebody and records what they see there.
@@ -168,6 +189,23 @@ impl<'a> Stage<'a> {
                 break;
             }
             sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    /// Takes everything from all who were here. The server keeps what those have who lost the connection.
+    pub async fn reset_all(&self) -> Result<()> {
+        let names: BTreeSet<String> = {
+            let joined = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
+            joined.iter().map(|it| it.name().to_owned()).collect()
+        };
+        for name in names {
+            let is_there = self.paper.run("list").await?.contains(&name);
+            let client = if is_there { None } else { Some(self.join_over(self.proxy, &name).await?) };
+            self.reset(&name).await?;
+            if let Some(client) = client {
+                self.log_out(client).await?;
+            }
         }
         Ok(())
     }

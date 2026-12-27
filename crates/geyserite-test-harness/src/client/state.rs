@@ -14,7 +14,6 @@ use super::body::Body;
 use super::chunk::{read_nbt, Chunk, Contents, Height, Palette};
 use super::screen::Screen;
 use super::Version;
-use crate::process::is_original;
 
 /// The eyes of a player, which is the position Bedrock uses for them
 pub const EYES: f32 = 1.62;
@@ -146,6 +145,7 @@ pub struct ClientState {
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
     pub keeps: Keeps,
     keeps_blocks: bool,
+    pub(super) is_original: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
     pub ended: Option<String>,
@@ -154,8 +154,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
-        Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool, is_original: bool) -> Self {
+        Self { version, keeps, keeps_blocks, is_original, last_request: 1, ..Self::default() }
     }
 
     /// The client removes its own hook as soon as it uses the rod again.
@@ -214,7 +214,7 @@ impl ClientState {
             // Java writes metadata in another order, which means the same
             Ok(())
                 if encoded != payload
-                    && !(is_original() && encoded.len() == payload.len())
+                    && !(self.is_original && encoded.len() == payload.len())
                     && !self.is_same_event(id, packet.as_ref(), &encoded) =>
             {
                 let at = encoded.iter().zip(&payload).take_while(|(ours, theirs)| ours == theirs).count();

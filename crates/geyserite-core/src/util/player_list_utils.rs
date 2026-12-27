@@ -330,7 +330,7 @@ mod tests {
                 received.extend(packets);
             }
             assert!(received == expected, "viewer {viewer} got something else");
-            let before: usize = expected.iter().map(|packet| codec.encode_batch(&[packet.clone()]).unwrap().len()).sum();
+            let before: usize = expected.iter().map(|packet| codec.encode_batch(std::slice::from_ref(packet)).unwrap().len()).sum();
             sizes.push((size, before));
         }
         // The geometry is in each skin again, where the compression found it in the entry before

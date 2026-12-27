@@ -96,6 +96,8 @@ pub struct Options {
     pub keeps_blocks: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
+    /// Whether the server is the original Geyser. It reads the item somebody holds as before 26.40.
+    pub is_original: bool,
     /// Whether the client answers the proxy in the same moment. Only to measure how long the proxy takes, no real
     /// client does that.
     pub answers_at_once: bool,
@@ -115,6 +117,8 @@ impl Moment {
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
+/// What goes into every input
+type KeptChange = Box<dyn Fn(&mut PlayerAuthInputPacket) + Send>;
 
 struct Shared {
     connection: Connection,
@@ -123,6 +127,7 @@ struct Shared {
     changes: watch::Sender<u64>,
     /// What goes into the next inputs, one after the other
     inputs: Mutex<VecDeque<Change>>,
+    kept_input: Mutex<Option<KeptChange>>,
     destination: Mutex<Option<(f32, f32)>>,
     /// Answers to the proxy, and since when they are ready
     answers: Mutex<VecDeque<(Instant, NetworkStackLatencyPacket)>>,
@@ -163,7 +168,8 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps, options.keeps_blocks);
+        let mut state =
+            ClientState::new(options.version, options.keeps, options.keeps_blocks, options.is_original);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {
@@ -181,6 +187,7 @@ impl Client {
             state: Mutex::new(state),
             changes: watch::Sender::new(0),
             inputs: Mutex::default(),
+            kept_input: Mutex::default(),
             destination: Mutex::default(),
             answers: Mutex::default(),
             holds_answers_back: AtomicBool::new(false),
@@ -272,6 +279,15 @@ impl Client {
     /// Changes the input of the next tick. Several changes go into one tick each.
     pub fn input(&self, change: impl FnOnce(&mut PlayerAuthInputPacket) + Send + 'static) {
         self.shared.inputs.lock().push_back(Box::new(change));
+    }
+
+    /// Changes the input of every tick until something else does, but before those of [`Self::input`].
+    pub fn keep_input(&self, change: impl Fn(&mut PlayerAuthInputPacket) + Send + 'static) {
+        *self.shared.kept_input.lock() = Some(Box::new(change));
+    }
+
+    pub fn stop_input(&self) {
+        *self.shared.kept_input.lock() = None;
     }
 
     /// Lets the player walk straight ahead and returns when they are there.
@@ -564,6 +580,9 @@ impl Shared {
         let pitch = state.body.as_ref().map_or(0.0, |body| body.pitch);
         input.rotation = (pitch, state.yaw, state.yaw);
         input.interact_rotation = (pitch, state.yaw);
+        if let Some(change) = &*self.kept_input.lock() {
+            change(&mut input);
+        }
         let change = self.inputs.lock().pop_front();
         if let Some(change) = change {
             change(&mut input);

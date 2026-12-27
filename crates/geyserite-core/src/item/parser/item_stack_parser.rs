@@ -146,8 +146,9 @@ pub fn parse_resolvable_profile(profile: &Compound) -> ResolvableProfile {
             signature: property.string_or_none("signature").map(str::to_string),
         })
         .collect();
-    // Only if all fields are present, then the profile is a static one
-    let dynamic = uuid.is_none() || name.is_none() || !profile.contains_key("properties");
+    // Nobody asks Mojang for the skin of a profile with a name and an id. The Java Geyser also wants to do so if
+    // there are no properties, but its profiles never tell that these are missing.
+    let dynamic = uuid.is_none() || name.as_deref().is_none_or(str::is_empty);
     ResolvableProfile { name, uuid, properties, dynamic, ..Default::default() }
 }
 
@@ -250,6 +251,17 @@ mod tests {
 
     fn compound(entries: &[(&str, Value)]) -> Compound {
         entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect()
+    }
+
+    #[test]
+    fn a_profile_with_a_name_and_an_id_is_complete() {
+        let (name, id) = (("name", text("Notch")), ("id", Value::IntArray(vec![1, 2, 3, 4])));
+        let is_dynamic = |entries: &[(&str, Value)]| parse_resolvable_profile(&compound(entries)).dynamic;
+        // Paper leaves an empty list of properties out
+        assert!(!is_dynamic(&[name.clone(), id.clone()]));
+        assert!(is_dynamic(&[name]));
+        assert!(is_dynamic(&[("name", text("")), id.clone()]));
+        assert!(is_dynamic(&[id]));
     }
 
     #[tokio::test]

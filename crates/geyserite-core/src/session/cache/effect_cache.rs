@@ -9,7 +9,7 @@
 //! - Track mining speed modifiers (haste, mining fatigue, conduit power)
 //! - Track jump boost for jump velocity calculations
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use geyserite_protocol_java::data::Effect;
 
@@ -20,8 +20,8 @@ use geyserite_protocol_java::data::Effect;
 /// 2. Track specific effect amplifiers that affect game mechanics
 #[derive(Debug, Default)]
 pub struct EntityEffectCache {
-    /// Set of all active effects - used to determine ADD vs MODIFY
-    entity_effects: HashSet<Effect>,
+    /// Set of all active effects - used to determine ADD vs MODIFY. Java also keeps them in the order of the enum.
+    entity_effects: BTreeSet<Effect>,
 
     /// Mining speed modifiers (amplifier + 1, so 0 means no effect)
     conduit_power: i32,
@@ -44,7 +44,7 @@ impl EntityEffectCache {
     }
 
     /// Get all active effects
-    pub fn entity_effects(&self) -> &HashSet<Effect> {
+    pub fn entity_effects(&self) -> &BTreeSet<Effect> {
         &self.entity_effects
     }
 
@@ -135,6 +135,14 @@ mod tests {
         cache.remove_effect(Effect::Haste);
         assert!(!cache.has_effect(Effect::Haste));
         assert_eq!(cache.haste(), 0);
+    }
+
+    #[test]
+    fn effects_are_in_the_order_of_java() {
+        let mut cache = EntityEffectCache::new();
+        let effects = [Effect::Speed, Effect::Haste, Effect::JumpBoost, Effect::NightVision, Effect::Luck, Effect::Freezing];
+        effects.iter().rev().for_each(|&effect| cache.set_effect(effect, 0));
+        assert_eq!(cache.entity_effects().iter().copied().collect::<Vec<_>>(), effects);
     }
 
     #[test]

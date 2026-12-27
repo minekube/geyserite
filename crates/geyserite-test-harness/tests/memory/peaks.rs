@@ -173,6 +173,7 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
         keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
+        is_original: is_original(),
         answers_at_once: false,
     };
     let count = *settings.players.last().context("--players is empty")?;

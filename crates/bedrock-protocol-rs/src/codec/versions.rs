@@ -18,7 +18,9 @@ use std::sync::OnceLock;
 
 use super::BedrockCodec;
 
-/// From the oldest version to the newest. A codec is only made once somebody asks for it.
+/// From the oldest version to the newest. A codec is only made once somebody asks for it. The proxy
+/// accepts 2168 and later, the older ones stay because Cloudburst has them too and every packet knows
+/// its history.
 static CODECS: [(i32, &str, OnceLock<BedrockCodec>); 9] = [
     (924, "1.26.0", OnceLock::new()),
     (944, "1.26.10", OnceLock::new()),

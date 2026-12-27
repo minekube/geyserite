@@ -6,6 +6,7 @@ use bedrock_protocol_rs::packet::{ContainerType, MovePlayerPacket};
 use geyserite_test_harness::client::{
     own, Client, ClientState, Keeps, LostClient, Options, Player, Transport, Watch, INVENTORY, NEWEST, PATIENCE,
 };
+use geyserite_test_harness::process::is_original;
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -83,6 +84,7 @@ impl Live {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            is_original: is_original(),
             answers_at_once: false,
         }
     }

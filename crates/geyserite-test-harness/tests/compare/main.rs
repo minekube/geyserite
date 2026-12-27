@@ -5,13 +5,17 @@
 
 #![expect(clippy::large_futures, clippy::print_stdout, reason = "it is a test")]
 
+mod blocks;
 mod changes;
 mod effects;
 mod entities;
 mod items;
 mod known;
 mod people;
+mod screens;
 mod stage;
+mod travel;
+mod vehicles;
 mod world;
 
 use std::collections::BTreeMap;
@@ -83,6 +87,30 @@ async fn main() -> Result<ExitCode> {
         people::screens,
         people::conditions,
         people::others,
+        blocks::lids,
+        blocks::by_redstone,
+        blocks::music,
+        blocks::bells,
+        blocks::beacon,
+        blocks::signs,
+        blocks::beds,
+        blocks::fills,
+        blocks::brewing,
+        blocks::touched,
+        screens::dialogs,
+        screens::menus,
+        screens::on_top,
+        screens::sky,
+        vehicles::every_vehicle,
+        vehicles::changes,
+        vehicles::driving,
+        vehicles::passengers,
+        vehicles::striders,
+        travel::portals after build_portals,
+        travel::teleports after build_portals,
+        travel::riders after build_portals,
+        travel::together after build_portals,
+        travel::joins_elsewhere after build_portals,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     let is_option = |it: &String| matches!(&**it, "--list" | "--all") || it.starts_with("--show=") || it.starts_with("--bedrock=");
@@ -108,27 +136,36 @@ async fn main() -> Result<ExitCode> {
     let binary = proxy_binary()?;
     let keeps_servers = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let result = async {
+        for proxy in ["java-geyser", "proxy"] {
+            std::fs::create_dir_all(directory.join(proxy))?;
+            // Only operators may see the game rules, and nobody is one without a plugin
+            let permissions = "default-permissions:\n  - geyser.command.gamerules\n";
+            std::fs::write(directory.join(proxy).join("permissions.yml"), permissions)?;
+        }
         let paper = Paper::start(PaperServer::COMPARE, keeps_servers).await?;
         let java = JavaGeyser::start(&directory.join("java-geyser"), paper.port).await?;
         let rust = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
-        for command in [
-            "gamerule minecraft:spawn_mobs false",
-            "gamerule minecraft:advance_time false",
-            "gamerule minecraft:advance_weather false",
-            "gamerule minecraft:random_tick_speed 0",
-            "gamerule minecraft:natural_health_regeneration false",
-            "gamerule minecraft:mob_drops false",
-            "gamerule minecraft:respawn_radius 0",
-            "time set midnight",
-            "weather clear",
-        ] {
-            let answer = paper.run(command).await?;
-            ensure!(!answer.contains("<--[HERE]"), "{command}: {answer}");
+        // Paper has game rules, a time and a weather for each world
+        for dimension in ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "compare:blocks"] {
+            for command in [
+                "gamerule minecraft:spawn_mobs false",
+                "gamerule minecraft:advance_time false",
+                "gamerule minecraft:advance_weather false",
+                "gamerule minecraft:random_tick_speed 0",
+                "gamerule minecraft:natural_health_regeneration false",
+                "gamerule minecraft:mob_drops false",
+                "gamerule minecraft:respawn_radius 0",
+                "time set midnight",
+                "weather clear",
+            ] {
+                let answer = paper.run(&format!("execute in {dimension} run {command}")).await?;
+                ensure!(!answer.contains("<--[HERE]"), "{command} in {dimension}: {answer}");
+            }
         }
         // The Java Geyser sends other things to the first player: the ids of its recipes start at one, and it
         // tells that it loads the language. And everybody has died before, so all players know where.
         for proxy in [java.address, rust.address] {
-            let stage = Stage::new(&paper, version, proxy, proxy);
+            let stage = Stage::new(&paper, version, [proxy, proxy], java.address);
             let steve = stage.join_over(proxy, "Steve").await?;
             stage.command(&format!("execute in minecraft:overworld run tp Steve 0.5 {GROUND} 0.5 0 0")).await?;
             // A run before this one may have left another
@@ -144,11 +181,11 @@ async fn main() -> Result<ExitCode> {
             // Some scenarios stop the time, so that both proxies see the same
             paper.run("tick unfreeze").await?;
             if let Some(set) = scenario.set {
-                set(&Stage::new(&paper, version, rust.address, java.address)).await.with_context(|| scenario.name)?;
+                set(&Stage::new(&paper, version, [rust.address, java.address], java.address)).await.with_context(|| scenario.name)?;
             }
-            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, java.address, rust.address)).await;
+            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address), &shown).await;
             let log_start = rust.log_length();
-            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, rust.address, java.address)).await;
+            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address), &shown).await;
             let log = rust.log_since(log_start);
             // What our codec makes of a packet is no difference if both proxies send the packet
             let of_both: Vec<_> = java_problems.iter().filter(|it| rust_problems.contains(it)).cloned().collect();
@@ -162,9 +199,9 @@ async fn main() -> Result<ExitCode> {
             let ignored = paper.ignored_data(begun.elapsed().as_secs() + 1).await?;
             problems.extend(ignored.into_iter().map(|problem| format!("Paper: {problem}")));
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));
-            for packet in &shown {
-                for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
-                    for (step, tree) in recording.packets_of(packet) {
+            for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
+                for step in &recording.steps {
+                    for (_, tree) in &step.shown {
                         println!("{proxy} {}, {}: {tree}", step.player, step.name);
                     }
                 }
@@ -202,7 +239,8 @@ fn newest_version() -> Result<Version> {
 }
 
 /// Lets the players do everything through one of the proxies. What they got until a mistake is compared as well.
-async fn play(scenario: &Scenario, stage: Stage<'_>) -> (Recording, Vec<String>) {
+async fn play(scenario: &Scenario, stage: Stage<'_>, shown: &[&str]) -> (Recording, Vec<String>) {
+    stage.show(shown);
     let mut problems = Vec::new();
     match tokio::time::timeout(LONGEST, (scenario.play)(&stage)).await {
         Ok(Ok(())) => {}
@@ -210,8 +248,7 @@ async fn play(scenario: &Scenario, stage: Stage<'_>) -> (Recording, Vec<String>)
         Err(_) => problems.push(format!("{FAILED}: not done after {LONGEST:?}")),
     }
     if !problems.is_empty() {
-        // Whoever is still there keeps nothing for the next scenario. Nobody has to be there.
-        if let Err(error) = stage.reset("@a").await {
+        if let Err(error) = stage.reset_all().await {
             problems.push(format!("{FAILED}: the players keep what they have: {error:#}"));
         }
     }

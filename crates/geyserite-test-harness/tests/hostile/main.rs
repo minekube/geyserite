@@ -61,6 +61,7 @@ impl Hostile {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            is_original: false,
             answers_at_once: false,
         }
     }

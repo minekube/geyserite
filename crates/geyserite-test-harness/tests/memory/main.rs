@@ -84,6 +84,7 @@ use geyserite_protocol_java::packets::serverbound::{
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Skin, Transport, NEWEST};
+use geyserite_test_harness::process::is_original;
 use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
@@ -300,6 +301,7 @@ async fn measure(
         keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
+        is_original: is_original(),
         answers_at_once: settings.answers_at_once,
     };
     let mut clients = Vec::new();

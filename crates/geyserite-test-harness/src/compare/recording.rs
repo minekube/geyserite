@@ -4,6 +4,7 @@ use std::sync::{Arc, LazyLock};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
 
+use super::blocks::Blocks;
 use super::entities::{rounded, Entities};
 use super::{diff, Difference, Tree};
 use crate::client::{Client, ClientState, Palette};
@@ -15,6 +16,8 @@ pub struct Step {
     pub player: String,
     pub name: String,
     packets: Vec<(&'static str, Tree)>,
+    /// All packets of the types in [`Recording::shown`]
+    pub shown: Vec<(&'static str, Tree)>,
     /// What is known about all entities at the end
     entities: Tree,
     chunks: BTreeMap<(i32, i32), Vec<Chunk>>,
@@ -36,6 +39,8 @@ struct Chunk {
 #[derive(Default)]
 pub struct Recording {
     pub steps: Vec<Step>,
+    /// The types of packets that somebody wants to read, also if only their result is compared
+    pub shown: Vec<String>,
     answers: Vec<(String, String)>,
     players: HashMap<String, Player>,
     /// Most sections are the same, and all of them together are too much
@@ -49,6 +54,7 @@ struct Player {
     /// The names of entities by their ids
     entities: HashMap<String, String>,
     states: Entities,
+    changes: Blocks,
     blocks: Option<Arc<Palette>>,
     items: HashMap<String, String>,
     /// The scores and objectives in the order in which they came, by their fields and ids
@@ -72,6 +78,7 @@ impl Recording {
             player: client.name().to_owned(),
             name: name.to_owned(),
             packets: Vec::new(),
+            shown: Vec::new(),
             entities: Tree::default(),
             chunks: BTreeMap::new(),
             answers: Tree::List(self.answers.drain(..).map(|(command, answer)| Tree::Map(command, vec![("answer".to_owned(), Tree::leaf(answer))])).collect()),
@@ -88,12 +95,17 @@ impl Recording {
             let mut tree = Tree::of(packet);
             player.count(&mut tree);
             player.name_things(&mut tree, "");
+            if self.shown.iter().any(|shown| shown == name) {
+                step.shown.push((*name, tree.clone()));
+            }
             if player.states.take(name, &mut tree) {
                 tidy(name, &mut tree);
                 step.packets.push((*name, tree));
             }
         }
         keep_last_weather(&mut step.packets);
+        keep_first_cooldown(&mut step.packets);
+        player.changes.fold(&mut step.packets);
         step.entities = player.states.tree();
         player.until = state.history.len();
         self.steps.push(step);
@@ -107,13 +119,6 @@ impl Recording {
     /// Forgets a player who leaves.
     pub fn forget(&mut self, player: &str) {
         self.players.remove(player);
-    }
-
-    /// All packets of a type, with the step they belong to
-    pub fn packets_of<'a>(&'a self, packet: &'a str) -> impl Iterator<Item = (&'a Step, &'a Tree)> {
-        self.steps.iter().flat_map(move |step| {
-            step.packets.iter().filter(move |(name, _)| *name == packet).map(move |(_, tree)| (step, tree))
-        })
     }
 }
 
@@ -163,6 +168,19 @@ fn keep_last_weather(packets: &mut Vec<(&'static str, Tree)>) {
     *packets = kept;
 }
 
+/// The bar that shows how long an attack has to wait is a text for each tick.
+fn keep_first_cooldown(packets: &mut Vec<(&'static str, Tree)>) {
+    const COOLDOWN: &str = "\"geyseropt:cooldown:";
+    let mut is_first = true;
+    packets.retain_mut(|(name, tree)| match tree.get_mut("message") {
+        Some(Tree::Leaf(text)) if *name == "Text" && text.starts_with(COOLDOWN) => {
+            *text = COOLDOWN.to_owned();
+            std::mem::take(&mut is_first)
+        }
+        _ => true,
+    });
+}
+
 impl Player {
     /// Takes note of the things a packet introduces.
     fn meet(&mut self, packet: &dyn BedrockPacket, state: &ClientState) {
@@ -182,8 +200,10 @@ impl Player {
         } else if let Some(packet) = any.downcast_ref::<AddPlayerPacket>() {
             entity(packet.abilities.unique_entity_id, packet.runtime_entity_id, packet.username.clone());
         } else if let Some(packet) = any.downcast_ref::<AddItemEntityPacket>() {
-            let name = state.item_name(&packet.item_in_hand).to_owned();
-            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple(packet.position)));
+            // The server throws them to a random place in the block
+            let name = format!("item {}", state.item_name(&packet.item_in_hand));
+            let (x, y, z) = packet.position;
+            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple((x.floor(), y.floor(), z.floor()))));
         } else if let Some(packet) = any.downcast_ref::<AddPaintingPacket>() {
             entity(packet.unique_entity_id, packet.runtime_entity_id, at("painting", packet.position));
         } else if let Some(packet) = any.downcast_ref::<ItemComponentPacket>() {
@@ -219,10 +239,12 @@ impl Player {
                 let name = if is_entity {
                     let known = |id: &str| self.entities.get(id).cloned();
                     known(value).or_else(|| (!matches!(&**value, "0" | "-1")).then(|| "<unknown>".to_owned()))
-                } else if field.ends_with("block_runtime_id") || field == "definition_runtime_id" {
+                } else if field.ends_with("block_runtime_id") || matches!(field, "definition_runtime_id" | "changed_block") {
                     value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
                 } else {
-                    None
+                    // Those who can open a vault
+                    let long = (field == "connected_players").then(|| value.strip_suffix(" long")).flatten();
+                    long.and_then(|id| self.entities.get(id).cloned())
                 };
                 if let Some(name) = name {
                     *value = name;
@@ -231,6 +253,12 @@ impl Player {
             Tree::List(values) => values.iter_mut().for_each(|value| self.name_things(value, field)),
             Tree::Map(name, fields) => {
                 match &**name {
+                    "SubChunkBlockChangeEntry" => {
+                        for (_, block) in fields.iter_mut().filter(|(field, _)| field == "runtime_id") {
+                            self.name_things(block, "changed_block");
+                        }
+                        return;
+                    }
                     "ItemData" => {
                         for (_, id) in fields.iter_mut().filter(|(field, _)| field == "runtime_id") {
                             if let Some(item) = id.as_leaf().and_then(|id| self.items.get(id)) {
@@ -308,12 +336,14 @@ fn tidy(packet: &str, tree: &mut Tree) {
             ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
         }
         "ModalFormRequest" => {
-            // The order of the fields in a JSON object does not count
-            if let Some(Tree::Leaf(json)) = tree.get_mut("form_data") {
-                let form = serde_json::from_str::<String>(json).and_then(|form| serde_json::from_str::<serde_json::Value>(&form));
-                if let Ok(form) = form {
-                    *json = form.to_string();
-                }
+            let Some(data) = tree.get_mut("form_data") else { return };
+            let json = data.as_leaf().and_then(|json| serde_json::from_str::<String>(json).ok());
+            let Some(form) = json.and_then(|json| serde_json::from_str(&json).ok()) else { return };
+            *data = Tree::json(&form);
+            // What a player did so far is more for the second proxy
+            let is_statistics = data.to_string().contains("textures/gui/newgui/undo");
+            if let (true, Some(Tree::Leaf(content))) = (is_statistics, data.get_mut("content")) {
+                content.retain(|character| !character.is_ascii_digit());
             }
             return;
         }
@@ -327,11 +357,20 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "DebugDrawer" => {
             let mut shapes = list(tree, "shapes");
             for shape in &mut shapes {
-                if let Some(rotation) = shape.get_mut("rotation") {
-                    *rotation = rounded(rotation);
+                for field in ["rotation", "scale"] {
+                    if let Some(value) = shape.get_mut(field) {
+                        *value = rounded(value);
+                    }
                 }
             }
             ("shapes", shapes)
+        }
+        "AddItemEntity" => {
+            // Both are random, and the name says in which block it is
+            for field in ["position", "motion"] {
+                tree.get_mut(field).map(std::mem::take);
+            }
+            return;
         }
         "SetHud" => ("elements", sorted_by_name(list(tree, "elements"))),
         "SetTime" => {
@@ -439,8 +478,9 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
     let mut findings = Vec::new();
     // An entity that differs still does so in the next step
     let mut differed: HashMap<&str, HashSet<Difference>> = HashMap::new();
-    for (java, rust) in java.steps.iter().zip(&rust.steps) {
-        debug_assert_eq!((&java.player, &java.name), (&rust.player, &rust.name));
+    // Whoever fails before the first step may have others
+    let is_same = |(java, rust): &(&Step, &Step)| (&java.player, &java.name) == (&rust.player, &rust.name);
+    for (java, rust) in java.steps.iter().zip(&rust.steps).take_while(is_same) {
         let mut add = |packet: &'static str, differences: Vec<Difference>| {
             findings.extend(differences.into_iter().map(|difference| Finding {
                 player: java.player.clone(),

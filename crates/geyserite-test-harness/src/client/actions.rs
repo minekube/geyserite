@@ -7,7 +7,6 @@ use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{Vector3f, Vector3i};
 
 use super::{Client, INVENTORY};
-use crate::process::is_original;
 
 pub const TOP: i32 = 1;
 /// Nobody clicks faster. Geyser ignores a second click on the same block within 110 ms, because some
@@ -22,7 +21,7 @@ impl Client {
             state.hotbar_slot = slot;
             let mut item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
             // Its CodecProcessor still reads the format from before 26.40 and kicks us for most ids
-            item.using_net_id &= !is_original();
+            item.using_net_id &= !state.is_original;
             MobEquipmentPacket::new(state.runtime_id, item).with_inventory_slot(slot).with_hotbar_slot(slot)
         };
         self.send(&packet).await
