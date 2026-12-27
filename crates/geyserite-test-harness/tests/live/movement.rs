@@ -7,7 +7,7 @@ use bedrock_protocol_rs::packet::{
     SetEntityMotionPacket, TextPacket, TextType,
 };
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
-use geyserite_test_harness::client::{Client, Keys, Moment, Shape};
+use geyserite_test_harness::client::{Client, ClientState, Keys, Moment, Shape};
 
 use crate::live::{Live, GROUND};
 
@@ -197,6 +197,8 @@ pub async fn along_blocks(live: &Live) -> Result<()> {
         steve.state().body.as_mut().context("no body")?.shapes.insert((x, GROUND, 4), vec![shape]);
         // Against each side of it, and then on along it
         for (from, yaw) in [((0, 2), 0.0), ((0, 6), 180.0), ((-2, 4), -90.0), ((2, 4), 90.0)] {
+            // They step onto a turtle egg, which breaks once in a hundred times (`TurtleEggBlock.stepOn`)
+            live.command(&format!("setblock {x} {GROUND} 4 {block}")).await?;
             live.teleport(&steve, x + from.0, GROUND, from.1).await?;
             steve.until("they see the block", |state| state.block(x, GROUND, 4) != Some("minecraft:air")).await?;
             let since = steve.now();
@@ -269,7 +271,11 @@ pub async fn special_blocks(live: &Live) -> Result<()> {
     ] {
         let x = X + 12 * i;
         live.command(&format!("fill {} {} -3 {} {} 9 {block}", x - 3, GROUND - 1, x + 3, GROUND - 1)).await?;
-        live.teleport(&steve, x, GROUND, 0).await?;
+        // They sink into soul sand and honey, which are lower than a block
+        live.teleport_in(&steve, (x as f32 + 0.5, FLOOR, 0.5)).await?;
+        // Bedrock calls a slime block only slime
+        let below = |state: &ClientState| state.block(x, GROUND - 1, 0).is_some_and(|it| block.starts_with(it));
+        steve.until(&format!("they see the {block} below them"), below).await?;
         heal(live, &steve).await?;
         // From somewhere that moves with them, so the fall starts at 0
         live.command(&format!("tp Steve {x}.5 {} 0.5", GROUND + HIGH)).await?;
