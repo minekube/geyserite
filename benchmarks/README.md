@@ -22,7 +22,7 @@ missing. A file takes no runs with another machine, limit, image, command or har
 
 **What it measures by default**, the most important first: the smallest memory limit for 100 and for 20 players (3 times), memory and processor
 time with 20 and 100 players (3 times), how fast they start (3 times), all in the ordinary scene, and the heavy scene once with 100 players,
-without `java`. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
+without `java` to save time. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
 transports or minutes are options. The first search for the limits takes one to two hours alone, as each of them is tried with many sizes of
 the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it:
 
@@ -134,7 +134,7 @@ later. `run.ts` and `show.ts` list what is missing.
 | `smallest_limit` | "All players stay, and the round trip is at most twice as long." The heap that was best. Never `java` without `java-tuned` |
 | `memory_*` | "With 2048 MB available. A JVM uses the heap that it may have." Never `java` alone, as most of it is its `-Xms1024M` |
 | `cpu_per_player_second` | For how long it had run. |
-| `round_trip_*` | "Twice through the proxy, without a network, with `forward-player-ping`, which is off by default" |
+| `round_trip_*` | "Twice through the proxy, without a network, with `forward-player-ping`, which is off by default". Those of `java` as well if they are better than those of `java-tuned`: its collector is another one |
 | `join_median` | With 100 players: "the proxy had run for more than 5 minutes". Never next to the one of 20 |
 | `ready`, `first_player` | Empty folder or restart, and whether with an AOT cache |
 | `program` | "Without the JRE" |

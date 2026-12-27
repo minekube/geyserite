@@ -534,12 +534,15 @@ fn world(player: usize, players: usize, worlds: usize) -> i32 {
 }
 
 /// As many chunks in each tick as a vanilla server, and as many batches without an answer: one until the client
-/// has answered, then ten (`PlayerChunkSender`)
+/// has answered, then ten (`PlayerChunkSender`). The first one comes a tick after what was before it, as a real server
+/// sends chunks at the end of a tick. In the same moment, the original Geyser may still be on its way from the configuration
+/// to the game and forgets its answer (`GeyserSession.sendDownstreamPacket`), so nobody would send anything anymore.
 async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place) -> Result<()> {
     let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
     let answer = game.get_serverbound_id::<ServerboundChunkBatchReceivedPacket>().context("a packet of the game")?;
     let world = traffic.join(place, &mut player.codec)?;
     let mut ticks = interval(TICK);
+    ticks.tick().await;
     let (mut unanswered, mut most) = (0, 1);
     for part in world.iter() {
         ticks.tick().await;

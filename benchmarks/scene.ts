@@ -45,7 +45,7 @@ const STILL_CACHED = 2
 
 const forget = Effect.fn("forget")(function*({ variant, volume }: Play) {
   const cold = yield* container("cold", [
-    "--network", "none", "--mount", `type=image,source=${variant.image},target=/image`, "-v", `${volume}:/folder:ro,volume-nocopy`,
+    "--network", "none", "--mount", `type=image,source=${variant.image},target=/image`, "-v", `${volume}:/folder:ro,nocopy`,
     "-v", `${images}cold.sh:/cold.sh:ro`, "--entrypoint", "bash"
   ], "geybench-harness", ["/cold.sh"])
   const said = yield* docker("start", "--attach", cold)
@@ -121,7 +121,7 @@ const play = (options: Play) =>
         : why === "thrashes" ? "It reads its files again and again, as the memory is too small"
         : why === "late" ? "It took too long"
         : said ?? "unknown",
-      proxyLog: survived ? "" : (yield* docker("logs", "--tail", "30", proxy))
+      proxyLog: survived ? "" : `The players:\n${log.trim().split("\n").slice(-6).join("\n")}\nThe proxy:\n${yield* docker("logs", "--tail", "30", proxy)}`
     }
   }))
 

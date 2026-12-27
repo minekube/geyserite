@@ -77,7 +77,7 @@ const variants = (options.systems === "tries" ? TRIES : options.systems?.split("
   return variant
 })
 
-/** The documented command is slower than the tuned one, and the heavy scene is only an extra */
+/** The heavy scene is only an extra, so it is without the documented command to save time */
 const variantsOf = (name: Scene["name"]) => variants.filter(({ id }) => options.systems || name !== "heavy" || id !== "java")
 
 /** In MB. Finer steps would be within what differs from run to run. */
