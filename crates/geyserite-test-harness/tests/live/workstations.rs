@@ -558,7 +558,7 @@ pub async fn trade(live: &Live) -> Result<()> {
     const FIRST: Slot = (Type::Trade2Ingredient1, 4);
     let villager = "minecraft:villager_v2";
     let steve = live.join_at("Steve", X, 0).await?;
-    live.paper.run("kill @e[tag=live]").await?;
+    live.kill_leftovers().await?;
     live.give(&steve, 0, "minecraft:wheat 64").await?;
     live.command(&format!(
         "summon minecraft:villager {X}.5 {GROUND} 2.5 {{Tags:[\"live\"],NoAI:1b,\
@@ -587,17 +587,11 @@ pub async fn trade(live: &Live) -> Result<()> {
     steve.order(|it| it.move_items(2, CURSOR, own(20))).await?;
     live.has(&steve, 20, "id:\"minecraft:emerald\",count:2").await?;
     live.has_data("entity @e[type=villager,tag=live,limit=1] Offers.Recipes[{uses:1}]").await?;
-    steve
-        .until("the wheat is used up", |state| {
-            state.has(FIRST).1 + state.has(own(0)).1 == 54
-        })
-        .await?;
+    // The server puts all the wheat they have into the slot, when they choose the trade
+    let rest = |state: &ClientState| state.has(FIRST) == ("minecraft:wheat", 54) && state.has(own(0)).1 == 0;
+    steve.until("the rest of the wheat is with the villager", rest).await?;
 
     // Into the inventory at once
-    let missing = 10 - u8::try_from(steve.state().has(FIRST).1.min(10))?;
-    if missing > 0 {
-        steve.move_some(missing, own(0), FIRST).await?;
-    }
     steve
         .order(|it| {
             it.craft(trade(1), result("minecraft:emerald", 2), 1, &[(FIRST, 10)]);

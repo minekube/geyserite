@@ -187,6 +187,16 @@ impl Live {
         self.explain(held, data).await
     }
 
+    /// Kills what an earlier run left behind. Whoever joins still sees it for a second, while it dies.
+    pub async fn kill_leftovers(&self) -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !self.paper.run("kill @e[tag=live]").await?.contains("No entity was found") {
+            ensure!(Instant::now() < deadline, "the entities of an earlier run do not die");
+            sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
     /// Adds what the server has instead to an error.
     async fn explain(&self, result: Result<()>, data: &str) -> Result<()> {
         let Err(error) = result else { return Ok(()) };

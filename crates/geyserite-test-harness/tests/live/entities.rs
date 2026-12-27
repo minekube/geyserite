@@ -187,7 +187,7 @@ pub async fn villager(live: &Live) -> Result<()> {
 /// Steve at a place without entities of an earlier run
 async fn arrive(live: &Live, x: i32) -> Result<Client> {
     let steve = live.join_at("Steve", x, 0).await?;
-    live.paper.run("kill @e[tag=live]").await?;
+    live.kill_leftovers().await?;
     Ok(steve)
 }
 
