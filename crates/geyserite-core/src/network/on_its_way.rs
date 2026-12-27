@@ -87,6 +87,12 @@ impl Pool {
         Self { limit, bytes: AtomicUsize::new(0), clients: Mutex::default() }
     }
 
+    /// What all clients have
+    #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        self.bytes.load(Ordering::Relaxed)
+    }
+
     fn is_full(&self) -> bool {
         self.limit.is_some_and(|limit| self.bytes.load(Ordering::Relaxed) > limit)
     }
@@ -168,15 +174,17 @@ impl OnItsWay {
         self.client.needs.store((in_a_second as f64 * time.as_secs_f64()) as usize, Ordering::Relaxed);
     }
 
-    /// How much the transport may have for this client, `usually` as long as there is room for everybody
+    /// How much the transport may have for this client, `usually` as long as there is room for everybody. Before all of
+    /// the room is used, whoever needs little only gets what is left of it: if everybody is late at once, all of them
+    /// would take as much as usual in the same moment.
     pub fn may_have(&self, usually: usize) -> usize {
-        match self.pool.limit {
-            Some(limit) if self.pool.is_full() => {
-                let (level, least) = self.pool.level(limit, Instant::now());
-                usually.min(self.client.needs.load(Ordering::Relaxed).min(level).max(least))
-            }
-            _ => usually,
+        let Some(limit) = self.pool.limit else { return usually };
+        let left = limit.saturating_sub(self.pool.bytes.load(Ordering::Relaxed));
+        if left >= usually {
+            return usually;
         }
+        let (level, least) = self.pool.level(limit, Instant::now());
+        usually.min(self.client.needs.load(Ordering::Relaxed).min(level).max(left).max(least))
     }
 }
 
@@ -221,6 +229,18 @@ mod tests {
             clients.iter().for_each(|client| client.count(USUALLY, USUALLY as u64, Duration::ZERO));
             assert!(clients.iter().all(|client| client.may_have(USUALLY) == USUALLY));
         }
+    }
+
+    #[test]
+    fn nobody_gets_more_than_what_is_left() {
+        let pool = pool(Some(60 << 20));
+        let limit = pool.limit.unwrap();
+        let (first, second) = (OnItsWay::of(pool), OnItsWay::of(pool));
+        first.count(limit - 100 * KIB, 0, Duration::ZERO);
+        assert_eq!(second.may_have(USUALLY), 100 * KIB);
+        first.count(limit - KIB, 0, Duration::ZERO);
+        assert_eq!(second.may_have(USUALLY), LEAST_WITH_FEW);
+        assert!(!pool.is_full());
     }
 
     #[test]

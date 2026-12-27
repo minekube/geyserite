@@ -58,10 +58,16 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
 
 /// Tells the limit for all clients what the transport has for this one, and returns it
 fn count_on_its_way(outbox: &Outbox, connection: &Connection) -> usize {
+    if connection.is_closed() || connection.disconnect_reason().is_some() {
+        // Nobody confirms the rest anymore, and it is gone with the connection
+        outbox.on_its_way().count(0, 0, Duration::ZERO);
+        return 0;
+    }
     // Before the others, or something that was sent meanwhile would seem to be confirmed
     let handed_over = connection.handed_over_bytes();
     let bytes = connection.unsent_bytes() + connection.unacknowledged_bytes();
-    outbox.on_its_way().count(bytes, handed_over, outbox.round_trip(connection.ping()));
+    // Not the lowest ping: as long as the way takes longer, as much more is on its way at the same speed
+    outbox.on_its_way().count(bytes, handed_over, connection.ping());
     bytes
 }
 
@@ -151,6 +157,7 @@ async fn send_packets(
     let leaves_at = leaves_at.unwrap_or_else(|| Instant::now() + LEAVE_TIMEOUT);
     let _ = tokio::time::timeout_at(leaves_at, left).await;
     connection.close().await;
+    count_on_its_way(&outbox, &connection);
 }
 
 pub struct UpstreamSession {
@@ -664,7 +671,17 @@ mod tests {
         }
         // It confirmed everything, and it isn't slower afterwards
         assert!(connection.handed_over_bytes() > 50 * PACKET as u64);
-        drop(upstream);
+
+        // What it doesn't confirm counts, but only as long as it is there
+        let of_others = 99 * 100_000;
+        is_lost.store(true, Ordering::Relaxed);
+        assert!(upstream.send(noise_of(1, PACKET)));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        upstream.count_on_its_way();
+        assert!(pool.bytes() >= of_others + PACKET);
+        connection.close().await;
+        upstream.count_on_its_way();
+        assert_eq!(pool.bytes(), of_others);
     }
 
     /// Too much waits for others, so this client only ever has little on its way to it
