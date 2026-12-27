@@ -4320,7 +4320,6 @@
   "convertToPlainTextLenient: call deserialize",
   "endsWith: method endsWith",
   "getStyleFromNbtMap: constant NamedTextColor.NAMES",
-  "getStyleFromNbtMap: method getStyleFromNbtMap",
   "setFormattingFlag: method setFormattingFlag",
   "withoutColor: method withoutColor",
   "wrapLine: constant ChatColor.ESCAPE"

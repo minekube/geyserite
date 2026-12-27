@@ -18,6 +18,7 @@ pub(crate) mod recipe;
 mod resource_key;
 mod shared_components;
 mod sound;
+mod uri;
 
 pub use attribute::AttributeType;
 pub use builtin_sound::{builtin_sound_count, builtin_sound_name};

@@ -11,7 +11,7 @@
 //!
 //! Java sends text components as NBT. The rest of Geyserite works with their JSON text, so this
 //! converts between the two. Both have the same fields; only what a component of adventure can
-//! hold is kept.
+//! hold is kept. What adventure refuses is an error here too, and then the whole packet is left out.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -22,6 +22,7 @@ use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
 use super::component::nbt_type_name;
+use super::uri::is_uri;
 use crate::error::{JavaProtocolError, Result};
 use crate::memory;
 
@@ -62,13 +63,18 @@ impl NbtComponentSerializer {
         memory::temporary(|| Ok(deserialize(tag)?.to_string()))
     }
 
-    /// Convert the NBT of a style, which has the fields of a component but no content
-    pub fn tag_style_to_json(tag: &Nbt) -> Result<Object> {
-        let Nbt::Compound(map) = tag else { return Err(invalid("style", tag)) };
+    /// The color and the decorations of the NBT of a style. Everything else in it is ignored, also a color that
+    /// doesn't exist.
+    ///
+    /// Ported from: `MessageTranslator.getStyleFromNbtMap` of Geyser
+    pub fn tag_style_to_json(tag: &Nbt) -> Object {
         let mut style = Object::new();
-        deserialize_style(map, &mut style)?;
-        deserialize_hover_event(map, &mut style)?;
-        Ok(style)
+        let Nbt::Compound(map) = tag else { return style };
+        if let Some(Ok(color)) = get_string(map, "color").map(deserialize_color) {
+            put(&mut style, "color", color.into());
+        }
+        put_decorations(map, &mut style);
+        style
     }
 
     /// The element of a list whose elements have different types. NBT itself can't store such a
@@ -321,10 +327,13 @@ fn deserialize_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
         inner = map.get("separator").map(|separator| ("separator", separator));
     } else if let Some(path) = get_string(map, "nbt") {
         put("nbt", path.into());
-        for flag in ["interpret", "plain"] {
-            if get_bool(map, flag) == Some(true) {
-                put(flag, true.into());
-            }
+        let flags = ["interpret", "plain"].map(|flag| (flag, get_bool(map, flag) == Some(true)));
+        // Ported from: `AbstractNBTComponentBuilder.checkInterpretPlainState` of adventure
+        if flags.iter().all(|(_, value)| *value) {
+            return Err(error("Cannot have `interpret` and `plain` set to `true` at the same time".into()));
+        }
+        for (flag, _) in flags.into_iter().filter(|(_, value)| *value) {
+            put(flag, true.into());
         }
         inner = map.get("separator").map(|separator| ("separator", separator));
         if let Some(entity) = get_string(map, "entity") {
@@ -378,13 +387,13 @@ fn deserialize_number(tag: &Nbt) -> Option<Json> {
 fn deserialize_profile(tag: &Nbt) -> Result<Json> {
     count_object(1)?;
     let map = match tag {
-        Nbt::String(name) => return Ok(serde_json::json!({ "name": name })),
+        Nbt::String(name) => return Ok(serde_json::json!({ "name": player_name(name)? })),
         Nbt::Compound(map) => map,
         _ => return Err(invalid("resolvable profile", tag)),
     };
     let mut profile = Object::new();
     if let Some(name) = get_string(map, "name") {
-        profile.insert("name".to_string(), name.into());
+        profile.insert("name".to_string(), player_name(name)?.into());
     }
     if let Some(Nbt::IntArray(id)) = map.get("id") {
         profile.insert("id".to_string(), deserialize_uuid(id)?.to_string().into());
@@ -411,6 +420,15 @@ fn deserialize_profile(tag: &Nbt) -> Result<Json> {
     Ok(profile.into())
 }
 
+/// Ported from: `PlayerHeadObjectContents.isValidName` of adventure, which refuses `~`, although its `NAME_REGEX`
+/// has it
+fn player_name(name: &str) -> Result<&str> {
+    if name.len() > 16 || name.bytes().any(|c| c <= 32 || c >= 126) {
+        return Err(error(format!("Invalid player name: {name}")));
+    }
+    Ok(name)
+}
+
 fn deserialize_color(color: &str) -> Result<Cow<'_, str>> {
     let hex = color.strip_prefix('#').and_then(|hex| i32::from_str_radix(hex, 16).ok());
     match hex {
@@ -428,11 +446,8 @@ fn deserialize_style(map: &Compound, style: &mut Object) -> Result<()> {
     if let Some(color) = map.get("shadow_color") {
         put("shadow_color", deserialize_argb(color)?.into());
     }
-    for decoration in DECORATIONS {
-        if let Some(value) = get_bool(map, decoration) {
-            put(decoration, value.into());
-        }
-    }
+    put_decorations(map, style);
+    let mut put = |key: &str, value: Json| style.insert(key.to_string(), value);
     if let Some(Nbt::Compound(event)) = map.get("click_event") {
         put("click_event", deserialize_click_event(event)?);
     }
@@ -443,6 +458,14 @@ fn deserialize_style(map: &Compound, style: &mut Object) -> Result<()> {
         put("font", key(font)?.into());
     }
     Ok(())
+}
+
+fn put_decorations(map: &Compound, style: &mut Object) {
+    for decoration in DECORATIONS {
+        if let Some(value) = get_bool(map, decoration) {
+            put(style, decoration, value.into());
+        }
+    }
 }
 
 /// The name of the field that says what a click does
@@ -459,13 +482,31 @@ fn click_event_field(action: &str) -> Option<&'static str> {
     })
 }
 
+/// What a click does. Adventure looks at links and pages when it makes the event.
+///
+/// Ported from: `ClickEvent.Action.OpenUrl.validate` and `ClickEvent.Action.ChangePage.validate` of adventure
 fn deserialize_click_event(map: &Compound) -> Result<Json> {
     count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let field = click_event_field(action).ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
     let value = match (action, map.get(field)) {
-        ("change_page", Some(Nbt::Int(page))) => Json::from(*page),
-        ("change_page", _) => Json::from(0),
+        ("open_url", _) => {
+            let url = get_string(map, field).unwrap_or_default();
+            if !is_uri(url) {
+                return Err(error(format!("Syntax exception in payload value: {url}")));
+            }
+            url.into()
+        }
+        ("change_page", page) => {
+            // One that is missing or no number is 0
+            let page = if let Some(Nbt::Int(page)) = page { *page } else { 0 };
+            if page < 1 {
+                return Err(error(format!(
+                    "Change page payload integer must be greater than or equal to 1, was {page}"
+                )));
+            }
+            page.into()
+        }
         ("show_dialog", Some(Nbt::String(reference))) => key(reference)?.into(),
         ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline)?,
         ("show_dialog", dialog) => {
@@ -997,6 +1038,108 @@ mod tests {
         }
     }
 
+    fn text_with(event: Nbt) -> Nbt {
+        compound([("text", string("a")), ("click_event", event)])
+    }
+
+    /// Asked from the classes of the Java Geyser of the pin, as are the answers of the next tests
+    #[test]
+    fn an_nbt_text_is_not_both_plain_and_interpreted() {
+        for source in [("entity", "@s"), ("block", "1 2 3"), ("storage", "a:b")] {
+            let text = |interpret, plain| {
+                compound([
+                    ("nbt", string("a")),
+                    ("interpret", Nbt::Byte(interpret)),
+                    ("plain", Nbt::Byte(plain)),
+                    (source.0, string(source.1)),
+                ])
+            };
+            let json = |flag: &str| Some(json!({"nbt": "a", flag: true, source.0: source.1}));
+            assert_eq!(read(&text(1, 0)), json("interpret"));
+            assert_eq!(read(&text(0, 1)), json("plain"));
+            assert!(read(&text(0, 0)).is_some());
+            assert_eq!(read(&text(1, 1)), None);
+        }
+    }
+
+    #[test]
+    fn a_link_has_to_be_an_address() {
+        let link = |url: Nbt| read(&text_with(compound([("action", string("open_url")), ("url", url)])));
+        for url in ["https://example.com/?a=b#c", "example.com", ""] {
+            assert_eq!(link(string(url)).unwrap()["click_event"], json!({"action": "open_url", "url": url}));
+        }
+        // No text at all is an empty one
+        assert_eq!(link(Nbt::Int(1)).unwrap()["click_event"]["url"], json!(""));
+        for url in ["https://example.com/a b", "https://", "100%"] {
+            assert_eq!(link(string(url)), None, "{url}");
+        }
+        // Only links are looked at
+        let copy = compound([("action", string("copy_to_clipboard")), ("value", string("a b"))]);
+        assert!(read(&text_with(copy)).is_some());
+    }
+
+    #[test]
+    fn pages_begin_at_one() {
+        let page = |page: Nbt| read(&text_with(compound([("action", string("change_page")), ("page", page)])));
+        assert_eq!(page(Nbt::Int(1)).unwrap()["click_event"], json!({"action": "change_page", "page": 1}));
+        for wrong in [Nbt::Int(0), Nbt::Int(-1), Nbt::Int(i32::MIN), string("1"), Nbt::Byte(1)] {
+            assert_eq!(page(wrong.clone()), None, "{wrong:?}");
+        }
+        assert_eq!(read(&text_with(compound([("action", string("change_page"))]))), None);
+    }
+
+    #[test]
+    fn a_player_head_needs_a_possible_name() {
+        for name in ["", "Notch", "!\"}", "1234567890123456"] {
+            for player in [string(name), compound([("name", string(name))])] {
+                assert_eq!(read(&compound([("player", player)])), Some(json!({"player": {"name": name}})));
+            }
+        }
+        for name in ["12345678901234567", "a b", "a~", "a\u{7F}", "ä", "\n"] {
+            for player in [string(name), compound([("name", string(name))])] {
+                assert_eq!(read(&compound([("player", player)])), None, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_part_anywhere_in_a_text_makes_all_of_it_wrong() {
+        let wrong = || text_with(compound([("action", string("change_page")), ("page", Nbt::Int(0))]));
+        let hover = compound([("action", string("show_text")), ("value", wrong())]);
+        for text in [
+            compound([("text", string("a")), ("extra", Nbt::List(vec![wrong()]))]),
+            compound([("translate", string("a")), ("with", Nbt::List(vec![wrong()]))]),
+            compound([("selector", string("@a")), ("separator", wrong())]),
+            compound([("sprite", string("a:b")), ("fallback", wrong())]),
+            compound([("text", string("a")), ("hover_event", hover)]),
+            Nbt::List(vec![compound([("text", string("a"))]), wrong()]),
+        ] {
+            assert_eq!(read(&text), None, "{text:?}");
+        }
+    }
+
+    /// Unlike the style of a text, nothing in it is wrong
+    #[test]
+    fn a_style_alone_only_has_a_color_and_decorations() {
+        let wrong = compound([("action", string("change_page")), ("page", Nbt::Int(0))]);
+        let style = |color: &str| {
+            NbtComponentSerializer::tag_style_to_json(&compound([
+                ("color", string(color)),
+                ("bold", Nbt::Byte(1)),
+                ("click_event", wrong.clone()),
+                ("font", string("Upper Case")),
+                ("insertion", string("a")),
+                ("shadow_color", Nbt::Int(1)),
+            ]))
+        };
+        assert_eq!(Json::Object(style("red")), json!({"color": "red", "bold": true}));
+        assert_eq!(Json::Object(style("#ABCDEF")), json!({"color": "#ABCDEF", "bold": true}));
+        for color in ["", "no_color", "#", "#no"] {
+            assert_eq!(Json::Object(style(color)), json!({"bold": true}), "{color}");
+        }
+        assert!(NbtComponentSerializer::tag_style_to_json(&Nbt::Int(1)).is_empty());
+    }
+
     /// Cases of `StyleSerializerTest`
     #[test]
     fn styles_are_converted_like_in_java() {
@@ -1022,7 +1165,9 @@ mod tests {
         ] {
             let map: Compound = tag.into_iter().map(|(key, tag)| (key.to_string(), tag)).collect();
             let tag = Nbt::Compound(map);
-            let style = NbtComponentSerializer::tag_style_to_json(&tag).unwrap();
+            let mut style = Object::new();
+            let Nbt::Compound(map) = &tag else { unreachable!() };
+            deserialize_style(map, &mut style).unwrap();
             assert_eq!(Json::Object(style), json);
             assert_eq!(serialize(&json), tag);
         }

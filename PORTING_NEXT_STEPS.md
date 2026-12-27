@@ -20,8 +20,6 @@ What differs on purpose is in `known.tsv` next to those answers, with the reason
 - `bun run parity` lists differences in single methods that nobody has read yet. None of them is a known gap.
 - The real client has not seen: the end credits, a view distance chosen in the game, several players together, slow lines.
 - `GEYSER_LISTEN_COUNT` over 1 has not spread real clients yet.
-- Text that no vanilla server sends is accepted where Adventure 5 refuses the packet: an NBT text with both `plain` and
-  `interpret`, a link that is no address, a page below 1, a player head with an impossible name.
 - `Geyser` is still one global instance (`crates/geyserite-core/src/geyser.rs`), so a test can't have two of them.
 
 ## The next version of Geyser

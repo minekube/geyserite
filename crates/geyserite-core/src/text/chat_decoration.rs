@@ -78,7 +78,7 @@ impl ChatDecoration {
 ///
 /// Ported from: `ChatDecoration.getStyle`
 pub fn chat_style(style: &Value) -> Map<String, Json> {
-    NbtComponentSerializer::tag_style_to_json(style).unwrap_or_default()
+    NbtComponentSerializer::tag_style_to_json(style)
 }
 
 #[cfg(test)]
