@@ -56,6 +56,8 @@ What the tables don't say:
 - **With a larger heap it holds 20 players, but not 100 in 2048 MB**, with no size of the heap from 35 to 85 %. Small ones are full, and with large ones the system ends it, as its collector
   copies the heap and needs the room twice. Two controls, one try each and not in the files, say that this is due to the native image: the same Geyser 2.12.2 on a JVM with G1 kept all 100 in the same 2048 MB through the same
   ViaProxy, and geyserlite kept them in 4 GB with half of it for the heap.
+- **The heavy scene ran three times here**, as its round trips of Geyser are too striking for one run. They were alike: medians of 606, 705 and 698 ms. That is a queue and not the speed of Geyser,
+  as it used all of its 4 processors and waited for them in 83 % of the time.
 - **Its forms arrive empty**, as the native image lacks the metadata with which Gson creates their parts. The same Geyser on a JVM, through the same ViaProxy, passes all of these scenarios.
 - **Geyser needs a large heap for 100 players.** About 900 MB of it are in use in our scene. With SerialGC and half of 2048 MB for the heap, it only collected garbage, so `java-tuned` has G1.
 - **One scenario of ours disturbed another one:** `blocks::every_block` failed with geyserlite, as it has to with Java 26.3, and left its blocks where `adventures::end_portal` lets a player come home. That failure is not counted
