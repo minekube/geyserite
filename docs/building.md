@@ -8,7 +8,7 @@ cargo test -p geyserite-core --lib some_test                  # the first build 
 cargo test -p geyserite-core --lib some_test                  # the next one, with one line changed, 12 to 15 s
 ```
 
-`geyserite-core` has about 157,000 lines in one crate, so nearly every change compiles all of it. That is why these matter:
+`geyserite-core` has about 180,000 lines in one crate, so nearly every change compiles all of it. That is why these matter:
 
 - **Only the crate you change**, with `-p`. `--workspace` is for the end.
 - **Incremental builds: yes.** They save about 70 % of the processor time after a change. Cargo has them on by default, except for

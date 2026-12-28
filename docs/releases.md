@@ -1,0 +1,22 @@
+# Releases
+
+Merging the pull request "chore(main): release x.y.z" is the release. Nobody writes a version, a tag or `CHANGELOG.md` by hand.
+
+1. Every push to `main` updates that pull request with the next version and the changelog, made from the commits:
+
+   | Commit | Version | In the changelog |
+   | --- | --- | --- |
+   | `fix: ...`, `port: ...`, `perf: ...`, `fix(deps): ...` | 0.1.0 to 0.1.1 | yes |
+   | `feat: ...`, and breaking changes such as `feat!: ...` | 0.1.0 to 0.2.0 | yes |
+   | `docs`, `test`, `ci`, `chore`, `refactor`, `merge` | no release on their own | no |
+
+2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
+3. The workflow [Release](../.github/workflows/release.yml) builds the programs, runs the [memory test](../.github/workflows/memory.yml), and only then
+   publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, `geyserite-darwin-arm64` and `SHA256SUMS` in the GitHub release,
+   with a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
+   and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
+
+If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
+never change. If the code has to be fixed, delete the draft and release the next version.
+
+To rehearse it without publishing anything: `gh workflow run release.yml --ref <branch>`.

@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-28",
+  "explained": 65,
+  "areas": [
+    {
+      "name": "Translators",
+      "files": 260,
+      "ported": 259
+    },
+    {
+      "name": "API",
+      "files": 206,
+      "ported": 204
+    },
+    {
+      "name": "Entities",
+      "files": 180,
+      "ported": 179
+    },
+    {
+      "name": "Registries",
+      "files": 123,
+      "ported": 96
+    },
+    {
+      "name": "Items",
+      "files": 100,
+      "ported": 98
+    },
+    {
+      "name": "World",
+      "files": 70,
+      "ported": 69
+    },
+    {
+      "name": "Sessions",
+      "files": 66,
+      "ported": 66
+    },
+    {
+      "name": "Network",
+      "files": 44,
+      "ported": 35
+    },
+    {
+      "name": "Inventories",
+      "files": 43,
+      "ported": 41
+    },
+    {
+      "name": "Utilities",
+      "files": 41,
+      "ported": 37
+    },
+    {
+      "name": "Commands",
+      "files": 26,
+      "ported": 25
+    },
+    {
+      "name": "Everything else",
+      "files": 145,
+      "ported": 130
+    }
+  ]
+}
