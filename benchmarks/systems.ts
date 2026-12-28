@@ -106,8 +106,10 @@ const heaps = SHARES.map((share) => [heap(share)])
  * as `geyserlite-linux-<architecture>` there.
  */
 const GEYSERLITE = "ghcr.io/minekube/geyserlite@sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8"
+/** What it is called here, as Docker can not mount the files of an image with a name as long as that */
+const GEYSERLITE_IMAGE = "geybench-geyserlite:0.7.15"
 const geyserlite = (id: string, name: string, flags: ReadonlyArray<string>, options: Partial<Variant>): Variant => ({
-  id, name, image: GEYSERLITE, program: "/geyserlite", folder: "geyserlite", guess: 512,
+  id, name, image: GEYSERLITE_IMAGE, program: "/geyserlite", folder: "geyserlite", guess: 512,
   release: { version: `0.7.15, Geyser ${OF_GEYSERLITE.version} (${OF_GEYSERLITE.commit})`, commit: "d48084814", source: GEYSERLITE, minecraft: OF_GEYSERLITE.minecraft },
   environment: [], jvm: flags, program_flags: ["-DGeyser.RakRateLimitingDisabled=true"], limits: [[[]]], ...options,
   notes: [
@@ -208,7 +210,10 @@ export const prepareScenes = (jobs: string) =>
 export const prepareReleases = Effect.fn("prepareReleases")(function*(variants: ReadonlyArray<Variant>) {
   if (variants.some(needsVia)) yield* prepareVia
   for (const variant of variants) {
-    if (variant.image === GEYSERLITE) yield* docker("pull", "--quiet", GEYSERLITE)
+    if (variant.image === GEYSERLITE_IMAGE) {
+      yield* docker("pull", "--quiet", GEYSERLITE)
+      yield* docker("tag", GEYSERLITE, GEYSERLITE_IMAGE)
+    }
     else if (variant.release) yield* prepareJava(variant, variant.release as Build)
   }
 })

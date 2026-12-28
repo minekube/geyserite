@@ -176,7 +176,7 @@ const main = Effect.gen(function*() {
     const { id, name, release } = variant
     const played = yield* Effect.scoped(playAll(variant))
     done.push(summarize({
-      id, name, ...(release ? { version: release.version, commit: release.commit, source: release.source } : { version: "this checkout", commit: options.commit ?? commit }),
+      id, name, ...(release ? { version: release.version, commit: release.commit, source: release.source } : { version: (yield* docker("run", "--rm", variant.image, "--version")).trim(), commit: options.commit ?? commit }),
       minecraft: release?.minecraft ?? MINECRAFT, ...(needsVia(variant) ? { through: VIA_PROXY } : {})
     }, played))
     const of = (isControl: boolean) => VARIANTS.flatMap(({ id }) => done.filter((it) => it.id === id && (id === "java-of-geyserlite") === isControl))
