@@ -30,6 +30,7 @@ export const samples = (log: string): Array<Sample> => {
   const megabytes = (kilobytes: number) => kilobytes * 1024 / 1e6
   return lines.filter((line) => line.length === names.length && /^\d+$/.test(line[0]!)).map((line) => {
     const row = Object.fromEntries(names.map((name, index) => [name, Number(line[index])])) as Record<string, number>
+    if (!row.current) throw new Error("watch.sh can't read the memory of the container")
     const counted = row.kernel! > 0
     const files = row.current! - row.inactive_file!
     return {
