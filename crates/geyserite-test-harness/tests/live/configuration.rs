@@ -41,7 +41,7 @@ pub async fn code_of_conduct(live: &Live) -> Result<()> {
 
     let alex = live.join("Alex").await?;
     let form = Form::shown(&alex, Moment::START, TITLE).await?;
-    ensure!(form.contains("Be nice to everybody"), "the form does not say what to accept");
+    ensure!(form.contains("Be nice to everybody"), "the form does not say what to accept: {form}");
     live.nobody_is_online().await?;
     form.close(&alex).await?;
     alex.until("they have to go", |state| state.ended.is_some()).await?;
@@ -59,7 +59,7 @@ pub async fn code_of_conduct(live: &Live) -> Result<()> {
         let alex = live.join("Alex").await?;
         if let Some(answer) = answer {
             let form = Form::shown(&alex, Moment::START, TITLE).await?;
-            ensure!(form.contains(text), "the form is not about \"{text}\"");
+            ensure!(form.contains(text), "the form is not about \"{text}\": {form}");
             form.answer(&alex, answer).await?;
         }
         plays(live, &alex).await?;
