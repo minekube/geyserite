@@ -35,19 +35,23 @@ flate2.workspace = true
 parking_lot.workspace = true
 rustyline = { version = "19.0", default-features = false }
 
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process", "termios"] }
 # Profiles
 backtrace.workspace = true
 errno.workspace = true
 findshlibs.workspace = true
 libc.workspace = true
 pprof.workspace = true
-tempfile.workspace = true
+# The allocator
 tikv-jemalloc-ctl = { version = "0.8", features = ["profiling", "stats"] }
 tikv-jemalloc-sys = "0.8"
 tikv-jemallocator = { workspace = true, features = ["profiling", "stats"] }
 
-[target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["process", "termios"] }
+[target.'cfg(windows)'.dependencies]
+geyserite-windows.workspace = true
 
 [dev-dependencies]
 bytes.workspace = true
@@ -56,3 +60,12 @@ geyserite-test-harness.workspace = true
 rand.workspace = true
 serde_json.workspace = true
 uuid.workspace = true # Also of the examples
+
+# A window for the tests
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+] }

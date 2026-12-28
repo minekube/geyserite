@@ -171,8 +171,13 @@ pub(crate) fn resident_bytes() -> Option<u64> {
     usage.map(|usage| usage.ri_phys_footprint)
 }
 
+#[cfg(windows)]
+pub(crate) fn resident_bytes() -> Option<u64> {
+    geyserite_windows::process::memory().map(|memory| memory.resident)
+}
+
 /// No Java counterpart, and other systems have no simple way to ask
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(crate) fn resident_bytes() -> Option<u64> {
     None
 }
@@ -195,9 +200,9 @@ pub(crate) fn peak_bytes() -> Option<u64> {
     u64::try_from(usage().ru_maxrss).ok().filter(|peak| *peak > 0).map(|peak| peak * unit)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 pub(crate) fn peak_bytes() -> Option<u64> {
-    None
+    geyserite_windows::process::memory().map(|memory| memory.peak)
 }
 
 #[cfg(unix)]
@@ -208,10 +213,8 @@ fn processor_time() -> Duration {
     duration(usage.ru_utime) + duration(usage.ru_stime)
 }
 
-#[cfg(not(unix))]
-fn processor_time() -> Duration {
-    Duration::ZERO
-}
+#[cfg(windows)]
+use geyserite_windows::process::processor_time;
 
 #[cfg(test)]
 mod tests {

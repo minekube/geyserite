@@ -18,6 +18,8 @@ members = [
     # RakNet - our maintained fork of rak-rs
     "crates/rak-rs",
     "crates/small-queue",
+    # What Windows needs, empty everywhere else
+    "crates/geyserite-windows",
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
@@ -81,6 +83,7 @@ tempfile = "3.24"
 libc = "0.2"
 rustix = "1.1"
 socket2 = "0.6"
+windows-sys = "0.61"
 
 # Images. The formats are up to each crate
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -122,6 +125,7 @@ geyserite-health = { path = "crates/geyserite-health" }
 geyserite-minecraft-auth = { path = "crates/geyserite-minecraft-auth" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 geyserite-test-harness = { path = "crates/geyserite-test-harness" }
+geyserite-windows = { path = "crates/geyserite-windows" }
 
 # NBT, forked from bedrock-rs
 nbtx = { path = "crates/bedrock/nbtx" }

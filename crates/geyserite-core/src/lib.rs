@@ -48,7 +48,7 @@ pub mod tables;
 pub(crate) mod telemetry;
 #[cfg(test)]
 mod test_allocator;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod test_time;
 pub mod text;
 pub mod translator;

@@ -38,6 +38,9 @@ pub fn resident_memory() -> Option<u64> {
         let line = status.lines().find_map(|line| line.strip_prefix("VmRSS:"))?;
         return Some(line.split_whitespace().next()?.parse::<u64>().ok()? * 1024);
     }
+    if cfg!(windows) {
+        return crate::statistics::resident_bytes();
+    }
     let kilobytes = output_of("ps", &["-o", "rss=", "-p", &std::process::id().to_string()])?;
     Some(kilobytes.trim().parse::<u64>().ok()? * 1024)
 }

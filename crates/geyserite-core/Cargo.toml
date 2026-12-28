@@ -103,22 +103,28 @@ tempfile.workspace = true
 # HTTP utilities
 httpdate.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+geyserite-windows.workspace = true
+
 [build-dependencies]
 flate2.workspace = true
 
 [dev-dependencies]
-backtrace.workspace = true
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
-errno.workspace = true
-findshlibs.workspace = true
 geyserite-test-harness.workspace = true
-pprof.workspace = true
 rak-rs.workspace = true
 rcgen.workspace = true
 serial_test = "3.0"
-tikv-jemallocator.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
+
+# Of the benchmarks, which need Linux or macOS
+[target.'cfg(unix)'.dev-dependencies]
+backtrace.workspace = true
+errno.workspace = true
+findshlibs.workspace = true
+pprof.workspace = true
+tikv-jemallocator.workspace = true
 
 [[bench]]
 name = "session_load"

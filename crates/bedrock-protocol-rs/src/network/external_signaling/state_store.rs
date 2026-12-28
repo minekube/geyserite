@@ -31,6 +31,9 @@ impl StateStore {
         refuse_link(&directory.join("provider-state.json"))?;
         #[cfg(unix)]
         std::fs::set_permissions(directory, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        // With all that is in it now or later
+        #[cfg(windows)]
+        geyserite_windows::files::restrict_or_warn(directory);
 
         let lock_file = directory.join("provider.lock");
         refuse_link(&lock_file)?;

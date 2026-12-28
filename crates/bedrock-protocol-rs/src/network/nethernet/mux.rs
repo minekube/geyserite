@@ -195,6 +195,9 @@ impl UdpMux {
                     let source = SocketAddr::new(source.ip().to_canonical(), source.port());
                     self.route(source, &buffer[..length]);
                 }
+                // Nobody sends that much, and waiting would be for everybody
+                #[cfg(windows)]
+                Err(error) if geyserite_windows::network::is_cut_off(&error) => {}
                 Err(error) => {
                     // Such as a port unreachable from a client that left
                     trace!("Receiving on the NetherNet port failed: {error}");
@@ -333,6 +336,8 @@ fn bind_socket(address: SocketAddr) -> io::Result<Socket> {
     }
     let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
     let _ = socket.set_send_buffer_size(SOCKET_BUFFER);
+    #[cfg(windows)]
+    geyserite_windows::network::ignore_unreachable(&socket)?;
     socket.set_nonblocking(true)?;
     socket.bind(&address.into())?;
     Ok(socket)

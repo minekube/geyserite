@@ -125,6 +125,13 @@ impl GeyserLocale {
 }
 
 /// The locale of the system like `en_US`
+#[cfg(windows)]
+fn system_locale() -> String {
+    geyserite_windows::locale::of_the_user().unwrap_or_else(|| ENGLISH.to_string())
+}
+
+/// The locale of the system like `en_US`
+#[cfg(not(windows))]
 fn system_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()

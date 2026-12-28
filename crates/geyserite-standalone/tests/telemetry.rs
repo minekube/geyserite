@@ -1,6 +1,5 @@
 //! What an OpenTelemetry collector hears about players. The numbers are compared with what somebody in between has
 //! counted for himself.
-#![cfg(unix)]
 #![expect(clippy::unwrap_used, reason = "it is a test")]
 
 #[path = "../../geyserite-test-harness/tests/hostile/server.rs"]

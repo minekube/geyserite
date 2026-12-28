@@ -258,6 +258,7 @@ dependencies = [
  "ctr",
  "flate2",
  "futures",
+ "geyserite-windows",
  "hmac",
  "http-body-util",
  "hyper",
@@ -1372,6 +1373,7 @@ dependencies = [
  "geyserite-minecraft-auth",
  "geyserite-protocol-java",
  "geyserite-test-harness",
+ "geyserite-windows",
  "hashbrown 0.17.2",
  "hickory-resolver",
  "httpdate",
@@ -1420,6 +1422,7 @@ name = "geyserite-debug"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "geyserite-windows",
  "regex",
  "serde",
  "serde_json",
@@ -1487,6 +1490,7 @@ dependencies = [
  "geyserite-health",
  "geyserite-protocol-java",
  "geyserite-test-harness",
+ "geyserite-windows",
  "libc",
  "parking_lot",
  "pprof",
@@ -1502,6 +1506,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1516,6 +1521,7 @@ dependencies = [
  "futures",
  "geyserite-core",
  "geyserite-protocol-java",
+ "geyserite-windows",
  "image",
  "libc",
  "md-5",
@@ -1534,6 +1540,15 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "valence_nbt",
+]
+
+[[package]]
+name = "geyserite-windows"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3002,6 +3017,7 @@ name = "rak-rs"
 version = "0.4.0"
 dependencies = [
  "bytes",
+ "geyserite-windows",
  "hmac",
  "rand 0.8.8",
  "sha2 0.11.3",

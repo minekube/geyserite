@@ -81,9 +81,9 @@ impl Disk for File {
         Ok(blocks.saturating_mul(size))
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     fn free(&self) -> io::Result<u64> {
-        Err(io::ErrorKind::Unsupported.into())
+        geyserite_windows::files::free_space(self)
     }
 }
 
@@ -107,6 +107,7 @@ pub(super) fn open(folders: &[PathBuf]) -> io::Result<(File, String)> {
 fn open_in(folder: &Path) -> io::Result<File> {
     let file = tempfile::tempfile_in(folder)?;
     // It never had a name that others could open, but the file can still be found through the process
+    // Windows opens it for nobody else
     #[cfg(unix)]
     file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     if is_in_memory(&file)? {
@@ -154,7 +155,6 @@ mod tests {
         Disk::read(&file, &mut read, 7).unwrap();
         assert_eq!(&read, b"234");
         assert!(Disk::read(&file, &mut read, 13).is_err());
-        #[cfg(unix)]
         assert!(Disk::free(&file).unwrap() > 0);
         #[cfg(unix)]
         {

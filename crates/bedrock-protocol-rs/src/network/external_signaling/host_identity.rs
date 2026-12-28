@@ -44,6 +44,8 @@ impl HostIdentity {
                 #[cfg(unix)]
                 std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))
                     .map_err(|error| format!("{}: {error}", key.display()))?;
+                #[cfg(windows)]
+                geyserite_windows::files::restrict_or_warn(&key);
                 Self::read(&read(&certificate)?, &read(&key)?)
             }
             (false, false) => {

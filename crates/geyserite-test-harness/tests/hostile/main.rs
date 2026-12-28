@@ -106,8 +106,14 @@ impl Hostile {
     }
 
     /// Whether the files and connections of everybody who left are closed again
-    fn check_files(&self, before: usize) -> Result<()> {
-        let left = self.proxy.open_files()?;
+    async fn check_files(&self, before: usize) -> Result<()> {
+        // On Windows threads count as well, and the runtime keeps them until they had nothing to do for 10 seconds
+        let deadline = Instant::now() + Duration::from_secs(if cfg!(windows) { 30 } else { 0 });
+        let mut left = self.proxy.open_files()?;
+        while left > before && Instant::now() < deadline {
+            sleep(Duration::from_millis(500)).await;
+            left = self.proxy.open_files()?;
+        }
         ensure!(left <= before, "{left} files are open and before it were {before}");
         Ok(())
     }
@@ -161,7 +167,10 @@ async fn servers_that_misbehave() -> Result<()> {
         println!("{name}: {}", ending.chars().take(300).collect::<String>());
         let expected: &[&str] = match name {
             _ if name.starts_with("Kick") => &["Go away"],
-            _ if name.starts_with("Close") => &["End of stream", "Disconnected", "Connection reset"],
+            _ if name.starts_with("Close") => {
+                // The last one is what Windows says for "Connection reset"
+                &["End of stream", "Disconnected", "Connection reset", "(os error 10054)"]
+            }
             // The proxy waits as long as the player, so either can give up first
             _ if name.starts_with("Hang") => &["Timed out", "but not after"],
             _ => &["the server said"],
@@ -171,7 +180,7 @@ async fn servers_that_misbehave() -> Result<()> {
     println!("after {:?}, {} lines in the log", started.elapsed(), hostile.proxy.log_length());
     // A server that hangs doesn't notice that they left, but the proxy has closed the connections
     sleep(Duration::from_secs(10)).await;
-    hostile.check_files(files)?;
+    hostile.check_files(files).await?;
     hostile.check_and_leave(other).await
 }
 
@@ -226,7 +235,7 @@ async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     lost.vanish();
     sleep(Duration::from_secs(15)).await;
     hostile.check(1, &other).await?;
-    hostile.check_files(files)?;
+    hostile.check_files(files).await?;
     hostile.check_and_leave(other).await
 }
 
@@ -446,7 +455,7 @@ async fn offers_without_a_connection() -> Result<()> {
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
     ensure!(memory[6] < memory[2] * 1.1, "the memory grows: {memory:.0?}");
-    hostile.check_files(files)?;
+    hostile.check_files(files).await?;
     hostile.check_and_leave(other).await
 }
 

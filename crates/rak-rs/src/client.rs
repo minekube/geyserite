@@ -73,6 +73,8 @@ impl Client {
     pub async fn connect(&self, server: SocketAddr) -> Result<Connection, ConnectError> {
         let any = if server.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
         let socket = UdpSocket::bind(SocketAddr::new(any, 0)).await?;
+        #[cfg(windows)]
+        geyserite_windows::network::ignore_unreachable(&socket)?;
         let mut denied = None;
         match timeout(self.connect_timeout, self.handshake(Arc::new(socket), server, &mut denied)).await {
             Ok(result) => result,

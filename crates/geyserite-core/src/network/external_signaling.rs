@@ -295,7 +295,11 @@ fn store_operator_action(file: &Path, action: Option<&OperatorAction>) -> io::Re
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    io::Write::write_all(&mut options.open(file)?, format!("{text}\n{url}\nExpires {expires}\n").as_bytes())?;
+    #[cfg(windows)]
+    let mut opened = geyserite_windows::files::open_private(&mut options, file)?;
+    #[cfg(not(windows))]
+    let mut opened = options.open(file)?;
+    io::Write::write_all(&mut opened, format!("{text}\n{url}\nExpires {expires}\n").as_bytes())?;
     Ok(Some(format!("{text} The link is in {}.", file.display())))
 }
 

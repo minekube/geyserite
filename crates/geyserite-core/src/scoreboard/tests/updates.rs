@@ -85,7 +85,6 @@ async fn an_objective_has_a_slot_only_once() {
     assert_eq!([slots("a"), slots("b")], [1, 0]);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn many_names_leave_a_large_team_quickly() {
     let t = Test::new().await;

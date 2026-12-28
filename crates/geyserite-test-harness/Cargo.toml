@@ -45,6 +45,9 @@ geyserite-protocol-java = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 libc.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+geyserite-windows.workspace = true
+
 [dev-dependencies]
 rand.workspace = true
 serde.workspace = true

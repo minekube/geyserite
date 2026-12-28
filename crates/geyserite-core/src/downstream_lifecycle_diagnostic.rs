@@ -161,9 +161,12 @@ fn open_private_new_no_follow(path: &Path) -> io::Result<File> {
     OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn open_private_new_no_follow(path: &Path) -> io::Result<File> {
-    OpenOptions::new().write(true).create_new(true).open(path)
+    // Not `open_private`: it stays open, and somebody wants to read it in the meantime
+    let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    geyserite_windows::files::restrict_or_warn(path);
+    Ok(file)
 }
 
 /// The standalone option accepts a filename only. Refusing every directory, root, and traversal

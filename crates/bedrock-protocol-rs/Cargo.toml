@@ -96,6 +96,9 @@ p12-keystore = "0.4.3"
 # The name of the machine
 rustix = { workspace = true, features = ["system"] }
 
+[target.'cfg(windows)'.dependencies]
+geyserite-windows.workspace = true
+
 [dev-dependencies]
 backtrace.workspace = true
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }

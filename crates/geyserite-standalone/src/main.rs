@@ -2,7 +2,13 @@
 //!
 //! Ported from: `GeyserStandaloneBootstrap.main` and `onGeyserEnable`, without the GUI.
 
+#[cfg(unix)]
 mod allocator;
+#[cfg(windows)]
+mod allocator {
+    /// Does nothing. The allocator of Windows gives memory back as soon as it is freed.
+    pub fn release_freed_memory() {}
+}
 mod arguments;
 mod bootstrap;
 mod console;
@@ -62,6 +68,10 @@ fn main() -> ExitCode {
     for (name, value) in &arguments.variables {
         std::env::set_var(name, value);
     }
+    // The log may change how it shows text
+    let terminal = TerminalState::save();
+    #[cfg(windows)]
+    geyserite_windows::process::use_precise_timers();
     let logger = match GeyserStandaloneLogger::install(Path::new(bootstrap::FOLDER)) {
         Ok(logger) => logger,
         Err(error) => {
@@ -84,7 +94,6 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let terminal = TerminalState::save();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -166,6 +175,18 @@ async fn signal() -> std::io::Result<()> {
             _ = terminate.recv() => Ok(()),
         }
     }
-    #[cfg(not(unix))]
-    tokio::signal::ctrl_c().await
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_logoff, ctrl_shutdown};
+        let (mut stop, mut close, mut logoff, mut shutdown) =
+            (ctrl_break()?, ctrl_close()?, ctrl_logoff()?, ctrl_shutdown()?);
+        // After the last three Windows ends the program, but it waits a few seconds
+        tokio::select! {
+            interrupted = tokio::signal::ctrl_c() => interrupted,
+            _ = stop.recv() => Ok(()),
+            _ = close.recv() => Ok(()),
+            _ = logoff.recv() => Ok(()),
+            _ = shutdown.recv() => Ok(()),
+        }
+    }
 }

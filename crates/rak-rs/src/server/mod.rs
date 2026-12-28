@@ -134,6 +134,8 @@ fn bind_sockets(mut address: SocketAddr, config: &ListenerConfig) -> io::Result<
                 debug!("Could not change a buffer of the RakNet socket: {error}");
             }
         }
+        #[cfg(windows)]
+        geyserite_windows::network::ignore_unreachable(&socket)?;
         socket.bind(&address.into())?;
         let socket = UdpSocket::from_std(socket.into())?;
         // The others need the port that the system chose for the first one

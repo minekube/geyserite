@@ -135,6 +135,10 @@ async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterC
         }
     };
 
+    // The packets of one player can have what they typed
+    #[cfg(windows)]
+    geyserite_windows::files::restrict_or_warn(&file_path);
+
     tracing::info!("[WRITER TASK] Step 3: File opened successfully, creating buffer writer");
 
     let mut writer = BufWriter::new(file);

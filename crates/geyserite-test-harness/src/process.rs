@@ -2,7 +2,6 @@
 
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -62,6 +61,9 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 /// How long after they left the proxy may still know somebody
 const LEAVING_PATIENCE: Duration = Duration::from_secs(10);
 const ANSWER_PATIENCE: Duration = Duration::from_secs(10);
+/// A flag of `CreateProcess`
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
 
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
@@ -292,7 +294,10 @@ fn build_proxy(features: &[&str]) -> Result<PathBuf> {
     ensure!(build.status()?.success(), "the proxy can not be built");
     // The tests are somewhere below <target>/<profile>, how deep depends on the version of cargo
     let tests = std::env::current_exe()?;
-    let binary = tests.ancestors().map(|directory| directory.join("geyserite")).find(|binary| binary.is_file());
+    let binary = tests
+        .ancestors()
+        .map(|directory| directory.join(format!("geyserite{}", std::env::consts::EXE_SUFFIX)))
+        .find(|binary| binary.is_file());
     binary.context("the tests are not in a target directory")
 }
 
@@ -402,15 +407,22 @@ advanced:
             Program::Binary(binary) => {
                 let mut command = std::process::Command::new(binary);
                 command.arg("--config").arg(&config).envs(environment);
+                // So that it can be stopped alone
+                #[cfg(windows)]
+                std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NEW_PROCESS_GROUP);
                 command
             }
             Program::Image { name, memory, processors } => {
                 let container = container.insert(format!("geyserite-test-{port}"));
-                let owner = std::fs::metadata(directory)?;
                 let mut command = std::process::Command::new("docker");
                 command.args(["run", "--name", container, "--network", "host", "--read-only"]);
                 command.args(["--memory", memory, "--memory-swap", memory, "--cpus", processors]);
-                command.arg("--user").arg(format!("{}:{}", owner.uid(), owner.gid()));
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    let owner = std::fs::metadata(directory)?;
+                    command.arg("--user").arg(format!("{}:{}", owner.uid(), owner.gid()));
+                }
                 command.arg("--volume").arg(format!("{}:/data", directory.canonicalize()?.display()));
                 for (name, value) in environment {
                     command.arg("--env").arg(format!("{name}={value}"));
@@ -550,29 +562,27 @@ advanced:
 
     /// Files and sockets that are open
     pub fn open_files(&self) -> Result<usize> {
-        let process = self.process.id().to_string();
-        if cfg!(target_os = "linux") {
-            return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
-        }
-        // A line that starts with an f for each of them, without the program and its libraries
-        let output = std::process::Command::new("lsof")
-            .args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"])
-            .output()?;
-        let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
-        ensure!(files > 0, "lsof does not know the proxy");
-        Ok(files)
+        #[cfg(windows)]
+        return Ok(geyserite_windows::process::look_at(self.process.id())?.1 as usize);
+        #[cfg(unix)]
+        open_files(self.process.id())
     }
 
     /// The memory in use, in MiB
+    #[cfg_attr(windows, expect(clippy::unused_async, reason = "other systems have to ask a program"))]
     pub async fn memory(&self) -> Result<f64> {
-        let output = Command::new("ps").args(["-o", "rss=", "-p", &self.process.id().to_string()]).output().await?;
-        let kibibytes: f64 = String::from_utf8(output.stdout)?.trim().parse().context("ps does not know the proxy")?;
-        Ok(kibibytes / 1024.0)
+        #[cfg(windows)]
+        return Ok(geyserite_windows::process::look_at(self.process.id())?.0.resident as f64 / (1024.0 * 1024.0));
+        #[cfg(unix)]
+        memory(self.process.id()).await
     }
 
     /// Stops the proxy as Ctrl+C does and waits until it is gone.
     pub async fn stop(&mut self) -> Result<()> {
+        #[cfg(unix)]
         Command::new("kill").args(["-INT", &self.process.id().to_string()]).status().await?;
+        #[cfg(windows)]
+        geyserite_windows::console::interrupt(self.process.id())?;
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if let Some(status) = self.process.try_wait()? {
@@ -763,7 +773,33 @@ pub fn free_port() -> Result<u16> {
     bail!("there is no free port")
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(unix)]
+fn open_files(process: u32) -> Result<usize> {
+    if cfg!(target_os = "linux") {
+        return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
+    }
+    // A line that starts with an f for each of them, without the program and its libraries
+    let output = std::process::Command::new("lsof")
+        .args(["-nP", "-a", "-p", &process.to_string(), "-d", "0-1048576", "-Ff"])
+        .output()?;
+    let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
+    ensure!(files > 0, "lsof does not know the proxy");
+    Ok(files)
+}
+
+#[cfg(unix)]
+async fn memory(process: u32) -> Result<f64> {
+    let output = Command::new("ps").args(["-o", "rss=", "-p", &process.to_string()]).output().await?;
+    let kibibytes: f64 = String::from_utf8(output.stdout)?.trim().parse().context("ps does not know the proxy")?;
+    Ok(kibibytes / 1024.0)
+}
+
+#[cfg(windows)]
+fn peak_memory(process: u32) -> Result<f64> {
+    Ok(geyserite_windows::process::look_at(process)?.0.peak as f64 / (1024.0 * 1024.0))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn peak_memory(process: u32) -> Result<f64> {
     let status = std::fs::read_to_string(format!("/proc/{process}/status"))?;
     let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));

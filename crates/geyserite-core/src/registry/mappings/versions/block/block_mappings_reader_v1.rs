@@ -667,27 +667,21 @@ mod tests {
     #[test]
     fn temporary_custom_mapping_file_produces_a_block_override() {
         crate::registry::Registries::load();
-        let directory = std::env::temp_dir().join(format!(
-            "geyserite-custom-block-mapping-{}-{}",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
+        let directory = tempfile::tempdir().unwrap();
         std::fs::write(
-            directory.join("mapping.json"),
+            directory.path().join("mapping.json"),
             r#"{"format_version":1,"blocks":{"stone":{"name":"from_temp_mapping","collision_box":[{"origin":[-8,0,-8],"size":[16,8,16]},{"origin":[-4,8,-4],"size":[8,8,8]}]}}}"#,
         )
         .unwrap();
         let mut mappings = Vec::new();
         MappingsConfigReader::load_custom_mappings_from_directory(
             &MappingsType::blocks(),
-            &directory,
+            directory.path(),
             &mut |identifier, mapping| {
                 mappings.push((identifier, mapping));
                 Ok(())
             },
         );
-        std::fs::remove_dir_all(&directory).unwrap();
 
         assert_eq!(mappings.len(), 1);
         assert_eq!(mappings[0].0, "minecraft:stone");

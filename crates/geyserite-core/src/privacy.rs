@@ -767,7 +767,8 @@ pub(crate) mod tests {
             .output()
             .expect("spawn child test process");
         assert!(!output.status.success(), "child must panic");
-        String::from_utf8_lossy(&output.stderr).into_owned()
+        // Paths have the separator of the system
+        String::from_utf8_lossy(&output.stderr).replace('\\', "/")
     }
 
     #[test]

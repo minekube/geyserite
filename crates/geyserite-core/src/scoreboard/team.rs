@@ -371,7 +371,6 @@ mod tests {
         assert_eq!(all, expected);
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn large_teams_do_not_hold_up_the_session() {
         let session = GeyserSession::for_test().await;

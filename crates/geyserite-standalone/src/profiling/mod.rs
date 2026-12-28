@@ -5,11 +5,17 @@
 //! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 mod command;
+#[cfg(unix)]
 mod cpu;
+#[cfg(unix)]
 mod heap;
 mod http;
+#[cfg(unix)]
 mod stack;
+#[cfg(unix)]
 mod symbols;
+#[cfg(windows)]
+mod windows;
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +24,8 @@ pub use command::command;
 pub use http::serve_if_wanted;
 
 use geyserite_core::statistics::ProcessStatistics;
+#[cfg(windows)]
+use windows::{cpu, heap};
 
 /// The numbers of this moment, one line each
 fn statistics() -> String {

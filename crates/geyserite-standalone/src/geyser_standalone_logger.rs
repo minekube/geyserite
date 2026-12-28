@@ -5,7 +5,9 @@
 //! The formats and when a new file begins are in `bootstrap/standalone/src/main/resources/log4j2.xml`.
 
 use std::fmt::{Debug, Write as _};
-use std::io::{IsTerminal, Write as _};
+#[cfg(unix)]
+use std::io::IsTerminal;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,8 +61,7 @@ impl GeyserStandaloneLogger {
             // Nobody is there to read it if this fails
             let _ = writeln!(std::io::stdout(), "{line}");
         }))?;
-        let output =
-            Arc::new(Mutex::new(Output { printing: printing.clone(), colored: std::io::stdout().is_terminal(), file }));
+        let output = Arc::new(Mutex::new(Output { printing: printing.clone(), colored: shows_colors(), file }));
         let (filter, handle) = reload::Layer::new(filter(false, false, None));
         tracing_subscriber::registry().with(filter).with(LogLayer(output)).init();
         if let Some(error) = failed {
@@ -95,6 +96,15 @@ impl GeyserStandaloneLogger {
     pub fn finish(&self) {
         self.printing.finish(LAST_LINES);
     }
+}
+
+/// Whether the output is a terminal. On Windows it has to be told that there will be colors.
+fn shows_colors() -> bool {
+    #[cfg(windows)]
+    let can = geyserite_windows::console::show_colors();
+    #[cfg(unix)]
+    let can = std::io::stdout().is_terminal();
+    can
 }
 
 /// `RUST_LOG` goes before the config. Libraries log too much for the debug mode.

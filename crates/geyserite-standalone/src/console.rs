@@ -109,13 +109,18 @@ impl Validator for Suggestions {}
 impl Helper for Suggestions {}
 
 /// How the terminal was before, as reading commands changes it and the program can end at any time.
-pub struct TerminalState(#[cfg(unix)] Option<rustix::termios::Termios>);
+pub struct TerminalState(
+    #[cfg(unix)] Option<rustix::termios::Termios>,
+    #[cfg(windows)] geyserite_windows::console::Modes,
+);
 
 impl TerminalState {
     pub fn save() -> Self {
         Self(
             #[cfg(unix)]
             rustix::termios::tcgetattr(std::io::stdin()).ok(),
+            #[cfg(windows)]
+            geyserite_windows::console::Modes::now(),
         )
     }
 
@@ -125,6 +130,8 @@ impl TerminalState {
             // There is nothing to do about it if this fails
             let _ = rustix::termios::tcsetattr(std::io::stdin(), rustix::termios::OptionalActions::Now, state);
         }
+        #[cfg(windows)]
+        self.0.restore();
     }
 }
 

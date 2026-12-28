@@ -3,7 +3,7 @@
 
 [graph]
 # The systems that a release has a program for
-targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 all-features = true
 
 [advisories]
@@ -69,6 +69,9 @@ skip = [
     { crate = "signature@2", reason = "jsonwebtoken 10. The one of p384 is newer" },
     { crate = "syn@2", reason = "most of the derive macros" },
     { crate = "webpki-roots@0.26", reason = "tokio-tungstenite" },
+    { crate = "windows-link@0.2", reason = "chrono, parking_lot and windows-sys. ipconfig of hickory-resolver has the newer one" },
+    { crate = "windows-result@0.4", reason = "iana-time-zone of chrono" },
+    { crate = "windows-strings@0.5", reason = "iana-time-zone of chrono" },
     { crate = "zune-core@0.4", reason = "zune-jpeg 0.4" },
     { crate = "zune-jpeg@0.4", reason = "tiff" },
 ]

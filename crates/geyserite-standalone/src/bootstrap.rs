@@ -113,7 +113,7 @@ fn failed() -> String {
 fn not_writable(folder: &Path, error: &std::io::Error) -> String {
     #[cfg(unix)]
     let user = format!("the user {}, who runs Geyserite", rustix::process::geteuid().as_raw());
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     let user = "the user who runs Geyserite";
     let folder = folder.display();
     let hint = match error.kind() {

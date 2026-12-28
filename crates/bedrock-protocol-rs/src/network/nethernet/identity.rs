@@ -195,6 +195,9 @@ fn create_key(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
 
+    #[cfg(windows)]
+    let mut file = geyserite_windows::files::open_private(&mut options, &temporary)?;
+    #[cfg(not(windows))]
     let mut file = options.open(&temporary)?;
     let published = file
         .write_all(write_key(&SigningKey::generate()).as_bytes())
@@ -219,9 +222,10 @@ fn restrict_to_owner(path: &Path, metadata: &std::fs::Metadata) -> io::Result<()
     Ok(())
 }
 
-/// No Java counterpart. Other systems have no such permissions, a file belongs to its user there.
-#[cfg(not(unix))]
-fn restrict_to_owner(_path: &Path, _metadata: &std::fs::Metadata) -> io::Result<()> {
+/// No Java counterpart: Java leaves the key open to others on Windows.
+#[cfg(windows)]
+fn restrict_to_owner(path: &Path, _metadata: &std::fs::Metadata) -> io::Result<()> {
+    geyserite_windows::files::restrict_or_warn(path);
     Ok(())
 }
 

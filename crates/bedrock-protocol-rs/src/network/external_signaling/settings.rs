@@ -148,7 +148,7 @@ fn machine_name() -> Option<String> {
     Some(rustix::system::uname().nodename().to_str().ok()?.to_owned())
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn machine_name() -> Option<String> {
     std::env::var("COMPUTERNAME").ok()
 }

@@ -59,7 +59,9 @@ pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     write_after(path, contents, |file| {
         #[cfg(unix)]
         file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        geyserite_windows::files::restrict(path)?;
+        #[cfg(windows)]
         let _ = file;
         Ok(())
     })
@@ -72,6 +74,8 @@ fn write_after(path: &Path, contents: &[u8], restrict: impl FnOnce(&File) -> io:
     // Only for new files
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    #[cfg(windows)]
+    geyserite_windows::files::hold_if_new(&mut options, path);
     let mut file = options.open(path)?;
     if let Err(error) = restrict(&file) {
         tracing::warn!("Other users of this machine may be able to read {}: {error}", path.display());
