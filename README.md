@@ -116,7 +116,7 @@ Bedrock by its address.
 
 **Coming from Geyser Standalone?** Start Geyserite in the folder you have. It reads the `config.yml`, the `key.pem` of Floodgate, `packs` and
 `custom_mappings`. Keep a copy of the folder, as an older config is updated.
-Players whose Microsoft login was saved (`saved-user-logins`) log in once more, and `saved-auth-chains.json` is overwritten then. Your
+Saved Microsoft logins (`saved-user-logins`) go on working. Only if you go back to Geyser, whoever joined with Geyserite has to log in once more. Your
 [extensions](docs/extensions.md) don't run.
 
 Networks behind a router, older clients, Kubernetes, memory limits and known problems: [docs/running.md](docs/running.md).
