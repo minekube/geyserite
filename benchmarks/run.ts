@@ -10,7 +10,7 @@ import { docker, machineName } from "./docker.ts"
 import { folder, isBusy, mixes, read, rounded, SceneName, smallestLimit, whyTrial, write, type LimitRun, type Machine, type Results, type Run, type Scene, type System, type Transport } from "./results.ts"
 import { playLimit, playScenes, playStart, SETTLE, type Play } from "./scene.ts"
 import { smallest } from "./search.ts"
-import { checkout, DEFAULT, describe, prepareGeyserite, prepareHarness, prepareReleases, near, needsVia, TRIES, VARIANTS, type Variant } from "./systems.ts"
+import { checkout, DEFAULT, describe, failsToo, prepareGeyserite, prepareHarness, prepareReleases, near, needsVia, TRIES, VARIANTS, type Variant } from "./systems.ts"
 import { prepareWorld, WORLD } from "./world.ts"
 
 const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of them
@@ -99,6 +99,8 @@ const LIMITS = [32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128, 144, 160, 176, 192
 const REFAULTS = 250
 /** A limit is too small if the median of the round trips is longer than this. The 20 ms are for what differs anyway. */
 const slowest = (usual: number) => usual * 2 + 20
+/** Too much of the container was heap. Otherwise the proxy was too slow or gave up, as its heap was too small. */
+const hadTooMuchHeap = (problem: string) => /needed more memory|reads (its files|\d+ pages of its files) again/.test(problem)
 const whyTooSmall = (refaults: number, trip: number | undefined, usual: number | undefined) =>
   refaults > REFAULTS ? `It reads ${refaults} pages of its files again in a second`
     : trip === undefined ? "The round trip is unknown, as the clients were too slow"
@@ -345,11 +347,19 @@ const main = Effect.scoped(Effect.gen(function*() {
               yield* book.keep(limit)
               return limit
             })
-            // How fast it is with enough memory in a run that is as short
+            // How fast it is with enough memory in a run that is as short. The usual heap may be too small for so many players,
+            // which says nothing about the others.
             let usual: number | undefined
-            for (let round = 1; round <= rounds && usual === undefined; round++) {
-              const run = yield* attempt(Number(options.memory), [], round, undefined)
+            const own = Array.from({ length: rounds }, (_, index) => ({ flags: [] as ReadonlyArray<string>, round: index + 1 }))
+            const others = variant.limits.flat().filter(({ length }) => length).map((flags) => ({ flags, round: 1 }))
+            const failed: Array<LimitRun> = []
+            const isHopeless = (flags: ReadonlyArray<string>) => failed.some((run) => failsToo(run.flags, hadTooMuchHeap(run.problem ?? ""), flags))
+            for (const { flags, round } of [...own, ...others]) {
+              if (isHopeless(flags)) continue
+              const run = yield* attempt(Number(options.memory), flags, round, undefined)
               if (run.survived) usual = run.round_trip_ms?.median
+              if (usual !== undefined) break
+              failed.push(run)
             }
             if (usual === undefined) {
               yield* Console.log("  not even all the memory is enough")
@@ -358,12 +368,17 @@ const main = Effect.scoped(Effect.gen(function*() {
             const best = smallestLimit(of(earlier, variant, transport, count))
             // A limit that is too small costs a run for each share of the heap, one that is enough only one
             const memory = best?.memory_mb ?? variant.guess
+            const problems = new Map<string, string>()
             const found = yield* smallest({
               limits: LIMITS.length,
               guess: LIMITS.findIndex((limit) => limit >= memory),
               rounds,
               groups: best ? near(variant, best.flags) : variant.limits,
-              survives: (limit, flags, round) => attempt(LIMITS[limit]!, flags, round, usual).pipe(Effect.map(({ survived }) => survived))
+              survives: (limit, flags, round) => attempt(LIMITS[limit]!, flags, round, usual).pipe(Effect.map(({ problem, survived }) => {
+                if (problem) problems.set(`${limit} ${flags}`, problem)
+                return survived
+              })),
+              isHopeless: (limit, failed, flags) => failsToo(failed, hadTooMuchHeap(problems.get(`${limit} ${failed}`) ?? ""), flags)
             })
             yield* Console.log(found ? `  the smallest one is ${LIMITS[found.limit]} MB ${found.flags.join(" ")}` : "  none is enough")
           }

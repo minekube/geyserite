@@ -19,19 +19,24 @@ export const smallest = <E>(options: {
   readonly rounds: number
   readonly groups: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>>
   readonly survives: (limit: number, flags: ReadonlyArray<string>, round: number) => Effect.Effect<boolean, E>
+  /** Whether these flags can not be enough either, as those that failed show. They are not tried then. */
+  readonly isHopeless?: (limit: number, failed: ReadonlyArray<string>, flags: ReadonlyArray<string>) => boolean
 }): Effect.Effect<Found | undefined, E> =>
   Effect.gen(function*() {
-    const { groups, limits, rounds, survives } = options
+    const { groups, isHopeless = () => false, limits, rounds, survives } = options
     let last: ReadonlyArray<string> | undefined
     const tried = Effect.fn("tried")(function*(limit: number, group: ReadonlyArray<ReadonlyArray<string>>) {
+      const failed: Array<ReadonlyArray<string>> = []
       // Those that were enough the last time first, as they save the others if they are again
       for (const flags of [...group].sort((a, b) => Number(b === last) - Number(a === last))) {
+        if (failed.some((it) => isHopeless(limit, it, flags))) continue
         let passed = 0
         while (passed < rounds && (yield* survives(limit, flags, passed + 1))) passed++
         if (passed === rounds) {
           last = flags
           return { limit, flags }
         }
+        failed.push(flags)
       }
       return undefined
     })

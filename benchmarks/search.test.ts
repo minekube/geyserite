@@ -28,6 +28,18 @@ test("flags that are enough once by luck don't hide others that always are", () 
   expect(found).toEqual({ limit: 15, flags: ["b"] })
 })
 
+test("flags that can not be enough either are not tried", () => {
+  const tries: Array<number> = []
+  // A heap of 60 is needed, and more than the limit is too much
+  const found = Effect.runSync(smallest({
+    limits: 100, guess: 40, rounds: 1, groups: [[55, 75, 35, 65, 45, 85].map((share) => [`${share}`])],
+    survives: (limit, [share]) => Effect.sync(() => { tries.push(limit); return Number(share) >= 60 && Number(share) <= limit }),
+    isHopeless: (limit, [failed], [share]) => Number(failed) > limit ? Number(share) > Number(failed) : Number(share) < Number(failed)
+  }))
+  expect(found).toEqual({ limit: 65, flags: ["65"] })
+  expect(tries.filter((it) => it === 64).length).toBeLessThan(5)
+})
+
 test("another group only counts if it needs less", () => {
   expect(search((limit, flag) => limit >= (flag === "b" ? 9 : 12), 12, ["a"], ["b"]).found).toEqual({ limit: 9, flags: ["b"] })
   expect(search((limit, flag) => limit >= (flag === "b" ? 14 : 12), 12, ["a"], ["b"]).found).toEqual({ limit: 12, flags: ["a"] })
