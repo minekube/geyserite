@@ -97,9 +97,18 @@ export const commandOf = ({ jvm, program_flags }: Variant, more: ReadonlyArray<s
 const COMPACT = "-XX:+UseCompactObjectHeaders"
 // How much of the limit the heap may have, in percent. The rest is for classes, compiled code, threads and buffers.
 const heap = (share: number) => `-XX:MaxRAMPercentage=${share}`
-// From the middle, as most limits have their best share there
-const SHARES = [55, 45, 65, 35, 75, 25, 85, 15]
-const heaps = SHARES.map((share) => [heap(share)])
+// From the middle, as most limits have their best share there, and then far apart, as one that fails rules out others
+const SHARES = [55, 75, 35, 65, 45, 85, 25, 15]
+const HEAP = /(?:MaxRAMPercentage|MaximumHeapSizePercent)=(\d+)/
+const shareOf = (flags: ReadonlyArray<string>) => Number(flags.join(" ").match(HEAP)?.[1] ?? 0)
+/**
+ * Whether these flags fail for the same reason as others with the same limit. If a heap was too large for its container, a
+ * larger one is as well, and if one was too small, a smaller one is.
+ */
+export const failsToo = (failed: ReadonlyArray<string>, wasTooLarge: boolean, flags: ReadonlyArray<string>) => {
+  const [before, now] = [shareOf(failed), shareOf(flags)]
+  return before > 0 && now > 0 && (wasTooLarge ? now > before : now < before)
+}
 
 /**
  * geyserlite as it is released: https://github.com/minekube/geyserlite/releases/tag/v0.7.15. Its program is the same file
@@ -122,6 +131,11 @@ const nativeHeap = (share: number) => `-XX:MaximumHeapSizePercent=${share}`
 
 const COLLECTORS = { serial: "-XX:+UseSerialGC", g1: "-XX:+UseG1GC", zgc: "-XX:+UseZGC" }
 
+/** Of those that are tuned: the collector of the scenes and the starts, then the other one, and then both without the AOT cache */
+const TUNED = COLLECTORS.g1
+const JAVA_LIMITS = [[], [`${WITHOUT}-XX:AOTCache`]].flatMap((cache) =>
+  [[], [`${WITHOUT}${TUNED}`, COLLECTORS.serial]].map((collector) => SHARES.map((share) => [heap(share), ...collector, ...cache])))
+
 export const VARIANTS: ReadonlyArray<Variant> = [
   {
     id: "geyserite", name: "Geyserite", image: "geybench-geyserite", program: "/usr/local/bin/geyserite", folder: "geyserite", guess: 128,
@@ -134,8 +148,8 @@ export const VARIANTS: ReadonlyArray<Variant> = [
   }),
   // The collector and the heap are the best of results/tries. The AOT cache makes the start faster, but is a large file,
   // so the limits are tried without it as well. AOTMode=off would also switch off the archive that every JDK has.
-  java("java-tuned", "Geyser, tuned", [COLLECTORS.serial, COMPACT, heap(50), "-XX:AOTCache=/opt/geyser.aot"], {
-    image: `geybench-java-tuned:${PORTED.version}`, limits: [heaps, heaps.map((flags) => [...flags, `${WITHOUT}-XX:AOTCache`])]
+  java("java-tuned", "Geyser, tuned", [TUNED, COMPACT, heap(50), "-XX:AOTCache=/opt/geyser.aot"], {
+    image: `geybench-java-tuned:${PORTED.version}`, limits: JAVA_LIMITS
   }),
   geyserlite("geyserlite", "geyserlite, as released", [], {
     notes: ["As released, geyserlite has at most 256 MiB for its heap, whatever the limit is. `geyserlite-tuned` has a share of the limit instead."]
@@ -144,8 +158,8 @@ export const VARIANTS: ReadonlyArray<Variant> = [
   geyserlite("geyserlite-tuned", "geyserlite, tuned", ["-Xmx0", nativeHeap(50)], { guess: 512, limits: [SHARES.map((share) => [nativeHeap(share)])] }),
   // Only if it is named with --systems: the Geyser that geyserlite is made of on a usual JVM, also through ViaProxy. What
   // geyserlite has in common with it is not from GraalVM.
-  java("java-of-geyserlite", "Geyser of geyserlite, tuned", [COLLECTORS.serial, COMPACT, heap(50), "-XX:AOTCache=/opt/geyser.aot"], {
-    image: `geybench-java-tuned:${OF_GEYSERLITE.version}`, limits: [heaps, heaps.map((flags) => [...flags, `${WITHOUT}-XX:AOTCache`])],
+  java("java-of-geyserlite", "Geyser of geyserlite, tuned", [TUNED, COMPACT, heap(50), "-XX:AOTCache=/opt/geyser.aot"], {
+    image: `geybench-java-tuned:${OF_GEYSERLITE.version}`, limits: JAVA_LIMITS,
     notes: [`java-of-geyserlite is Geyser ${OF_GEYSERLITE.version}, the one that geyserlite is made of, on a usual JVM and also through ${VIA_PROXY}.`]
   }, OF_GEYSERLITE),
   // Candidates for the tuned one, only if they are named with --systems
@@ -157,10 +171,8 @@ export const VARIANTS: ReadonlyArray<Variant> = [
  * in comes first, then the same shares in the other ones, as an earlier search with one round may have been lucky.
  */
 export const near = ({ limits }: Variant, best: ReadonlyArray<string>): Variant["limits"] => {
-  const HEAP = /(?:MaxRAMPercentage|MaximumHeapSizePercent)=(\d+)/
-  const share = (flags: ReadonlyArray<string>) => Number(flags.join(" ").match(HEAP)?.[1] ?? 0)
   const others = (flags: ReadonlyArray<string>) => flags.filter((flag) => !HEAP.test(flag)).join(" ")
-  const distance = (flags: ReadonlyArray<string>) => Math.abs(share(flags) - share(best))
+  const distance = (flags: ReadonlyArray<string>) => Math.abs(shareOf(flags) - shareOf(best))
   const isIts = (group: Variant["limits"][number]) => group.some((flags) => others(flags) === others(best) && distance(flags) === 0)
   if (!limits.some(isIts)) return limits
   return [...limits].sort((a, b) => Number(isIts(b)) - Number(isIts(a)))

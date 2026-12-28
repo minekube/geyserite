@@ -124,14 +124,15 @@ the disk again and again, and a JVM collects garbage all the time. Both still ru
 3. The median of the round trips is at most twice the one of the same short run with 2048 MB, plus 20 ms.
 4. The system didn't end anything.
 
-This has to be true in all three rounds with the same flags, and all flags are tried before a limit counts as too small. With `--limits-from`,
-these are only the size of the heap that was best in the earlier file and those next to it, both with and without the AOT cache.
+This has to be true in all three rounds with the same flags, and all flags that may help are tried before a limit counts as too small. If not even
+2048 MB are enough, the results have no number for it. With `--limits-from`,
+these are only the size of the heap that was best in the earlier file and those next to it, with both collectors, and with and without the AOT cache.
 Every try is in `runs`.
 
 **The heap of Java decides much of its number,** and that of geyserlite as well. A JVM takes the heap that it is allowed to have before it cleans up properly, so
 `memory_playing` of `java` says more about `-Xms1024M` than about what Geyser needs. That is why there is `java-tuned`, and why the smallest limit
-is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10 (the earlier file has that search), then also without the AOT cache, which is a large file, and the best of
-them counts (`flags`). The heap of `java` is 1024 MiB whatever the limit is, so its limit is mostly this flag as well. Its other parts (classes, compiled code) hardly depend on flags.
+is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10 (the earlier file has that search), with G1 and with SerialGC, then also without the AOT cache, which is a large file, and the best of
+them counts (`flags`). If a heap was too large for its container, larger ones are not tried with this limit, and if it was too small, smaller ones are not. The heap of `java` is 1024 MiB whatever the limit is, so its limit is mostly this flag as well. Its other parts (classes, compiled code) hardly depend on flags.
 
 **The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
 doesn't count them (`kernel_memory_is_counted`). There they are calculated in `images/watch.sh`, are in all memory numbers and
