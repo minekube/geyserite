@@ -23,24 +23,28 @@ export const KNOWN: ReadonlyArray<Known> = [
     why: "A painting of the first kind is not shown, as Paper leaves out what is the default."
   },
   {
-    scenes: ["blocks::block_entities"], systems: GEYSER, problem: /^jigsaw\{[^\n]*target_pool:""\}$/, verdict: "proxy",
-    why: "The client does not learn the pool of a jigsaw block, so an operator who saves the block empties it."
+    scenes: ["blocks::block_entities"], systems: GEYSER, problem: /^jigsaw\{[^\n]*target_pool:""[^\n]*$/, verdict: "proxy",
+    // JigsawBlockBlockEntityTranslator reads `target_pool`, which the server calls `pool`
+    why: "The window of a jigsaw block shows no pool, whatever it is on the server."
   },
   {
     scenes: ["texts::book"], systems: GEYSER, problem: /^text:"(abcde fgh ){25}123456" is not in minecraft:written_book/, verdict: "proxy",
-    why: "The last two characters of a full page of a book are not shown."
+    // WrittenBookItem.boundedPageText cuts at 256 after the reset of the color was put in front
+    why: "When a player fills a page of a book to its limit of 256 characters and signs it, the last two are not shown anymore."
   },
   {
-    scenes: ["texts::long_pages"], systems: GEYSER, problem: /^the client knows minecraft:writable_book/, verdict: "proxy",
-    why: "The last two characters that would fit on a page of a book are not shown."
+    scenes: ["texts::long_pages"], systems: GEYSER, problem: /^the client knows minecraft:writable_book/, verdict: "too_strict",
+    why: "Of a page with 300 characters the client gets 254, where the scene wants the 256 that fit. Nobody can read the rest either way."
   },
   {
-    scenes: ["items::lodestone_compass"], systems: GEYSER, problem: /^Steve waits until they hear about the lodestone/, verdict: "proxy",
-    why: "The client is not told that the lodestone of a compass is gone, as Geyser cannot write that answer."
+    scenes: ["items::lodestone_compass"], systems: GEYSER, problem: /^Steve waits until they hear about the lodestone/, verdict: "too_strict",
+    // The answer NOT_FOUND has no tag, which the encoder can't write. LodestoneCache gives such a compass the number 0
+    why: "The scene asks where a compass without a lodestone points to, and gets no answer. Nobody has checked if the real game ever asks that."
   },
   {
-    scenes: ["items::craft_without_a_table"], systems: GEYSER, problem: /^the server says 0 are in \(CraftingInput, 31\)/, verdict: "proxy",
-    why: "Whoever spreads a stack over the crafting grid is told that the last slot is empty."
+    scenes: ["items::craft_without_a_table"], systems: GEYSER, problem: /^the server says 0 are in \(CraftingInput, 31\)/, verdict: "too_strict",
+    // ClickPlan.simulateAction copies the item after it took the last one from the cursor
+    why: "The scene puts four items into the crafting grid with one request, and the answer lacks the last. Nobody has checked if the real game ever does it with one."
   },
   {
     scenes: ["adventures::dragon"], systems: GEYSER, problem: /^the dragon has no head/, verdict: "proxy",
@@ -81,8 +85,13 @@ export const KNOWN: ReadonlyArray<Known> = [
     why: "The new blocks of Java 26.4 look like older ones that ViaProxy chose."
   },
   {
-    scenes: ["catalog::every_item"], systems: OLDER, problem: /^the server corrects these after a move in survival: (minecraft:(brittle_ice|chiseled_packed_ice|chiseled_soulshale)(, |$))+$/, verdict: "java_version",
+    scenes: ["catalog::every_item"], systems: OLDER, problem: /^the server corrects these after a move in survival: (minecraft:(brittle_ice|icicle|ice_ball|ice_crystal|chiseled_soulshale|\w*(calcite|packed_ice|snow_brick)\w*)(, |$))+$/, verdict: "java_version",
     why: "The server corrects new items of Java 26.4 after a move, as ViaProxy made older ones of them."
+  },
+  {
+    scenes: ["adventures::end_portal"], systems: OLDER, problem: /^Hero\d+ waits until they (are at home for the first time|have nothing from before),/, verdict: "our_fault",
+    // Played alone, it passes. blocks.rs has cleaned up after a failure since then
+    why: "blocks::every_block had left its blocks where this scene lets the player come home. Without them, it passes."
   },
   {
     scenes: ["looks::every_entity"], systems: OLDER, problem: /line \d+: frostbite/, verdict: "java_version",

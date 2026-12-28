@@ -10,8 +10,10 @@ export const Verdict = Schema.Literals([
   "proxy",
   /** The scenario asks for something that only Geyserite has or promises */
   "only_geyserite",
-  /** The scenario is stricter than a real client, so nobody would notice */
+  /** The scenario is stricter than a real client, or nobody knows whether a real client ever does this */
   "too_strict",
+  /** The scenario is wrong, or an earlier one disturbed it */
+  "our_fault",
   /** It speaks an older version of Java, or ViaProxy changes something on the way */
   "java_version",
   /** Nobody has looked at it yet */
@@ -45,7 +47,7 @@ const SceneSystem = Schema.Struct({
   /** The version of Java it speaks, and what translates if that isn't the one of the server */
   minecraft: Schema.String, through: Optional(Schema.String),
   passed: Schema.Number,
-  /** Without those that say nothing about this proxy: only_geyserite, too_strict and java_version */
+  /** Without those that say nothing about this proxy: only_geyserite, too_strict, our_fault and java_version */
   fair: Schema.Struct({ total: Schema.Number, passed: Schema.Number }),
   failed: Schema.Array(Failed),
   /** Those that only passed in a later attempt */
@@ -117,7 +119,7 @@ export const judged = (system: string, { name, problems }: Pick<Outcome, "name" 
 const counted = <T extends Pick<SceneSystem, "failed">>(system: T, total: number) => {
   const of = (...verdicts: ReadonlyArray<Verdict>) => system.failed.filter(({ verdict }) => verdicts.includes(verdict)).length
   const passed = total - system.failed.length
-  return { ...system, passed, fair: { total: total - of("only_geyserite", "too_strict", "java_version"), passed } }
+  return { ...system, passed, fair: { total: total - of("only_geyserite", "too_strict", "our_fault", "java_version"), passed } }
 }
 
 export const summarize = (system: Pick<SceneSystem, "commit" | "id" | "minecraft" | "name" | "source" | "through" | "version">, outcomes: ReadonlyArray<Outcome>): SceneSystem =>

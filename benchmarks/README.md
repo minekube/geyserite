@@ -35,7 +35,7 @@ missing. A file takes no runs with another machine, limit, image, command or har
 **What it measures by default**, the most important first: the smallest memory limit for 100 and for 20 players (3 times), memory and processor
 time with 20 and 100 players (3 times), how fast they start (3 times), all in the ordinary scene, and the heavy scene once with 100 players,
 without `java` to save time. `compare.sh` plays the scenarios before the heavy scene. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
-transports or minutes are options. The first search for the limits takes one to two hours alone, as each of them is tried with many sizes of
+transports or minutes are options. The first search for the limits takes almost two hours alone, as each of them is tried with many sizes of
 the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it.
 `compare.sh` does that:
 
@@ -43,6 +43,22 @@ the heap. So do it before, with one round, and give its file to the real one, wh
 bun run.ts limits --scenes ordinary --rounds 1 --out results/tries/limits.json
 bun run.ts --limits-from results/tries/limits.json --final
 ```
+
+## The measurement of 2026-12-28
+
+On a Hetzner CCX43, with 16 processors of a shared AMD EPYC. The files begin with `results/2026-12-28-linux-x86_64`. **`bench/2026-12-28` in them is the commit `f790f429d`.**
+Its proxy is the one of 9ef736e95 on `main`: between the two, only `benchmarks`, the test players and a benchmark of `cargo bench` differ.
+
+What the tables don't say:
+
+- **geyserlite as it is released loses players with 20 of them already.** Its log says `java.lang.OutOfMemoryError: Garbage-collected heap size exceeded`: the heap may
+  have 256 MiB, whatever the container has.
+- **With a larger heap it holds 20 players, but not 100 in 2048 MB**, with no size of the heap from 35 to 85 %. Small ones are full, and with large ones the system ends it, as its collector
+  copies the heap and needs the room twice. In a container with 4 GB and half of it for the heap, it kept all 100 through the same ViaProxy (one try, not in the files), so ViaProxy is not the reason.
+- **Its forms arrive empty**, as the native image lacks the metadata with which Gson creates their parts. The same Geyser on a JVM, through the same ViaProxy, passes all of these scenarios.
+- **Geyser needs a large heap for 100 players.** About 900 MB of it are in use in our scene. With SerialGC and half of 2048 MB for the heap, it only collected garbage, so `java-tuned` has G1.
+- **One scenario of ours disturbed another one:** `blocks::every_block` failed with geyserlite, as it has to with Java 26.3, and left its blocks where `adventures::end_portal` lets a player come home. That failure is not counted
+  (`our_fault`). The scenario cleans up now, also when it fails.
 
 ## What is compared
 
@@ -152,11 +168,12 @@ scenario and what it said. If it says something else one day, somebody has to lo
 |---|---|
 | `proxy` | It does something wrong that a player can notice |
 | `only_geyserite` | The scenario asks for something that only Geyserite has or promises |
-| `too_strict` | The scenario is stricter than a real client |
+| `too_strict` | The scenario is stricter than a real client, or nobody knows whether the real game ever does what it does |
+| `our_fault` | The scenario is wrong, or an earlier one disturbed it |
 | `java_version` | It speaks Java 26.3 and not 26.4, or ViaProxy changes something on the way. Those who use that release have it as well |
 | `unknown` | Nobody has looked at it yet |
 
-`fair` has the numbers without `only_geyserite`, `too_strict` and `java_version`. That Geyserite passes all of them says that its own tests pass, and nothing more.
+`fair` has the numbers without `only_geyserite`, `too_strict`, `our_fault` and `java_version`, and only these are in the README of the repository. That Geyserite passes all of them says that its own tests pass, and nothing more.
 
 The results are in `results/<date>-<machine>-scenes.json`, explained in [outcomes.ts](outcomes.ts), and what the proxies and the players said is in `results/logs/`.
 They become `final` when all were played, and nobody has to look at a failure of `systems` anymore: `bun scenes.ts --judge <file>` writes the verdicts of today into it.

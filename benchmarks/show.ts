@@ -8,7 +8,7 @@ import { folder, isMeasured, read, rounded, whyTrial, type Summary } from "./res
 
 const VERDICTS = {
   proxy: "Its own fault", unknown: "Nobody has looked at it yet", java_version: "Its Java version, or ViaProxy",
-  only_geyserite: "Asks for something that only Geyserite has", too_strict: "Stricter than a real client"
+  only_geyserite: "Asks for something that only Geyserite has", too_strict: "Stricter than a real client is known to be", our_fault: "Our scene is wrong"
 }
 const SCENES = "-scenes.json"
 const showScenes = (file: string) => Effect.runPromise(readScenes(file)).then(judge).then(({ attempts, controls, minecraft, status, systems, total }) => {
