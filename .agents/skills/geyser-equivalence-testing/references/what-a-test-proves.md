@@ -33,6 +33,9 @@ They pass alone and fail on a busy machine, or the other way round. A runner of 
 - **Read the time the way the test can hold.** A second click counts as repeated within 110 ms. With the clock of the system, a
   pause of the machine made it a new click.
 - **Wait for the event, not for a time.** Click after the server has told all items, open a chest after the last one is gone.
+- **Don't take the client's own guess for the word of the server.** A client takes one banner away as soon as it weaves, so
+  "wait until one is left" was over at once. Then Paper repeated the two from before, as it does when a button of a loom
+  or a stonecutter is pressed, and the next click took two. Wait for the packet that says it (`told` in `client/items.rs`).
 - **Never block the only thread of a runtime.** The end of a session waited for a task that the same thread had to drop.
 - **Ports:** take one that is free for TCP and UDP. Free for UDP alone failed 2 of 25 times.
 - **Shared tables are shared by all tests.** "1,000 mobs need no more than the list" failed in 19 of 20 runs, as another test had

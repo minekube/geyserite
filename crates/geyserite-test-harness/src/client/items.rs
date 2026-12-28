@@ -9,7 +9,7 @@ use bedrock_protocol_rs::types::ContainerSlotType;
 
 use tokio::time::{sleep, Instant};
 
-use super::{Client, ClientState, ARMOR, INVENTORY, OFFHAND, PATIENCE, UI};
+use super::{as_packet, Client, ClientState, Moment, ARMOR, INVENTORY, OFFHAND, PATIENCE, UI};
 
 /// A slot as requests name it
 pub type Slot = (ContainerSlotType, u8);
@@ -195,6 +195,18 @@ impl ClientState {
         self.item(container, slot).cloned().unwrap_or_default()
     }
 
+    /// How many items the server put into a place last, after a moment. What the client expects does not
+    /// count, and neither does the answer to its request.
+    fn told(&self, since: Moment, (container, slot): Place) -> Option<u16> {
+        since.packets(self).iter().rev().find_map(|(_, packet)| {
+            if let Some(packet) = as_packet::<InventorySlotPacket>(&**packet) {
+                return ((packet.container_id, packet.slot as usize) == (container, slot)).then_some(packet.item.count);
+            }
+            let packet = as_packet::<InventoryContentPacket>(&**packet).filter(|it| it.container_id == container)?;
+            packet.contents.get(slot).map(|item| item.count)
+        })
+    }
+
     /// Takes the amounts and net ids of the server.
     pub(super) fn on_item_response(&mut self, response: &ItemStackResponse) {
         if response.result != ItemStackResponseStatus::Ok {
@@ -226,6 +238,7 @@ impl Client {
     /// no result changes, because the waits take minutes together.
     pub async fn order_at_once(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         let (request, expected) = self.build(build);
+        let since = self.now();
         let response = self.answer_to(&request).await?;
         ensure!(
             response.result == ItemStackResponseStatus::Ok,
@@ -234,10 +247,10 @@ impl Client {
             response.result,
             request.actions
         );
-        // Outside of a crafting grid only the server knows what is used up and what comes out, so
-        // the proxy still answers with what was there before. The scenario checks what it gets.
-        let used: Vec<_> = {
-            let state = self.state();
+        // Only the server knows what comes out, and outside of a crafting grid also what is used up. The
+        // proxy still answers with what was there before, or not about it at all. The scenario checks what
+        // it gets.
+        let used: Vec<Slot> = {
             let slots = request.actions.iter().filter_map(|action| match action {
                 // A villager gets the next payment out of the inventory at once
                 ItemStackRequestAction::Consume { source, .. }
@@ -248,12 +261,14 @@ impl Client {
                 {
                     None
                 }
-                ItemStackRequestAction::Consume { source, .. } => Some(state.place_of((source.container, source.slot))),
+                ItemStackRequestAction::Consume { source, .. } => Some((source.container, source.slot)),
                 _ => None,
             });
             slots.collect()
         };
-        for container in response.containers.iter().filter(|_| used.is_empty()) {
+        let is_grid = |container| container == ContainerSlotType::CraftingInput;
+        let compared = response.containers.iter().filter(|it| used.is_empty() || is_grid(it.container.container));
+        for container in compared {
             for answer in &container.items {
                 let slot = (container.container.container, answer.slot);
                 let place = self.state().place_of(slot);
@@ -267,9 +282,13 @@ impl Client {
                 );
             }
         }
-        for (place, count) in expected.into_iter().filter(|(place, _)| used.contains(place)) {
-            let what = format!("{count} are left in {place:?} of what they used up");
-            self.until(&what, |state| state.slot(place.0, place.1).1 == count).await?;
+        // The client already shows what it expects. A loom or a stonecutter first repeats what was there
+        // when its button was pressed, so only the word of the server counts.
+        for slot in used.into_iter().filter(|(container, _)| !is_grid(*container)) {
+            let place = self.state().place_of(slot);
+            let (_, count) = expected.iter().find(|(it, _)| *it == place).context("nothing was used up")?;
+            let what = format!("the server says that {count} are left in {slot:?} of what they used up");
+            self.until(&what, |state| state.told(since, place) == Some(*count)).await?;
         }
         Ok(())
     }
@@ -340,13 +359,54 @@ impl Client {
 
     /// Clicks on everything in a slot, and then on another one.
     pub async fn move_stack(&self, from: Slot, to: Slot) -> Result<()> {
+        // Nobody can take what is not there yet, and an older number is wrong
+        self.see_all_items().await?;
+        self.until(&format!("something is in {from:?}"), |state| state.has(from).1 > 0).await?;
         let count = u8::try_from(self.state().has(from).1)?;
-        self.move_some(count, from, to).await
+        self.order_at_once(|it| it.move_items(count, from, CURSOR)).await?;
+        self.order(|it| it.move_items(count, CURSOR, to)).await
     }
 
     /// Moves a part of a stack with the cursor.
     pub async fn move_some(&self, count: u8, from: Slot, to: Slot) -> Result<()> {
         self.order(|it| it.move_items(count, from, CURSOR)).await?;
         self.order(|it| it.move_items(count, CURSOR, to)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Keeps, NEWEST};
+
+    #[test]
+    fn only_the_last_word_of_the_server_counts() {
+        const BANNER: Slot = (ContainerSlotType::LoomInput, 9);
+        let banners = |count| ItemData { runtime_id: 1, count, ..ItemData::AIR };
+        let mut state = ClientState::new(NEWEST, Keeps::AllButChunks, false, false);
+        let place = state.place_of(BANNER);
+        // The client expects that one is left
+        *state.slot_mut(BANNER) = banners(1);
+        assert_eq!(state.told(Moment::START, place), None);
+
+        let slot = |slot, count| InventorySlotPacket {
+            container_id: UI,
+            slot,
+            item: banners(count),
+            ..InventorySlotPacket::default()
+        };
+        // Paper repeats what was there before, and only then takes one away
+        for (packet, told) in [(slot(9, 2), Some(2)), (slot(10, 5), Some(2)), (slot(9, 1), Some(1))] {
+            state.history.push(("InventorySlot", Arc::new(packet)));
+            assert_eq!(state.told(Moment::START, place), told);
+        }
+        assert_eq!(state.told(Moment(state.history.len()), place), None);
+
+        let contents = vec![banners(7), ItemData::AIR];
+        let packet = InventoryContentPacket { container_id: INVENTORY, contents, ..InventoryContentPacket::default() };
+        state.history.push(("InventoryContent", Arc::new(packet)));
+        assert_eq!([0, 1, 2].map(|slot| state.told(Moment::START, (INVENTORY, slot))), [Some(7), Some(0), None]);
     }
 }

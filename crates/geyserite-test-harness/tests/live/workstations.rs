@@ -163,6 +163,11 @@ pub async fn brewing(live: &Live) -> Result<()> {
     const FUEL: Slot = (Type::BrewingFuel, 4);
     let bottle = |slot| (Type::BrewingResult, slot);
     let steve = live.join_at("Steve", X, 0).await?;
+    // A stand of an earlier run would keep its fuel and its items
+    live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
+    steve
+        .until("there is no brewing stand", |state| state.block(X, GROUND, 2).is_some_and(|it| it == "minecraft:air"))
+        .await?;
     let water = "minecraft:potion[minecraft:potion_contents={potion:\"minecraft:water\"}]";
     for (slot, item) in
         (0..).zip([water, water, "minecraft:nether_wart 5", "minecraft:blaze_powder 2", "minecraft:breeze_rod"])
