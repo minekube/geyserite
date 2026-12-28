@@ -54,6 +54,7 @@ type Summary = typeof Summary.Type
 const SYSTEMS = [
   { id: "geyserite", short: "Geyserite", required: true },
   { id: "geyserlite", short: "geyserlite", required: false },
+  { id: "geyserlite-tuned", short: "geyserlite, tuned", required: false },
   { id: "java", short: "Geyser", required: true },
   { id: "java-tuned", short: "Geyser, tuned", required: true }
 ] as const
@@ -71,7 +72,8 @@ export const Scenes = Schema.Struct({
   systems: Schema.Array(Schema.Struct({
     id: Schema.Literals(["geyserite", "geyserlite", "java"]),
     version: Schema.String,
-    failed: Schema.Array(Schema.Struct({ name: Schema.String, why: Schema.String }))
+    /** Only a failure with the verdict `proxy` counts. benchmarks/outcomes.ts has the others, for which the scene or the version is the reason */
+    failed: Schema.Array(Schema.Struct({ name: Schema.String, why: Schema.String, verdict: Schema.String }))
   }))
 })
 export type Scenes = typeof Scenes.Type
@@ -230,7 +232,7 @@ const colorOf = (theme: Theme, { id }: { readonly id: string }) => theme.series[
 
 /** Small bars, each group on its own scale, as they have different units */
 export const numbers = (theme: Theme, results: Results) => {
-  const left = 132
+  const left = 144
   const longest = WIDTH - left - 96
   let y = 20
   const body: Array<string> = []
@@ -327,19 +329,30 @@ export const headline = (results: Results) =>
   markdown(["Smallest container for", ...measured(results).map(({ short }) => short)], rows(results, false)
     .filter(({ cells }) => cells.some(({ value }) => value?.metric === "smallest_limit"))
     .map(({ cells, title }) => [title.replace("Smallest container for ", ""), ...cells.map(({ instead, tried, value }) =>
-      value ? `**${show(value.median, value.unit)}**`.replace(" ", "&nbsp;") : tried ? `more than ${whole.format(tried)}&nbsp;MB` : instead)]))
+      value ? `**${show(value.median, value.unit)}**`.replace(" ", "&nbsp;") : tried ? `not with ${whole.format(tried)}&nbsp;MB` : instead)]))
 
 /** Who is not in these results */
 export const notMeasured = (results: Results) =>
   SYSTEMS.filter((it) => !it.required && !measured(results).includes(it)).map(({ short }) => `${short} is not in these results.`)
 
-/** How many scenes each proxy passes. All of them have to be about the same scenes. */
+/** How many scenes each proxy passes, without those that failed for another reason. All of them have to be about the same scenes. */
 export const scenesTable = ({ systems, total }: Scenes) => {
   const shown = SYSTEMS.flatMap(({ id, short }) => systems.filter((it) => it.id === id).map((it) => ({ ...it, short })))
+    .map(({ failed, short }) => ({ short, own: failed.filter(({ verdict }) => verdict === "proxy"), others: failed.filter(({ verdict }) => verdict !== "proxy"), passed: total - failed.length }))
+  // Several scenes often fail for the same reason
+  const list = (failed: Scenes["systems"][number]["failed"]) =>
+    [...Map.groupBy(failed, ({ why }) => why)].map(([why, all]) => `- ${all.map(({ name }) => `\`${name}\``).join(", ")}: ${why}`).join("\n")
   return [
-    markdown(["", ...shown.map(({ short }) => short)], [["Player scenes passed", ...shown.map(({ failed }) => `${total - failed.length} of ${total}`)]]),
-    ...shown.filter(({ failed }) => failed.length).map(({ failed, short }) =>
-      `<details>\n<summary>What ${short} did not pass</summary>\n\n${failed.map(({ name, why }) => `- \`${name}\`: ${why}`).join("\n")}\n\n</details>`)
+    markdown(["", ...shown.map(({ short }) => short)], [
+      ["Player scenes passed", ...shown.map(({ others, passed }) => `${passed} of ${total - others.length}`)],
+      ["Not counted, see below", ...shown.map(({ others }) => String(others.length))]
+    ]),
+    ...shown.filter(({ others, own }) => own.length + others.length).map(({ others, own, short }) => [
+      `<details>\n<summary>What ${short} did not pass</summary>`,
+      ...own.length ? [list(own)] : [],
+      ...others.length ? [`Not counted, as the scene or the version of Java is the reason, and not ${short}:`, list(others)] : [],
+      "</details>"
+    ].join("\n\n"))
   ].join("\n\n")
 }
 
@@ -353,8 +366,10 @@ export const conditions = (results: Results) => {
   // Whatever the limit is, so the number says more about this flag
   const heap = results.systems.find(({ id }) => id === "java")?.command.includes("-Xms1024M")
     ? " The documented command of Geyser asks for a heap of 1024 MiB (`-Xms1024M`), and its limit is mostly that. The tuned one shows what Geyser needs." : ""
+  const through = measured(results).some(({ id }) => id === "geyserlite")
+    ? " geyserlite as it is released has a heap of at most 256 MiB, whatever its container has, and the tuned one takes a share of the memory. Its newest release speaks an older version of Java, so ViaProxy translates for it. What ViaProxy needs is not in its numbers, only the time is." : ""
   return `Simulated players with ${mobs} mobs around each of them, over ${transport(results) === "raknet" ? "RakNet" : "NetherNet"}, with ${processors} processors
-${isMac ? "of a virtual machine on a Mac" : "of a machine"} with ${machine.processor}, on ${results.date.slice(0, 10)}.${isHeavy(results) ? "" : limit + heap}`
+of ${isMac ? `a virtual machine on a Mac with ${machine.processor}, measured` : `this machine: ${machine.processor}. Measured`} on ${results.date.slice(0, 10)}.${isHeavy(results) ? "" : limit + heap}${through}`
 }
 
 /** Who lost players, how often */
@@ -388,7 +403,7 @@ export const howMeasured = (results: Results) => [
   ...measured(results).flatMap(({ id, short }) => {
     const scenes = results.runs.filter((run) => run.kind === "scene" && run.system === id)
     const failed = scenes.filter((run) => !run.survived)
-    return failed.length ? [`- ${short} lost players in ${failed.length} of ${scenes.length} runs, which are not in the numbers: ${failed.map((run) => run.problem ?? "unknown").join("; ")}`] : []
+    return failed.length ? [`- ${short} lost players in ${failed.length} of ${scenes.length} runs, which are not in the numbers. \`problem\` in \`runs\` says what happened.`] : []
   }),
   ...results.notes.map((note) => `- ${note}`)
 ].join("\n")

@@ -29,14 +29,14 @@ bun run build --results trial.json --scenes trial-scenes.json --out /tmp/readme
 ## The scenes
 
 They are those of `cargo test -p geyserite-test-harness --test live`, see [e2e/README.md](../../e2e/README.md#whole-sessions-on-a-real-server). The file is written after a
-run with each proxy, and `why` is one sentence for a reader:
+run with each proxy, `why` is one sentence for a reader, and only a failure with the verdict `proxy` counts, see [the scenarios](../../benchmarks/README.md#the-scenarios):
 
 ```json
 {
   "schema": 1, "status": "final", "date": "2027-01-31", "command": "cargo test -p geyserite-test-harness --test live", "harness": "<commit>", "total": 0,
   "systems": [
     { "id": "geyserite", "version": "<version>", "failed": [] },
-    { "id": "geyserlite", "version": "<version>", "failed": [{ "name": "looks::everything", "why": "<what went wrong>" }] }
+    { "id": "geyserlite", "version": "<version>", "failed": [{ "name": "looks::everything", "why": "<what went wrong>", "verdict": "proxy" }] }
   ]
 }
 ```

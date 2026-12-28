@@ -158,7 +158,7 @@ All runs, the commands and what they don't tell are in [\`benchmarks\`](benchmar
 }
 
 const scenesText = ({ file, scenes }: LatestScenes) =>
-  `**What players can do:** the [scenes](e2e/README.md#whole-sessions-on-a-real-server) in which simulated players join a real Paper server, build, trade, ride and die. They were written for Geyserite, and some look at more than Geyser promises, so not every failure of another proxy is a bug that players see. ${scenes.date.slice(0, 10)}, [all results](benchmarks/results/${file})
+  `**What players can do:** the [scenes](e2e/README.md#whole-sessions-on-a-real-server) in which simulated players join a real Paper server, build, trade, ride and die. They were written for Geyserite, so that it passes says only that it does what we test. For every failure of the others we read their source, and it only counts if players can notice it. ${scenes.date.slice(0, 10)}, [all results](benchmarks/results/${file})
 
 ${scenesTable(scenes)}`
 
