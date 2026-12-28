@@ -210,12 +210,9 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn clients_that_vanish_or_say_nothing() -> Result<()> {
-    let mut hostile = Hostile::start("vanish").await?;
-    let other = hostile.join("Alex").await?;
-    let files = hostile.settled_files().await?;
-    for round in 0..4 {
+/// Players whose computers are suddenly gone, in every phase of a login and in the game
+async fn vanish(hostile: &Hostile, rounds: std::ops::Range<usize>) -> Result<()> {
+    for round in rounds.clone() {
         // Their sockets are gone at once with the runtime, so nobody says goodbye
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
         for (index, phase) in (0..60).map(|index| (index, index % 5)) {
@@ -231,9 +228,23 @@ async fn clients_that_vanish_or_say_nothing() -> Result<()> {
         sleep(Duration::from_secs(3)).await;
         runtime.shutdown_background();
     }
-    let lost = LostClient::join(Player::new("LostInGame"), &hostile.options()).await?;
+    let lost = LostClient::join(Player::new(&format!("LostInGame{}", rounds.start)), &hostile.options()).await?;
     lost.vanish();
     sleep(Duration::from_secs(15)).await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clients_that_vanish_or_say_nothing() -> Result<()> {
+    let mut hostile = Hostile::start("vanish").await?;
+    let other = hostile.join("Alex").await?;
+    if cfg!(windows) {
+        // Windows opens a few things of its own when this happens for the first time, and keeps them
+        vanish(&hostile, 0..1).await?;
+        hostile.check(1, &other).await?;
+    }
+    let files = hostile.settled_files().await?;
+    vanish(&hostile, 1..5).await?;
     hostile.check(1, &other).await?;
     hostile.check_files(files).await?;
     hostile.check_and_leave(other).await
