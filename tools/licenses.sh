@@ -47,7 +47,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # On the systems that a release has a program for. Without what only runs while it is built
 cargo tree --locked --package geyserite-standalone --package geyserite-health --edges normal --prefix none --no-dedupe \
-    --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu --target aarch64-apple-darwin \
+    --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu --target aarch64-apple-darwin --target x86_64-pc-windows-msvc \
     --format '{p}|{l}|{r}' > "$work/tree"
 # Our own have a path. What they come from is in NOTICE
 sed -E '/^$/d; / \(\//d; s/ \(proc-macro\)//; s/^([^ ]+) v([^|]+)/\1-\2/' "$work/tree" | LC_ALL=C sort -u > "$work/packages"
