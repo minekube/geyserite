@@ -2,7 +2,8 @@
 name = "geyserite-core"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The files that name CloudburstMC are ported from it and under the Apache license, see NOTICE
+license = "MIT AND Apache-2.0"
 description = "Core implementation of Geyserite protocol translator"
 repository.workspace = true
 publish = false

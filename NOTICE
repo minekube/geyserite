@@ -1,0 +1,120 @@
+Geyserite
+Copyright (c) 2026 Minekube
+
+Geyserite is a port to Rust of the work of others. It is not affiliated with or endorsed by GeyserMC,
+CloudburstMC, RaphiMC, Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB.
+
+Most of this repository is under the MIT license in LICENSE. These parts have other authors or another license:
+
+
+MinecraftAuth, https://github.com/RaphiMC/MinecraftAuth, GNU Lesser General Public License, version 3 or later
+Copyright (C) 2022-2025 RK_01/RaphiMC and contributors
+
+    The Microsoft login of Java Edition. A part of it is ported to Rust, and so changed, in crates/geyserite-minecraft-auth. That
+    crate is under the same license, its texts are LICENSE and LICENSE-GPL in that folder. The program geyserite uses
+    the crate. docs/building.md says how to build it with a changed one.
+
+
+Geyser, https://github.com/GeyserMC/Geyser, MIT license, see LICENSE
+Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
+
+    Ported to Rust in crates/geyserite-core, crates/geyserite-api and crates/geyserite-standalone, and in single files of
+    crates/bedrock-protocol-rs that name it. The files in resources come from Geyser and from three more repositories of
+    GeyserMC: mappings and GeyserIntegratedPack, which have the same license, and languages, the translations of Geyser,
+    which has no file with a license.
+
+
+Smaller parts of GeyserMC, all under the MIT license with the same text as in LICENSE
+
+    Floodgate, https://github.com/GeyserMC/Floodgate, Copyright (c) 2019-2024 GeyserMC
+    Events, https://github.com/GeyserMC/Events, Copyright (c) 2022-2023 GeyserMC <https://geysermc.org>
+    Erosion, https://github.com/GeyserMC/Erosion, Copyright (c) 2023 GeyserMC
+    api, https://github.com/GeyserMC/api, Copyright (c) 2021-2024 GeyserMC
+
+    Ported to Rust in single files of crates/geyserite-core and crates/geyserite-api. They name what they come from.
+
+
+MCProtocolLib, https://github.com/GeyserMC/MCProtocolLib, MIT license, the same text as in LICENSE
+Copyright (C) 2013-2021 Steveice10
+Copyright (C) 2021-2026 GeyserMC
+
+    Ported to Rust in crates/geyserite-protocol-java, and in single files of crates/geyserite-core that name it.
+    crates/geyserite-core/resources has two of its files, networkCodec.nbt and networkTags.nbt.
+
+
+Protocol, https://github.com/CloudburstMC/Protocol, Apache License 2.0
+Copyright 2020 NukkitX
+
+    Ported to Rust, and so changed, in crates/bedrock-protocol-rs and crates/bedrock-protocol-macros. The license is in both folders.
+    Single files of crates/geyserite-core are ported from it as well. They name it, and are under the same license.
+
+
+Network, https://github.com/CloudburstMC/Network, Apache License 2.0
+Copyright 2020 NukkitX
+
+    Ported to Rust, and so changed, in crates/rak-rs and in crates/bedrock-protocol-rs/src/network. Single files of
+    crates/geyserite-core and crates/geyserite-standalone are ported from it as well. They name it, and are under the same license.
+
+
+NBT, https://github.com/CloudburstMC/NBT, Apache License 2.0
+
+    crates/bedrock/nbtx/src/nbt_map.rs does what its NbtMap does. The license is in crates/bedrock/nbtx.
+
+
+math, https://github.com/CloudburstMC/math, MIT license, the same text as in LICENSE
+Copyright (c) 2013 Flow Powered <https://flowpowered.com/>
+Copyright (c) 2013 CloudburstMC <https://cloudburstmc.org/>
+
+    Parts of it are ported to Rust in crates/bedrock-protocol-rs/src/types/vector.rs.
+
+
+adventure, https://github.com/KyoriPowered/adventure, MIT license, the same text as in LICENSE
+Copyright (c) 2017-2025 KyoriPowered
+
+    Parts of it are ported to Rust in crates/geyserite-core/src/util/color_utils.rs and
+    crates/geyserite-core/src/translator/text.rs.
+
+
+rak-rs, https://github.com/NetrexMC/RakNet, Apache License 2.0
+Copyright 2021 Suruloon Studios
+
+    crates/rak-rs began as a copy of it and has been changed. The license is crates/rak-rs/LICENSE.md.
+
+
+nbtx, https://github.com/bedrock-crustaceans/nbtx, Apache License 2.0
+
+    crates/bedrock/nbtx is a changed copy of it. The license is in that folder.
+
+
+sctp-proto, https://github.com/algesten/sctp-proto, MIT license or Apache License 2.0
+Copyright (c) 2021-2026 WebRTC.rs
+Copyright (c) 2026 Martin Algesten
+
+    crates/sctp-proto is a changed copy of it, crates/sctp-proto/GEYSERITE.md says what is different. Both licenses are in that folder.
+
+
+str0m, https://github.com/algesten/str0m, MIT license or Apache License 2.0
+Copyright 2022 Martin Algesten
+
+    crates/str0m-rust-crypto is a changed copy of a part of it, crates/str0m-rust-crypto/GEYSERITE.md says what is different. Both
+    licenses are in that folder.
+
+
+Data that comes from Minecraft, the game of Mojang
+
+    Geyserite needs to know the game, so a part of the files describes it: names, numbers, shapes and properties of blocks, items,
+    entities, biomes and sounds, and what a server sends about them at a login. They were read out of the game by GeyserMC and are in
+    resources, in crates/geyserite-core/resources, in the tables made of them in crates/geyserite-core/tables, and in the data of some
+    tests. resources/GeyserIntegratedPack.mcpack also has sounds and pictures that come from the Java Edition.
+
+    GeyserMC publishes these files under the MIT license. That covers their own work, not what is Mojang's. mojang.md in the pack
+    says: "GeyserMC does not claim ownership of these textures - these are all created and owned by Mojang", and why GeyserMC thinks
+    that the pack may have them.
+
+    crates/geyserite-core/resources/yggdrasil_session_pubkey.der is the public key with which Mojang signs skins.
+
+    The game itself is not in this repository. Its translations are downloaded from Mojang at the first start.
+
+
+The program also contains crates from https://crates.io under their own licenses. tools/licenses.sh prints all of them, together with
+this file. A release has that as geyserite-licenses.txt, and the image as /usr/share/doc/geyserite/licenses.txt.

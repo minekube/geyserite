@@ -2,7 +2,8 @@
 name = "geyserite-standalone"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# NetherNetLogging is ported from CloudburstMC and under the Apache license, see NOTICE
+license = "MIT AND Apache-2.0"
 description = "Standalone CLI for Geyserite"
 repository.workspace = true
 publish = false

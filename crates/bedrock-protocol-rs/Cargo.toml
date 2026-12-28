@@ -3,7 +3,8 @@ name = "bedrock-protocol-rs"
 version = "0.1.0"
 edition.workspace = true
 description = "Rust port of CloudburstMC/Protocol - Bedrock Edition protocol with version inheritance"
-license = "Apache-2.0"
+# The files that name Geyser and math are ported from them and under the MIT license, see NOTICE
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 publish = false
 
