@@ -58,6 +58,7 @@ the server.
 | `GEYSERITE_LIVE_PAPER_NAME` | The name of the container of the Paper server, `geyserite-e2e-paper`. Two checkouts that test at the same time need different names and different values for both ports |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
 | `GEYSERITE_LIVE_PAPER_CPUS` | How many processors the Paper server may use, 4 |
+| `GEYSERITE_LIVE_PAPER_RUNS` | Somebody else has started this Paper server, so it is only waited for |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
 | `GEYSERITE_LIVE_RECORD` | Writes what `looks::` and `events::` see into their files instead of comparing it |
 | `GEYSERITE_LIVE_SCENE` | Only the scenes of `events::` with this in what they summon, such as `warden` |

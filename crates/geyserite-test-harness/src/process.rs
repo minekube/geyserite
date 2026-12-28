@@ -74,9 +74,14 @@ pub struct Paper {
 
 impl Paper {
     /// Starts the server with a new world, or uses the one that runs if it may.
+    ///
+    /// With `GEYSERITE_LIVE_PAPER_RUNS` somebody else has started it, such as `benchmarks/scenes.ts`, and removes it, too.
     pub async fn start(server: PaperServer, reuses: bool) -> Result<Self> {
         let port = port_from(server.port.0, server.port.1)?;
         let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from(server.console.0, server.console.1)?));
+        if std::env::var_os("GEYSERITE_LIVE_PAPER_RUNS").is_some() {
+            return Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? });
+        }
         if !reuses {
             Self::remove(server).await?;
         }

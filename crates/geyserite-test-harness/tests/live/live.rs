@@ -56,6 +56,10 @@ impl Live {
         for watch in joined.iter().filter(|_| failed) {
             watch.close().await;
         }
+        // The server would ask them the same whenever they join, and all scenarios after this one would fail with it
+        for player in ["Alex", "Steve"].iter().filter(|_| failed) {
+            let _ = self.paper.run(&format!("e2e forget {player}")).await;
+        }
         if let Err(error) = self.nobody_is_online().await {
             problems.push(format!("{error:#}"));
         }

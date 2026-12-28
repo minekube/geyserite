@@ -21,6 +21,12 @@ pub struct Form {
     content: Value,
 }
 
+impl std::fmt::Display for Form {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.content.fmt(f)
+    }
+}
+
 impl Form {
     fn new(id: u32, data: &str) -> Result<Self> {
         let plain: Vec<&str> = data.split('§').collect();
