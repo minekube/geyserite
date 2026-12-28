@@ -144,7 +144,7 @@ finding: the Java source of the pin decides who is right. Three examples of each
 `--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
 
 The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every item a custom name on
-26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item.rs`), so
+26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item_table.rs`), so
 there every packet with an item differs.
 
 The packets are only kept in memory and the players are made up, see
@@ -194,10 +194,15 @@ bun test tests/floodgate.test.ts
 Proves that a login over Floodgate reaches the plugin on a real Paper server. It needs Docker, Go and
 `/dev/shm`, so it is skipped on macOS. It starts the proxy and the server itself.
 
+## Against the NetherNet of the original
+
+`nethernet-interop` joins with the client of [CloudburstMC/Network](https://github.com/CloudburstMC/Network), the
+library that Geyser uses. It needs Docker and a clone of that repository, the head of `run.sh` has the arguments.
+
 ## Playing by hand
 
 ```bash
-bun run docker:up       # Paper on port 25565, or bun run paper:start without Docker
+bun run docker:up       # Paper on port 25565
 bun run geyserite:run   # the proxy on port 19132, with fixtures/config/test-config.yml
 bun run docker:logs
 bun run docker:down

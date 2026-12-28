@@ -1,74 +1,48 @@
-# Build artifacts
+# Builds
 /target/
+node_modules/
 
-# IDE
+# Editors and systems
 .idea/
 .vscode/
 *.iml
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Debug
-*.log
-
-# Cargo lock is usually committed for binaries
-# but can be ignored for libraries
-# Cargo.lock
-
-tmp/
-
-# Local test server
-minecraft-server/
-
-# Runtime data, with saved logins and private keys such as nethernet/identity.pem and key.pem of Floodgate
+# Private keys such as nethernet/identity.pem and the key of Floodgate, Microsoft logins, dumps, and recorded packets with logins in them,
+# wherever Geyserite was started or its config is
 *.pem
-/nethernet/
-/e2e/nethernet/
-/e2e/cache/
-/e2e/fixtures/config/cache/
-/e2e/fixtures/config/nethernet/
-saved-auth-chains.json
-saved-auth-chains.json.broken*
-/cache/
-logs/
+key.bin
+saved-*.json
+saved-*.json.broken*
+dump.json
 captures/
-
-# Generated configs (keep config-*.yml templates)
-custom-skulls.yml
-permissions.yml
-!/resources/permissions.yml
-
-# Locale files (generated at runtime)
-locales/
-
-# Local cargo config, apart from what every build needs
-.cargo/*
-!.cargo/config.toml
-
-# Temporary debug plans
-CONNECTION_DEBUG_PLAN.md
-PACKET_CAPTURE_IMPLEMENTATION.md
-TESTING_PACKET_CAPTURE.md
-
-# Java build artifacts (keep source, ignore compiled)
-upstream/java-instrumentation/build/
-upstream/java-instrumentation/.gradle/
-
-# Recorded packets, which have logins in them
 *.jsonl
 *.jsonl.gz
 *.pcap
 *.pcapng
 
-# External upstream references (not submodules)
-upstream/PrismarineJS/
+# What Geyserite writes where it is started
+/config.yml
+/cache/
+/custom_mappings/
+/custom-skulls.yml
+/extensions/
+/locales/
+/logs/
+/nethernet/
+/packs/
+/permissions.yml
+/profiles/
+/e2e/cache/
+/e2e/nethernet/
+/e2e/fixtures/config/*
+!/e2e/fixtures/config/test-config.yml
+*.log
 
-# Java agent tool (separate project)
-tools/java-packet-agent/node_modules/
-tools/java-packet-agent/build/
-tools/java-packet-agent/.gradle/
-tools/packet-diff/node_modules/
-upstream/java-instrumentation/.gradle/
-upstream/java-instrumentation/build/
+# Local settings of cargo, apart from what every build needs
+/.cargo/*
+!/.cargo/config.toml
+
+# Notes and dumps that nobody else needs
+/tmp/

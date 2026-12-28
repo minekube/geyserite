@@ -10,11 +10,6 @@
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
-    "paper:start": "./scripts/native-paper.sh start",
-    "paper:stop": "./scripts/native-paper.sh stop",
-    "paper:status": "./scripts/native-paper.sh status",
-    "paper:clean": "./scripts/native-paper.sh clean",
-    "paper:logs": "tail -f /tmp/geyserite-e2e-paper/server.log",
     "geyserite:run": "cd fixtures/config && cargo run -p geyserite-standalone --manifest-path ../../../Cargo.toml -- --config test-config.yml"
   },
   "devDependencies": {
