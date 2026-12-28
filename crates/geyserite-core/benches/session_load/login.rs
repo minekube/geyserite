@@ -11,6 +11,7 @@ use geyserite_core::auth::{ClientData, SkinAnimation, SkinData};
 use geyserite_core::network::downstream::DownstreamReader;
 use geyserite_core::network::{DownstreamSession, JavaConfigHandler, JavaLoginHandler};
 use geyserite_core::registry::java::JavaRegistries;
+use geyserite_core::session::cache::registry::RegistryDefaults;
 use geyserite_core::session::GeyserSession;
 use geyserite_protocol_java::data::{CommandNode, EntityType, ItemStackTemplate, ResourceKey};
 use geyserite_protocol_java::packet::RawPacket;
@@ -64,14 +65,17 @@ static REGISTRIES: LazyLock<Vec<(&str, Vec<String>)>> = LazyLock::new(|| {
     JavaRegistries::NETWORKED.iter().map(|registry| (*registry, names(registry))).collect()
 });
 
-/// Everything up to the end of the configuration
-pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
+/// Everything up to the end of the configuration, for a client that said that it knows the vanilla data pack
+pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| configuration(None));
+
+/// A client that doesn't know it gets the entries with their data
+pub fn configuration(data: Option<&RegistryDefaults>) -> Vec<RawPacket> {
     let state = ProtocolState::Configuration;
     let mut packets =
         vec![raw(state, ClientboundUpdateEnabledFeaturesPacket { features: vec!["minecraft:vanilla".into()] })];
     for (registry, names) in REGISTRIES.iter() {
-        // The client said that it knows the vanilla data pack
-        let entries = names.iter().map(|id| RegistryEntry { id: id.clone(), data: None }).collect();
+        let data = |id| data.map(|data| data.get(registry, id).expect("every entry has data").clone());
+        let entries = names.iter().map(|id| RegistryEntry { id: id.clone(), data: data(id) }).collect();
         packets.push(raw(state, ClientboundRegistryDataPacket { registry_id: registry.to_string(), entries }));
     }
     let tags = gzipped_nbt(include_bytes!("../../resources/networkTags.nbt"));
@@ -86,7 +90,7 @@ pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
     packets.push(raw(state, ClientboundUpdateTagsPacket { tags: tags.collect() }));
     packets.push(raw(state, ClientboundFinishConfigurationPacket));
     packets
-});
+}
 
 pub fn client_data(index: usize) -> ClientData {
     // Half of the players made a character in the game, the others chose a classic skin
@@ -173,7 +177,9 @@ pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec
             dimension: dimension("minecraft:overworld"),
             world_name: worlds[0].clone(),
             game_mode: GameMode::Survival,
-            previous_gamemode: None,
+            // A byte 0. Java 26.4 means nobody had another one by that, and ViaProxy reads it like that. Our codec writes -1 for
+            // None, as MCProtocolLib does, and with that ViaProxy loses the byte after it.
+            previous_gamemode: Some(GameMode::Survival),
             is_flat: false,
             last_death_pos: None,
             portal_cooldown: 0,

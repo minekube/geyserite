@@ -71,22 +71,25 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, ensure, Context, Result};
 use base64::Engine;
 use bytes::Bytes;
+use geyserite_core::session::cache::registry::RegistryDefaults;
 use geyserite_protocol_java::codec::PacketCodec;
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundForgetLevelChunkPacket,
     ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
-    ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
+    ClientboundSelectKnownPacksPacket, ClientboundSetChunkCacheCenterPacket, GameProfileProperty, KnownPackEntry,
+    PlayerListEntry, PlayerListEntryAction,
 };
 use geyserite_protocol_java::packets::serverbound::{
     ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket,
-    ServerboundMovePlayerPosRotPacket,
+    ServerboundMovePlayerPosRotPacket, ServerboundSelectKnownPacksPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use geyserite_test_harness::client::{Client, ClientState, Keeps, Options, Player, Skin, Transport, NEWEST};
@@ -621,6 +624,27 @@ async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place
     Ok(())
 }
 
+/// For a proxy that speaks another version, through something that translates
+static WHOLE_CONFIGURATION: LazyLock<Vec<RawPacket>> =
+    LazyLock::new(|| login::configuration(Some(&RegistryDefaults::read())));
+
+/// Whether the client has the registries of this version itself, as a server asks before it sends them
+/// (`SynchronizeRegistriesTask`). One of another version doesn't.
+async fn knows_vanilla(player: &mut server::Player) -> Result<bool> {
+    let configuration = ProtocolState::Configuration;
+    let pack =
+        KnownPackEntry { namespace: "minecraft".into(), id: "core".into(), version: MINECRAFT_VERSION.to_owned() };
+    player.send(configuration, &ClientboundSelectKnownPacksPacket { known_packs: vec![pack] }).await?;
+    let packets = MINECRAFT_CODEC.get_registry(configuration).context("the configuration has packets")?;
+    let answer = packets.get_serverbound_id::<ServerboundSelectKnownPacksPacket>().context("a packet of it")?;
+    loop {
+        let mut packet = player.read().await?;
+        if packet.id == answer {
+            return Ok(!ServerboundSelectKnownPacksPacket::deserialize(&mut packet.data)?.known_packs.is_empty());
+        }
+    }
+}
+
 /// The game of a Java server for one player
 async fn play(
     mut player: server::Player,
@@ -637,7 +661,8 @@ async fn play(
     }
     let index: usize = player.name.trim_start_matches("Bot").parse()?;
     let place = Place(world(index, players, worlds) * CHUNKS_BETWEEN_WORLDS);
-    for packet in login::CONFIGURATION.iter() {
+    let configuration = if knows_vanilla(&mut player).await? { &login::CONFIGURATION } else { &WHOLE_CONFIGURATION };
+    for packet in configuration.iter() {
         player.stream.write_all(&player.codec.encode(packet)?).await?;
     }
     player.until_configured().await?;
