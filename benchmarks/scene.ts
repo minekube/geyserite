@@ -1,13 +1,11 @@
 // One proxy in its container, the simulated players in another one, and a third that watches
 import { Effect, Schedule } from "effect"
-import { loadavg, tmpdir } from "node:os"
-import { mkdtemp, chmod, copyFile } from "node:fs/promises"
-import { join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { loadavg } from "node:os"
 import { CLIENTS, container, docker, DockerError, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
 import { cpuByStep, hasSettled, linesOf, ready, refaults, samples, stayed, steps, stepsOf, warm } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
-import { commandOf, images, type Variant } from "./systems.ts"
+import { commandOf, images, needsVia, type Variant } from "./systems.ts"
+import { configFor, translator } from "./via.ts"
 
 const PATIENCE = "40 minutes"
 /** In seconds. The harness waits so long after each step begins, before it measures */
@@ -32,13 +30,8 @@ export interface Play {
 /** So many steps with as many players, and the last one counts */
 const stepsWith = (scene: Scene) => 1 + scene.warm_up_seconds / (SETTLE + scene.seconds)
 
-/** Both proxies change the file, and neither runs as root */
-const config = Effect.runSync(Effect.cached(Effect.promise(async () => {
-  const file = join(await mkdtemp(join(tmpdir(), "geybench-")), "config.yml")
-  await copyFile(fileURLToPath(new URL("config.yml", import.meta.url)), file)
-  await chmod(file, 0o666)
-  return file
-})))
+/** How many processors the players have, and ViaProxy as many, if nothing else is said */
+const CLIENTS_PROCESSORS = 4
 
 /** In MB. More than this would make a limit look better than it is. */
 const STILL_CACHED = 2
@@ -59,20 +52,24 @@ const play = (options: Play) =>
     const { scenes, variant } = options
     const [scene] = scenes
     if (options.cold) yield* Effect.scoped(forget(options))
-    const net = ["--network", yield* network]
+    const name = yield* network
+    const net = ["--network", name]
+    const processors = scene.clients_processors ?? CLIENTS_PROCESSORS
     const memory = `${scene.memory_mb * 1e6}b`
     const proxy = yield* container("proxy", [
       ...net, ...NO_SKINS, "--ip", PROXY, "--memory", memory, "--memory-swap", memory, "--cpus", `${scene.processors}`,
-      ...variant.environment.flatMap((it) => ["-e", it]), "-v", `${options.volume}:/data`
+      ...variant.environment.flatMap((it) => ["-e", it]), "-v", `${options.volume}:/data`, "-w", "/data"
     ], variant.image, commandOf(variant, options.flags))
-    yield* docker("cp", yield* config, `${proxy}:/data/config.yml`)
+    yield* docker("cp", yield* configFor(needsVia(variant)), `${proxy}:/data/config.yml`)
     const clients = yield* container("clients", [
-      ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", "4",
+      ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", `${processors}`,
       "--init", "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
     ], "geybench-harness", [
       "/play.sh", PROXY, "--players", scenes.flatMap((scene) => Array(stepsWith(scene)).fill(scene.players[0])).join(","), "--worlds", `${scenes.at(-1)!.worlds}`, "--mobs", `${scene.mobs}`, "--moves-every", `${scene.moves_every}`,
       "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no", "--chunks", "/chunks"
     ])
+    // Ready before the clock of the proxy starts, too
+    const via = needsVia(variant) ? yield* translator(name, processors) : undefined
     let load = loadavg()[0]!
     yield* Effect.forkScoped(Effect.repeat(Effect.sync(() => { load = Math.max(load, loadavg()[0]!) }), Schedule.spaced("5 seconds")))
     yield* docker("start", clients)
@@ -88,7 +85,7 @@ const play = (options: Play) =>
     const watch = yield* container("watch", [
       "--cgroupns", "host", "-v", "/sys/fs/cgroup:/cg:ro", "--pid", `container:${proxy}`, "--network", `container:${proxy}`,
       "--cap-add", "SYS_PTRACE", "-v", `${images}watch.sh:/watch.sh:ro`, "--entrypoint", "bash"
-    ], "geybench-harness", ["/watch.sh", (yield* inspect(proxy)).Id, (yield* inspect(clients)).Id])
+    ], "geybench-harness", ["/watch.sh", (yield* inspect(proxy)).Id, (yield* inspect(clients)).Id, ...(via ? [(yield* inspect(via)).Id] : [])])
     // It can't start anymore if the proxy has ended by now
     yield* Effect.ignore(docker("start", watch))
     const thrashes = docker("logs", watch).pipe(

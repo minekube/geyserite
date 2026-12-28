@@ -18,6 +18,9 @@ export interface Sample {
   readonly full: number
   readonly clientsPeriods: number
   readonly clientsFull: number
+  /** Of ViaProxy, if there is one */
+  readonly viaPeriods: number
+  readonly viaFull: number
 }
 
 /** The lines of watch.sh, which have kB, as MB of a million bytes */
@@ -42,7 +45,9 @@ export const samples = (log: string): Array<Sample> => {
       periods: row.periods!,
       full: row.full!,
       clientsPeriods: row.clients_periods!,
-      clientsFull: row.clients_full!
+      clientsFull: row.clients_full!,
+      viaPeriods: row.via_periods ?? 0,
+      viaFull: row.via_full ?? 0
     }
   })
 }
@@ -128,7 +133,7 @@ export const hasSettled = (steps: ReadonlyArray<number>) => {
 }
 
 /** The share of the periods in which a container used all processors it may use */
-const heldBack = (now: ReadonlyArray<Sample>, full: "full" | "clientsFull", periods: "periods" | "clientsPeriods") => {
+const heldBack = (now: ReadonlyArray<Sample>, full: "full" | "clientsFull" | "viaFull", periods: "periods" | "clientsPeriods" | "viaPeriods") => {
   const [first, last] = [now[0]!, now.at(-1)!]
   return last[periods] > first[periods] ? rounded((last[full] - first[full]) / (last[periods] - first[periods]), 3) : 0
 }
@@ -140,7 +145,7 @@ export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, 
     const from = line.time - (phase === "playing" ? seconds * 1000 : 5000)
     const now = between(all, from, line.time + 500)
     if (!now.length) return []
-    const clients = heldBack(now, "clientsFull", "clientsPeriods")
+    const clients = Math.max(heldBack(now, "clientsFull", "clientsPeriods"), heldBack(now, "viaFull", "viaPeriods"))
     const of = (name: "container" | "rss" | "kernel") => rounded(median(now.map((sample) => sample[name])))
     return [{
       phase,

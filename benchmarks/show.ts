@@ -1,11 +1,34 @@
 #!/usr/bin/env bun
-// The numbers of a results file as tables:   bun show.ts [file], without a name the newest one
+// The numbers of a results file as tables:   bun show.ts [file], without a name the newest one, and that of scenes.ts
 import { Effect } from "effect"
-import { readdirSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
+import { judge, readScenes } from "./outcomes.ts"
 import { folder, isMeasured, read, rounded, whyTrial, type Summary } from "./results.ts"
 
-const file = process.argv[2] ?? join(folder, readdirSync(folder).filter((name) => name.endsWith(".json")).sort().at(-1) ?? "none")
+const VERDICTS = {
+  proxy: "Its own fault", unknown: "Nobody has looked at it yet", java_version: "Its Java version, or ViaProxy",
+  only_geyserite: "Asks for something that only Geyserite has", too_strict: "Stricter than a real client"
+}
+const SCENES = "-scenes.json"
+const showScenes = (file: string) => Effect.runPromise(readScenes(file)).then(judge).then(({ attempts, controls, minecraft, status, systems, total }) => {
+  const all = [...systems, ...controls]
+  console.log(`${status.toUpperCase()}, scenarios on a Paper server with Java ${minecraft}, ${attempts} attempts at most\n`)
+  console.log("| | Passed | Of those that are fair to it |\n|---|---:|---:|")
+  for (const { fair, name, passed } of all) console.log(`| ${name} | ${passed} of ${total} | ${fair.passed} of ${fair.total} |`)
+  for (const { failed, name, passed_later } of all) {
+    if (failed.length) console.log(`\n${name}`)
+    for (const { name, verdict, why } of failed) console.log(`- ${name}: ${VERDICTS[verdict]}. ${why}`)
+    if (passed_later.length) console.log(`\n${name} only passed later: ${passed_later.map((it) => it.name).join(", ")}`)
+  }
+})
+
+const all = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".json")).sort() : []
+const file = process.argv[2] ?? join(folder, all.findLast((name) => !name.endsWith(SCENES)) ?? "none")
+if (file.endsWith(SCENES)) {
+  await showScenes(file)
+  process.exit(0)
+}
 const results = await Effect.runPromise(read(file))
 const { status, machine, systems, summary, notes, runs } = results
 
@@ -52,3 +75,8 @@ list("The clients were too slow, so there are no round trips:", scenes.flatMap((
 list("Still got faster or slower when the warm-up was over:", scenes.filter((run) => run.survived && !run.settled).map((run) => `${which(run)}: ${run.cpu_by_step.join(", ")} ms`))
 list("Beside the numbers:", notes)
 list("Why this is not to be published:", whyTrial(results))
+const scenarios = all.findLast((name) => name.endsWith(SCENES))
+if (!process.argv[2] && scenarios) {
+  console.log()
+  await showScenes(join(folder, scenarios))
+}

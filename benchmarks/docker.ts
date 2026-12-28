@@ -1,5 +1,6 @@
 // Containers with the prefix geybench-, which are gone when their scope ends
 import { Data, Effect } from "effect"
+import { cpus, platform } from "node:os"
 
 export class DockerError extends Data.TaggedError("DockerError")<{ command: string; output: string }> {
   override get message() {
@@ -24,6 +25,8 @@ export const execute = (command: ReadonlyArray<string>) =>
 /** Containers have fixed addresses, as Java remembers for a while that a name was unknown */
 export const PROXY = "10.253.77.2"
 export const CLIENTS = "10.253.77.3"
+/** What stands between the servers and a proxy that speaks an older Java version, see via.ts */
+export const VIA = "10.253.77.4"
 const SUBNET = "10.253.77.0/24"
 
 /**
@@ -48,3 +51,7 @@ export const inspect = Effect.fn("inspect")(function*(name: string) {
   const [found] = JSON.parse(yield* docker("inspect", name))
   return found
 })
+
+/** For the names of the results. They only have to tell apart what is measured here on the same day. */
+export const machineName = (architecture: string) =>
+  platform() === "darwin" ? (cpus()[0]?.model ?? "unknown").toLowerCase().replaceAll(" ", "-") : `linux-${architecture}`

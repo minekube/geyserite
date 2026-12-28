@@ -1,17 +1,29 @@
-# Benchmarks: Geyser and Geyserite
+# Benchmarks: Geyserite, Geyser and geyserlite
 
-The original Geyser Standalone (Java) and Geyserite (Rust) do the same work in the same container, and everything is
-measured from outside. One command runs all of it:
+The original Geyser Standalone (Java), [geyserlite](https://github.com/minekube/geyserlite) (the same Java, compiled to a program
+with GraalVM) and Geyserite (Rust) do the same work in the same container, and everything is measured from outside. Then they
+let the same players do the same things on a real server. One command runs all of it, on Linux or a Mac:
+
+```bash
+benchmarks/compare.sh --quick    # a trial of a few minutes, once the images are built. Not for publishing
+benchmarks/compare.sh            # everything. The same command goes on after an interruption
+```
+
+It needs Docker with cgroup v2, 12 processors (the proxy, the players and ViaProxy get 4 each), 16 GB, and [Bun](https://bun.sh).
+It builds Geyserite and the players from this checkout, and downloads the others as they were released, with a checksum.
+The parts can also be used alone:
 
 ```bash
 cd benchmarks && bun install
-bun run.ts                       # builds everything from this checkout, then measures for 2.5 to 3.5 hours, see below
+bun run.ts                       # measures all of it
 bun run.ts scene --rounds 1      # one part: scene, start or limits
 bun run.ts --geyserite <image or Linux binary> --commit <hash>     # other sources of Geyserite
-bun show.ts                      # the newest results as a table
+bun scenes.ts                    # plays the scenarios, see below
+bun show.ts                      # the newest results as tables
 ```
 
-It needs Docker with cgroup v2, 12 processors (the proxy gets 4, the players 4) and 16 GB. `bun run.ts --help` has the other options.
+`bun run.ts --help` has the other options. On a rented Debian or Ubuntu, `server.sh "<what the machine is>"` installs what is missing and measures as a
+service, so it survives a lost connection and a restart.
 Two runs at the same time spoil each other, so the second one doesn't start. If other measurements use the same Docker, `--not-with` waits for
 their containers, and `--stops-for` also stops a run in which one appears, keeps nothing of it and repeats it. `--yields-to`
 does the same for a file that somebody who waits touches every few seconds. Everything it creates in Docker has the prefix
@@ -22,9 +34,10 @@ missing. A file takes no runs with another machine, limit, image, command or har
 
 **What it measures by default**, the most important first: the smallest memory limit for 100 and for 20 players (3 times), memory and processor
 time with 20 and 100 players (3 times), how fast they start (3 times), all in the ordinary scene, and the heavy scene once with 100 players,
-without `java` to save time. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
+without `java` to save time. `compare.sh` plays the scenarios before the heavy scene. Whoever stops after the second part has a complete file, only without the starts. More players, rounds,
 transports or minutes are options. The first search for the limits takes one to two hours alone, as each of them is tried with many sizes of
-the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it:
+the heap. So do it before, with one round, and give its file to the real one, which then only tries the best size and those next to it.
+`compare.sh` does that:
 
 ```bash
 bun run.ts limits --scenes ordinary --rounds 1 --out results/tries/limits.json
@@ -36,13 +49,25 @@ bun run.ts --limits-from results/tries/limits.json --final
 | `system` | What it is |
 |---|---|
 | `geyserite` | The image as it is released, with its health check, which counts too |
-| `java` | Geyser 2.13.0-b1354 as it is downloaded, started with [the documented command](https://geysermc.org/wiki/geyser/creating-a-startup-script): `java -Xms1024M -jar Geyser-Standalone.jar` |
+| `java` | Geyser 2.13.0-b1358 as it is downloaded, the build that Geyserite is a port of, started with [the documented command](https://geysermc.org/wiki/geyser/creating-a-startup-script): `java -Xms1024M -jar Geyser-Standalone.jar` |
 | `java-tuned` | The same jar with a collector, a share of the memory for the heap, compact object headers and an AOT cache from an earlier run, which makes the start faster. `bun run.ts scene --systems tries --out results/tries/<name>.json` compares SerialGC, G1 and ZGC with 25, 50 and 75 % heap each. The flags here are those that came out best there |
+| `geyserlite` | The image of [geyserlite 0.7.15](https://github.com/minekube/geyserlite/releases/tag/v0.7.15) as it is released, with its heap of at most 256 MiB, through ViaProxy |
+| `geyserlite-tuned` | The same with `-Xmx0 -XX:MaximumHeapSizePercent=50`: a share of the memory for the heap, as `java-tuned` has. Its collector can't be chosen, as that is decided when it is built |
+| `java-of-geyserlite` | Only with `--systems` and in the scenarios: Geyser 2.12.2-b1351, which geyserlite is made of, on a usual JVM with the flags of `java-tuned`, also through ViaProxy. What geyserlite has in common with it is not from GraalVM |
 
-Both speak to the same Java version of Minecraft and the newest Bedrock version that both know. Java runs on Eclipse Temurin 25,
+**geyserlite speaks another Java version.** Its newest release is made of Geyser 2.12.2-b1351, which only knows Java 26.3, and the servers here speak
+26.4.1, as Geyserite and Geyser do. So [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 translates between geyserlite and the servers, in a container of its own,
+as somebody would have to do who uses that release today. What that means:
+
+- The memory and the processor time of ViaProxy are **not** in the numbers of geyserlite, although it doesn't work here without it.
+- Its **time is** in the round trips, the joins and the first player of geyserlite. So these are worse than those of geyserlite alone, and only good to
+  compare `geyserlite` with `geyserlite-tuned` and `java-of-geyserlite`. `through` in the results says who has it.
+- Memory, processor time and smallest limit are what geyserlite needs for the same players, mobs and chunks, in the packets of 26.3.
+
+All of them speak the newest Bedrock version that all know, 26.71. Java runs on Eclipse Temurin 25,
 the current version with long-term support. **The Java images are our own**, as Geyser is only a jar: another base would make them smaller, so compare
-`program` and not `image`. `systems` in the results has versions, commits, images and complete commands.
-Both read the same `config.yml`. Three settings in it are not the defaults, for both proxies: no Xbox login and no rate limit, as the
+`program` and not `image`. `systems` in the results has versions, commits, where they are from, images and complete commands.
+All read the same `config.yml`. Three settings in it are not the defaults, for all of them: no Xbox login and no rate limit, as the
 players are simulated and share an address, and `forward-player-ping`, as the round trip would end at the proxy without it.
 
 ## Two scenes
@@ -61,7 +86,7 @@ Nothing else differs. The heavy one is an extra: it runs once, so nothing is kno
   packet at once, where the game waits for its next tick, as this pause would be most of the round trip.
 - **The chunks** are real: `world.ts` lets the server of Mojang generate 1296 of them once, always with the same seed (with that you accept the
   [EULA of Minecraft](https://aka.ms/MinecraftEULA)). More places are needed than that, so they come again turned and mirrored. They are sent with their light and heights, but without block entities.
-- **The Java servers** are simulated by the same program, so that both proxies get the same packets: five players
+- **The Java servers** are simulated by the same program, so that all proxies get the same packets: five players
   in each world, 40 mobs around each, blocks, scoreboards and a player list of 90 others.
 - **The containers** have the same limits: 4 processors and 2048 MB without swap, if nothing else is said. Before the first
   run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
@@ -103,14 +128,37 @@ This has to be true in all three rounds with the same flags, and all flags are t
 these are only the size of the heap that was best in the earlier file and those next to it, both with and without the AOT cache.
 Every try is in `runs`.
 
-**The heap of Java decides much of its number.** A JVM takes the heap that it is allowed to have before it cleans up properly, so
+**The heap of Java decides much of its number,** and that of geyserlite as well. A JVM takes the heap that it is allowed to have before it cleans up properly, so
 `memory_playing` of `java` says more about `-Xms1024M` than about what Geyser needs. That is why there is `java-tuned`, and why the smallest limit
 is the fairer number: it is tried with 15 to 85 % of the limit for the heap, in steps of 10 (the earlier file has that search), then also without the AOT cache, which is a large file, and the best of
 them counts (`flags`). The heap of `java` is 1024 MiB whatever the limit is, so its limit is mostly this flag as well. Its other parts (classes, compiled code) hardly depend on flags.
 
 **The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
 doesn't count them (`kernel_memory_is_counted`). There they are calculated in `images/watch.sh`, are in all memory numbers and
-also stand alone as `kernel_mb`. The smallest limits are too good by about this amount there, for both proxies.
+also stand alone as `kernel_mb`. The smallest limits are too good by about this amount there, for all of them.
+
+## The scenarios
+
+The 116 [scenarios](../e2e/README.md#whole-sessions-on-a-real-server) of `crates/geyserite-test-harness/tests/live`: simulated players join a real Paper server, build, trade, ride and
+die, and look at every block, item and entity. `scenes.ts` plays the same ones through `geyserite`, `java`, `geyserlite` and `java-of-geyserlite`, each with a new
+Paper server of its own, in the container of the players. A scenario that fails is played again with a proxy that has just started, up to
+three times, and has passed if it passes once. That is the same for all, and `passed_later` has those that needed it.
+
+**They were written for Geyserite, so a failure of another proxy is not its fault before somebody has looked at it.** [known.ts](known.ts) has what came out of that, for each
+scenario and what it said. If it says something else one day, somebody has to look again. The verdicts:
+
+| `verdict` | Who is the reason |
+|---|---|
+| `proxy` | It does something wrong that a player can notice |
+| `only_geyserite` | The scenario asks for something that only Geyserite has or promises |
+| `too_strict` | The scenario is stricter than a real client |
+| `java_version` | It speaks Java 26.3 and not 26.4, or ViaProxy changes something on the way. Those who use that release have it as well |
+| `unknown` | Nobody has looked at it yet |
+
+`fair` has the numbers without `only_geyserite`, `too_strict` and `java_version`. That Geyserite passes all of them says that its own tests pass, and nothing more.
+
+The results are in `results/<date>-<machine>-scenes.json`, explained in [outcomes.ts](outcomes.ts), and what the proxies and the players said is in `results/logs/`.
+They become `final` when all were played, and nobody has to look at a failure of `systems` anymore: `bun scenes.ts --judge <file>` writes the verdicts of today into it.
 
 ## The format of the results
 
@@ -130,7 +178,7 @@ later. `run.ts` and `show.ts` list what is missing.
 
 | Number | Beside it |
 |---|---|
-| All | Simulated players and how many, which scene, the date, the machine and that it is a virtual one on a Mac, the processors, both versions, "median of N runs (lowest - highest)", a link to the file |
+| All | Simulated players and how many, which scene, the date, the machine and that it is a virtual one on a Mac, the processors, the versions, "median of N runs (lowest - highest)", a link to the file |
 | `smallest_limit` | "All players stay, and the round trip is at most twice as long." The heap that was best. Never `java` without `java-tuned` |
 | `memory_*` | "With 2048 MB available. A JVM uses the heap that it may have." Never `java` alone, as most of it is its `-Xms1024M` |
 | `cpu_per_player_second` | For how long it had run. |
@@ -150,9 +198,9 @@ queue, and not a speed. `show.ts` lists these scenes, and writes "1 of 3 runs" b
 - The servers are simulated too. A real server sends more kinds of packets, and its chunks repeat less.
 - Everything runs on one machine, so there is no real network with its delay and losses.
 - Geyserite and its test clients come from the same authors and share their code for the packets of Bedrock.
-- Both proxies use more memory if they have more. `memory_playing` is what they take with 2048 MB, `smallest_limit` what they need.
+- All of them use more memory if they have more. `memory_playing` is what they take with 2048 MB, `smallest_limit` what they need.
 - The JVM gets faster while it runs, as it compiles what is used a lot. A scene takes eight minutes, a server runs for days. The runs for limits are
-  shorter than that, for both.
+  shorter than that, for all of them.
 - With the check of Xbox logins switched off, Geyser asks for the public keys at the first login and not before it takes players. So its `ready` is
   a bit too good, and `first_player` has the time of this request to the internet in it, as it would have in either case. Geyserite asks in the background.
 - Geyser also runs as a plugin inside of a Java server, where it needs no process of its own. That isn't measured.
