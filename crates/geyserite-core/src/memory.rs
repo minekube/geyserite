@@ -434,8 +434,9 @@ mod tests {
             ]);
             Watch::find(None, system.path()).unwrap().used().unwrap()
         };
-        assert_eq!(used(own + MIB) / MIB, own / MIB + 1);
-        // Other tests allocate in the meantime
+        // Other tests allocate and free in the meantime
+        let all = own + own / 2;
+        assert_eq!(used(all), all);
         assert!(used(own * 100) < own * 50);
     }
 
