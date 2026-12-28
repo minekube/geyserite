@@ -330,32 +330,39 @@ pub async fn interaction(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", X, 0).await?;
     let alex = live.join_at("Alex", X + 2, 0).await?;
     let steve_id = steve.state().unique_id;
+    alex.until("they see Steve", |state| state.player("Steve").is_some()).await?;
+    let is_steve = |it: &SeenEntity| it.player.as_ref().is_some_and(|(_, name)| name == "Steve");
+    let steve_for_alex =
+        *alex.state().entities.iter().find(|(_, it)| is_steve(it)).context("Alex does not see Steve")?.0;
     for swings in [true, false] {
         let data = format!("Tags:[\"live\"],width:1f,height:2f,response:{}b", u8::from(swings));
         live.command(&format!("summon minecraft:interaction {X}.5 {GROUND} 2.5 {{{data}}}")).await?;
-        steve.until("they get the interaction", |state| state.entities.values().any(|it| it.player.is_none())).await?;
-        let id = {
-            let state = steve.state();
-            let (id, seen) = state.entities.iter().find(|(_, it)| it.player.is_none()).context("it is gone")?;
-            let size =
-                [entity_data_id::WIDTH, entity_data_id::HEIGHT].map(|id| seen.metadata.entries.get(&id).cloned());
-            ensure!(size == [1.0, 2.0].map(|it| Some(EntityDataValue::Float(it))), "it has the size {size:?}");
-            *id
+        // As with the original it comes with a size of 1 x 1. The server says in its next packet how large it is and
+        // whether it responds.
+        let size = [(entity_data_id::WIDTH, 1.0), (entity_data_id::HEIGHT, 2.0)];
+        let is_there = |it: &SeenEntity| {
+            it.player.is_none()
+                && size.iter().all(|(id, it_has)| it.metadata.entries.get(id) == Some(&EntityDataValue::Float(*it_has)))
         };
+        steve.until("they get the interaction with its size", |state| state.entities.values().any(is_there)).await?;
+        let id = *steve.state().entities.iter().find(|(_, it)| is_there(it)).context("it is gone")?.0;
         let since = steve.now();
         steve.click_entity(id, EntityClick::Interact).await?;
         clicked_by_steve(live, "target").await?;
-        sleep(Duration::from_millis(500)).await;
         let own = steve.state().runtime_id;
-        let swung = steve.packets::<AnimatePacket>(since).iter().any(|it| it.runtime_entity_id == own);
-        ensure!(swung == swings, "with response {swings}, it is {swung} that the arm of Steve swings");
+        let is_own = |it: &AnimatePacket| it.runtime_entity_id == own;
+        if swings {
+            steve.packet(since, "their own arm swings", is_own).await?;
+        } else {
+            sleep(Duration::from_millis(500)).await;
+            let swung = steve.packets(since).iter().any(is_own);
+            ensure!(!swung, "the arm of Steve swings, but the interaction does not respond");
+        }
 
         let since = alex.now();
         steve.click_entity(id, EntityClick::Attack).await?;
         clicked_by_steve(live, "attacker").await?;
-        let seen = alex.state().player("Steve").map(|it| it.unique_id).context("Alex does not see Steve")?;
-        let runtime_id = alex.state().entities.iter().find(|(_, it)| it.unique_id == seen).map(|it| *it.0);
-        alex.packet(since, "the arm of Steve swings", |it: &AnimatePacket| Some(it.runtime_entity_id) == runtime_id)
+        alex.packet(since, "the arm of Steve swings", |it: &AnimatePacket| it.runtime_entity_id == steve_for_alex)
             .await?;
         live.command("kill @e[tag=live]").await?;
         steve.until("it is gone", |state| state.entities.values().all(|it| it.player.is_some())).await?;
