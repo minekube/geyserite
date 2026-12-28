@@ -17,6 +17,7 @@ use geyserite_api::{
     EventRegistrar, GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent,
     GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserShutdownEvent, Identifier,
 };
+use geyserite_minecraft_auth::{MsaApplicationConfig, SCOPE_OFFLINE_ACCESS};
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, RwLock};
 use tokio::task::JoinHandle;
@@ -55,6 +56,9 @@ use crate::util::floodgate::FloodgateCipher;
 use crate::util::metrics::Metrics;
 use crate::util::news_item::NewsItemAction;
 use crate::util::{build_data, NewsHandler, VersionCheckUtils, WebUtils};
+
+/// Geyser's registered Microsoft Azure application client ID
+const OAUTH_CLIENT_ID: &str = "204cefd1-4818-4de1-b98d-513fae875d88";
 
 /// Global Geyser instance
 static GEYSER: OnceCell<Geyser> = OnceCell::new();
@@ -630,6 +634,11 @@ impl Geyser {
     /// Which players accepted the code of conduct of a server
     pub fn code_of_conduct(&self) -> &Arc<CodeOfConductManager> {
         self.code_of_conduct.get_or_init(|| CodeOfConductManager::load(self.config_folder()))
+    }
+
+    /// As which application Geyser asks for Microsoft logins, `OAUTH_CONFIG` in Java
+    pub fn oauth_config() -> MsaApplicationConfig {
+        MsaApplicationConfig::new(OAUTH_CLIENT_ID, SCOPE_OFFLINE_ACCESS)
     }
 
     /// The Microsoft login that was kept for a player with this Bedrock name.

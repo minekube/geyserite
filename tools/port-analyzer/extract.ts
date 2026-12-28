@@ -257,8 +257,8 @@ const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
     packagePrefix: "net.raphimc.minecraftauth",
     submodulePath: "upstream/RaphiMC/MinecraftAuth",
     sourceRoots: ["src/main/java"],
-    rustCratePath: "crates/geyserite-core",
-    rustSourceRoot: "src/auth",
+    rustCratePath: "crates/geyserite-minecraft-auth",
+    rustSourceRoot: "src",
   },
   {
     packagePrefix: "net.kyori.adventure",

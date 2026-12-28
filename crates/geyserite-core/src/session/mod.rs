@@ -28,8 +28,6 @@ mod world;
 pub use connection::SessionConnection;
 pub use manager::SessionManager;
 pub use pending_auth::{AuthenticationTask, PendingMicrosoftAuthentication};
-// MsaDeviceCode is now in auth::microsoft
-pub use crate::auth::microsoft::MsaDeviceCode;
 #[cfg(test)]
 pub(crate) use session::listener_for_test;
 #[cfg(test)]

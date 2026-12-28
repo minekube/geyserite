@@ -18,6 +18,8 @@ packet-capture = ["geyserite-debug"]
 geyserite-debug = { workspace = true, optional = true }
 geyserite-api.workspace = true
 geyserite-health.workspace = true
+# Under the LGPL, so nothing of it belongs in here
+geyserite-minecraft-auth.workspace = true
 
 # Async
 tokio.workspace = true

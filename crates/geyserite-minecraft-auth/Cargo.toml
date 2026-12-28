@@ -1,0 +1,22 @@
+[package]
+name = "geyserite-minecraft-auth"
+version.workspace = true
+edition.workspace = true
+# Not that of the workspace, see README.md
+license = "LGPL-3.0-or-later"
+description = "The Microsoft login of Minecraft: Java Edition, ported from RaphiMC's MinecraftAuth"
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+parking_lot.workspace = true
+reqwest = { workspace = true, features = ["charset", "http2", "json"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true

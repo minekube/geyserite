@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
 use geyserite_api::{DefineNetworkChannelsState, EventBus, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use geyserite_minecraft_auth::{JavaAuthManager, MicrosoftAuthError};
 use serde_json::Value;
 use uuid::Uuid;
 
 pub use super::connection::SessionConnection;
 use super::pending_auth::AuthenticationTask;
 use super::{geyser_session_adapter, session_disconnect_listener, GeyserSession};
-use crate::auth::microsoft::{JavaAuthManager, MicrosoftAuthError};
 use crate::geyser::Geyser;
 use crate::network::api::define_network_channels;
 use crate::network::JoinAddress;
@@ -375,7 +375,7 @@ impl GeyserSession {
 
 /// Makes a saved login usable again
 async fn refresh_login(chain: &str) -> anyhow::Result<JavaAuthManager> {
-    let mut login = JavaAuthManager::from_json(chain)?;
+    let mut login = JavaAuthManager::from_json(chain, Geyser::oauth_config())?;
     login.get_minecraft_profile().await?;
     login.get_minecraft_token().await?;
     Ok(login)

@@ -7,7 +7,7 @@
 //! the logins in it in a form of its own, which [`JavaAuthManager::from_json`] reads as well. Once a player has
 //! joined, their login is there in ours.
 //!
-//! [`JavaAuthManager::from_json`]: crate::auth::JavaAuthManager::from_json
+//! [`JavaAuthManager::from_json`]: geyserite_minecraft_auth::JavaAuthManager::from_json
 
 use std::collections::HashMap;
 use std::fs;

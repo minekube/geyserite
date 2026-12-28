@@ -1362,6 +1362,7 @@ dependencies = [
  "geyserite-api",
  "geyserite-debug",
  "geyserite-health",
+ "geyserite-minecraft-auth",
  "geyserite-protocol-java",
  "geyserite-test-harness",
  "hashbrown 0.16.1",
@@ -1425,6 +1426,20 @@ name = "geyserite-health"
 version = "0.1.0"
 dependencies = [
  "tempfile",
+]
+
+[[package]]
+name = "geyserite-minecraft-auth"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

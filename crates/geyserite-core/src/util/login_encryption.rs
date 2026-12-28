@@ -5,7 +5,8 @@
 
 use std::sync::Arc;
 
-use crate::auth::microsoft::MsaDeviceCode;
+use geyserite_minecraft_auth::MsaDeviceCode;
+
 use crate::geyser::Geyser;
 use crate::session::form::Form;
 use crate::session::GeyserSession;

@@ -3,7 +3,24 @@
 //! Ported from: net/raphimc/minecraftauth/
 //! Link: https://github.com/RaphiMC/MinecraftAuth
 //!
-//! This module ports the MinecraftAuth library architecture:
+//! Copyright (C) 2022-2025 RK_01/RaphiMC and contributors
+//! Copyright (C) 2026 Minekube
+//!
+//! This is a part of MinecraftAuth, changed by Minekube in 2026: translated from Java to Rust, with only what
+//! Geyserite needs. README.md says more.
+//!
+//! This program is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser
+//! General Public License as published by the Free Software Foundation; either version 3 of the License, or (at
+//! your option) any later version.
+//!
+//! This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+//! implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+//! for more details.
+//!
+//! You should have received a copy of the GNU General Public License along with this program. If not, see
+//! <http://www.gnu.org/licenses/>. Here it is LICENSE-GPL, and the GNU Lesser General Public License is LICENSE.
+//!
+//! This crate ports the MinecraftAuth library architecture:
 //! - Expirable trait for tokens with expiry
 //! - Holder<T> for lazy token refresh
 //! - MSA, XBL, XSTS, and Minecraft token types
@@ -29,12 +46,8 @@ use uuid::Uuid;
 // Constants - Ported from MsaConstants.java and XblConstants.java
 // =============================================================================
 
-/// Geyser's registered Microsoft Azure application client ID
-/// From: GeyserImpl.OAUTH_CONFIG
-pub const GEYSER_CLIENT_ID: &str = "204cefd1-4818-4de1-b98d-513fae875d88";
-
 /// Microsoft OAuth tenant for consumer accounts
-pub const MS_TENANT: &str = "consumers";
+const MS_TENANT: &str = "consumers";
 
 /// Scope for Xbox Live authentication with offline access
 /// From: MsaConstants.SCOPE_OFFLINE_ACCESS
@@ -46,11 +59,11 @@ pub const SCOPE_NO_OFFLINE_ACCESS: &str = "XboxLive.signin";
 
 /// XBL authentication relying party
 /// From: XblConstants.XBL_AUTH_RELYING_PARTY
-pub const XBL_AUTH_RELYING_PARTY: &str = "http://auth.xboxlive.com";
+const XBL_AUTH_RELYING_PARTY: &str = "http://auth.xboxlive.com";
 
 /// Java XSTS relying party
 /// From: XblConstants.JAVA_XSTS_RELYING_PARTY
-pub const JAVA_XSTS_RELYING_PARTY: &str = "rp://api.minecraftservices.com/";
+const JAVA_XSTS_RELYING_PARTY: &str = "rp://api.minecraftservices.com/";
 
 // =============================================================================
 // Errors
@@ -483,11 +496,6 @@ impl MicrosoftAuthClient {
         Self { client, app_config }
     }
 
-    /// Create a new client with Geyser's default config
-    pub fn geyser() -> Self {
-        Self::new(MsaApplicationConfig::new(GEYSER_CLIENT_ID, SCOPE_OFFLINE_ACCESS))
-    }
-
     fn device_code_url(&self) -> String {
         format!("https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/devicecode")
     }
@@ -497,8 +505,8 @@ impl MicrosoftAuthClient {
     }
 
     /// Request device code for user authentication
-    /// Ported from: DeviceCodeMsaAuthService
-    pub async fn request_device_code(&self) -> Result<MsaDeviceCode, MicrosoftAuthError> {
+    /// Ported from: net/raphimc/minecraftauth/msa/request/MsaDeviceCodeRequest.java
+    async fn request_device_code(&self) -> Result<MsaDeviceCode, MicrosoftAuthError> {
         let response = self
             .client
             .post(self.device_code_url())
@@ -519,7 +527,8 @@ impl MicrosoftAuthClient {
     }
 
     /// Poll for Microsoft access token
-    pub async fn poll_for_token(&self, device_code: &str) -> Result<MsaToken, MicrosoftAuthError> {
+    /// Ported from: net/raphimc/minecraftauth/msa/request/MsaDeviceCodeTokenRequest.java
+    async fn poll_for_token(&self, device_code: &str) -> Result<MsaToken, MicrosoftAuthError> {
         let response = self
             .client
             .post(self.token_url())
@@ -563,9 +572,39 @@ impl MicrosoftAuthClient {
         })
     }
 
+    /// Waits until the user has logged in in their browser. `device_code_callback` gets what they need for it.
+    ///
+    /// Ported from: net/raphimc/minecraftauth/msa/service/impl/DeviceCodeMsaAuthService.java
+    pub async fn acquire_token<F>(
+        &self,
+        device_code_callback: F,
+        timeout: Duration,
+    ) -> Result<MsaToken, MicrosoftAuthError>
+    where
+        F: FnOnce(&MsaDeviceCode),
+    {
+        let device_code = self.request_device_code().await?;
+        device_code_callback(&device_code);
+
+        let poll_interval = Duration::from_secs(device_code.interval as u64);
+        let start = Instant::now();
+        loop {
+            if start.elapsed() >= timeout {
+                return Err(MicrosoftAuthError::Timeout);
+            }
+
+            tokio::time::sleep(poll_interval).await;
+
+            match self.poll_for_token(&device_code.device_code).await {
+                Err(MicrosoftAuthError::AuthorizationPending) => {}
+                result => return result,
+            }
+        }
+    }
+
     /// Refresh an MSA token
     /// Ported from: MsaRefreshTokenRequest
-    pub async fn refresh_msa_token(&self, msa_token: &MsaToken) -> Result<MsaToken, MicrosoftAuthError> {
+    async fn refresh_msa_token(&self, msa_token: &MsaToken) -> Result<MsaToken, MicrosoftAuthError> {
         let refresh_token = msa_token.refresh_token.as_ref().ok_or(MicrosoftAuthError::NoRefreshToken)?;
 
         let response = self
@@ -608,7 +647,7 @@ impl MicrosoftAuthClient {
 
     /// Authenticate with Xbox Live
     /// Ported from: net/raphimc/minecraftauth/xbl/request/XblUserAuthenticateRequest.java
-    pub async fn authenticate_xbl_user(&self, msa_token: &MsaToken) -> Result<XblUserToken, MicrosoftAuthError> {
+    async fn authenticate_xbl_user(&self, msa_token: &MsaToken) -> Result<XblUserToken, MicrosoftAuthError> {
         // For non-title client IDs (like Geyser's UUID-format ID), use "d=" prefix
         // For title client IDs (hex format), use "t=" prefix
         let rps_ticket = if self.app_config.is_title_client_id() {
@@ -660,7 +699,7 @@ impl MicrosoftAuthClient {
 
     /// Authorize XSTS token
     /// Ported from: net/raphimc/minecraftauth/xbl/request/XblXstsAuthorizeRequest.java
-    pub async fn authorize_xsts(
+    async fn authorize_xsts(
         &self,
         user_token: &XblUserToken,
         device_token: Option<&XblDeviceToken>,
@@ -712,10 +751,7 @@ impl MicrosoftAuthClient {
 
     /// Login to Minecraft services
     /// Ported from: net/raphimc/minecraftauth/java/request/MinecraftLauncherLoginRequest.java
-    pub async fn minecraft_launcher_login(
-        &self,
-        xsts_token: &XblXstsToken,
-    ) -> Result<MinecraftToken, MicrosoftAuthError> {
+    async fn minecraft_launcher_login(&self, xsts_token: &XblXstsToken) -> Result<MinecraftToken, MicrosoftAuthError> {
         let request = MinecraftLauncherLoginRequest {
             platform: "PC_LAUNCHER".to_string(),
             xtoken: xsts_token.authorization_header(),
@@ -747,7 +783,7 @@ impl MicrosoftAuthClient {
 
     /// Get Minecraft profile
     /// Ported from: net/raphimc/minecraftauth/java/request/MinecraftProfileRequest.java
-    pub async fn get_minecraft_profile(
+    async fn get_minecraft_profile(
         &self,
         minecraft_token: &MinecraftToken,
     ) -> Result<MinecraftProfile, MicrosoftAuthError> {
@@ -905,10 +941,12 @@ mod java_save {
 }
 
 impl JavaAuthManager {
-    /// Reads what [`Self::to_json`] wrote, or MinecraftAuth in a Java Geyser
+    /// Reads what [`Self::to_json`] wrote, or MinecraftAuth in Java. `app_config` is of the application that got the
+    /// tokens.
     ///
-    /// Ported from: `GeyserSession.authenticateWithAuthChain`, `JavaAuthManager.fromJson`
-    pub fn from_json(json: &str) -> Result<Self, SavedLoginError> {
+    /// Ported from: `JavaAuthManager.fromJson`, and how to know an old login from
+    /// `GeyserSession.authenticateWithAuthChain` of Geyser
+    pub fn from_json(json: &str, app_config: MsaApplicationConfig) -> Result<Self, SavedLoginError> {
         let saved: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json)?;
         // MinecraftAuth 4
         if saved.contains_key("mcProfile") {
@@ -918,14 +956,14 @@ impl JavaAuthManager {
                 access_token: String::new(),
                 refresh_token: Some(refresh_token.to_owned()),
             };
-            return Ok(Self::new(Arc::new(MicrosoftAuthClient::geyser()), msa_token));
+            return Ok(Self::new(Arc::new(MicrosoftAuthClient::new(app_config)), msa_token));
         }
         if saved.contains_key("msaApplicationConfig") {
-            return Self::from_java_save(serde_json::from_str(json)?);
+            return Self::from_java_save(serde_json::from_str(json)?, app_config);
         }
         let saved: SavedTokens = serde_json::from_str(json)?;
         Ok(Self {
-            client: Arc::new(MicrosoftAuthClient::geyser()),
+            client: Arc::new(MicrosoftAuthClient::new(app_config)),
             msa_token: saved.msa_token.into_owned(),
             xbl_user_token: saved.xbl_user_token.map(Cow::into_owned),
             xsts_token: saved.xsts_token.map(Cow::into_owned),
@@ -934,14 +972,14 @@ impl JavaAuthManager {
         })
     }
 
-    fn from_java_save(saved: java_save::Login) -> Result<Self, SavedLoginError> {
-        // The tokens only count for the application that got them. Geyser always uses this one.
-        if saved.msa_application_config.client_id != GEYSER_CLIENT_ID {
+    fn from_java_save(saved: java_save::Login, app_config: MsaApplicationConfig) -> Result<Self, SavedLoginError> {
+        // The tokens only count for the application that got them
+        if saved.msa_application_config.client_id != app_config.client_id {
             return Err(SavedLoginError::OtherApplication);
         }
         let java_save::MsaToken { expire_time_ms, access_token, refresh_token } = saved.msa_token;
         Ok(Self {
-            client: Arc::new(MicrosoftAuthClient::geyser()),
+            client: Arc::new(MicrosoftAuthClient::new(app_config)),
             msa_token: MsaToken { expire_time_ms, access_token, refresh_token },
             xbl_user_token: saved.xbl_user_token.map(|java_save::XblToken { expire_time_ms, token, user_hash }| {
                 XblUserToken { expire_time_ms, token, user_hash }
@@ -1083,60 +1121,6 @@ impl JavaAuthManager {
     }
 }
 
-// =============================================================================
-// Convenience functions
-// =============================================================================
-
-/// Run complete device code authentication flow
-///
-/// This matches how Geyser uses MinecraftAuth in PendingMicrosoftAuthentication.java:
-/// 1. Create DeviceCodeMsaAuthService
-/// 2. Call acquireToken() to get MSA token
-/// 3. Create JavaAuthManager with the MSA token
-/// 4. Call getMinecraftToken().refresh() and getMinecraftProfile().refresh()
-pub async fn authenticate_device_code<F>(
-    offline_access: bool,
-    device_code_callback: F,
-    timeout_secs: u32,
-) -> Result<JavaAuthManager, MicrosoftAuthError>
-where
-    F: FnOnce(&MsaDeviceCode),
-{
-    let scope = if offline_access { SCOPE_OFFLINE_ACCESS } else { SCOPE_NO_OFFLINE_ACCESS };
-
-    let client = Arc::new(MicrosoftAuthClient::new(MsaApplicationConfig::new(GEYSER_CLIENT_ID, scope)));
-
-    // Step 1: Request device code
-    let device_code = client.request_device_code().await?;
-    device_code_callback(&device_code);
-
-    // Step 2: Poll for MSA token
-    let poll_interval = Duration::from_secs(device_code.interval as u64);
-    let start = Instant::now();
-    let timeout = Duration::from_secs(timeout_secs as u64);
-
-    let msa_token = loop {
-        if start.elapsed() >= timeout {
-            return Err(MicrosoftAuthError::Timeout);
-        }
-
-        tokio::time::sleep(poll_interval).await;
-
-        match client.poll_for_token(&device_code.device_code).await {
-            Ok(token) => break token,
-            Err(MicrosoftAuthError::AuthorizationPending) => {}
-            Err(e) => return Err(e),
-        }
-    };
-
-    // Step 3: Create JavaAuthManager and preload tokens
-    let mut auth_manager = JavaAuthManager::new(client, msa_token);
-    auth_manager.get_minecraft_token().await?;
-    auth_manager.get_minecraft_profile().await?;
-
-    Ok(auth_manager)
-}
-
 /// Get a human-readable error message for XSTS error codes
 pub fn xsts_error_message(error_code: u64) -> &'static str {
     match error_code {
@@ -1154,10 +1138,21 @@ pub fn xsts_error_message(error_code: u64) -> &'static str {
 mod tests {
     use super::*;
 
+    /// The one of Geyser
+    const CLIENT_ID: &str = "204cefd1-4818-4de1-b98d-513fae875d88";
+
+    fn app_config() -> MsaApplicationConfig {
+        MsaApplicationConfig::new(CLIENT_ID, SCOPE_OFFLINE_ACCESS)
+    }
+
+    fn from_json(json: &str) -> Result<JavaAuthManager, SavedLoginError> {
+        JavaAuthManager::from_json(json, app_config())
+    }
+
     #[test]
     fn test_msa_application_config() {
         // Geyser's client ID is UUID format (not a title client ID)
-        let config = MsaApplicationConfig::new(GEYSER_CLIENT_ID, SCOPE_OFFLINE_ACCESS);
+        let config = app_config();
         assert!(!config.is_title_client_id());
 
         // Title client IDs are hex format
@@ -1204,19 +1199,19 @@ mod tests {
     #[test]
     fn a_saved_login_can_be_used_again() {
         let mut manager = JavaAuthManager::new(
-            Arc::new(MicrosoftAuthClient::geyser()),
+            Arc::new(MicrosoftAuthClient::new(app_config())),
             MsaToken { expire_time_ms: 1, access_token: "access".into(), refresh_token: Some("refresh".into()) },
         );
         manager.minecraft_token =
             Some(MinecraftToken { expire_time_ms: i64::MAX, token_type: "Bearer".into(), token: "minecraft".into() });
         manager.minecraft_profile = Some(MinecraftProfile { id: Uuid::from_u128(5), name: "Player".into() });
 
-        let read = JavaAuthManager::from_json(&manager.to_json().unwrap()).unwrap();
+        let read = from_json(&manager.to_json().unwrap()).unwrap();
         assert_eq!(read.msa_token().refresh_token.as_deref(), Some("refresh"));
         assert_eq!(read.minecraft_token().unwrap().token, "minecraft");
         assert_eq!(read.minecraft_profile().unwrap().id, Uuid::from_u128(5));
         assert!(read.xsts_token().is_none());
-        assert!(JavaAuthManager::from_json("{}").is_err());
+        assert!(from_json("{}").is_err());
     }
 
     /// As `JavaAuthManager.toJson` writes it, with made-up tokens
@@ -1242,9 +1237,9 @@ mod tests {
 
     #[test]
     fn a_login_of_a_java_geyser_can_be_used() {
-        let login = JavaAuthManager::from_json(&java_login(GEYSER_CLIENT_ID)).unwrap();
+        let login = from_json(&java_login(CLIENT_ID)).unwrap();
         // Written in our own form it is still the same
-        for login in [JavaAuthManager::from_json(&login.to_json().unwrap()).unwrap(), login] {
+        for login in [from_json(&login.to_json().unwrap()).unwrap(), login] {
             let msa = login.msa_token();
             assert_eq!((msa.expire_time_ms, &*msa.access_token), (1, "access"));
             assert_eq!(msa.refresh_token.as_deref(), Some("refresh"));
@@ -1256,7 +1251,7 @@ mod tests {
             let profile = login.minecraft_profile().unwrap();
             assert_eq!((profile.id, &*profile.name), (Uuid::from_u128(5), "Player"));
         }
-        let other = JavaAuthManager::from_json(&java_login("00000000402b5328")).err();
+        let other = from_json(&java_login("00000000402b5328")).err();
         assert_eq!(other, Some(SavedLoginError::OtherApplication));
     }
 
@@ -1265,17 +1260,17 @@ mod tests {
         // MinecraftAuth 4 nests each step in the next one
         let old = r#"{"mcProfile":{"id":"5","mcToken":{"xblXsts":{"initialXblSession":{"msaToken":
             {"expireTimeMs":9,"accessToken":"old","refreshToken":"refresh"}}}}},"playerCertificates":{}}"#;
-        let login = JavaAuthManager::from_json(old).unwrap();
+        let login = from_json(old).unwrap();
         assert_eq!(login.msa_token().refresh_token.as_deref(), Some("refresh"));
         assert!(login.msa_token().is_expired() && login.minecraft_token().is_none());
-        assert_eq!(JavaAuthManager::from_json(r#"{"mcProfile":{}}"#).err(), Some(SavedLoginError::NoRefreshToken));
+        assert_eq!(from_json(r#"{"mcProfile":{}}"#).err(), Some(SavedLoginError::NoRefreshToken));
     }
 
     #[test]
     fn a_broken_login_does_not_tell_its_secrets() {
-        let login = java_login(GEYSER_CLIENT_ID);
+        let login = java_login(CLIENT_ID);
         for broken in [login.replace(":5,", ":\"secret\","), r#"{"msaToken":"secret"}"#.into(), "\"secret\"".into()] {
-            let error = JavaAuthManager::from_json(&broken).err().unwrap();
+            let error = from_json(&broken).err().unwrap();
             assert!(!format!("{error} {error:?}").contains("secret"), "{error}");
         }
     }

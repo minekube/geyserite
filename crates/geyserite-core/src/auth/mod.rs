@@ -8,12 +8,11 @@
 //! - Extracting player identity (XUID, username, UUID)
 //! - Extracting client data (skin, device info)
 //! - Xbox Live token validation (when online mode is enabled)
-//! - Microsoft OAuth for Java server authentication
+//! - The Microsoft logins that are kept. `geyserite-minecraft-auth` logs in
 
 mod chain;
 mod client_data;
 mod full_token;
-pub mod microsoft;
 pub mod saved_auth_chains;
 pub mod session_service;
 mod validity;
@@ -29,30 +28,4 @@ pub use client_data::{
 };
 pub(crate) use full_token::prefetch_full_token_keys;
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
-pub use microsoft::{
-    // Functions
-    authenticate_device_code,
-    xsts_error_message,
-    // Traits
-    Expirable,
-    // High-level auth manager
-    JavaAuthManager,
-    // Core types
-    MicrosoftAuthClient,
-    MicrosoftAuthError,
-    MinecraftProfile,
-    MinecraftToken,
-    MsaApplicationConfig,
-    MsaDeviceCode,
-    // Token types
-    MsaToken,
-    SavedLoginError,
-    XblDeviceToken,
-    XblUserToken,
-    XblXstsToken,
-    // Constants
-    GEYSER_CLIENT_ID,
-    SCOPE_NO_OFFLINE_ACCESS,
-    SCOPE_OFFLINE_ACCESS,
-};
 pub use session_service::{JavaAccount, SessionService};

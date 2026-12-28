@@ -14,11 +14,15 @@ use std::future::Future;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use geyserite_minecraft_auth::{
+    JavaAuthManager, MicrosoftAuthClient, MicrosoftAuthError, MsaDeviceCode, SCOPE_NO_OFFLINE_ACCESS,
+    SCOPE_OFFLINE_ACCESS,
+};
 use parking_lot::Mutex;
 use tokio::sync::Semaphore;
 use tokio::task::AbortHandle;
 
-use crate::auth::microsoft::{authenticate_device_code, JavaAuthManager, MicrosoftAuthError, MsaDeviceCode};
+use crate::geyser::Geyser;
 
 const DEFAULT_LOGINS_AT_ONCE: usize = 16;
 
@@ -109,8 +113,7 @@ impl AuthenticationTask {
         on_code: impl FnOnce(&MsaDeviceCode) + Send + 'static,
         on_complete: impl FnOnce(&Arc<Self>) + Send + 'static,
     ) {
-        let timeout = u32::try_from(self.timeout.as_secs()).unwrap_or(u32::MAX);
-        self.run(async move { authenticate_device_code(offline_access, on_code, timeout).await }, on_complete);
+        self.run(log_in(offline_access, on_code, self.timeout), on_complete);
     }
 
     fn run(
@@ -132,6 +135,17 @@ impl AuthenticationTask {
         });
         *self.running.lock() = Some(running.abort_handle());
     }
+}
+
+async fn log_in(offline_access: bool, on_code: impl FnOnce(&MsaDeviceCode), timeout: Duration) -> LoginResult {
+    let scope = if offline_access { SCOPE_OFFLINE_ACCESS } else { SCOPE_NO_OFFLINE_ACCESS };
+    let client = Arc::new(MicrosoftAuthClient::new(Geyser::oauth_config().with_scope(scope)));
+    let msa_token = client.acquire_token(on_code, timeout).await?;
+    let mut login = JavaAuthManager::new(client, msa_token);
+    // So that they are there once the player joins
+    login.get_minecraft_token().await?;
+    login.get_minecraft_profile().await?;
+    Ok(login)
 }
 
 #[cfg(test)]

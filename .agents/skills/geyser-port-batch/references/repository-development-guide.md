@@ -8,7 +8,7 @@
 | Cloudburst Protocol | `crates/bedrock-protocol-rs/`, NBT in `crates/bedrock/nbtx/` |
 | Cloudburst Network | `crates/rak-rs/`, a fork of a Rust library, and `crates/bedrock-protocol-rs/` |
 | MCProtocolLib | `crates/geyserite-protocol-java/` |
-| MinecraftAuth | `crates/geyserite-core/src/auth/` |
+| MinecraftAuth | `crates/geyserite-minecraft-auth/`, and only there, as it is under the LGPL |
 | adventure | `crates/geyserite-core/src/translator/text.rs` and `src/text/` |
 
 `bun run parity <Class> --map` in `tools/port-analyzer` finds the exact file and function.

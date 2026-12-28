@@ -1389,6 +1389,14 @@
   "java": "962c3cbf16dcb8a6"
  },
  {
+  "class": "PendingMicrosoftAuthentication",
+  "member": "AuthenticationTask.performLoginAttempt",
+  "kind": "number",
+  "value": "1000",
+  "reason": "a second in milliseconds. crates/geyserite-core/src/session/pending_auth.rs waits Duration::from_secs(1), and its timeout is a Duration as well",
+  "java": "962c3cbf16dcb8a6"
+ },
+ {
   "class": "MinecraftLocale",
   "kind": "text",
   "value": [
