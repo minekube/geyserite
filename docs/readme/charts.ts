@@ -283,7 +283,7 @@ export const memory = (theme: Theme, results: Results) => {
   SYSTEMS.forEach(({ short }, index) => {
     if (!series[index]!.length) return
     body.push(rect(at, 43, 14, 14, theme.series[index]!, `rx="3"`), text(at + 22, 56, short, { size: 17, color: theme.muted }))
-    at += 40 + short.length * 9
+    at += 40 + short.length * 8
   })
   for (let value = 0; value <= ceiling; value += step) {
     body.push(

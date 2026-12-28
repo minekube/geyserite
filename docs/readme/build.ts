@@ -123,7 +123,8 @@ interface LatestScenes {
 /** What happens under more load. If it can't be compared, that is a result as well. */
 const heavyText = ({ file, results }: Latest) => {
   const problem = problemOf(results)
-  const intro = `**With more load, one run:** nobody knows how much these numbers would differ in another one. The same as above, but every mob moves in each tick, about three times as often as on a real server. Geyser was only measured with the tuned command here. [All results](benchmarks/results/${file})`
+  const runs = Math.max(...results.summary.filter(({ metric }) => metric === "memory_playing").map((it) => it.runs))
+  const intro = `**With more load, ${runs > 1 ? `${runs} runs:**` : "one run:** nobody knows how much these numbers would differ in another one."} The same as above, but every mob moves in each tick, about three times as often as on a real server. Geyser was only measured with the tuned command here. [All results](benchmarks/results/${file})`
   if (problem) return `${intro}\n\nThis can not be compared: ${lost(results).join(" ") || `${problem}.`}`
   return [intro, conditions(results), [...lost(results), ...heldBack(results)].join(" "), table(results)].filter(Boolean).join("\n\n")
 }
