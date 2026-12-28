@@ -71,17 +71,27 @@ pub async fn every_block(live: &Live) -> Result<()> {
             ("clear_crowd".to_owned(), clear(&[(0, 0), (1, 0)], 0)),
         ])
         .await?;
-    let at = |index: usize| {
-        let (x, y, z) = crowd(index);
-        (X + x, y, z)
-    };
     let run = |function: &str| format!("execute positioned {X} 0 0 run function live:{function}");
     live.command("tick freeze").await?;
     live.command(&format!("forceload add {X} 0 {} 15", X + 31)).await?;
     for function in ["clear_crowd", "crowd"] {
         live.command(&run(function)).await?;
     }
-    let steve = live.join_at("Steve", X - 8, 8).await?;
+    // Also if something is wrong, as water, sand and items would fall down to where others play
+    let seen = see_the_crowd(live, X, &blocks).await;
+    live.command(&run("clear_crowd")).await?;
+    live.command(&format!("forceload remove {X} 0 {} 15", X + 31)).await?;
+    seen
+}
+
+async fn see_the_crowd(live: &Live, corner_x: i32, blocks: &[Block]) -> Result<()> {
+    let next = |index: usize| &blocks[(index + 1) % blocks.len()];
+    let at = |index: usize| {
+        let (x, y, z) = crowd(index);
+        (corner_x + x, y, z)
+    };
+    let run = |function: &str| format!("execute positioned {corner_x} 0 0 run function live:{function}");
+    let steve = live.join_at("Steve", corner_x - 8, 8).await?;
     let all: Vec<_> =
         blocks.iter().enumerate().map(|(index, block)| Expected { at: at(index), block, instead: None }).collect();
     sees(&steve, "in the chunk", &all).await?;
@@ -98,7 +108,6 @@ pub async fn every_block(live: &Live) -> Result<()> {
     let air: Vec<_> =
         (0..blocks.len()).map(|index| Expected { at: at(index), block: &blocks[0], instead: None }).collect();
     sees(&steve, "after they are gone", &air).await?;
-    live.command(&format!("forceload remove {X} 0 {} 15", X + 31)).await?;
     steve.leave().await;
     Ok(())
 }
@@ -139,27 +148,41 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     let area =
         format!("{} {} {} {}", X - 16 * VIEW_DISTANCE, -16 * VIEW_DISTANCE, X + 16 * VIEW_DISTANCE, 16 * VIEW_DISTANCE);
     live.command(&format!("forceload add {area}")).await?;
-    let steve = live.join_at("Steve", X, 8).await?;
-    let everything = |state: &ClientState| chunks.iter().all(|(x, z)| state.chunks.contains_key(&((X >> 4) + x, *z)));
+    let seen = see_each_alone(live, X, &chunks, &expected, sections.len()).await;
+    live.command(&run("clear_alone")).await?;
+    live.command(&format!("forceload remove {area}")).await?;
+    seen
+}
+
+async fn see_each_alone(
+    live: &Live,
+    x: i32,
+    chunks: &[(i32, i32)],
+    expected: &[Expected<'_>],
+    per_round: usize,
+) -> Result<()> {
+    let run = |function: &str| format!("execute positioned {} 0 0 run function live:{function}", x & !15);
+    let steve = live.join_at("Steve", x, 8).await?;
+    let corner = x >> 4;
+    let everything = |state: &ClientState| chunks.iter().all(|(dx, dz)| state.chunks.contains_key(&(corner + dx, *dz)));
     steve.until("all chunks around them are there", everything).await?;
     live.command("tick freeze").await?;
     live.command(&run("clear_alone")).await?;
-    let air: Vec<_> = expected.iter().map(|it| Expected { at: it.at, block: &blocks[0], instead: None }).collect();
+    let air: Vec<_> =
+        expected.iter().filter_map(|it| Some(Expected { block: it.instead?, instead: None, ..*it })).collect();
     sees(&steve, "of an earlier run", &air).await?;
-    for (round, expected) in expected.chunks(sections.len()).enumerate() {
+    for (round, expected) in expected.chunks(per_round).enumerate() {
         live.command(&run(&format!("alone_{round}"))).await?;
         sees(&steve, "that changed alone", expected).await?;
         has_block_entities(&steve, "that changed alone", expected, From::Updates).await?;
     }
     steve.leave().await;
 
-    let alex = live.join_at("Alex", X, 8).await?;
+    let alex = live.join_at("Alex", x, 8).await?;
     alex.until("all chunks around them are there", everything).await?;
-    let expected: Vec<_> = expected.into_iter().map(|it| Expected { instead: None, ..it }).collect();
+    let expected: Vec<_> = expected.iter().map(|it| Expected { instead: None, ..*it }).collect();
     sees(&alex, "in chunks with a few of them", &expected).await?;
     has_block_entities(&alex, "in chunks with a few of them", &expected, From::Chunk).await?;
-    live.command(&run("clear_alone")).await?;
-    live.command(&format!("forceload remove {area}")).await?;
     alex.leave().await;
     Ok(())
 }
