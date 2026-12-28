@@ -108,7 +108,6 @@ impl Live {
         let client = self.join_with(name, options).await?;
         self.command(&format!("gamemode survival {name}")).await?;
         self.paper.run(&format!("deop {name}")).await?;
-        self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
         for attribute in ["max_health", "attack_damage", "attack_speed", "knockback_resistance"] {
             self.command(&format!("attribute {name} minecraft:{attribute} base reset")).await?;
@@ -123,6 +122,8 @@ impl Live {
             client.hold(0).await?;
         }
         self.teleport(&client, x, GROUND, z).await?;
+        // Only now, as they may pick something up where the last scene ended
+        self.paper.run(&format!("clear {name}")).await?;
         // What they had before may leave a moment later, and would take new items with it
         let has_nothing = |state: &ClientState| (0..36).all(|slot| state.slot(INVENTORY, slot).1 == 0);
         client.until("they have nothing from before", has_nothing).await?;
