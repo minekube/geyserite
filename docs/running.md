@@ -7,7 +7,7 @@ next to the config. Geyserite also reads those of a Geyser for Java, but whoever
 more if you go back. The first line of the log names both folders. Until December 2026 Geyserite kept everything next to the config.
 If there is still something, the log lists what to move. A config of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
 container, `GEYSER_BEDROCK_PORT=19133`; `--help` lists the arguments. Commands such as `geyser help` and
-`geyser stop` work in the console, and Ctrl+C or SIGTERM stop Geyserite as well.
+`geyser stop` work in the console, and Ctrl+C or SIGTERM stop Geyserite as well. [Windows](#windows) has a few differences.
 
 ## How players connect
 
@@ -36,6 +36,34 @@ A host that routes RakNet or signaling to this machine on another port sets `GEY
 With `mode: nxs` or `hybrid` under `signaling`, players find the server through the external signaling service
 at `nxs.endpoint`. Geyserite never contacts it in the default mode, `builtin`. To see what NetherNet does, set
 `GEYSER_NETHERNET_LOG_LEVEL=DEBUG`.
+
+## Windows
+
+Geyserite runs on Windows 10, Windows Server 2016 and newer, with 64 bits. Put `geyserite.exe` in a folder of its own and start it there: a double click
+opens a window with the console. Ctrl+C and closing the window stop it, and players are told. It only needs what comes with Windows.
+
+**Firewall.** At the first start Windows asks whether Geyserite may use the network. If nobody sees the question, such as on a server, allow
+it as an administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName Geyserite -Direction Inbound -Action Allow -Program C:\geyserite\geyserite.exe
+```
+
+**As a service.** Geyserite is a normal program, so `sc.exe create` alone can't start it. [WinSW](https://github.com/winsw/winsw) or
+[NSSM](https://nssm.cc) can, and stop it with Ctrl+C. Set the folder of Geyserite as the working directory, and wait at least 15 seconds until it
+has stopped. The user of the service needs to be allowed to write to that folder.
+
+**Secrets.** `nethernet\identity.pem`, `saved-auth-chains.json` and everything about an external signaling service can only be read by the user who runs
+Geyserite, administrators and Windows itself. So if a service takes over with another user, give that user the files, for example with
+`icacls nethernet\identity.pem /grant "NT SERVICE\geyserite:F"`. On a disk that knows no permissions, such as one with FAT32, everybody can read
+them, and the log says so. What you put there yourself, such as `key.pem` or `config.yml`, keeps the permissions it has.
+
+**What is different:**
+
+- `geyser profile heap` and `geyser profile cpu` only work on Linux and macOS, and say so. `geyser profile stats` works.
+- There are no limits of a container to read. `GEYSER_MEMORY_LIMIT` works, and then only the memory of Geyserite counts.
+- `GEYSER_OOM_SCORE_ADJ` and several sockets for RakNet (`GEYSER_LISTEN_COUNT`) are for Linux only.
+- `default-locale: system` takes the language that Windows is shown in.
 
 ## In a container
 

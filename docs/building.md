@@ -17,6 +17,23 @@ cargo test -p geyserite-core --lib some_test                  # the next one, wi
 - **No debug information**, unless you use a debugger. The backtrace of a panic has the names of the functions, but no lines.
 - **sccache: no.** It saved nothing here, see below.
 
+## For Windows
+
+Windows needs nothing but [Rust](https://rustup.rs) and the C compiler of the
+[Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/). `cargo build --release` and `cargo test --lib --bins --tests` work as everywhere
+else; the benchmarks need Linux or macOS. What asks Windows for something is in the crate [`geyserite-windows`](../crates/geyserite-windows).
+
+From Linux or a Mac, [cargo-xwin](https://github.com/rust-cross/cargo-xwin) downloads what is missing, about 600 MB, and finds out whether it still compiles. It
+needs `clang-cl`, `llvm-lib` and `lld-link` of LLVM:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo xwin clippy --target x86_64-pc-windows-msvc --workspace --lib --bins --tests
+```
+
+CI runs the tests on Windows after each merge, and in pull requests that change something that is only for it. For any other branch:
+`gh workflow run ci.yml --ref <branch> -f only-windows=true`.
+
 ## Another worktree
 
 On a Mac, a copy of a finished `target` takes a second and shares its space on the disk until files change:

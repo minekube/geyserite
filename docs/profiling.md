@@ -8,7 +8,7 @@ The running binary can tell where its processor time and its memory go, without 
 | `geyser profile heap` | What is allocated right now, as a file for the `pprof` tool |
 | `geyser profile cpu 30` | What ran in the next 30 seconds, as a file for the `pprof` tool |
 
-The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
+On Windows only `stats` works. The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
 
 To see one as a flame graph, copy it to a computer with [Go](https://go.dev/dl/) and run this. It opens the browser, and the flame graph is in the menu View:
 

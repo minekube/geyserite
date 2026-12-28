@@ -21,7 +21,7 @@ cargo test -p geyserite-core                                           # the tes
 tools/check.sh                                                         # format, lints and packages, the same as in CI
 ```
 
-[docs/building.md](docs/building.md) says how to build faster. It doesn't build on Windows.
+[docs/building.md](docs/building.md) says how to build faster.
 
 - Geyser is right. Read the whole Java class first, then port all of it, with its conditions, limits and order of packets. Wikis
   about the protocol are not a source.

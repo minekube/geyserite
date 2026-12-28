@@ -31,7 +31,7 @@ is one program that needs no Java.
 | Runs the code of GeyserMC | Yes | Yes | No, a port |
 | Needs Java | 21 or newer | No | No |
 | Garbage collector | Yes | Yes | No |
-| Runs on | All with Java | Linux, Windows | Linux, macOS |
+| Runs on | All with Java | Linux, Windows | Linux, macOS, Windows |
 | Extensions (`.jar`) | Yes | No | [No](docs/extensions.md) |
 | Plugin for Paper, Velocity, Fabric | Yes | No | No |
 | New versions of Geyser | At once | Compiled again | [Ported](#the-same-as-geyser-how-we-check) |
@@ -218,13 +218,14 @@ These are the versions of Geyser 2.13.0 at commit [d34130ba1](https://github.com
 
 ## Quick start
 
-There is no release yet, so build it with [Rust](https://rustup.rs). That works on Linux and macOS, with a C compiler and make
-(`apt install build-essential` or `xcode-select --install`). On Windows, use the container.
+There is no release yet, so build it with [Rust](https://rustup.rs). It needs a C compiler, and on Linux and macOS make: `apt install build-essential`,
+`xcode-select --install`, or on Windows the "Desktop development with C++" of the
+[Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/), which Rust offers to install.
 
 ```bash
 git clone https://github.com/minekube/geyserite && cd geyserite
 cargo build --release
-./target/release/geyserite
+./target/release/geyserite     # On Windows: .\target\release\geyserite.exe
 ```
 
 Or as a container:
