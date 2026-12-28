@@ -113,9 +113,14 @@ const playAll = Effect.fn("playAll")(function*(variant: Variant) {
     yield* untilReady(via)
   }
   const { command, file, PROGRAM } = yield* programOf(variant)
+  // The folder of the proxy stays between the attempts, as the original shows the names of texts until it has downloaded them
+  const own = yield* Effect.acquireRelease(
+    docker("volume", "create", `geybench-scenes-${id}`).pipe(Effect.as(`geybench-scenes-${id}`)),
+    (volume) => Effect.ignore(docker("volume", "rm", "-f", volume))
+  )
   const run = Effect.fn("run")(function*(chosen: ReadonlyArray<string>, attempt: number) {
     const players = yield* container(`scenes-${id}-${attempt}`, [
-      ...network, "--memory", "4g", "--cpus", options.cpus, "--init", "-v", "/var/run/docker.sock:/var/run/docker.sock",
+      ...network, "--memory", "4g", "--cpus", options.cpus, "--init", "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", `${own}:/build/target/tmp`,
       "-v", `${join(images, "proxy.sh")}:/proxy.sh:ro`, "-e", "GEYSERITE_BIN=/proxy.sh", "-e", `PROXY=${command}`, ...needsVia(variant) ? ["-e", `VIA=${PAPER}:${VIA}`] : [],
       // Where the scenarios know that something is only a habit of the original
       ...variant.release ? ["-e", `GEYSER_JAR=${PROGRAM}`] : [], ...variant.environment.flatMap((it) => ["-e", it]),
@@ -128,7 +133,10 @@ const playAll = Effect.fn("playAll")(function*(variant: Variant) {
     yield* docker("wait", players).pipe(Effect.timeoutOption(PATIENCE))
     const log = yield* docker("logs", players)
     yield* Effect.promise(() => Bun.write(join(logs, `${id}-${attempt}.log`), log))
-    yield* Effect.ignore(docker("cp", `${players}:/build/target/tmp/proxy.log`, join(logs, `${id}-${attempt}-proxy.log`)))
+    // Some of them need a second proxy with another configuration
+    for (const log of ["proxy.log", "second-proxy.log"]) {
+      yield* Effect.ignore(docker("cp", `${players}:/build/target/tmp/${log}`, join(logs, `${id}-${attempt}-${log}`)))
+    }
     return outcomes(log)
   })
   const all = yield* listed
