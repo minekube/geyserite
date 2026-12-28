@@ -8,12 +8,14 @@
 //! module deliberately keeps those network inputs bounded and injectable.
 
 use async_trait::async_trait;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use jsonwebtoken::{
-    decode, decode_header,
     jwk::{AlgorithmParameters, Jwk, JwkSet, KeyAlgorithm, PublicKeyUse},
-    Algorithm, DecodingKey, Validation,
+    Algorithm,
 };
 use once_cell::sync::OnceCell;
+use ring::signature::{RsaPublicKeyComponents, RSA_PKCS1_2048_8192_SHA256};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -196,7 +198,8 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         if token.len() > MAX_TOKEN_BYTES {
             return Err(TokenValidationError::Header);
         }
-        let header = decode_header(token).map_err(|_| TokenValidationError::Header)?;
+        let signed = SignedToken::split(token).ok_or(TokenValidationError::Header)?;
+        let header: Header = decode_json(signed.header).ok_or(TokenValidationError::Header)?;
         // Microsoft's current endpoint publishes RSA signing keys. Restricting
         // the JWT header first prevents `none`, HMAC, and alg-confusion paths.
         if header.alg != Algorithm::RS256 {
@@ -226,7 +229,7 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             .ok_or(TokenValidationError::UnknownKey)?;
         // Read after every metadata wait and immediately before the signature
         // and claim checks, so an expired token cannot ride a slow refresh.
-        verify(token, jwk, &metadata.issuer, self.clock.unix_seconds()?)
+        verify(&signed, jwk, &metadata.issuer, self.clock.unix_seconds()?)
     }
 
     async fn metadata(self: &Arc<Self>) -> Result<Metadata, TokenValidationError> {
@@ -395,22 +398,51 @@ struct Claims {
     iss: String,
 }
 
-fn verify(token: &str, jwk: &Jwk, issuer: &str, now: u64) -> Result<(), TokenValidationError> {
-    if !matches!(jwk.algorithm, AlgorithmParameters::RSA(_))
-        || !matches!(jwk.common.public_key_use, Some(PublicKeyUse::Signature))
+/// The parts of a compact JWS
+struct SignedToken<'a> {
+    /// What the signature is for: the header and the claims, as they were sent
+    message: &'a str,
+    header: &'a str,
+    claims: &'a str,
+    signature: &'a str,
+}
+
+impl<'a> SignedToken<'a> {
+    fn split(token: &'a str) -> Option<Self> {
+        let (message, signature) = token.rsplit_once('.')?;
+        let (header, claims) = message.rsplit_once('.')?;
+        Some(Self { message, header, claims, signature })
+    }
+}
+
+/// What we need of the header. The one of jsonwebtoken 10 refuses other fields that are no text, which Java ignores.
+#[derive(Deserialize)]
+struct Header {
+    alg: Algorithm,
+    #[serde(default)]
+    kid: Option<String>,
+}
+
+fn decode_json<T: DeserializeOwned>(part: &str) -> Option<T> {
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(part).ok()?).ok()
+}
+
+/// Checks an RS256 signature with ring. Of the libraries that jsonwebtoken 10 can use for that, one is written in C,
+/// and the other brings a second implementation of RSA, with RUSTSEC-2023-0071.
+fn verify(token: &SignedToken<'_>, jwk: &Jwk, issuer: &str, now: u64) -> Result<(), TokenValidationError> {
+    let AlgorithmParameters::RSA(key) = &jwk.algorithm else { return Err(TokenValidationError::UnknownKey) };
+    if !matches!(jwk.common.public_key_use, Some(PublicKeyUse::Signature))
         || jwk.common.key_algorithm.is_some_and(|algorithm| algorithm != KeyAlgorithm::RS256)
     {
         return Err(TokenValidationError::UnknownKey);
     }
-    let key = DecodingKey::from_jwk(jwk).map_err(|_| TokenValidationError::UnknownKey)?;
-    let mut validation = Validation::new(Algorithm::RS256);
-    // Clock handling is below so tests and runtime use the same exact boundary.
-    validation.validate_exp = false;
-    validation.validate_nbf = false;
-    validation.set_issuer(&[issuer]);
-    validation.set_audience(&[REQUIRED_AUDIENCE]);
-    let data = decode::<Claims>(token, &key, &validation).map_err(|_| TokenValidationError::Invalid)?;
-    if !claims_are_valid(&data.claims, issuer, now) {
+    let number = |value: &str| URL_SAFE_NO_PAD.decode(value).map_err(|_| TokenValidationError::UnknownKey);
+    let key = RsaPublicKeyComponents { n: number(&key.n)?, e: number(&key.e)? };
+    let signature = URL_SAFE_NO_PAD.decode(token.signature).map_err(|_| TokenValidationError::Invalid)?;
+    key.verify(&RSA_PKCS1_2048_8192_SHA256, token.message.as_bytes(), &signature)
+        .map_err(|_| TokenValidationError::Invalid)?;
+    let claims: Claims = decode_json(token.claims).ok_or(TokenValidationError::Invalid)?;
+    if !claims_are_valid(&claims, issuer, now) {
         return Err(TokenValidationError::Invalid);
     }
     Ok(())
@@ -424,11 +456,16 @@ fn claims_are_valid(claims: &Claims, issuer: &str, now: u64) -> bool {
         && claims.validity.holds(now, 0)
 }
 
+/// As in jose4j's `JwtClaims.getAudience`, a list with anything but texts is none, even if we are in it
 fn audience_contains(audience: &serde_json::Value) -> bool {
-    audience.as_str().is_some_and(|value| value == REQUIRED_AUDIENCE)
-        || audience
-            .as_array()
-            .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(REQUIRED_AUDIENCE)))
+    match audience {
+        serde_json::Value::String(value) => value == REQUIRED_AUDIENCE,
+        serde_json::Value::Array(values) => {
+            values.iter().all(|value| value.is_string() || value.is_null())
+                && values.iter().any(|value| value == REQUIRED_AUDIENCE)
+        }
+        _ => false,
+    }
 }
 
 static DEFAULT_VALIDATOR: OnceCell<Arc<FullTokenValidator<HttpJsonFetcher>>> = OnceCell::new();
@@ -455,7 +492,9 @@ pub(crate) async fn prefetch_full_token_keys() {
 mod tests {
     use super::super::validity::Date;
     use super::*;
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use base64::engine::general_purpose::STANDARD;
+    use ring::rand::SystemRandom;
+    use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
     use std::collections::{HashMap, VecDeque};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use tokio::sync::Notify;
@@ -470,6 +509,9 @@ mod tests {
     const NBF_ABSENT_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwiZXhwIjoyMDB9.a-YXlEc4tdluYMz8JlHovce0B64ZQEvhO74nVcIhxLz06w1423GNRkBQZk40va7olYYXYmv1LDknYL0SVFU4981WrzWbbKL8uDYnSQ9NBph02BkcQUQq3BB73EQ-okOVlZFHyL8e3JCC1jE9-Ocw2HBlqnWD6Ck8NkbTuBjmwpzZaajDvpgL7TN8uOWbQCg8Wyk13hgukZZwCroeelDdeSOkxwKzLPpuQyAzcTbY3OXmMHWmgqYTE9C-i0Js5Vng4cw2MGwXaJh3Hu973SBSk74SBmkNn7lsosojeIoiGr7GilLEor5jIk5qwVavcCWywk7t2mvJy8-EVAavvwJDYw";
     const NBF_BOUNDARY_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwibmJmIjoxNTAsImV4cCI6MjAwfQ.oqRZKpuxXVyGazN0O1yPdlEuMIjioywH0-F2wHRG5mBFpS2Z3_aCm53OyAeUeFh6JLeggjCiaGRGDYrDCV40XCSKCR__fodclpDncY75CVm04U4oMNliMfXY4LpXxdqDgPEDhRS6TUD8SRJeJxKOqjo0OhPCA0v1de5sdBLJfhGA8C8ULDy0Oc_Jpb5v3QOnE39H9OV6WNELdeyeFctnevurkb68EDDDE37oCzMmHk4AJ7aOFxDy-dUaaV7_QsgQ1IXChtxNrD9pwohjaG1fG8PL213x6Y3-a5bB2f7CEqcjqQjU9AaEcF8TMjrOofbWmpqpSXkl9Q1NlR6R3db8MQ";
     const NBF_FUTURE_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwibmJmIjoxNTEsImV4cCI6MjAwfQ.lbbZFlGhywB1zN_ORNqD3hdanr4DXGfnX44z3RoOGAC8WmKRscVPG_5OBNyQ4vX8hShw_XvV5KuXpm_ixid75H8ySkBVUVwXyyLryFjDksd0SFBlpDP5Pk7bqDo4b_W3lDba-dzBT4A6ANAGVYMmpNcskDnfws8EM9KWQu7xzH9GoMYF7o_IKv2WpRjwAdyD0o7pPzRv4FmX_somKPyaQwAtroY50kbiHVKorDwfbWp1IRQXid4mqYWfzDaU2qjaL833CndJxtS6c3xXofIpBhTDJOcpzYuCtOkGQa3FI-emFm08WpUt0LVZGeRj6E_c1w35tEg1Z8IHFPmMgUmhew";
+
+    /// Signs the tokens that no pinned vector covers. Made for these tests, nothing else knows it.
+    const TEST_KEY: &str = "MIIEowIBAAKCAQEAul0ljS7kHYAYsua5XZqYfeTdABPUdwL2M9fv2eMV6Wov13M96nVPmwXa4E0vIYq/J+QtyuQzWLwlbPqzAavs4atI7T/GxVVZQb93Piqs+a26PpxLnO5qH68ieOVeF17raJunLNS1PlVUosYOLPZQd9j+rEzq+wR+8cmbs0/w+IhriXeBWmVP/5GNGJXlhM6X5SISIAxagVC0oaz/szE91076HcBKIy4K5mtBC5jF/bzGJP3nzQXVsl6bUH/LzdwuLW4fdt2TUhPsOeQ8UkoLhNv1ameky7z/0FAWVGVez2IqC54PM1fm7cJF6muppWoyyCGlguBV3L5w0YCCo69wLwIDAQABAoIBAAzKyQGUZucZfFiHWtDwhCgcFglj0xEqPGEZoOaZXk8r0UXeLLFTxReUgs4jrikEv5NK59PF7zpXi9Absz7ZoMRqv/I9DvVLovlO3a4AOuhWgvK6QrxuZw1utZSL1fYPt2PyTzrWDOzO6aTUqHNwotxfIjgMfZKmX9pT5uKbiaRdhqKzUG80N4aGbVJUhqafiQUoiPoisMdwZTawa0VhVThoTeeg+d+3AcZMrdBAxL4GOXQ2d5ZEcyiVMi/W3HEIuOHBye5esag9YvgE1fhuaDxXllZ5J+z15669YWT+939ga8sjEh86NZZ2B5JlRFWM40wCz7zOhccqKgjbFKRfmpkCgYEA9rhJZwC3/gW3p7HasvHmXvnS/d25odJ4QP+rBuX63825w6UDrd60q0R5CTqc05nPN/lvm4jh0Js2mtHLmkhIOQ9tc8pBYSNkFk66UqN6gaohz3phlux/70EtT1zSrrzLDczrHry9z7rX4o6c6SEp5Fvj3q9bL4PdLel3BulSa5cCgYEAwV+uI0/v6vWAGq5NMhwvzeSXM790N3AYPJkfXfd9LvYBUeevduzQeL1vb/W2qWr1PTjnvXFLhKXGj3IKBeEiJYS9c6OyasCnLHsYRaF5B2+UaHWdfeN1mDDWADkyFkm9Fi5RNro/GwCEWbeNYVk+ouE82hx9WT2YjNtlngSAEykCgYEA8EN7SBHNHFXZCjgLsKQeInPL42ofstVSQoo4tZkVfQnNVBfIw3PUIc2myTQJMY/h2rLQ23ir4AinXpHcYzztCJRblJ1smfprJ8Y3cO6/CLL0Bic6Dk32MLsaMuVETuKQI7phZieL+VYNkxYq/GVNdJOAD4ZZmKYjqOho/5QMrbUCgYB0pvKWzM8vj1/zOHjLJOPVsfNgvTsvgkisrbaVagozfSX4sepQtLViUOzbvn+tnh9JCn4J80GaSKMKv8G6IEEIHxZmnzavXX67v5o5zxoC2VXO2jzix4eWAsfmJJrJhTwzGEfX2uzcrigpMyhvtHWrrnKWJR+c6SKQvn2DoLVeWQKBgGvzu3nFNEopSprEvQ4XcMfkbugytaOyjh4cHq3kxF2Yq9Xic9DE3MKU+pFq0ezLN5fWaCrhzDQqX79MYROKQAF4VQRG0Mtay8U260BfGt+9/ukYvRI0FqfIdQSV6mfeKBjvVLi73SVFdT6jn5ZnXwuoolx7QHwX5XHpYPe5cCRe";
 
     struct FixedClock;
     impl Clock for FixedClock {
@@ -636,6 +678,113 @@ mod tests {
         }
         let fetcher = MockFetcher { responses: Mutex::new(documents(&["nbf-key"])), calls: Mutex::new(0) };
         assert_eq!(validator(fetcher).validate(NBF_FUTURE_TOKEN).await, Err(TokenValidationError::Invalid));
+    }
+
+    /// Whether a token with exactly this content is accepted once `TEST_KEY` has signed it
+    async fn validate_signed(header: &str, claims: &str) -> Result<(), TokenValidationError> {
+        let key = RsaKeyPair::from_der(&STANDARD.decode(TEST_KEY).unwrap()).unwrap();
+        let public = RsaPublicKeyComponents::<Vec<u8>>::from(key.public());
+        let message = format!("{}.{}", URL_SAFE_NO_PAD.encode(header), URL_SAFE_NO_PAD.encode(claims));
+        let mut signature = vec![0; key.public().modulus_len()];
+        key.sign(&RSA_PKCS1_SHA256, &SystemRandom::new(), message.as_bytes(), &mut signature).unwrap();
+        let mut documents = documents(&[]);
+        let keys = serde_json::json!({ "keys": [{
+            "kty": "RSA", "use": "sig", "alg": "RS256", "kid": "test-key",
+            "n": URL_SAFE_NO_PAD.encode(public.n), "e": URL_SAFE_NO_PAD.encode(public.e),
+        }] });
+        documents.insert(JWKS.to_owned(), VecDeque::from([Ok(keys.to_string().into_bytes())]));
+        validator(MockFetcher { responses: Mutex::new(documents), calls: Mutex::new(0) })
+            .validate(&format!("{message}.{}", URL_SAFE_NO_PAD.encode(signature)))
+            .await
+    }
+
+    /// The content of a token that is accepted, with another value for one claim
+    fn claims_with(name: &str, value: serde_json::Value) -> String {
+        let mut claims =
+            serde_json::json!({ "sub": "subject", "iss": ISSUER, "aud": REQUIRED_AUDIENCE, "nbf": 100, "exp": 200 });
+        claims[name] = value;
+        claims.to_string()
+    }
+
+    const TEST_HEADER: &str = r#"{"alg":"RS256","typ":"JWT","kid":"test-key"}"#;
+
+    /// CVE-2026-25537 of jsonwebtoken: a claim of the wrong type counted as missing there, and wasn't checked
+    #[tokio::test]
+    async fn signed_claims_of_the_wrong_type_are_refused() {
+        use serde_json::json;
+        for (name, value) in [
+            ("exp", json!("200")),
+            ("exp", json!(null)),
+            ("exp", json!([200])),
+            ("exp", json!(true)),
+            ("nbf", json!("100")),
+            ("nbf", json!("99999999999")),
+            ("nbf", json!([100])),
+            ("nbf", json!({})),
+            ("nbf", json!(false)),
+            ("iat", json!("100")),
+            ("iss", json!(5)),
+            ("iss", json!(null)),
+            ("iss", json!([ISSUER])),
+            ("iss", json!({ "iss": ISSUER })),
+            ("aud", json!(5)),
+            ("aud", json!(null)),
+            ("aud", json!({ "aud": REQUIRED_AUDIENCE })),
+            ("aud", json!([[REQUIRED_AUDIENCE]])),
+            ("aud", json!([REQUIRED_AUDIENCE, 5])),
+            ("sub", json!(5)),
+            ("sub", json!(null)),
+        ] {
+            let claims = claims_with(name, value);
+            assert_eq!(validate_signed(TEST_HEADER, &claims).await, Err(TokenValidationError::Invalid), "{claims}");
+        }
+        // What Java's parser refuses as well
+        let twice = claims_with("nbf", json!(100)).replacen('{', r#"{"nbf":99999999999,"#, 1);
+        assert_eq!(validate_signed(TEST_HEADER, &twice).await, Err(TokenValidationError::Invalid));
+    }
+
+    #[tokio::test]
+    async fn signed_claims_that_java_accepts() {
+        use serde_json::json;
+        for (name, value) in [
+            ("exp", json!(200.5)),
+            ("nbf", json!(null)),
+            ("nbf", json!(-1)),
+            ("iat", json!(100)),
+            ("aud", json!(["another", REQUIRED_AUDIENCE])),
+            ("aud", json!([null, REQUIRED_AUDIENCE])),
+            ("another", json!({ "of": ["any", "type"] })),
+        ] {
+            let claims = claims_with(name, value);
+            assert_eq!(validate_signed(TEST_HEADER, &claims).await, Ok(()), "{claims}");
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_header_fields_may_have_any_type() {
+        let header = r#"{"alg":"RS256","kid":"test-key","number":1,"list":[true],"nothing":null}"#;
+        assert_eq!(validate_signed(header, &claims_with("nbf", serde_json::json!(100))).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn changed_or_broken_tokens_are_refused() {
+        let (message, signature) = TOKEN.rsplit_once('.').unwrap();
+        let (header, _) = message.split_once('.').unwrap();
+        let other_claims = NBF_ABSENT_TOKEN.split('.').nth(1).unwrap();
+        for token in [
+            format!("{header}.{other_claims}.{signature}"),
+            format!("{message}.{}", NBF_ABSENT_TOKEN.rsplit_once('.').unwrap().1),
+            format!("{message}."),
+            format!("{message}.%"),
+            format!("{message}.{}", &signature[..signature.len() - 4]),
+        ] {
+            let fetcher = MockFetcher { responses: Mutex::new(documents(&["pinned-key"])), calls: Mutex::new(0) };
+            assert_eq!(validator(fetcher).validate(&token).await, Err(TokenValidationError::Invalid), "{token}");
+        }
+        for token in ["", ".", "..", header, message, &format!("{TOKEN}.{signature}"), &format!(".{TOKEN}")] {
+            let fetcher = MockFetcher { responses: Mutex::new(documents(&["pinned-key"])), calls: Mutex::new(0) };
+            assert_eq!(validator(fetcher).validate(token).await, Err(TokenValidationError::Header), "{token}");
+        }
     }
 
     fn unknown_kid_token(kid: &str) -> String {
