@@ -1,16 +1,16 @@
 #!/usr/bin/env bun
-// Measures the original Geyser and Geyserite. README.md says how, `bun run.ts --help` with which options.
+// Measures the original Geyser, geyserlite and Geyserite. README.md says how, `bun run.ts --help` with which options.
 import { Console, Effect, Schedule } from "effect"
 import { existsSync } from "node:fs"
 import { cpus, loadavg, platform, release, totalmem } from "node:os"
 import { parseArgs } from "node:util"
 import { basename, join, resolve } from "node:path"
 import { alone, isWanted } from "./alone.ts"
-import { docker } from "./docker.ts"
+import { docker, machineName } from "./docker.ts"
 import { folder, isBusy, mixes, read, rounded, SceneName, smallestLimit, whyTrial, write, type LimitRun, type Machine, type Results, type Run, type Scene, type System, type Transport } from "./results.ts"
 import { playLimit, playScenes, playStart, SETTLE, type Play } from "./scene.ts"
 import { smallest } from "./search.ts"
-import { checkout, DEFAULT, describe, prepareGeyserite, prepareHarness, near, prepareJava, TRIES, VARIANTS, type Variant } from "./systems.ts"
+import { checkout, DEFAULT, describe, prepareGeyserite, prepareHarness, prepareReleases, near, needsVia, TRIES, VARIANTS, type Variant } from "./systems.ts"
 import { prepareWorld, WORLD } from "./world.ts"
 
 const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of them
@@ -32,6 +32,10 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --mobs <n>             40, around each player. Each moves every third tick in the ordinary scene, every tick in the heavy one
   --memory <MB>          2048, the limit for scenes and starts
   --cpus <n>             4
+  --client-cpus <n>      4, for the players, and as many for ViaProxy. With less it is a trial.
+  --machine <text>       what the machine is, if its processor doesn't say enough
+  --jobs <n>             2, how many processors the builds use
+  --quick                a trial of a few minutes: the scene and the starts with 5 players, once, without the untuned ones
   --final                these numbers are meant to be published. They stay a trial if something speaks against it.
                          Waits for a quiet machine, and repeats a run in which it was busy, three times at most
   --note <text>          belongs next to the numbers, can be used more than once
@@ -44,24 +48,32 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --yields-to <file>     the same if somebody touched this file in the last 30 seconds, as they wait for this one
   --hold <file>          waits before each run while this file exists`
 
-const { values: options, positionals } = parseArgs({
+const { values: given, positionals } = parseArgs({
   args: Bun.argv.slice(2),
   allowPositionals: true,
   options: {
-    help: { type: "boolean" }, geyserite: { type: "string" }, commit: { type: "string" }, harness: { type: "string" }, "harness-commit": { type: "string" },
+    help: { type: "boolean" }, quick: { type: "boolean", default: false }, "client-cpus": { type: "string", default: "4" }, jobs: { type: "string", default: "2" }, machine: { type: "string" }, geyserite: { type: "string" }, commit: { type: "string" }, harness: { type: "string" }, "harness-commit": { type: "string" },
     systems: { type: "string" }, transports: { type: "string", default: "raknet" },
-    players: { type: "string" }, rounds: { type: "string" }, seconds: { type: "string", default: "30" }, "limits-from": { type: "string" },
-    scenes: { type: "string", default: SceneName.literals.join(",") }, "warm-up": { type: "string", default: "5" },
+    players: { type: "string" }, rounds: { type: "string" }, seconds: { type: "string" }, "limits-from": { type: "string" },
+    scenes: { type: "string" }, "warm-up": { type: "string" },
     mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "4" }, final: { type: "boolean", default: false },
     note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "stops-for": { type: "string" }, "yields-to": { type: "string" }, "not-with": { type: "string" }
   }
 })
 const PARTS = ["scene", "start", "limits"]
+const DEFAULTS = given.quick
+  ? { systems: "geyserite,java-tuned,geyserlite", players: "5", rounds: "1", seconds: "15", "warm-up": "0.5", scenes: "ordinary" }
+  : { systems: undefined, players: undefined, rounds: undefined, seconds: "30", "warm-up": "5", scenes: SceneName.literals.join(",") }
+const options = {
+  ...given,
+  systems: given.systems ?? DEFAULTS.systems, players: given.players ?? DEFAULTS.players, rounds: given.rounds ?? DEFAULTS.rounds,
+  seconds: given.seconds ?? DEFAULTS.seconds, "warm-up": given["warm-up"] ?? DEFAULTS["warm-up"], scenes: given.scenes ?? DEFAULTS.scenes
+}
 if (options.help || positionals.some((part) => !PARTS.includes(part))) {
   console.log(USAGE)
   process.exit(options.help ? 0 : 1)
 }
-const parts = positionals.length ? positionals : PARTS
+const parts = positionals.length ? positionals : given.quick ? ["scene", "start"] : PARTS
 const roundsOf = (name: Scene["name"]) => Number(options.rounds ?? { ordinary: 3, heavy: 1 }[name])
 const playersOf = (name: Scene["name"]) => (options.players ?? { ordinary: "20,100", heavy: "100" }[name]).split(",").map(Number).sort((a, b) => a - b)
 const transports = options.transports.split(",") as Array<Transport>
@@ -105,8 +117,9 @@ const warmUp = (minutes: number, seconds: number) => Math.ceil(minutes * 60 / (S
 const scene = (name: Scene["name"], transport: Transport, count: number, change: Partial<Scene> = {}): Scene => ({
   chunks: options.chunks ? options["chunks-name"] ?? "unknown" : WORLD,
   name, transport, players: [count], worlds: Math.ceil(count / GROUP), mobs: Number(options.mobs), moves_every: MOVES_EVERY[name], view_distance: 8,
-  warm_up_seconds: warmUp(Number(options["warm-up"]), Number(options.seconds)), seconds: Number(options.seconds), rest_seconds: 15, after: [],
-  processors: Number(options.cpus), memory_mb: Number(options.memory), ...change
+  warm_up_seconds: warmUp(Number(options["warm-up"]), Number(options.seconds)), seconds: Number(options.seconds), rest_seconds: options.quick ? 5 : 15, after: [],
+  processors: Number(options.cpus), memory_mb: Number(options.memory),
+  ...(options["client-cpus"] === "4" ? {} : { clients_processors: Number(options["client-cpus"]) }), ...change
 })
 
 /** The first one has the whole warm-up. Then the JVM has compiled what it needs, so the others have a single step of it. */
@@ -128,9 +141,14 @@ class Book {
 
 const machine = Effect.gen(function*() {
   const info = JSON.parse(yield* docker("info", "--format", "{{json .}}"))
-  const processor = cpus()[0]?.model ?? "unknown"
+  if (info.CgroupVersion !== "2") return yield* Effect.fail(new Error("Docker has to use cgroup v2, or nothing can be measured"))
+  const needed = Number(options.cpus) + Number(options["client-cpus"]) * (variants.some(needsVia) ? 2 : 1)
+  if (info.NCPU < needed) {
+    return yield* Effect.fail(new Error(`Docker has ${info.NCPU} processors, and this needs ${needed}: for the proxy, the players and ViaProxy. Take less with --cpus and --client-cpus.`))
+  }
+  const processor = options.machine ?? cpus()[0]?.model ?? "unknown"
   const found: Machine = {
-    name: platform() === "darwin" ? processor.toLowerCase().replaceAll(" ", "-") : `linux-${info.Architecture}`,
+    name: machineName(info.Architecture),
     processor,
     architecture: info.Architecture,
     cores: cpus().length,
@@ -190,28 +208,28 @@ const main = Effect.scoped(Effect.gen(function*() {
   const others = yield* docker("ps", "-a", "--filter", "name=geybench-", "--format", "{{.Names}}")
   if (others.trim()) return yield* Effect.fail(new Error(`Another benchmark runs, or was interrupted. Remove its containers first:\n${others}`))
 
+  const here = yield* machine
   yield* untilQuiet
   yield* Console.log("Preparing the images")
   const chunks = options.chunks ? resolve(options.chunks) : yield* prepareWorld
-  yield* prepareHarness(options.harness)
-  if (variants.some(({ id }) => id === "geyserite")) yield* prepareGeyserite(options.geyserite)
-  if (variants.some(({ id }) => id !== "geyserite")) yield* prepareJava(variants.find(({ id }) => id === "java-tuned"))
-  const here = yield* machine
+  yield* prepareHarness(options.harness, options.jobs)
+  if (variants.some(({ id }) => id === "geyserite")) yield* prepareGeyserite(options.geyserite, options.jobs)
+  yield* prepareReleases(variants)
   const systems: Array<System> = []
   const commit = options.commit ?? (options.geyserite ? undefined : yield* checkout)
   for (const variant of variants) systems.push(yield* describe(variant, commit, systems))
   const harness = options["harness-commit"] ?? (options.harness ? "" : yield* checkout)
 
-  // The Java variants are the same program and differ in flags, so they share the folder with what it has downloaded.
+  // The variants of the same program differ in flags, so they share the folder with what it has downloaded.
   // All other runs are those of a proxy that has run before. The downloads go on while the first player is there.
   const folders = new Map<string, string>()
   const playOf = (variant: Variant, scenes: Play["scenes"], flags: ReadonlyArray<string> = []): Play => ({
-    variant, scenes, flags, volume: folders.get(variant.program)!, walks: true, cold: true, chunks
+    variant, scenes, flags, volume: folders.get(variant.folder)!, walks: true, cold: true, chunks
   })
   const onePlayer = (transport: Transport, seconds: number): Play["scenes"] => [scene("ordinary", transport, 1, { warm_up_seconds: 0, seconds, rest_seconds: 0 })]
   for (const variant of variants) {
-    if (folders.has(variant.program)) continue
-    folders.set(variant.program, yield* volume(variant.id))
+    if (folders.has(variant.folder)) continue
+    folders.set(variant.folder, yield* volume(variant.id))
     yield* untilQuiet
     const { problem } = yield* undisturbed(playStart({ ...playOf(variant, onePlayer("raknet", 40)), cold: false }, "first", 0))
     if (problem) return yield* Effect.fail(new Error(`${variant.name} doesn't work: ${problem}`))
@@ -237,7 +255,7 @@ const main = Effect.scoped(Effect.gen(function*() {
 
   /** Every run is in the file at once, so an interruption costs only the one that goes on */
   const open = Effect.fn("open")(function*(name: Scene["name"]) {
-    const file = options.out ?? join(folder, `${new Date().toLocaleDateString("sv")}-${here.name}${name === "heavy" ? "-heavy" : ""}.json`)
+    const file = options.out ?? join(folder, `${new Date().toLocaleDateString("sv")}-${here.name}${name === "heavy" ? "-heavy" : ""}${options.quick ? "-quick" : ""}.json`)
     const known: Results | undefined = (yield* Effect.promise(() => Bun.file(file).exists())) ? yield* read(file) : undefined
     if (known) {
       const reasons = mixes(known, { harness, machine: here, systems: systems.filter(({ id }) => variantsOf(name).some((variant) => variant.id === id)), scenes: transports.flatMap((transport) => scenesOf(name, transport)), limit: limitScene(name, "raknet", 1, 0) })
@@ -339,7 +357,7 @@ const main = Effect.scoped(Effect.gen(function*() {
             }
             const best = smallestLimit(of(earlier, variant, transport, count))
             // A limit that is too small costs a run for each share of the heap, one that is enough only one
-            const memory = best?.memory_mb ?? (variant.jvm.length ? 1024 : 128)
+            const memory = best?.memory_mb ?? variant.guess
             const found = yield* smallest({
               limits: LIMITS.length,
               guess: LIMITS.findIndex((limit) => limit >= memory),

@@ -1,4 +1,4 @@
-# The same file for both proxies
+# The same file for all of them
 bedrock:
   address: 0.0.0.0
   port: 19132
@@ -8,7 +8,7 @@ bedrock:
     # Nobody outside is asked
     stun-discovery: false
 java:
-  # The clients' container, see docker.ts
+  # The container of the clients, see docker.ts, or that of ViaProxy, see via.ts
   address: 10.253.77.3
   port: 25565
   auth-type: offline

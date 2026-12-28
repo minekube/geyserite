@@ -51,6 +51,14 @@ test("who is held back is known, and the round trips of slow clients don't count
   expect(slow?.round_trip_ms).toBeUndefined()
 })
 
+test("a ViaProxy that is too slow spoils the round trips as slow clients do", () => {
+  const [names, ...lines] = watch(0).split("\n")
+  const log = [`${names} via_periods via_full`, ...lines.map((line, second) => `${line} ${second * 10} ${second * 2}`)].join("\n")
+  const [, playing] = stepsOf(samples(log), steps(harness), 10)
+  expect(playing).toMatchObject({ clients_held_back: 0.2 })
+  expect(playing?.round_trip_ms).toBeUndefined()
+})
+
 test("every step of the warm-up is kept, and the last two say whether it was long enough", () => {
   const lines = [15, 20, 25, 30].map((second) => ({ time: Date.UTC(2026, 0, 1, 0, 0, second), players: 10 }))
   expect(cpuByStep(samples(watch(0)), lines, 10, 5)).toEqual([50, 50, 50, 50])

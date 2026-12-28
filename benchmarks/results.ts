@@ -27,6 +27,12 @@ export const System = Schema.Struct({
   version: Schema.String,
   /** Of the source it was built from, if that is known */
   commit: Optional(Schema.String),
+  /** Where it was downloaded, with its checksum, if this checkout didn't build it */
+  source: Optional(Schema.String),
+  /** The version of Java servers that it speaks to. Files from before geyserlite came don't have it, all were the same. */
+  minecraft: Optional(Schema.String),
+  /** What translates between it and the servers, if they speak another version. It has a container of its own. */
+  through: Optional(Schema.String),
   image: Schema.String,
   /** What was started, with all flags */
   command: Schema.Array(Schema.String),
@@ -59,7 +65,9 @@ export const Scene = Schema.Struct({
   seconds: Schema.Number,
   rest_seconds: Schema.Number,
   processors: Schema.Number,
-  memory_mb: Schema.Number
+  memory_mb: Schema.Number,
+  /** Of the players, and of what is between the servers and a proxy, if they had less than usual */
+  clients_processors: Optional(Schema.Number)
 })
 
 /** From the server through the proxy to the client and back */
@@ -80,7 +88,7 @@ export const Step = Schema.Struct({
   cpu_ms_per_player_second: Optional(Schema.Number),
   /** In which share of the time (0 to 1) the limit of processors held the proxy back. Then its round trips are a queue. */
   held_back: Optional(Schema.Number),
-  /** The same for the container of the clients. With more than CLIENTS_BUSY there is no `round_trip_ms`, it would be theirs. */
+  /** The same for the container of the clients, or for ViaProxy if that was held back more. With more than CLIENTS_BUSY there is no `round_trip_ms`, it would be theirs. */
   clients_held_back: Optional(Schema.Number),
   round_trip_ms: Optional(RoundTrip),
   /** From the first packet of a client until it stands in the world, for those who joined in this step, one after the other */
@@ -306,6 +314,7 @@ export const whyTrial = ({ harness, machine, runs, systems }: Pick<Results, "har
   }
   const busy = runs.filter(({ load }) => isBusy(load, machine))
   if (busy.length) reasons.push(`the machine was busy in ${busy.length} of ${runs.length} runs, with a load of up to ${Math.max(...busy.map(({ load }) => load))}`)
+  if (runs.some((run) => run.kind !== "start" && run.scene.clients_processors !== undefined)) reasons.push("the players had fewer processors than usual")
   const transports = new Set(runs.map((run) => run.kind === "start" ? run.transport : run.scene.transport))
   // The heavy scene is an extra, once and without starts and limits. Starts come last and are only missing if some are there.
   const isHeavy = runs.some((run) => run.kind !== "start" && run.scene.name === "heavy")

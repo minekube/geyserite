@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { smallest } from "./search.ts"
-import { commandOf, near, VARIANTS } from "./systems.ts"
+import { commandOf, DEFAULT, MINECRAFT, near, needsVia, VARIANTS } from "./systems.ts"
 
 const tuned = VARIANTS.find(({ id }) => id === "java-tuned")!
 
@@ -35,4 +35,22 @@ test("a lucky run in the earlier search doesn't cost Java a larger limit", () =>
     limits: 31, guess: 10, rounds: 3, groups: near(tuned, ["-XX:MaxRAMPercentage=55"]), survives: (limit, flags) => Effect.succeed(enough(limit, flags))
   }))
   expect(found).toEqual({ limit: 10, flags: ["-XX:MaxRAMPercentage=45", "without -XX:AOTCache"] })
+})
+
+test("every release says where it is from, with a checksum, and only those of another Java version need ViaProxy", () => {
+  for (const variant of VARIANTS) {
+    if (variant.id === "geyserite") continue
+    expect(variant.release?.source).toMatch(/^\S+[ @]sha256:[0-9a-f]{64}$/)
+    expect(needsVia(variant)).toBe(variant.id.includes("geyserlite"))
+    expect(variant.release?.minecraft === MINECRAFT).toBe(!variant.id.includes("geyserlite"))
+  }
+  expect(DEFAULT.every((id) => VARIANTS.some((variant) => variant.id === id))).toBe(true)
+})
+
+test("geyserlite as released has no flags for its heap, and the search for the tuned one tries shares as for Java", () => {
+  const of = (id: string) => VARIANTS.find((variant) => variant.id === id)!
+  expect(commandOf(of("geyserlite")).some((flag) => flag.startsWith("-X"))).toBe(false)
+  const share = (share: number) => `-XX:MaximumHeapSizePercent=${share}`
+  expect(commandOf(of("geyserlite-tuned"), [share(35)]).filter((flag) => flag.startsWith("-X"))).toEqual(["-Xmx0", share(50), share(35)])
+  expect(near(of("geyserlite-tuned"), [share(55)])).toEqual([[[share(55)], [share(45)], [share(65)]]])
 })
