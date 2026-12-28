@@ -38,7 +38,8 @@ is one program that needs no Java.
 
 **Geyser and geyserlite are the older, proven ones.** Whoever plays on them runs the code that GeyserMC and its community have corrected for years.
 Geyserite is a port of it, and finding out where it differs is much of our work. If you are not sure, take Geyser. If you want its code without a JVM, take
-geyserlite. If you like to try something new, take Geyserite, on a test server first.
+geyserlite. In its release 0.7.15, forms arrive without their buttons, and its heap of 256 MiB is too small for 20 players in our test, so start it with a larger one:
+`-Xmx0 -XX:MaximumHeapSizePercent=50`. If you like to try something new, take Geyserite, on a test server first.
 
 ## In numbers
 
@@ -49,15 +50,13 @@ The three are being measured. There are no numbers here until that is done, and 
 ### Reproduce it yourself
 
 ```bash
-git clone https://github.com/minekube/geyserite && cd geyserite/benchmarks
-bun install
-bun run.ts      # builds and measures everything
-bun show.ts     # the results as a table
+git clone https://github.com/minekube/geyserite && cd geyserite
+benchmarks/compare.sh --quick    # a first look, not good enough to publish
+benchmarks/compare.sh            # builds, measures and plays everything
 ```
 
 - **It needs** [Bun](https://bun.sh), Docker with cgroup v2, 12 processors, 16 GB of memory and internet. A smaller machine gives other numbers.
-- **It takes** 2.5 to 3.5 hours for Geyser and Geyserite after the images are built, and more with geyserlite. `bun run.ts scene --rounds 1` is a part of
-  it, for a first look. With the same `--out` file it goes on where it was if you stop it.
+- **It takes** a whole evening: 6 to 7 hours on the machine of these numbers. The same command goes on where it was if you stop it.
 - **It does** the same with every proxy: simulated Bedrock players log in, load chunks of a real world and walk around, in containers with the same limits.
   The Java servers behind it are simulated as well, so that all proxies get the same packets.
 - **It doesn't tell** how a real server with real players, a real network and fights behaves, or how a JVM does after days. The simulated
