@@ -18,23 +18,20 @@ jobs:
     claude:
         name: Claude Code
         # Only allow org members, repo owner, or collaborators to trigger @claude
-        # Prevents API cost abuse from random users on public repos
+        # Prevents API cost abuse from random users on public repos. Who wrote the comment counts, not who opened the issue.
         if: |
             (
-              github.event.comment.author_association == 'MEMBER' ||
-              github.event.comment.author_association == 'OWNER' ||
-              github.event.comment.author_association == 'COLLABORATOR' ||
-              github.event.issue.author_association == 'MEMBER' ||
-              github.event.issue.author_association == 'OWNER' ||
-              github.event.issue.author_association == 'COLLABORATOR' ||
-              github.event.review.author_association == 'MEMBER' ||
-              github.event.review.author_association == 'OWNER' ||
-              github.event.review.author_association == 'COLLABORATOR'
-            ) && (
-              (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-              (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-              (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-              (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+              contains(fromJSON('["issue_comment", "pull_request_review_comment"]'), github.event_name) &&
+              contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+              contains(github.event.comment.body, '@claude')
+            ) || (
+              github.event_name == 'pull_request_review' &&
+              contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association) &&
+              contains(github.event.review.body, '@claude')
+            ) || (
+              github.event_name == 'issues' &&
+              contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) &&
+              (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))
             )
         runs-on: ubuntu-latest
         permissions:
