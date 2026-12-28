@@ -18,7 +18,8 @@ while [ -r /proc/1/status ] && [ -r "$group/memory.stat" ]; do
   translates=$([ -z "$via" ] || held_back "$via")
   cat "$group/memory.current" "$group/memory.stat" "$group/memory.events" "$group/cpu.stat" /proc/1/status 2>/dev/null |
     awk -v time="$(date +%s%3N)" -v buffers="$buffers" -v files="${#files[@]}" -v busy="${busy:-0 0} ${translates:-0 0}" '
-      NF == 1 { current = $1; next }
+      # The first one is memory.current. On x86, the status has lines with only a name as well
+      NR == 1 { current = $1; next }
       { value[$1] = $2 }
       END { if (("usage_usec" in value) && ("VmRSS:" in value)) print time, int(current / 1024), int(value["inactive_file"] / 1024),
         int(value["kernel"] / 1024), value["workingset_refault_file"] + 0, value["oom_kill"] + 0, value["usage_usec"], value["throttled_usec"] + 0, value["nr_periods"] + 0, value["nr_throttled"] + 0, busy, value["VmRSS:"],
