@@ -2,7 +2,7 @@
 
 Of 25.6 MB of code, the functions that ran for our test players have 4.9 MB, spread over the whole program. The system keeps whole
 pages, so that is 8.5 MB in pages of 4 KB, and 18.3 MB in blocks of 64 KB. If the linker puts these functions next to each other, it is
-5.2 and 5.4 MB. That is calculated from their places in the release for amd64 (baa359f1, with LTO), not measured in a container yet.
+5.2 and 5.4 MB. That is calculated from their places in the release for amd64 (4f4e79ff, with LTO), not measured in a container yet.
 
 - `build.sh` builds the release, for the Dockerfile and the published programs. It warns if the order wasn't used, or if less than two
   thirds of the names were found.
@@ -21,7 +21,7 @@ walk through real chunks in two worlds for 25 seconds and leave, once with RakNe
 covered: forms, books, most inventories, other dimensions, extensions, errors, joining again and real Xbox accounts. Such code still
 works, it only lies further away.
 
-The list of today was made differently, from baa359f1 on amd64: 3966 names are functions that a debugger saw running, with ten walking
+The list of today was made differently, from 4f4e79ff on amd64: 3966 names are functions that a debugger saw running, with ten walking
 players over RakNet and five over NetherNet. The other 322 are from an older recording with `record.sh` on arm64.
 
 `record.sh` needs Linux, Docker, Bun, GNU c++filt (binutils), and a folder with region files (`.mca`) of a real overworld. The test `memory`

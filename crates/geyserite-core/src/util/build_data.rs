@@ -41,7 +41,7 @@ pub fn commit() -> &'static str {
 pub const GEYSER_GIT_PROPERTIES: &str =
     "git.commit.id=d34130ba123c4a6e9a3b7bde2c8180faf1b56f7e\ngit.build.version=2.13.0-SNAPSHOT\n";
 
-/// The version with the commit, such as `git-main-4dd3f2d`.
+/// The version with the commit, such as `git-main-2f3d7e8`.
 pub fn git_version() -> String {
     format!("git-{}-{}", branch(), commit().get(..7).unwrap_or(commit()))
 }
