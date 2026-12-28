@@ -144,7 +144,9 @@ impl Order<'_> {
 
 /// The result of a recipe as the client names it
 pub fn result(identifier: &str, count: u16) -> CraftResultItem {
-    let item = ItemData { count, ..ItemData::AIR };
+    // The original Geyser can not read a shield without them, and ends the session
+    let has_blocking_ticks = identifier == "minecraft:shield";
+    let item = ItemData { count, has_blocking_ticks, ..ItemData::AIR };
     CraftResultItem { item, identifier: Some(identifier.to_owned()) }
 }
 
