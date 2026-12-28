@@ -1,0 +1,7039 @@
+{
+  "schema": 1,
+  "status": "final",
+  "date": "2026-12-28T11:12:16.250Z",
+  "machine": {
+    "name": "linux-x86_64",
+    "processor": "Hetzner CCX43, 16 dedicated vCPUs (AMD EPYC-Milan), a shared host",
+    "architecture": "x86_64",
+    "cores": 16,
+    "memory_gb": 61,
+    "system": "linux 6.8.0-155-generic",
+    "kernel": "6.8.0-155-generic, 16 cores, 61.3 GB",
+    "docker": "29.1.3, Ubuntu 24.04.5 LTS",
+    "kernel_memory_is_counted": true
+  },
+  "harness": "bench/2026-12-28",
+  "systems": [
+    {
+      "id": "geyserite",
+      "name": "Geyserite",
+      "version": "geyserite 0.1.0",
+      "commit": "bench/2026-12-28",
+      "minecraft": "26.4.1",
+      "image": "sha256:f4340112fb29399d6a92f8cbcd67291eeeb0ee241a2045724386e7ecc7ce7cbf",
+      "command": [
+        "geyserite"
+      ],
+      "image_mb": 61.1,
+      "image_download_mb": 25.4,
+      "program_mb": 35.9
+    },
+    {
+      "id": "java",
+      "name": "Geyser, documented command",
+      "version": "2.13.0-b1358, jdk-25.0.5.1+2",
+      "commit": "d34130ba1",
+      "source": "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1358/downloads/standalone sha256:a1204ad80cec054f1d7f0f11ce82a6850119529d914c9566c1dc5aa8d0cc7f09",
+      "minecraft": "26.4.1",
+      "image": "sha256:aecd905e912096508d3ac2e65d39046e6cf7ffc5adcc3c992973a6263c2facc7",
+      "command": [
+        "java",
+        "-Xms1024M",
+        "-DGeyser.RakRateLimitingDisabled=true",
+        "-jar",
+        "/opt/geyser.jar",
+        "--nogui"
+      ],
+      "image_mb": 407,
+      "image_download_mb": 172.9,
+      "program_mb": 64.4
+    },
+    {
+      "id": "java-tuned",
+      "name": "Geyser, tuned",
+      "version": "2.13.0-b1358, jdk-25.0.5.1+2",
+      "commit": "d34130ba1",
+      "source": "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1358/downloads/standalone sha256:a1204ad80cec054f1d7f0f11ce82a6850119529d914c9566c1dc5aa8d0cc7f09",
+      "minecraft": "26.4.1",
+      "image": "sha256:fb4596e13e212ee8fe981a2c461f415cf31be61b6e98406eb8b21676043a04ac",
+      "command": [
+        "java",
+        "-XX:+UseG1GC",
+        "-XX:+UseCompactObjectHeaders",
+        "-XX:MaxRAMPercentage=50",
+        "-XX:AOTCache=/opt/geyser.aot",
+        "-DGeyser.RakRateLimitingDisabled=true",
+        "-jar",
+        "/opt/geyser.jar",
+        "--nogui"
+      ],
+      "image_mb": 509.7,
+      "image_download_mb": 196,
+      "program_mb": 64.4
+    },
+    {
+      "id": "geyserlite",
+      "name": "geyserlite, as released",
+      "version": "0.7.15, Geyser 2.12.2-b1351 (58c6313e8)",
+      "commit": "d48084814",
+      "source": "ghcr.io/minekube/geyserlite@sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8",
+      "minecraft": "26.3",
+      "through": "ViaProxy 3.5.1",
+      "image": "sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8",
+      "command": [
+        "/geyserlite",
+        "--nogui",
+        "-DGeyser.RakRateLimitingDisabled=true"
+      ],
+      "image_mb": 203.8,
+      "image_download_mb": 74,
+      "program_mb": 181.5
+    },
+    {
+      "id": "geyserlite-tuned",
+      "name": "geyserlite, tuned",
+      "version": "0.7.15, Geyser 2.12.2-b1351 (58c6313e8)",
+      "commit": "d48084814",
+      "source": "ghcr.io/minekube/geyserlite@sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8",
+      "minecraft": "26.3",
+      "through": "ViaProxy 3.5.1",
+      "image": "sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8",
+      "command": [
+        "/geyserlite",
+        "--nogui",
+        "-Xmx0",
+        "-XX:MaximumHeapSizePercent=50",
+        "-DGeyser.RakRateLimitingDisabled=true"
+      ],
+      "image_mb": 203.8,
+      "image_download_mb": 74,
+      "program_mb": 181.5
+    }
+  ],
+  "summary": [
+    {
+      "metric": "program",
+      "unit": "MB",
+      "system": "geyserite",
+      "median": 35.9,
+      "min": 35.9,
+      "max": 35.9,
+      "runs": 1
+    },
+    {
+      "metric": "image",
+      "unit": "MB",
+      "system": "geyserite",
+      "median": 61.1,
+      "min": 61.1,
+      "max": 61.1,
+      "runs": 1
+    },
+    {
+      "metric": "image_download",
+      "unit": "MB",
+      "system": "geyserite",
+      "median": 25.4,
+      "min": 25.4,
+      "max": 25.4,
+      "runs": 1
+    },
+    {
+      "metric": "program",
+      "unit": "MB",
+      "system": "java",
+      "median": 64.4,
+      "min": 64.4,
+      "max": 64.4,
+      "runs": 1
+    },
+    {
+      "metric": "image",
+      "unit": "MB",
+      "system": "java",
+      "median": 407,
+      "min": 407,
+      "max": 407,
+      "runs": 1
+    },
+    {
+      "metric": "image_download",
+      "unit": "MB",
+      "system": "java",
+      "median": 172.9,
+      "min": 172.9,
+      "max": 172.9,
+      "runs": 1
+    },
+    {
+      "metric": "program",
+      "unit": "MB",
+      "system": "java-tuned",
+      "median": 64.4,
+      "min": 64.4,
+      "max": 64.4,
+      "runs": 1
+    },
+    {
+      "metric": "image",
+      "unit": "MB",
+      "system": "java-tuned",
+      "median": 509.7,
+      "min": 509.7,
+      "max": 509.7,
+      "runs": 1
+    },
+    {
+      "metric": "image_download",
+      "unit": "MB",
+      "system": "java-tuned",
+      "median": 196,
+      "min": 196,
+      "max": 196,
+      "runs": 1
+    },
+    {
+      "metric": "program",
+      "unit": "MB",
+      "system": "geyserlite",
+      "median": 181.5,
+      "min": 181.5,
+      "max": 181.5,
+      "runs": 1
+    },
+    {
+      "metric": "image",
+      "unit": "MB",
+      "system": "geyserlite",
+      "median": 203.8,
+      "min": 203.8,
+      "max": 203.8,
+      "runs": 1
+    },
+    {
+      "metric": "image_download",
+      "unit": "MB",
+      "system": "geyserlite",
+      "median": 74,
+      "min": 74,
+      "max": 74,
+      "runs": 1
+    },
+    {
+      "metric": "program",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "median": 181.5,
+      "min": 181.5,
+      "max": 181.5,
+      "runs": 1
+    },
+    {
+      "metric": "image",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "median": 203.8,
+      "min": 203.8,
+      "max": 203.8,
+      "runs": 1
+    },
+    {
+      "metric": "image_download",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "median": 74,
+      "min": 74,
+      "max": 74,
+      "runs": 1
+    },
+    {
+      "metric": "memory_idle",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 0,
+      "median": 38.3,
+      "min": 38.2,
+      "max": 38.5,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 53.4,
+      "min": 53.1,
+      "max": 53.4,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 21,
+      "min": 20.6,
+      "max": 21.9,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 17.5,
+      "min": 17.1,
+      "max": 17.6,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 24,
+      "min": 23.7,
+      "max": 29.3,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 198.4,
+      "min": 188.8,
+      "max": 203.8,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 81.3,
+      "min": 80.8,
+      "max": 82.2,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 14.7,
+      "min": 14.7,
+      "max": 15.2,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 19.9,
+      "min": 18.5,
+      "max": 19.9,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 36,
+      "min": 30.1,
+      "max": 36.2,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 199.6,
+      "min": 190.5,
+      "max": 200.1,
+      "runs": 3
+    },
+    {
+      "metric": "memory_left",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 50.5,
+      "min": 50.4,
+      "max": 52.2,
+      "runs": 3
+    },
+    {
+      "metric": "memory_idle",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 0,
+      "median": 1016.1,
+      "min": 1011.1,
+      "max": 1030.8,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 1592.3,
+      "min": 1560.1,
+      "max": 1599.2,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 41.7,
+      "min": 40.5,
+      "max": 44.9,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 12.9,
+      "min": 12.5,
+      "max": 13.9,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 35.1,
+      "min": 35.1,
+      "max": 47,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 493.7,
+      "min": 426.1,
+      "max": 600.9,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 1640.7,
+      "min": 1631.4,
+      "max": 1661.1,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 36.2,
+      "min": 35.7,
+      "max": 36.2,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 17.3,
+      "min": 16.4,
+      "max": 19.2,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 212.7,
+      "min": 199.4,
+      "max": 280.9,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 402.8,
+      "min": 393,
+      "max": 424.8,
+      "runs": 3
+    },
+    {
+      "metric": "memory_left",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 1640,
+      "min": 1630.8,
+      "max": 1660.3,
+      "runs": 3
+    },
+    {
+      "metric": "memory_idle",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 0,
+      "median": 662.5,
+      "min": 662.5,
+      "max": 686.1,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 1128.1,
+      "min": 1107.5,
+      "max": 1178.1,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 43,
+      "min": 42.2,
+      "max": 44.5,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 12.7,
+      "min": 12.5,
+      "max": 14.8,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 42.2,
+      "min": 36,
+      "max": 42.7,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 518.2,
+      "min": 502.7,
+      "max": 580.7,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 1695.8,
+      "min": 1688.6,
+      "max": 1698.7,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 36.4,
+      "min": 36.1,
+      "max": 36.6,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 17.3,
+      "min": 16.4,
+      "max": 18.1,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 212.5,
+      "min": 199.8,
+      "max": 213.4,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 431.5,
+      "min": 382.3,
+      "max": 451.6,
+      "runs": 3
+    },
+    {
+      "metric": "memory_left",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 1695.8,
+      "min": 1687.8,
+      "max": 1697.9,
+      "runs": 3
+    },
+    {
+      "metric": "memory_idle",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 0,
+      "median": 383.9,
+      "min": 356.7,
+      "max": 399.2,
+      "runs": 3
+    },
+    {
+      "metric": "memory_playing",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 789.3,
+      "min": 783.4,
+      "max": 962.5,
+      "runs": 3
+    },
+    {
+      "metric": "cpu_per_player_second",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 67.2,
+      "min": 65.7,
+      "max": 68.2,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_median",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 13.9,
+      "min": 13.2,
+      "max": 13.9,
+      "runs": 3
+    },
+    {
+      "metric": "round_trip_p99",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 57.2,
+      "min": 56.6,
+      "max": 228,
+      "runs": 3
+    },
+    {
+      "metric": "join_median",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 330.7,
+      "min": 299,
+      "max": 357.4,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "start": "first",
+      "median": 309,
+      "min": 251,
+      "max": 312,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "start": "first",
+      "median": 781,
+      "min": 771,
+      "max": 919,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "start": "later",
+      "median": 305,
+      "min": 251,
+      "max": 319,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserite",
+      "transport": "raknet",
+      "start": "later",
+      "median": 993,
+      "min": 889,
+      "max": 1000,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "start": "first",
+      "median": 4546,
+      "min": 4544,
+      "max": 4562,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "start": "first",
+      "median": 5720,
+      "min": 5673,
+      "max": 5846,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "start": "later",
+      "median": 4529,
+      "min": 4357,
+      "max": 4530,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "java",
+      "transport": "raknet",
+      "start": "later",
+      "median": 5787,
+      "min": 5477,
+      "max": 5824,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "start": "first",
+      "median": 2979,
+      "min": 2969,
+      "max": 2985,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "start": "first",
+      "median": 3909,
+      "min": 3846,
+      "max": 4006,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "start": "later",
+      "median": 2968,
+      "min": 2938,
+      "max": 2984,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "start": "later",
+      "median": 4036,
+      "min": 3778,
+      "max": 4044,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserlite",
+      "transport": "raknet",
+      "start": "first",
+      "median": 4199,
+      "min": 4008,
+      "max": 4343,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserlite",
+      "transport": "raknet",
+      "start": "first",
+      "median": 5312,
+      "min": 5115,
+      "max": 5440,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserlite",
+      "transport": "raknet",
+      "start": "later",
+      "median": 4132,
+      "min": 3976,
+      "max": 4332,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserlite",
+      "transport": "raknet",
+      "start": "later",
+      "median": 5077,
+      "min": 4965,
+      "max": 5675,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "start": "first",
+      "median": 4212,
+      "min": 4033,
+      "max": 4348,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "start": "first",
+      "median": 5262,
+      "min": 5127,
+      "max": 5426,
+      "runs": 3
+    },
+    {
+      "metric": "ready",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "start": "later",
+      "median": 4024,
+      "min": 4013,
+      "max": 4221,
+      "runs": 3
+    },
+    {
+      "metric": "first_player",
+      "unit": "ms",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "start": "later",
+      "median": 5228,
+      "min": 5102,
+      "max": 5333,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 100,
+      "median": 40,
+      "min": 40,
+      "max": 40,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 100,
+      "median": 2048,
+      "min": 2048,
+      "max": 2048,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 100,
+      "median": 1536,
+      "min": 1536,
+      "max": 1536,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "geyserite",
+      "transport": "raknet",
+      "players": 20,
+      "median": 32,
+      "min": 32,
+      "max": 32,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "java",
+      "transport": "raknet",
+      "players": 20,
+      "median": 1280,
+      "min": 1280,
+      "max": 1280,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "java-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 768,
+      "min": 768,
+      "max": 768,
+      "runs": 3
+    },
+    {
+      "metric": "smallest_limit",
+      "unit": "MB",
+      "system": "geyserlite-tuned",
+      "transport": "raknet",
+      "players": 20,
+      "median": 896,
+      "min": 896,
+      "max": 896,
+      "runs": 3
+    }
+  ],
+  "runs": [
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:12:21.428Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 18.7,
+        "p99": 28.8,
+        "max": 76.4
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:13:49.528Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 128
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 12.1,
+        "p99": 28.2,
+        "max": 70.7
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:15:14.629Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 112
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 19.9,
+        "p99": 31.2,
+        "max": 76.5
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:16:45.308Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 88
+      },
+      "survived": true,
+      "refaults_per_second": 1,
+      "round_trip_ms": {
+        "median": 16.8,
+        "p99": 37.3,
+        "max": 86.9
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:18:14.576Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 56
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 19.3,
+        "p99": 35.7,
+        "max": 80.1
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:19:44.489Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 32
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T11:20:08.922Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 40
+      },
+      "survived": true,
+      "refaults_per_second": 151,
+      "round_trip_ms": {
+        "median": 18.9,
+        "p99": 36,
+        "max": 92
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:21:51.261Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 16.8,
+        "p99": 226.1,
+        "max": 339.2
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:24:04.544Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:24:58.286Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1152
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:25:50.210Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:26:51.638Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T11:28:05.140Z",
+      "load": 8,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1792
+      },
+      "survived": false,
+      "problem": "Error: somebody does not get on, or got no new chunks",
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 8302.5,
+        "p99": 12717.3,
+        "max": 15397.8
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:30:36.111Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17,
+        "p99": 209.9,
+        "max": 623.5
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:32:47.107Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": false,
+      "problem": "Error: Bot58 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:33:57.539Z",
+      "load": 9,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:34:58.414Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:35:50.418Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1152
+      },
+      "survived": false,
+      "problem": "    RakNet error: the server did not answer in time",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:36:59.772Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1152
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:37:54.516Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1152
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:38:47.452Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "Error: Bot82 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:40:12.602Z",
+      "load": 9,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:41:14.474Z",
+      "load": 9,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "    RakNet error: the server did not answer in time",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:42:40.827Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17.2,
+        "p99": 221.6,
+        "max": 349.9
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:44:47.044Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": false,
+      "problem": "Error: Bot90 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:46:07.899Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:47:07.279Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": true,
+      "refaults_per_second": 7,
+      "round_trip_ms": {
+        "median": 15.7,
+        "p99": 217.4,
+        "max": 690.4
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:49:26.704Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "Error: Bot75 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:51:04.062Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:51:53.358Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "Error: Bot89 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:53:36.351Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "    RakNet error: the server did not answer in time",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:55:01.587Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:56:02.988Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:57:05.686Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "Error: Bot0 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:57:44.448Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T11:58:45.251Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=65",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T12:00:13.782Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot27 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:01:06.220Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot75 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:02:31.599Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:04:02.656Z",
+      "load": 7,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot49 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:05:06.884Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot69 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=45"
+      ]
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:06:25.735Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 18.1,
+        "p99": 48,
+        "max": 84.7
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:07:37.846Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 128
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17.9,
+        "p99": 38.8,
+        "max": 58.7
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:08:48.802Z",
+      "load": 1,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 112
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 16.4,
+        "p99": 20.8,
+        "max": 29.2
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:09:58.691Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 88
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17.3,
+        "p99": 26.7,
+        "max": 44
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:11:09.915Z",
+      "load": 1,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 56
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17,
+        "p99": 22.2,
+        "max": 77.8
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T12:12:20.956Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 32
+      },
+      "survived": true,
+      "refaults_per_second": 6,
+      "round_trip_ms": {
+        "median": 17.9,
+        "p99": 24.5,
+        "max": 86.1
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T12:13:44.074Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 12.4,
+        "p99": 44.9,
+        "max": 78.3
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T12:15:20.207Z",
+      "load": 1,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T12:16:08.758Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1152
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 78271,
+      "round_trip_ms": {
+        "median": 15.7,
+        "p99": 65.3,
+        "max": 139.6
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T12:17:16.448Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1408
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 13.3,
+        "p99": 30.7,
+        "max": 66.8
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T12:18:55.068Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1280
+      },
+      "survived": true,
+      "refaults_per_second": 5,
+      "round_trip_ms": {
+        "median": 13.7,
+        "p99": 37.3,
+        "max": 99.4
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:20:33.658Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 11.4,
+        "p99": 33.9,
+        "max": 49.9
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:22:07.292Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1024
+      },
+      "survived": true,
+      "refaults_per_second": 3,
+      "round_trip_ms": {
+        "median": 12,
+        "p99": 31.1,
+        "max": 45.7
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:23:36.290Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 960
+      },
+      "survived": true,
+      "refaults_per_second": 2,
+      "round_trip_ms": {
+        "median": 13.2,
+        "p99": 34.2,
+        "max": 44.9
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:25:10.239Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 832
+      },
+      "survived": false,
+      "problem": "It reads 598 pages of its files again in a second",
+      "refaults_per_second": 598,
+      "round_trip_ms": {
+        "median": 14.8,
+        "p99": 40.3,
+        "max": 70.4
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:26:43.507Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 832
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 13.8,
+        "p99": 41.2,
+        "max": 104.4
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:28:18.941Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "Error: Bot16 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:29:07.998Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:29:47.747Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:30:33.663Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 21.9,
+        "p99": 168.6,
+        "max": 258.3
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:32:16.120Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "Error: Bot17 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:33:09.673Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:33:51.328Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:34:27.026Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:35:05.818Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "Error: Bot16 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:35:57.696Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:36:40.149Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "Error: Bot9 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:37:26.283Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "Error: Bot7 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=75",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:38:08.540Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=85",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:38:53.278Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=55",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:39:35.562Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "Error: Bot16 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:40:36.758Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 640
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T12:41:17.192Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot19 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:41:56.242Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 14.5,
+        "p99": 64.7,
+        "max": 183.1
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:43:18.229Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 512
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:43:43.841Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 512
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:44:11.430Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 512
+      },
+      "survived": false,
+      "problem": "It ended with code 1",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=25"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:44:33.630Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:44:59.743Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:45:28.020Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 576
+      },
+      "survived": false,
+      "problem": "It ended with code 1",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=25"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:45:49.442Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:46:19.803Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:46:49.029Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=25"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:47:25.192Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "It ended with code 1",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=15"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:47:43.491Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 960
+      },
+      "survived": true,
+      "refaults_per_second": 15,
+      "round_trip_ms": {
+        "median": 14.5,
+        "p99": 57.6,
+        "max": 90.7
+      },
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:49:05.633Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 832
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:49:37.819Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 832
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:50:11.431Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 832
+      },
+      "survived": false,
+      "problem": "Error: Bot13 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaximumHeapSizePercent=25"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:50:46.996Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 896
+      },
+      "survived": false,
+      "problem": "It reads 491 pages of its files again in a second",
+      "refaults_per_second": 491,
+      "round_trip_ms": {
+        "median": 13.6,
+        "p99": 238.2,
+        "max": 397.2
+      },
+      "flags": [
+        "-XX:MaximumHeapSizePercent=55"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T12:52:09.526Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 896
+      },
+      "survived": true,
+      "refaults_per_second": 15,
+      "round_trip_ms": {
+        "median": 14.5,
+        "p99": 273.1,
+        "max": 286.6
+      },
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T16:43:41.531Z",
+      "load": 2,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 38.2,
+          "rss_mb": 30.3,
+          "kernel_mb": 1
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 53.4,
+          "rss_mb": 45.6,
+          "kernel_mb": 1.2,
+          "cpu_ms_per_player_second": 21.92,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 17.6,
+            "p99": 23.7,
+            "max": 57.5
+          },
+          "join_ms": {
+            "median": 198.4,
+            "max": 718.8
+          }
+        }
+      ],
+      "cpu_by_step": [
+        21.61,
+        20.72,
+        20.83,
+        21.28,
+        20.21,
+        20.9,
+        19.97,
+        20.9,
+        21.72,
+        21.92
+      ],
+      "settled": true,
+      "peak_container_mb": 57.8,
+      "cpu_seconds": 160.76,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T16:43:41.531Z",
+      "load": 2,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 82.2,
+          "rss_mb": 73.7,
+          "kernel_mb": 1.7,
+          "cpu_ms_per_player_second": 15.2,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 19.9,
+            "p99": 36,
+            "max": 88
+          },
+          "join_ms": {
+            "median": 199.6,
+            "max": 620.1
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 50.4,
+          "rss_mb": 43.1,
+          "kernel_mb": 1.2
+        }
+      ],
+      "cpu_by_step": [
+        15.84,
+        15.2
+      ],
+      "settled": true,
+      "peak_container_mb": 83.7,
+      "cpu_seconds": 314.48,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T16:52:04.116Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 1030.8,
+          "rss_mb": 1010,
+          "kernel_mb": 5
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1592.3,
+          "rss_mb": 1568.8,
+          "kernel_mb": 7.1,
+          "cpu_ms_per_player_second": 44.91,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 12.9,
+            "p99": 47,
+            "max": 57.3
+          },
+          "join_ms": {
+            "median": 426.1,
+            "max": 7505.6
+          }
+        }
+      ],
+      "cpu_by_step": [
+        42.99,
+        41.27,
+        40.44,
+        36.66,
+        38.63,
+        38.85,
+        39.23,
+        40.44,
+        43.86,
+        44.91
+      ],
+      "settled": true,
+      "peak_container_mb": 1593.2,
+      "cpu_seconds": 392.75,
+      "throttled_seconds": 146.76
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T16:52:04.116Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1640.7,
+          "rss_mb": 1616.5,
+          "kernel_mb": 7.7,
+          "cpu_ms_per_player_second": 36.2,
+          "held_back": 0.544,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 19.2,
+            "p99": 280.9,
+            "max": 1077
+          },
+          "join_ms": {
+            "median": 424.8,
+            "max": 1657.7
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1640,
+          "rss_mb": 1616.9,
+          "kernel_mb": 7.3
+        }
+      ],
+      "cpu_by_step": [
+        37.97,
+        36.2
+      ],
+      "settled": true,
+      "peak_container_mb": 1641.5,
+      "cpu_seconds": 835.86,
+      "throttled_seconds": 412.7
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:01:11.240Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 686.1,
+          "rss_mb": 592.1,
+          "kernel_mb": 4.3
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1178.1,
+          "rss_mb": 1081.8,
+          "kernel_mb": 6.3,
+          "cpu_ms_per_player_second": 44.54,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 14.8,
+            "p99": 42.7,
+            "max": 65.7
+          },
+          "join_ms": {
+            "median": 518.2,
+            "max": 1841.5
+          }
+        }
+      ],
+      "cpu_by_step": [
+        45.71,
+        42.6,
+        40.98,
+        41.82,
+        40.12,
+        40.99,
+        39.92,
+        40.87,
+        42.47,
+        44.54
+      ],
+      "settled": true,
+      "peak_container_mb": 1179,
+      "cpu_seconds": 366.81,
+      "throttled_seconds": 82.86
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:01:11.240Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1695.8,
+          "rss_mb": 1597.5,
+          "kernel_mb": 7.7,
+          "cpu_ms_per_player_second": 36.63,
+          "held_back": 0.536,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 17.3,
+            "p99": 213.4,
+            "max": 462.7
+          },
+          "join_ms": {
+            "median": 451.6,
+            "max": 1617.1
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1695.8,
+          "rss_mb": 1598.1,
+          "kernel_mb": 7.3
+        }
+      ],
+      "cpu_by_step": [
+        37.28,
+        36.63
+      ],
+      "settled": true,
+      "peak_container_mb": 1696.7,
+      "cpu_seconds": 827.57,
+      "throttled_seconds": 340.73
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T17:10:02.063Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot19 waits until all chunks are there, but Connection closed, Some(TimedOut). They are at 4812.0 65.0 8.0 in dimension 0",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 941.4,
+      "cpu_seconds": 51.1,
+      "throttled_seconds": 2.96
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T17:10:02.063Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "It failed with fewer players before",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 941.4,
+      "cpu_seconds": 51.1,
+      "throttled_seconds": 2.96
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:10:57.251Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 356.7,
+          "rss_mb": 335.5,
+          "kernel_mb": 3
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 789.3,
+          "rss_mb": 767.1,
+          "kernel_mb": 5.1,
+          "cpu_ms_per_player_second": 68.15,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 13.9,
+            "p99": 228,
+            "max": 355.2
+          },
+          "join_ms": {
+            "median": 357.4,
+            "max": 1194.7
+          }
+        }
+      ],
+      "cpu_by_step": [
+        66.08,
+        64.39,
+        63.77,
+        63.5,
+        62.19,
+        64.1,
+        63.19,
+        64.81,
+        67.99,
+        68.15
+      ],
+      "settled": true,
+      "peak_container_mb": 1037.2,
+      "cpu_seconds": 494.53,
+      "throttled_seconds": 7.04
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:10:57.251Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot67 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 1944.6,
+      "cpu_seconds": 612.67,
+      "throttled_seconds": 41.46
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T17:22:25.196Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 40
+      },
+      "survived": true,
+      "refaults_per_second": 181,
+      "round_trip_ms": {
+        "median": 13.1,
+        "p99": 29.7,
+        "max": 88.2
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T17:23:52.170Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 40
+      },
+      "survived": true,
+      "refaults_per_second": 147,
+      "round_trip_ms": {
+        "median": 19.2,
+        "p99": 25.5,
+        "max": 67.3
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T17:25:36.313Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 16.4,
+        "p99": 209.4,
+        "max": 276
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T17:27:56.589Z",
+      "load": 11,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 17.2,
+        "p99": 185.9,
+        "max": 889.7
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:30:16.527Z",
+      "load": 8,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": true,
+      "refaults_per_second": 4,
+      "round_trip_ms": {
+        "median": 20.3,
+        "p99": 232.8,
+        "max": 634.8
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T17:32:28.908Z",
+      "load": 9,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1536
+      },
+      "survived": true,
+      "refaults_per_second": 3,
+      "round_trip_ms": {
+        "median": 18.5,
+        "p99": 231.5,
+        "max": 367.7
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=65"
+      ]
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T17:34:32.930Z",
+      "load": 8,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot24 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T17:35:17.175Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot20 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:35:56.468Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot68 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T17:36:52.688Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T17:38:24.657Z",
+      "load": 4,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 32
+      },
+      "survived": true,
+      "refaults_per_second": 5,
+      "round_trip_ms": {
+        "median": 17,
+        "p99": 25.4,
+        "max": 67.8
+      },
+      "flags": []
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T17:39:36.393Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 32
+      },
+      "survived": true,
+      "refaults_per_second": 3,
+      "round_trip_ms": {
+        "median": 17.3,
+        "p99": 20.8,
+        "max": 29.7
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T17:40:57.873Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1280
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 13.1,
+        "p99": 52.7,
+        "max": 96.2
+      },
+      "flags": []
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T17:42:36.992Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 1280
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 12.8,
+        "p99": 51.6,
+        "max": 113.5
+      },
+      "flags": []
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:44:16.680Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "Error: Bot19 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:45:11.398Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "Error: Bot13 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:45:54.528Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 768
+      },
+      "survived": true,
+      "refaults_per_second": 10,
+      "round_trip_ms": {
+        "median": 13,
+        "p99": 59,
+        "max": 110.6
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:47:32.932Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 768
+      },
+      "survived": true,
+      "refaults_per_second": 4,
+      "round_trip_ms": {
+        "median": 13.3,
+        "p99": 53.1,
+        "max": 117.1
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T17:49:07.588Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 768
+      },
+      "survived": true,
+      "refaults_per_second": 0,
+      "round_trip_ms": {
+        "median": 15.5,
+        "p99": 43.5,
+        "max": 105.7
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=35"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:50:44.843Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "Error: Bot17 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:51:36.257Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": true,
+      "refaults_per_second": 29,
+      "round_trip_ms": {
+        "median": 13,
+        "p99": 230.6,
+        "max": 274.5
+      },
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:53:14.385Z",
+      "load": 2,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:53:59.551Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "Error: Bot19 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:54:56.679Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "It reads its files again and again, as the memory is too small",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:55:37.558Z",
+      "load": 8,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "Error: Bot17 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=35",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T17:56:44.380Z",
+      "load": 6,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 704
+      },
+      "survived": false,
+      "problem": "The system ended it, as it needed more memory",
+      "refaults_per_second": 0,
+      "flags": [
+        "-XX:MaxRAMPercentage=45",
+        "without -XX:+UseG1GC",
+        "-XX:+UseSerialGC",
+        "without -XX:AOTCache"
+      ]
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T17:57:24.265Z",
+      "load": 5,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot18 waits until all chunks are there, but Connection closed, Some(TimedOut). They are at 4812.0 65.0 8.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T17:58:21.967Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot18 waits until all chunks are there, but not after 60s. They are at 4812.0 65.0 8.0 in dimension 0",
+      "refaults_per_second": 0,
+      "flags": []
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T17:59:50.374Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 896
+      },
+      "survived": true,
+      "refaults_per_second": 9,
+      "round_trip_ms": {
+        "median": 15.1,
+        "p99": 262.8,
+        "max": 312.8
+      },
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T18:01:14.510Z",
+      "load": 3,
+      "kind": "limit",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 25,
+        "seconds": 20,
+        "rest_seconds": 2,
+        "processors": 4,
+        "memory_mb": 896
+      },
+      "survived": true,
+      "refaults_per_second": 2,
+      "round_trip_ms": {
+        "median": 14.5,
+        "p99": 269.8,
+        "max": 295.4
+      },
+      "flags": [
+        "-XX:MaximumHeapSizePercent=35"
+      ]
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T19:13:59.514Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 312,
+      "first_player_ms": 781
+    },
+    {
+      "system": "geyserite",
+      "round": 1,
+      "started": "2026-12-28T19:14:15.084Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 305,
+      "first_player_ms": 993
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T19:14:31.358Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4546,
+      "first_player_ms": 5846
+    },
+    {
+      "system": "java",
+      "round": 1,
+      "started": "2026-12-28T19:14:51.966Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4530,
+      "first_player_ms": 5787
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T19:15:12.404Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2979,
+      "first_player_ms": 3846
+    },
+    {
+      "system": "java-tuned",
+      "round": 1,
+      "started": "2026-12-28T19:15:31.129Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2938,
+      "first_player_ms": 3778
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T19:15:52.665Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4199,
+      "first_player_ms": 5312
+    },
+    {
+      "system": "geyserlite",
+      "round": 1,
+      "started": "2026-12-28T19:16:15.572Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4332,
+      "first_player_ms": 5675
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T19:16:38.865Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4033,
+      "first_player_ms": 5262
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 1,
+      "started": "2026-12-28T19:17:01.957Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4221,
+      "first_player_ms": 5228
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T19:17:22.247Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4562,
+      "first_player_ms": 5673
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T19:17:42.734Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4357,
+      "first_player_ms": 5477
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:18:02.949Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2985,
+      "first_player_ms": 4006
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:18:21.599Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2984,
+      "first_player_ms": 4036
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T19:18:43.083Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4008,
+      "first_player_ms": 5115
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T19:19:05.909Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4132,
+      "first_player_ms": 5077
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:19:28.757Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4348,
+      "first_player_ms": 5426
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:19:51.849Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4024,
+      "first_player_ms": 5102
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T19:20:11.936Z",
+      "load": 3,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 309,
+      "first_player_ms": 919
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T19:20:28.220Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 251,
+      "first_player_ms": 1000
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T19:20:44.567Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2969,
+      "first_player_ms": 3909
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T19:21:03.304Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 2968,
+      "first_player_ms": 4044
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T19:21:24.658Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4343,
+      "first_player_ms": 5440
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T19:21:47.563Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 3976,
+      "first_player_ms": 4965
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T19:22:10.411Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4212,
+      "first_player_ms": 5127
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T19:22:33.136Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4013,
+      "first_player_ms": 5333
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T19:22:53.568Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 251,
+      "first_player_ms": 771
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T19:23:09.096Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 319,
+      "first_player_ms": 889
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T19:23:24.686Z",
+      "load": 1,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "first",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4544,
+      "first_player_ms": 5720
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T19:23:45.169Z",
+      "load": 2,
+      "kind": "start",
+      "transport": "raknet",
+      "start": "later",
+      "processors": 4,
+      "memory_mb": 2048,
+      "ready_ms": 4529,
+      "first_player_ms": 5824
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T19:28:27.241Z",
+      "load": 7,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 1016.1,
+          "rss_mb": 995.3,
+          "kernel_mb": 5
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1599.2,
+          "rss_mb": 1575.6,
+          "kernel_mb": 7.1,
+          "cpu_ms_per_player_second": 40.46,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 13.9,
+            "p99": 35.1,
+            "max": 48.3
+          },
+          "join_ms": {
+            "median": 600.9,
+            "max": 3929.3
+          }
+        }
+      ],
+      "cpu_by_step": [
+        41.24,
+        39.55,
+        38.5,
+        38.95,
+        37.65,
+        38.84,
+        37.35,
+        38.57,
+        39.78,
+        40.46
+      ],
+      "settled": true,
+      "peak_container_mb": 1599.8,
+      "cpu_seconds": 370.15,
+      "throttled_seconds": 130.71
+    },
+    {
+      "system": "java",
+      "round": 2,
+      "started": "2026-12-28T19:28:27.241Z",
+      "load": 7,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1661.1,
+          "rss_mb": 1637,
+          "kernel_mb": 7.6,
+          "cpu_ms_per_player_second": 35.72,
+          "held_back": 0.5,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 16.4,
+            "p99": 212.7,
+            "max": 509.8
+          },
+          "join_ms": {
+            "median": 402.8,
+            "max": 1970.4
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1660.3,
+          "rss_mb": 1637.3,
+          "kernel_mb": 7.2
+        }
+      ],
+      "cpu_by_step": [
+        36.49,
+        35.72
+      ],
+      "settled": true,
+      "peak_container_mb": 1662.5,
+      "cpu_seconds": 797.2,
+      "throttled_seconds": 344.01
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:37:28.449Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 662.5,
+          "rss_mb": 568.4,
+          "kernel_mb": 4.2
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1128.1,
+          "rss_mb": 1031.9,
+          "kernel_mb": 6.1,
+          "cpu_ms_per_player_second": 42.18,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 12.7,
+            "p99": 36,
+            "max": 45.3
+          },
+          "join_ms": {
+            "median": 580.7,
+            "max": 2810.3
+          }
+        }
+      ],
+      "cpu_by_step": [
+        42.29,
+        39.69,
+        38.7,
+        39.56,
+        38.17,
+        39.25,
+        38.72,
+        39.11,
+        40.73,
+        42.18
+      ],
+      "settled": true,
+      "peak_container_mb": 1128.9,
+      "cpu_seconds": 358.06,
+      "throttled_seconds": 101.49
+    },
+    {
+      "system": "java-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:37:28.449Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1688.6,
+          "rss_mb": 1590.6,
+          "kernel_mb": 7.7,
+          "cpu_ms_per_player_second": 36.08,
+          "held_back": 0.478,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 16.4,
+            "p99": 212.5,
+            "max": 570.5
+          },
+          "join_ms": {
+            "median": 431.5,
+            "max": 1183.1
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1687.8,
+          "rss_mb": 1590.6,
+          "kernel_mb": 7.2
+        }
+      ],
+      "cpu_by_step": [
+        36.81,
+        36.08
+      ],
+      "settled": true,
+      "peak_container_mb": 1690.3,
+      "cpu_seconds": 789.42,
+      "throttled_seconds": 304.26
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T19:46:17.119Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot19 waits until the player stands in the world, but Connection closed, Some(TimedOut). They are at 0.0 -1.6 0.0 in dimension 0",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 882.8,
+      "cpu_seconds": 44.96,
+      "throttled_seconds": 2.22
+    },
+    {
+      "system": "geyserlite",
+      "round": 2,
+      "started": "2026-12-28T19:46:17.119Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "It failed with fewer players before",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 882.8,
+      "cpu_seconds": 44.96,
+      "throttled_seconds": 2.22
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:47:07.119Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 399.2,
+          "rss_mb": 378.3,
+          "kernel_mb": 3
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 783.4,
+          "rss_mb": 761,
+          "kernel_mb": 5.1,
+          "cpu_ms_per_player_second": 67.2,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 13.9,
+            "p99": 56.6,
+            "max": 295.3
+          },
+          "join_ms": {
+            "median": 330.7,
+            "max": 1103
+          }
+        }
+      ],
+      "cpu_by_step": [
+        63.93,
+        62.89,
+        62.39,
+        62.48,
+        61.25,
+        63.52,
+        61.98,
+        62.6,
+        65.06,
+        67.2
+      ],
+      "settled": true,
+      "peak_container_mb": 1069,
+      "cpu_seconds": 482.26,
+      "throttled_seconds": 4.8
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 2,
+      "started": "2026-12-28T19:47:07.119Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "    Connection closed",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 1926.1,
+      "cpu_seconds": 597.97,
+      "throttled_seconds": 51.34
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T19:54:20.488Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 38.3,
+          "rss_mb": 30.4,
+          "kernel_mb": 1
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 53.1,
+          "rss_mb": 45.3,
+          "kernel_mb": 1.2,
+          "cpu_ms_per_player_second": 21.04,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 17.5,
+            "p99": 29.3,
+            "max": 76.5
+          },
+          "join_ms": {
+            "median": 203.8,
+            "max": 728.4
+          }
+        }
+      ],
+      "cpu_by_step": [
+        20.4,
+        19.66,
+        19.22,
+        19.12,
+        18.41,
+        19.73,
+        19.76,
+        19.53,
+        20.64,
+        21.04
+      ],
+      "settled": true,
+      "peak_container_mb": 58.1,
+      "cpu_seconds": 151.99,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "geyserite",
+      "round": 2,
+      "started": "2026-12-28T19:54:20.488Z",
+      "load": 4,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 80.8,
+          "rss_mb": 72.1,
+          "kernel_mb": 1.6,
+          "cpu_ms_per_player_second": 14.69,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 19.9,
+            "p99": 36.2,
+            "max": 94
+          },
+          "join_ms": {
+            "median": 200.1,
+            "max": 617.6
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 52.2,
+          "rss_mb": 44.8,
+          "kernel_mb": 1.2
+        }
+      ],
+      "cpu_by_step": [
+        15.17,
+        14.69
+      ],
+      "settled": true,
+      "peak_container_mb": 83.3,
+      "cpu_seconds": 303.32,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T20:02:44.537Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 662.5,
+          "rss_mb": 568.4,
+          "kernel_mb": 4.2
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1107.5,
+          "rss_mb": 1011.4,
+          "kernel_mb": 6.1,
+          "cpu_ms_per_player_second": 42.99,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 12.5,
+            "p99": 42.2,
+            "max": 64
+          },
+          "join_ms": {
+            "median": 502.7,
+            "max": 4099.2
+          }
+        }
+      ],
+      "cpu_by_step": [
+        44.32,
+        40.47,
+        39.66,
+        40.3,
+        38.83,
+        39.07,
+        38.74,
+        39.81,
+        41.48,
+        42.99
+      ],
+      "settled": true,
+      "peak_container_mb": 1108.8,
+      "cpu_seconds": 362.07,
+      "throttled_seconds": 91.05
+    },
+    {
+      "system": "java-tuned",
+      "round": 3,
+      "started": "2026-12-28T20:02:44.537Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1698.7,
+          "rss_mb": 1600.5,
+          "kernel_mb": 7.7,
+          "cpu_ms_per_player_second": 36.44,
+          "held_back": 0.534,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 18.1,
+            "p99": 199.8,
+            "max": 530
+          },
+          "join_ms": {
+            "median": 382.3,
+            "max": 2190.9
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1697.9,
+          "rss_mb": 1600.9,
+          "kernel_mb": 7.3
+        }
+      ],
+      "cpu_by_step": [
+        37.31,
+        36.44
+      ],
+      "settled": true,
+      "peak_container_mb": 1699.9,
+      "cpu_seconds": 803.58,
+      "throttled_seconds": 342.88
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T20:11:35.024Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot18 waits until all chunks are there, but not after 60s. They are at 4812.0 65.0 8.0 in dimension 0",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 957.1,
+      "cpu_seconds": 110.2,
+      "throttled_seconds": 3.12
+    },
+    {
+      "system": "geyserlite",
+      "round": 3,
+      "started": "2026-12-28T20:11:35.024Z",
+      "load": 3,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "It failed with fewer players before",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 957.1,
+      "cpu_seconds": 110.2,
+      "throttled_seconds": 3.12
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T20:13:19.452Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 383.9,
+          "rss_mb": 363,
+          "kernel_mb": 3
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 962.5,
+          "rss_mb": 940.6,
+          "kernel_mb": 5.1,
+          "cpu_ms_per_player_second": 65.73,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 13.2,
+            "p99": 57.2,
+            "max": 175.8
+          },
+          "join_ms": {
+            "median": 299,
+            "max": 1148.3
+          }
+        }
+      ],
+      "cpu_by_step": [
+        63.28,
+        61.8,
+        61.46,
+        62.17,
+        60.92,
+        61.8,
+        60.97,
+        59.78,
+        64.75,
+        65.73
+      ],
+      "settled": true,
+      "peak_container_mb": 1051.8,
+      "cpu_seconds": 473.28,
+      "throttled_seconds": 3.7
+    },
+    {
+      "system": "geyserlite-tuned",
+      "round": 3,
+      "started": "2026-12-28T20:13:19.452Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": false,
+      "problem": "Error: Bot71 waits until the player stands in the world, but Connection closed, Some(ClosedByRemotePeer). They are at 0.0 -1.6 0.0 in dimension 0",
+      "steps": [],
+      "cpu_by_step": [],
+      "settled": false,
+      "peak_container_mb": 2033,
+      "cpu_seconds": 620.87,
+      "throttled_seconds": 96.41
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T20:20:40.847Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 38.5,
+          "rss_mb": 30.5,
+          "kernel_mb": 1
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 53.4,
+          "rss_mb": 45.7,
+          "kernel_mb": 1.2,
+          "cpu_ms_per_player_second": 20.57,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 17.1,
+            "p99": 24,
+            "max": 43.7
+          },
+          "join_ms": {
+            "median": 188.8,
+            "max": 708
+          }
+        }
+      ],
+      "cpu_by_step": [
+        20.46,
+        19.41,
+        19.21,
+        19.44,
+        18.72,
+        19.06,
+        19,
+        19.1,
+        20.01,
+        20.57
+      ],
+      "settled": true,
+      "peak_container_mb": 57.6,
+      "cpu_seconds": 149.46,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "geyserite",
+      "round": 3,
+      "started": "2026-12-28T20:20:40.847Z",
+      "load": 5,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 81.3,
+          "rss_mb": 72.8,
+          "kernel_mb": 1.6,
+          "cpu_ms_per_player_second": 14.7,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 18.5,
+            "p99": 30.1,
+            "max": 79.7
+          },
+          "join_ms": {
+            "median": 190.5,
+            "max": 605.5
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 50.5,
+          "rss_mb": 43.3,
+          "kernel_mb": 1.2
+        }
+      ],
+      "cpu_by_step": [
+        15.24,
+        14.7
+      ],
+      "settled": true,
+      "peak_container_mb": 83.8,
+      "cpu_seconds": 299.53,
+      "throttled_seconds": 0
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T20:29:02.935Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          20
+        ],
+        "worlds": 4,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [],
+        "warm_up_seconds": 315,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "idle",
+          "players": 0,
+          "container_mb": 1011.1,
+          "rss_mb": 989.8,
+          "kernel_mb": 4.9
+        },
+        {
+          "phase": "playing",
+          "players": 20,
+          "container_mb": 1560.1,
+          "rss_mb": 1536.7,
+          "kernel_mb": 7,
+          "cpu_ms_per_player_second": 41.74,
+          "held_back": 0,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 12.5,
+            "p99": 35.1,
+            "max": 64.1
+          },
+          "join_ms": {
+            "median": 493.7,
+            "max": 2994
+          }
+        }
+      ],
+      "cpu_by_step": [
+        40.44,
+        38.29,
+        37.13,
+        38.14,
+        36.8,
+        37.75,
+        37.67,
+        37.82,
+        39.93,
+        41.74
+      ],
+      "settled": true,
+      "peak_container_mb": 1561.1,
+      "cpu_seconds": 355.62,
+      "throttled_seconds": 109.33
+    },
+    {
+      "system": "java",
+      "round": 3,
+      "started": "2026-12-28T20:29:02.935Z",
+      "load": 6,
+      "kind": "scene",
+      "scene": {
+        "name": "ordinary",
+        "transport": "raknet",
+        "players": [
+          100
+        ],
+        "worlds": 20,
+        "mobs": 40,
+        "moves_every": 3,
+        "view_distance": 8,
+        "chunks": "Minecraft 26.4.1, overworld, seed 264, 1296 chunks around the center",
+        "after": [
+          20
+        ],
+        "warm_up_seconds": 35,
+        "seconds": 30,
+        "rest_seconds": 15,
+        "processors": 4,
+        "memory_mb": 2048
+      },
+      "survived": true,
+      "steps": [
+        {
+          "phase": "playing",
+          "players": 100,
+          "container_mb": 1631.4,
+          "rss_mb": 1607.1,
+          "kernel_mb": 7.6,
+          "cpu_ms_per_player_second": 36.21,
+          "held_back": 0.463,
+          "clients_held_back": 0,
+          "round_trip_ms": {
+            "median": 17.3,
+            "p99": 199.4,
+            "max": 386.8
+          },
+          "join_ms": {
+            "median": 393,
+            "max": 2107.8
+          }
+        },
+        {
+          "phase": "left",
+          "players": 100,
+          "container_mb": 1630.8,
+          "rss_mb": 1607.6,
+          "kernel_mb": 7.2
+        }
+      ],
+      "cpu_by_step": [
+        36.78,
+        36.21
+      ],
+      "settled": true,
+      "peak_container_mb": 1633,
+      "cpu_seconds": 784.84,
+      "throttled_seconds": 304.42
+    }
+  ],
+  "notes": [
+    "The Java images are our own: Geyser is only a jar, and they have it on eclipse-temurin:25-jre. Compare `program`, not the images.",
+    "With the documented command, Geyser has a heap of 1024 MiB whatever the limit is (-Xms1024M). So its smallest limit says more about this flag than about what Geyser needs, which `java-tuned` shows.",
+    "geyserlite is Geyser 2.12.2-b1351, which only speaks Java 26.3, and the servers here speak 26.4.1. So ViaProxy 3.5.1 translates between them, in a container of its own. Its memory and processor time don't count for geyserlite, but its time is in the round trips, the joins and the first player.",
+    "As released, geyserlite has at most 256 MiB for its heap, whatever the limit is. `geyserlite-tuned` has a share of the limit instead.",
+    "The search for the smallest limits started with those of 2026-12-28-linux-x86_64-limits.json, which was a search over all sizes of the heap. Here only the best size of it was tried and those next to it."
+  ]
+}

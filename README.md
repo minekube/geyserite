@@ -56,7 +56,7 @@ benchmarks/compare.sh            # builds, measures and plays everything
 ```
 
 - **It needs** [Bun](https://bun.sh), Docker with cgroup v2, 12 processors, 16 GB of memory and internet. A smaller machine gives other numbers.
-- **It takes** a whole evening: 6 to 7 hours on the machine of these numbers. The same command goes on where it was if you stop it.
+- **It takes** a bit more than 6 hours on the machine of these numbers, after the images are built. The same command goes on where it was if you stop it.
 - **It does** the same with every proxy: simulated Bedrock players log in, load chunks of a real world and walk around, in containers with the same limits.
   The Java servers behind it are simulated as well, so that all proxies get the same packets.
 - **It doesn't tell** how a real server with real players, a real network and fights behaves, or how a JVM does after days. The simulated

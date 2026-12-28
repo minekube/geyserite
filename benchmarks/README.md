@@ -54,11 +54,15 @@ What the tables don't say:
 - **geyserlite as it is released loses players with 20 of them already.** Its log says `java.lang.OutOfMemoryError: Garbage-collected heap size exceeded`: the heap may
   have 256 MiB, whatever the container has.
 - **With a larger heap it holds 20 players, but not 100 in 2048 MB**, with no size of the heap from 35 to 85 %. Small ones are full, and with large ones the system ends it, as its collector
-  copies the heap and needs the room twice. In a container with 4 GB and half of it for the heap, it kept all 100 through the same ViaProxy (one try, not in the files), so ViaProxy is not the reason.
+  copies the heap and needs the room twice. Two controls, one try each and not in the files, say that this is due to the native image: the same Geyser 2.12.2 on a JVM with G1 kept all 100 in the same 2048 MB through the same
+  ViaProxy, and geyserlite kept them in 4 GB with half of it for the heap.
 - **Its forms arrive empty**, as the native image lacks the metadata with which Gson creates their parts. The same Geyser on a JVM, through the same ViaProxy, passes all of these scenarios.
 - **Geyser needs a large heap for 100 players.** About 900 MB of it are in use in our scene. With SerialGC and half of 2048 MB for the heap, it only collected garbage, so `java-tuned` has G1.
 - **One scenario of ours disturbed another one:** `blocks::every_block` failed with geyserlite, as it has to with Java 26.3, and left its blocks where `adventures::end_portal` lets a player come home. That failure is not counted
   (`our_fault`). The scenario cleans up now, also when it fails.
+
+**How long it took:** the search for the limits 1 hour 40 minutes, then the limits, scenes and starts about 3 hours, the scenarios 1 hour, and a round of the heavy scene 20 minutes.
+That is a bit more than 6 hours for `compare.sh`, after the images are built.
 
 ## What is compared
 
