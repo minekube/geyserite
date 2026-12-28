@@ -4,11 +4,13 @@
 
 #![expect(clippy::unwrap_used, reason = "it is a benchmark")]
 
+use std::hint::black_box;
+
 use bedrock_protocol_rs::network::PacketCodec;
 use bedrock_protocol_rs::packet::{SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket};
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
 use bytes::{BufMut, Bytes, BytesMut};
-use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 
 fn varint_write_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("varint_write");

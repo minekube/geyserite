@@ -38,6 +38,8 @@ use super::unix_millis;
 pub(super) const PATH: &str = "/v1/nxs/control";
 /// The longest message in either direction.
 pub(super) const MAX_FRAME: usize = 524_288;
+/// The default of 128 KiB would stay for as long as the connection. Longer messages are read in several parts.
+const READ_BUFFER: usize = 4 * 1024;
 const MAX_REPLY_BODY: usize = 65_536;
 const MAX_REPLY_HEADERS: usize = 32;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -155,8 +157,10 @@ async fn connect(url: &str, headers: Headers) -> Result<Stream, String> {
     for (name, value) in headers {
         request.headers_mut().insert(name, header(&value)?);
     }
-    let limits =
-        WebSocketConfig { max_message_size: Some(MAX_FRAME), max_frame_size: Some(MAX_FRAME), ..Default::default() };
+    let limits = WebSocketConfig::default()
+        .max_message_size(Some(MAX_FRAME))
+        .max_frame_size(Some(MAX_FRAME))
+        .read_buffer_size(READ_BUFFER);
     let connected = tokio_tungstenite::connect_async_with_config(request, Some(limits), true).await;
     connected.map(|(socket, _)| socket).map_err(|error| reason_of(&error))
 }
@@ -229,7 +233,7 @@ impl Connection {
     }
 
     async fn write(&mut self, text: String) -> Result<(), String> {
-        let sent = timeout(TIMEOUT, self.socket.send(Message::Text(text))).await;
+        let sent = timeout(TIMEOUT, self.socket.send(Message::text(text))).await;
         sent.map_err(|_| "it takes nothing")?.map_err(|error| reason_of(&error))
     }
 

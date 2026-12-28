@@ -6,19 +6,24 @@
 
 use std::time::Duration;
 
+use bytes::Bytes;
 use futures::{SinkExt, StreamExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{header::USER_AGENT, HeaderValue};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Error, Message};
-use tokio_tungstenite::{client_async_tls, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{client_async_tls_with_config, MaybeTlsStream, WebSocketStream};
 
 use crate::util::web::ConnectError;
 use crate::util::web_utils::resolve_host;
 
 /// `CloseFrame.ABNORMAL_CLOSE`, for connections that ended without a word
 const ABNORMAL_CLOSE: u16 = 1006;
+
+/// The messages are small, and the default of 128 KiB would stay for as long as the connection
+const READ_BUFFER: usize = 4 * 1024;
 
 pub(super) enum Event {
     Message(String),
@@ -51,7 +56,9 @@ impl Socket {
         let stream = tokio::time::timeout(connect_timeout, TcpStream::connect(hosts.as_slice()))
             .await
             .map_err(|_| ConnectError::Other("Connect timed out".to_string()))??;
-        let (stream, _) = client_async_tls(request, stream).await.map_err(|error| match error {
+        let config = WebSocketConfig::default().read_buffer_size(READ_BUFFER);
+        let connected = client_async_tls_with_config(request, stream, Some(config), None).await;
+        let (stream, _) = connected.map_err(|error| match error {
             Error::Io(error) => ConnectError::from(error),
             // The server is there, but has no websocket for us at the moment
             Error::Tls(_) | Error::Http(_) | Error::Protocol(_) => ConnectError::Unreachable(error.to_string()),
@@ -66,7 +73,7 @@ impl Socket {
     /// Returns whether the message was sent. If it wasn't, the connection is lost, which
     /// [`Self::next`] tells too.
     pub async fn send(&mut self, message: String) -> bool {
-        let sent = self.stream.send(Message::Text(message));
+        let sent = self.stream.send(Message::text(message));
         matches!(tokio::time::timeout(lost_after(&self.ping), sent).await, Ok(Ok(())))
     }
 
@@ -77,18 +84,18 @@ impl Socket {
             tokio::select! {
                 _ = self.ping.tick() => {
                     if self.last_pong.elapsed() > lost_after(&self.ping)
-                        || self.stream.send(Message::Ping(Vec::new())).await.is_err()
+                        || self.stream.send(Message::Ping(Bytes::new())).await.is_err()
                     {
                         return lost();
                     }
                 }
                 message = self.stream.next() => match message {
-                    Some(Ok(Message::Text(message))) => return Event::Message(message),
+                    Some(Ok(Message::Text(message))) => return Event::Message(message.as_str().to_owned()),
                     Some(Ok(Message::Pong(_))) => self.last_pong = Instant::now(),
                     Some(Ok(Message::Close(Some(frame)))) => {
                         return Event::Closed {
                             code: frame.code.into(),
-                            reason: frame.reason.into_owned(),
+                            reason: frame.reason.as_str().to_owned(),
                         }
                     }
                     Some(Ok(Message::Close(None)) | Err(_)) | None => return lost(),

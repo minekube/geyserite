@@ -81,7 +81,7 @@ pub(super) struct MockSocket {
 
 impl MockSocket {
     pub async fn send(&mut self, message: Value) {
-        self.stream.send(Message::Text(message.to_string())).await.unwrap();
+        self.stream.send(Message::text(message.to_string())).await.unwrap();
     }
 
     /// The next message, or `None` if the other side is gone

@@ -62,7 +62,7 @@ dashmap = "6.0"
 chrono = { version = "0.4.42", features = ["serde"] }
 
 # Collections
-hashbrown = "0.16"
+hashbrown = "0.17"
 indexmap = { version = "2.1", features = ["serde"] }
 
 # Utilities
@@ -113,7 +113,7 @@ httpdate = "1.0"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # WebSocket
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }

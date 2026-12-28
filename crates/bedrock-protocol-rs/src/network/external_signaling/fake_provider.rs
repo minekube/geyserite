@@ -141,7 +141,7 @@ impl State {
     /// Sends something over the live connection.
     pub fn push(&self, message: &Value) {
         let socket = self.socket.as_ref().expect("a live connection");
-        socket.send(Message::Text(message.to_string())).expect("it is open");
+        socket.send(Message::text(message.to_string())).expect("it is open");
     }
 
     fn key(&self, id: String) -> Value {
@@ -612,7 +612,7 @@ async fn talk(mut socket: WebSocketStream<TokioIo<hyper::upgrade::Upgraded>>, st
                 let Some(Ok(Message::Text(text))) = message else { return };
                 let Some(replies) = state.lock().unwrap().hear(&text) else { return };
                 for reply in replies {
-                    if socket.send(Message::Text(reply)).await.is_err() {
+                    if socket.send(Message::text(reply)).await.is_err() {
                         return;
                     }
                 }

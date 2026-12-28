@@ -24,8 +24,6 @@
 //! A version that shares nothing with the ones before gets its own
 //! module: `#[serializer_override(since = 898, module = "text_v898")]`.
 
-#![expect(clippy::needless_continue, reason = "darling writes them")]
-
 use darling::{ast, FromDeriveInput};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
