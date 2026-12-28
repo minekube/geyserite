@@ -60,8 +60,12 @@ pub async fn commands(live: &Live) -> Result<()> {
     Ok(())
 }
 
+/// By its name or as another name of it. Commands that take the same are one, and which name comes first is up to the proxy
 fn offers(packet: &AvailableCommandsPacket, command: &str) -> bool {
-    packet.commands.iter().any(|it| it.name == command)
+    packet.commands.iter().any(|it| {
+        let aliases = it.aliases.iter().flat_map(|it| &it.values);
+        it.name == command || aliases.into_iter().any(|(name, _)| name == command)
+    })
 }
 
 /// Bedrock shows the dialogs of a Java server as forms.

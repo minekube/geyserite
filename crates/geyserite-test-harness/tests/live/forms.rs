@@ -42,7 +42,11 @@ impl Form {
     pub async fn shown(client: &Client, since: Moment, title: &str) -> Result<Self> {
         let is_it =
             |it: &ModalFormRequestPacket| Self::new(it.form_id, &it.form_data).is_ok_and(|it| it.title() == title);
-        let packet = client.packet(since, &format!("the form \"{title}\" is shown"), is_it).await?;
+        let packet =
+            client.packet(since, &format!("the form \"{title}\" is shown"), is_it).await.with_context(|| {
+                let forms = client.packets::<ModalFormRequestPacket>(since);
+                format!("they see the forms {:?}", forms.iter().map(|it| &it.form_data).collect::<Vec<_>>())
+            })?;
         Self::new(packet.form_id, &packet.form_data)
     }
 
@@ -273,8 +277,18 @@ pub async fn floodgate(live: &Live) -> Result<()> {
 }
 
 fn second_directory() -> Result<PathBuf> {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("second-proxy");
-    std::fs::create_dir_all(&directory)?;
+    let all = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let directory = all.join("second-proxy");
+    std::fs::create_dir_all(directory.join("cache"))?;
+    // The original downloads the texts of the game when the first player comes, and shows their keys until it has them.
+    // The other proxy has them already
+    for name in ["locales", "cache/client_jar.hash"] {
+        let (from, to) = (all.join("proxy").join(name), directory.join(name));
+        if from.exists() && !to.exists() {
+            let copied = std::process::Command::new("cp").arg("-R").args([&from, &to]).status()?;
+            ensure!(copied.success(), "{} can not be copied", from.display());
+        }
+    }
     Ok(directory)
 }
 
