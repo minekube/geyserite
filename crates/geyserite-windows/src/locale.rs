@@ -3,7 +3,7 @@
 use windows_sys::Win32::Globalization::{GetUserDefaultLCID, GetUserDefaultUILanguage, LCIDToLocaleName};
 
 /// The language of the user like `de_DE`: the one that Windows shows, with the country of the settings for numbers and
-/// dates if those are for the same language. So does Java, in `java_props_md.c`.
+/// dates if those are for the same language. Java has the same as its default.
 pub fn of_the_user() -> Option<String> {
     // The rest of the number says for which country it is
     const LANGUAGE: u32 = 0x3ff;

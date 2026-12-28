@@ -7,8 +7,8 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Networking::WinSock::{WSAIoctl, SIO_UDP_CONNRESET, SIO_UDP_NETRESET, SOCKET, WSAEMSGSIZE};
 
 /// Doesn't tell about datagrams that found nobody. Otherwise the next `recv_from` fails after each of them, and
-/// anybody who leaves while something is still sent to them would hold up everybody else. Java does the same, in
-/// `Net.c`.
+/// anybody who leaves while something is still sent to them would hold up everybody else. With Java there are no such
+/// errors either.
 pub fn ignore_unreachable(socket: &impl AsSocket) -> io::Result<()> {
     for what in [SIO_UDP_CONNRESET, SIO_UDP_NETRESET] {
         let (tells, mut length) = (0_i32, 0);
