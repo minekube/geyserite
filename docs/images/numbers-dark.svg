@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 988" width="640" height="988" role="img" color="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, &#34;Segoe UI&#34;, &#34;Noto Sans&#34;, Helvetica, Arial, sans-serif">
+<title>The proxies in numbers, less is better everywhere</title>
+<text x="0" y="20" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Smallest container for 20 players</text>
+<text x="0" y="49" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 34H146.25Q150.25 34 150.25 38V48Q150.25 52 146.25 52H144Z"/>
+<text x="158.25" y="49" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">32 MB</text>
+<text x="0" y="73" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<text x="144" y="73" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">2,048 MB are not enough</text>
+<text x="0" y="97" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<path fill="#b0325a" d="M144 82H315Q319 82 319 86V96Q319 100 315 100H144Z"/>
+<text x="327" y="97" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">896 MB</text>
+<text x="0" y="121" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 106H390Q394 106 394 110V120Q394 124 390 124H144Z"/>
+<text x="402" y="121" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">1,280 MB</text>
+<text x="0" y="145" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 130H290Q294 130 294 134V144Q294 148 290 148H144Z"/>
+<text x="302" y="145" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">768 MB</text>
+<text x="0" y="186" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Smallest container for 100 players</text>
+<text x="0" y="215" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 200H147.8125Q151.8125 200 151.8125 204V214Q151.8125 218 147.8125 218H144Z"/>
+<text x="159.8125" y="215" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">40 MB</text>
+<text x="0" y="239" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<text x="144" y="239" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">2,048 MB are not enough</text>
+<text x="0" y="263" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<text x="144" y="263" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">2,048 MB are not enough</text>
+<text x="0" y="287" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 272H540Q544 272 544 276V286Q544 290 540 290H144Z"/>
+<text x="552" y="287" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">2,048 MB</text>
+<text x="0" y="311" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 296H440Q444 296 444 300V310Q444 314 440 314H144Z"/>
+<text x="452" y="311" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">1,536 MB</text>
+<text x="0" y="352" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Processor time per player and second, 100 players</text>
+<text x="0" y="381" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 366H301.53846153846155Q305.53846153846155 366 305.53846153846155 370V380Q305.53846153846155 384 301.53846153846155 384H144Z"/>
+<text x="313.53846153846155" y="381" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">15 ms</text>
+<text x="0" y="405" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<text x="144" y="405" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">lost players</text>
+<text x="0" y="429" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<text x="144" y="429" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">lost players</text>
+<text x="0" y="453" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 438H537.8021978021978Q541.8021978021978 438 541.8021978021978 442V452Q541.8021978021978 456 537.8021978021978 456H144Z"/>
+<text x="549.8021978021978" y="453" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">36 ms</text>
+<text x="0" y="477" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 462H540Q544 462 544 466V476Q544 480 540 480H144Z"/>
+<text x="552" y="477" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">36 ms</text>
+<text x="0" y="518" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Round trip through the proxy, 100 players</text>
+<text x="0" y="547" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 532H540Q544 532 544 536V546Q544 550 540 550H144Z"/>
+<text x="552" y="547" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">20 ms</text>
+<text x="0" y="571" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<text x="144" y="571" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">lost players</text>
+<text x="0" y="595" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<text x="144" y="595" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">lost players</text>
+<text x="0" y="619" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 604H487.7386934673367Q491.7386934673367 604 491.7386934673367 608V618Q491.7386934673367 622 487.7386934673367 622H144Z"/>
+<text x="499.7386934673367" y="619" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">17 ms</text>
+<text x="0" y="643" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 628H487.7386934673367Q491.7386934673367 628 491.7386934673367 632V642Q491.7386934673367 646 487.7386934673367 646H144Z"/>
+<text x="499.7386934673367" y="643" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">17 ms</text>
+<text x="0" y="684" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">From a restart until it answers a ping</text>
+<text x="0" y="713" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 698H166.93751379995584Q170.93751379995584 698 170.93751379995584 702V712Q170.93751379995584 716 166.93751379995584 716H144Z"/>
+<text x="178.93751379995584" y="713" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">305 ms</text>
+<text x="0" y="737" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<path fill="#1a6fd0" d="M144 722H504.93707220136895Q508.93707220136895 722 508.93707220136895 726V736Q508.93707220136895 740 504.93707220136895 740H144Z"/>
+<text x="516.9370722013689" y="737" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">4.1 s</text>
+<text x="0" y="761" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<path fill="#b0325a" d="M144 746H495.3985427246633Q499.3985427246633 746 499.3985427246633 750V760Q499.3985427246633 764 495.3985427246633 764H144Z"/>
+<text x="507.3985427246633" y="761" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">4 s</text>
+<text x="0" y="785" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 770H540Q544 770 544 774V784Q544 788 540 788H144Z"/>
+<text x="552" y="785" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">4.5 s</text>
+<text x="0" y="809" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 794H402.1329211746522Q406.1329211746522 794 406.1329211746522 798V808Q406.1329211746522 812 402.1329211746522 812H144Z"/>
+<text x="414.1329211746522" y="809" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">3 s</text>
+<text x="0" y="850" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Size of the program, without a JRE</text>
+<text x="0" y="879" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyserite</text>
+<path fill="#1fa99b" d="M144 864H219.11845730027548Q223.11845730027548 864 223.11845730027548 868V878Q223.11845730027548 882 219.11845730027548 882H144Z"/>
+<text x="231.11845730027548" y="879" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">36 MB</text>
+<text x="0" y="903" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite</text>
+<path fill="#1a6fd0" d="M144 888H540Q544 888 544 892V902Q544 906 540 906H144Z"/>
+<text x="552" y="903" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">182 MB</text>
+<text x="0" y="927" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">geyserlite, tuned</text>
+<path fill="#b0325a" d="M144 912H540Q544 912 544 916V926Q544 930 540 930H144Z"/>
+<text x="552" y="927" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">182 MB</text>
+<text x="0" y="951" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 936H281.9283746556474Q285.9283746556474 936 285.9283746556474 940V950Q285.9283746556474 954 281.9283746556474 954H144Z"/>
+<text x="293.9283746556474" y="951" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">64 MB</text>
+<text x="0" y="975" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Geyser, tuned</text>
+<path fill="#9887ef" d="M144 960H281.9283746556474Q285.9283746556474 960 285.9283746556474 964V974Q285.9283746556474 978 281.9283746556474 978H144Z"/>
+<text x="293.9283746556474" y="975" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">64 MB</text>
+</svg>
