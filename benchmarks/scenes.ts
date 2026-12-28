@@ -23,7 +23,8 @@ const USAGE = `bun scenes.ts [name...]     only scenarios with one of these in t
   --systems <a,b>        ${DEFAULT.join(", ")}
   --quick                a trial of a few minutes: ${QUICK.length} scenarios, once, without java-of-geyserlite
   --attempts <n>         3, how often a scenario may be played that fails. It counts as passed if it passes once, for every proxy
-  --at-once <n>          1, how many proxies play at the same time. Each has a Paper server of its own and needs 6 processors
+  --at-once <n>          how many proxies play at the same time. Each has a Paper server of its own, so it is one for every
+                         6 processors, or how many --paper-cpus and --cpus are together
   --paper-cpus <n>       4
   --cpus <n>             2, for the players and the proxy together
   --machine <text>       what the machine is, if its processor doesn't say enough
@@ -39,7 +40,7 @@ const { values: options, positionals } = parseArgs({
   args: Bun.argv.slice(2),
   allowPositionals: true,
   options: {
-    help: { type: "boolean" }, quick: { type: "boolean", default: false }, systems: { type: "string" }, attempts: { type: "string" }, "at-once": { type: "string", default: "1" },
+    help: { type: "boolean" }, quick: { type: "boolean", default: false }, systems: { type: "string" }, attempts: { type: "string" }, "at-once": { type: "string" },
     "paper-cpus": { type: "string", default: "4" }, cpus: { type: "string", default: "2" }, jobs: { type: "string", default: "2" },
     geyserite: { type: "string" }, commit: { type: "string" }, machine: { type: "string" }, note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, judge: { type: "string" }
   }
@@ -187,7 +188,7 @@ const main = Effect.gen(function*() {
       machine: { processor, docker: `${info.ServerVersion}, ${info.OperatingSystem}`, architecture: info.Architecture }, harness: commit, minecraft: MINECRAFT, attempts,
       total: played.length, systems: of(false), controls: of(true), notes: options.note
     }))
-  }), { concurrency: Number(options["at-once"]) })
+  }), { concurrency: Number(options["at-once"] ?? Math.max(1, Math.floor(info.NCPU / (Number(options["paper-cpus"]) + Number(options.cpus))))) })
   yield* Console.log(`${file}\n\`bun show.ts ${file}\` shows it`)
 })
 
