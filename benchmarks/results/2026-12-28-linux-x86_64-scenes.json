@@ -1,0 +1,1110 @@
+{
+  "schema": 1,
+  "status": "final",
+  "complete": true,
+  "date": "2026-12-28T18:11:52.463Z",
+  "command": "cargo test -p geyserite-test-harness --test live",
+  "machine": {
+    "processor": "Hetzner CCX43, 16 dedicated vCPUs (AMD EPYC-Milan), a shared host",
+    "architecture": "x86_64",
+    "docker": "29.1.3, Ubuntu 24.04.5 LTS"
+  },
+  "harness": "bench/2026-12-28",
+  "minecraft": "26.4.1",
+  "attempts": 3,
+  "total": 116,
+  "systems": [
+    {
+      "id": "geyserite",
+      "name": "Geyserite",
+      "version": "geyserite 0.1.0",
+      "commit": "bench/2026-12-28",
+      "minecraft": "26.4.1",
+      "passed": 116,
+      "fair": {
+        "total": 116,
+        "passed": 116
+      },
+      "failed": [],
+      "passed_later": [
+        {
+          "name": "adventures::interaction",
+          "attempts": 2,
+          "problems": [
+            "it has the size [Some(Float(1.0)), Some(Float(1.0))]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "name": "Geyser, documented command",
+      "version": "2.13.0-b1358",
+      "commit": "d34130ba1",
+      "source": "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1358/downloads/standalone sha256:a1204ad80cec054f1d7f0f11ce82a6850119529d914c9566c1dc5aa8d0cc7f09",
+      "minecraft": "26.4.1",
+      "passed": 108,
+      "fair": {
+        "total": 112,
+        "passed": 108
+      },
+      "failed": [
+        {
+          "name": "blocks::block_entities",
+          "why": "The window of a jigsaw block shows no pool, whatever it is on the server.",
+          "verdict": "proxy",
+          "problems": [
+            "jigsaw{name:\"minecraft:a\",target:\"minecraft:b\",pool:\"minecraft:c\",final_state:\"minecraft:stone\",joint:\"aligned\"} should be placed with {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} and have {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} in the chunk, but not {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"} and {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"}"
+          ]
+        },
+        {
+          "name": "catalog::creative_menu",
+          "why": "Whoever takes a hopper minecart from the creative menu gets one with a furnace.",
+          "verdict": "proxy",
+          "problems": [
+            "1 are wrong",
+            "minecraft:hopper_minecart is {, id: \"minecraft:furnace_minecart\", count: 1} on the server and geysermc:furnace_minecart for others: type, type on the server"
+          ]
+        },
+        {
+          "name": "texts::book",
+          "why": "When a player fills a page of a book to its limit of 256 characters and signs it, the last two are not shown anymore.",
+          "verdict": "proxy",
+          "problems": [
+            "text:\"abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 123456\" is not in minecraft:written_book {GeyserHash:863018021,author:\"Steve\",display:{Name:\"§r§fMy Book\"},generation:0,pages:[{photoname:\"\",text:\"§rtwo\"},{photoname:\"\",text:\"§rabcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 1234\"}],title:\"My Book\"}"
+          ]
+        },
+        {
+          "name": "texts::long_pages",
+          "why": "Of a page with 300 characters the client gets 254, where the scene wants the 256 that fit. Nobody can read the rest either way.",
+          "verdict": "too_strict",
+          "problems": [
+            "the client knows minecraft:writable_book {GeyserHash:-1161618788,pages:[{photoname:\"\",text:\"§r01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123\"},{photoname:\"\",text:\"§rshort\"}]}"
+          ]
+        },
+        {
+          "name": "entities::first_painting",
+          "why": "The painting Alban is missing. It is the default of Java, so Paper doesn't name it, and Geyser waits for the name.",
+          "verdict": "proxy",
+          "problems": [
+            "the original does not show it"
+          ]
+        },
+        {
+          "name": "items::lodestone_compass",
+          "why": "The scene asks where a compass without a lodestone points to, and gets no answer. Nobody has checked if the real game ever asks that.",
+          "verdict": "too_strict",
+          "problems": [
+            "Steve waits until they hear about the lodestone, but not after 10s. They are at 4440.5 -60.0 0.5 in dimension 0 and only got nothing",
+            "proxy: [18:36:07 ERROR] Exception caught in session of Steve"
+          ]
+        },
+        {
+          "name": "events::every_event",
+          "why": "It notes an error for explosions without a sound of their own, which a player does not notice.",
+          "verdict": "too_strict",
+          "problems": [
+            "proxy: [18:37:10 ERROR] Could not translate packet ClientboundExplodePacket"
+          ]
+        },
+        {
+          "name": "items::craft_without_a_table",
+          "why": "The scene puts four items into the crafting grid with one request, and the answer lacks the last. Nobody has checked if the real game ever does it with one.",
+          "verdict": "too_strict",
+          "problems": [
+            "the server says 0 are in (CraftingInput, 31) and not Some(1), after [Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: 6, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 28, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 29, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 30, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 31, stack_network_id: 0, container_name: None } }]"
+          ]
+        }
+      ],
+      "passed_later": [
+        {
+          "name": "versions::play_with_each",
+          "attempts": 2,
+          "problems": [
+            "with 26.66: Alex waits until they have nothing from before, but not after 10s. They are at 5002.5 -60.0 0.5 in dimension 0"
+          ]
+        },
+        {
+          "name": "adventures::dragon",
+          "attempts": 2,
+          "problems": [
+            "the dragon has no head",
+            "Steve: MoveEntityAbsolute is for the entity 81, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 82, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 83, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 84, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 85, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 86, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 87, which never appeared",
+            "Steve: MoveEntityAbsolute is for the entity 88, which never appeared"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "geyserlite",
+      "name": "geyserlite, as released",
+      "version": "0.7.15, Geyser 2.12.2-b1351 (58c6313e8)",
+      "commit": "d48084814",
+      "source": "ghcr.io/minekube/geyserlite@sha256:0b3beb18a0335e42e7b2db59cb4e80d80ae4bc1e2585e8b4c1382ebb632a57c8",
+      "minecraft": "26.3",
+      "through": "ViaProxy 3.5.1",
+      "passed": 95,
+      "fair": {
+        "total": 105,
+        "passed": 95
+      },
+      "failed": [
+        {
+          "name": "configuration::code_of_conduct",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the form does not say what to accept: {\"content\":[{},{}],\"title\":\"Server Code of Conduct\"}"
+          ]
+        },
+        {
+          "name": "versions::play_with_each",
+          "why": "It does not know the bricks of snow of Java 26.4, and ViaProxy shows another block instead.",
+          "verdict": "java_version",
+          "problems": [
+            "with 26.40: Alex waits until there is minecraft:quartz_bricks, but not after 10s. They are at 5002.5 -60.0 0.5 in dimension 0"
+          ]
+        },
+        {
+          "name": "blocks::every_block",
+          "why": "The new blocks of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "2115 of 37840 blocks in the chunk are wrong, such as",
+            "minecraft:brittle_ice[age=0] at 3011 136 15: minecraft:frosted_ice[age=0] with minecraft:air instead of minecraft:brittle_ice[age=0] with minecraft:air",
+            "minecraft:calcite_pillar[axis=x] at 3039 84 7: minecraft:quartz_pillar[pillar_axis=x] with minecraft:air instead of minecraft:calcite_pillar[pillar_axis=x] with minecraft:air",
+            "minecraft:calcite_slab[type=top,waterlogged=true] at 3026 84 8: minecraft:diorite_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:calcite_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:calcite_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3032 84 8: minecraft:diorite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:calcite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:calcite_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3032 84 13: minecraft:diorite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:calcite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:chiseled_packed_ice[] at 3010 120 14: minecraft:packed_ice[] with minecraft:air instead of minecraft:chiseled_packed_ice[] with minecraft:air",
+            "minecraft:chiseled_soulshale[] at 3039 98 11: minecraft:chiseled_polished_blackstone[] with minecraft:air instead of minecraft:chiseled_soulshale[] with minecraft:air",
+            "minecraft:ice_crystal[facing=north,waterlogged=true] at 3029 54 12: minecraft:amethyst_cluster[minecraft:block_face=north] with minecraft:water instead of minecraft:ice_crystal[minecraft:block_face=north] with minecraft:water",
+            "minecraft:icicle[attached=true,thickness=tip_merge,vertical_direction=up,waterlogged=true] at 3035 118 3: minecraft:pointed_dripstone[dripstone_thickness=merge,hanging=0] with minecraft:water instead of minecraft:icicle[attached_bit=1,dripstone_thickness=merge,hanging=0] with minecraft:water",
+            "minecraft:packed_ice_brick_slab[type=top,waterlogged=true] at 3016 118 4: minecraft:stone_brick_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:packed_ice_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:packed_ice_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3022 118 4: minecraft:stone_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:packed_ice_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:packed_ice_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3022 118 9: minecraft:stone_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:packed_ice_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:packed_ice_bricks[] at 3015 118 4: minecraft:packed_ice[] with minecraft:air instead of minecraft:packed_ice_bricks[] with minecraft:air",
+            "minecraft:polished_calcite[] at 3036 88 1: minecraft:polished_diorite[] with minecraft:air instead of minecraft:polished_calcite[] with minecraft:air",
+            "minecraft:polished_calcite_brick_slab[type=top,waterlogged=true] at 3032 90 11: minecraft:quartz_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:polished_calcite_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:polished_calcite_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3038 90 11: minecraft:quartz_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:polished_calcite_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:polished_calcite_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3038 92 0: minecraft:diorite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:polished_calcite_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:polished_calcite_bricks[] at 3031 90 11: minecraft:quartz_bricks[] with minecraft:air instead of minecraft:polished_calcite_bricks[] with minecraft:air",
+            "minecraft:polished_calcite_slab[type=top,waterlogged=true] at 3037 88 1: minecraft:polished_diorite_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:polished_calcite_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:polished_calcite_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3027 88 2: minecraft:polished_diorite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:polished_calcite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water"
+          ]
+        },
+        {
+          "name": "blocks::every_block_alone",
+          "why": "The new blocks of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "411 of 1840 blocks that changed alone are wrong, such as",
+            "minecraft:snow_brick_slab[type=top,waterlogged=true] at 3201 197 21: minecraft:end_stone_brick_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:snow_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:snow_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3217 197 -27: minecraft:end_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:snow_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:snow_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3217 213 -27: minecraft:end_stone_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:snow_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:snow_bricks[] at 3201 197 -11: minecraft:snow[] with minecraft:air instead of minecraft:snow_bricks[] with minecraft:air"
+          ]
+        },
+        {
+          "name": "blocks::block_entities",
+          "why": "The window of a jigsaw block shows no pool, whatever it is on the server.",
+          "verdict": "proxy",
+          "problems": [
+            "jigsaw{name:\"minecraft:a\",target:\"minecraft:b\",pool:\"minecraft:c\",final_state:\"minecraft:stone\",joint:\"aligned\"} should be placed with {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} and have {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} in the chunk, but not {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"} and {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"}"
+          ]
+        },
+        {
+          "name": "catalog::every_item",
+          "why": "The server corrects new items of Java 26.4 after a move, as ViaProxy made older ones of them.",
+          "verdict": "java_version",
+          "problems": [
+            "the server corrects these after a move in survival: minecraft:calcite_wall"
+          ]
+        },
+        {
+          "name": "catalog::creative_menu",
+          "why": "The creative menu shows the new items of Java 26.4, but nobody can take them, as this version does not know them.",
+          "verdict": "java_version",
+          "problems": [
+            "63 are wrong",
+            "minecraft:packed_ice_bricks can not be taken from the menu: the server says 0 are in (Hotbar, 8) and not Some(1), after [CraftCreative { creative_item_network_id: 585, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -593, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 8, stack_network_id: 0, container_name: None } }]",
+            "minecraft:chiseled_packed_ice can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 586, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:chiseled_packed_ice\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -595, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_bricks can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 587, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -597, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:packed_ice_bricks",
+            "the server does not have minecraft:chiseled_packed_ice",
+            "the server does not have minecraft:snow_bricks",
+            "minecraft:ice_ball can not be taken from the menu: the server says 0 are in (Inventory, 31) and not Some(1), after [CraftCreative { creative_item_network_id: 1185, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:ice_ball\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -1209, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 31, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:ice_ball",
+            "minecraft:potion damage 47 is {, id: \"minecraft:potion\", count: 1} on the server and minecraft:potion for others: type",
+            "minecraft:potion damage 48 is {, id: \"minecraft:potion\", count: 1} on the server and minecraft:potion for others: type",
+            "minecraft:calcite_wall can not be taken from the menu: the server says 0 are in (Hotbar, 8) and not Some(1), after [CraftCreative { creative_item_network_id: 45, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -17, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 8, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_wall can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 46, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -19, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 47, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -21, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 12) and not Some(1), after [CraftCreative { creative_item_network_id: 49, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -25, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 12, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 13) and not Some(1), after [CraftCreative { creative_item_network_id: 50, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -27, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 13, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_wall",
+            "the server does not have minecraft:polished_calcite_wall",
+            "the server does not have minecraft:polished_calcite_brick_wall",
+            "the server does not have minecraft:packed_ice_brick_wall",
+            "the server does not have minecraft:snow_brick_wall",
+            "minecraft:calcite_slab can not be taken from the menu: the server says 0 are in (Hotbar, 5) and not Some(1), after [CraftCreative { creative_item_network_id: 330, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -289, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 5, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_slab can not be taken from the menu: the server says 0 are in (Hotbar, 6) and not Some(1), after [CraftCreative { creative_item_network_id: 331, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -291, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 6, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_slab can not be taken from the menu: the server says 0 are in (Hotbar, 7) and not Some(1), after [CraftCreative { creative_item_network_id: 332, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -293, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 7, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_slab can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 334, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -297, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_slab can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 335, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -299, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_slab",
+            "the server does not have minecraft:polished_calcite_slab",
+            "the server does not have minecraft:polished_calcite_brick_slab",
+            "the server does not have minecraft:packed_ice_brick_slab",
+            "the server does not have minecraft:snow_brick_slab",
+            "minecraft:polished_calcite can not be taken from the menu: the server says 0 are in (Inventory, 33) and not Some(1), after [CraftCreative { creative_item_network_id: 646, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -623, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 33, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:polished_calcite",
+            "minecraft:splash_potion damage 47 is {, id: \"minecraft:splash_potion\", count: 1} on the server and minecraft:splash_potion for others: type",
+            "minecraft:splash_potion damage 48 is {, id: \"minecraft:splash_potion\", count: 1} on the server and minecraft:splash_potion for others: type",
+            "minecraft:frostbite_spawn_egg can not be taken from the menu: the server says 0 are in (Inventory, 22) and not Some(1), after [CraftCreative { creative_item_network_id: 960, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:frostbite_spawn_egg\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -909, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 22, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:frostbite_spawn_egg",
+            "minecraft:lingering_potion damage 47 is {, id: \"minecraft:lingering_potion\", count: 1} on the server and minecraft:lingering_potion for others: type",
+            "minecraft:lingering_potion damage 48 is {, id: \"minecraft:lingering_potion\", count: 1} on the server and minecraft:lingering_potion for others: type",
+            "minecraft:calcite_stairs can not be taken from the menu: the server says 0 are in (Inventory, 25) and not Some(1), after [CraftCreative { creative_item_network_id: 134, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -51, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 25, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_stairs can not be taken from the menu: the server says 0 are in (Inventory, 26) and not Some(1), after [CraftCreative { creative_item_network_id: 135, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -53, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 26, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 27) and not Some(1), after [CraftCreative { creative_item_network_id: 136, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -55, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 27, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 29) and not Some(1), after [CraftCreative { creative_item_network_id: 138, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -59, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 29, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 30) and not Some(1), after [CraftCreative { creative_item_network_id: 139, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -61, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 30, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_stairs",
+            "the server does not have minecraft:polished_calcite_stairs",
+            "the server does not have minecraft:polished_calcite_brick_stairs",
+            "the server does not have minecraft:packed_ice_brick_stairs",
+            "the server does not have minecraft:snow_brick_stairs",
+            "minecraft:polished_calcite_bricks can not be taken from the menu: the server says 0 are in (Hotbar, 2) and not Some(1), after [CraftCreative { creative_item_network_id: 399, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -283, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 2, stack_network_id: 0, container_name: None } }]",
+            "minecraft:calcite_pillar can not be taken from the menu: the server says 0 are in (Hotbar, 3) and not Some(1), after [CraftCreative { creative_item_network_id: 400, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_pillar\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -285, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 3, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:polished_calcite_bricks",
+            "the server does not have minecraft:calcite_pillar",
+            "minecraft:brittle_ice can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 840, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:brittle_ice\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -727, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "minecraft:icicle can not be taken from the menu: the server says 0 are in (Inventory, 11) and not Some(1), after [CraftCreative { creative_item_network_id: 841, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:icicle\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -729, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 11, stack_network_id: 0, container_name: None } }]",
+            "minecraft:ice_crystal can not be taken from the menu: the server says 0 are in (Inventory, 12) and not Some(1), after [CraftCreative { creative_item_network_id: 842, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:ice_crystal\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -731, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 12, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:brittle_ice",
+            "the server does not have minecraft:icicle",
+            "the server does not have minecraft:ice_crystal",
+            "minecraft:arrow damage 48 is {, id: \"minecraft:arrow\", count: 1} on the server and minecraft:arrow for others: type",
+            "minecraft:arrow damage 49 is {, id: \"minecraft:arrow\", count: 1} on the server and minecraft:arrow for others: type",
+            "minecraft:music_disc_flurry can not be taken from the menu: the server says 0 are in (Inventory, 21) and not Some(1), after [CraftCreative { creative_item_network_id: 1572, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:music_disc_flurry\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -1463, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 21, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:music_disc_flurry",
+            "minecraft:hopper_minecart is {, id: \"minecraft:furnace_minecart\", count: 1} on the server and geysermc:furnace_minecart for others: type, type on the server"
+          ]
+        },
+        {
+          "name": "texts::book",
+          "why": "When a player fills a page of a book to its limit of 256 characters and signs it, the last two are not shown anymore.",
+          "verdict": "proxy",
+          "problems": [
+            "text:\"abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 123456\" is not in minecraft:written_book {GeyserHash:-368948611,author:\"Steve\",display:{Name:\"§r§fMy Book\"},generation:0,pages:[{photoname:\"\",text:\"§rtwo\"},{photoname:\"\",text:\"§rabcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 1234\"}],title:\"My Book\"}"
+          ]
+        },
+        {
+          "name": "texts::long_pages",
+          "why": "Of a page with 300 characters the client gets 254, where the scene wants the 256 that fit. Nobody can read the rest either way.",
+          "verdict": "too_strict",
+          "problems": [
+            "the client knows minecraft:writable_book {GeyserHash:1597633620,pages:[{photoname:\"\",text:\"§r01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123\"},{photoname:\"\",text:\"§rshort\"}]}"
+          ]
+        },
+        {
+          "name": "entities::first_painting",
+          "why": "The painting Alban is missing. It is the default of Java, so Paper doesn't name it, and Geyser waits for the name.",
+          "verdict": "proxy",
+          "problems": [
+            "the original does not show it"
+          ]
+        },
+        {
+          "name": "items::lodestone_compass",
+          "why": "The scene asks where a compass without a lodestone points to, and gets no answer. Nobody has checked if the real game ever asks that.",
+          "verdict": "too_strict",
+          "problems": [
+            "Steve waits until they hear about the lodestone, but not after 10s. They are at 4440.5 -60.0 0.5 in dimension 0 and only got nothing",
+            "proxy: [18:58:40 ERROR] Exception caught in session of Steve"
+          ]
+        },
+        {
+          "name": "adventures::end_portal",
+          "why": "blocks::every_block had left its blocks where this scene lets the player come home. Without them, it passes.",
+          "verdict": "our_fault",
+          "problems": [
+            "Hero1798484330 waits until they have nothing from before, but not after 10s. They are at 3000.5 -60.0 0.5 in dimension 0"
+          ]
+        },
+        {
+          "name": "looks::every_entity",
+          "why": "The new mobs and projectiles of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "not everything looks as with the original",
+            "line 2: acacia_boat {}",
+            "line 102: eye_of_ender {}\n- eye_of_ender_signal color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible",
+            "line 113: frostbite {}\n- frostbite integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.6 height=1.95 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible is_ranged_mode=false health=24/24 movement=0.21\n+ zombie integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.6 height=1.8 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible health=24/24 movement=0.21",
+            "line 137: ice_ball {}\n- ice_ball color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible\n+ snowball color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible",
+            "line 384: frostbite {IsBaby:1b}\n- frostbite integrity=1 color=0 air=300 leash_holder=-1 scale=0.55 max_air=300 width=0.6 height=1.95 +Baby +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible is_ranged_mode=false health=24/24 movement=0.315\n+ zombie integrity=1 color=0 air=300 leash_holder=-1 scale=0.55 max_air=300 width=0.6 height=1.8 +Baby +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible health=24/24 movement=0.315"
+          ]
+        },
+        {
+          "name": "events::every_event",
+          "why": "ViaProxy translates the explosion of a creeper in Java 26.4 with a few more effects.",
+          "verdict": "java_version",
+          "problems": [
+            "not everything happens as with the original",
+            "line 199: creeper {NoAI:1b}\n+ level event 2014 20087\n+ sound intentionally_empty"
+          ]
+        },
+        {
+          "name": "items::craft_without_a_table",
+          "why": "The scene puts four items into the crafting grid with one request, and the answer lacks the last. Nobody has checked if the real game ever does it with one.",
+          "verdict": "too_strict",
+          "problems": [
+            "the server says 0 are in (CraftingInput, 31) and not Some(1), after [Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: 6, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 28, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 29, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 30, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 31, stack_network_id: 0, container_name: None } }]"
+          ]
+        },
+        {
+          "name": "talk::dialogs",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the form has no buttons"
+          ]
+        },
+        {
+          "name": "forms::statistics",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "they see the forms [\"{\\\"title\\\":\\\"General\\\",\\\"content\\\":\\\"Animals Bred: 0§7\\\\nArmor Pieces Cleaned: 0§r\\\\nBanners Cleaned: 0§7\\\\nBarrels Opened: 2§r\\\\nBells Rung: 0§7\\\\nCake Slices Eaten: 0§r\\\\nCauldrons Filled: 0§7\\\\nChests Opened: 9§r\\\\nDamage Absorbed: 0.00§7\\\\nDamage Blocked by Shield: 21.00§r\\\\nDamage Dealt (Absorbed): 0.00§7\\\\nDamage Dealt (Resisted): 0.00§r\\\\nDamage Dealt: 63.80§7\\\\nDamage Resisted: 173.60§r\\\\nDamage Taken: 300,191.20§7\\\\nDispensers Searched: 2§r\\\\nDistance Climbed: 9.40 m§7\\\\nDistance Crouched: 13.15 m§r\\\\nDistance Fallen: 85.88 m§7\\\\nDistance Flown: 31.45 m§r\\\\nDistance Sprinted: 1.66 m§7\\\\nDistance Swum: 0 cm§r\\\\nDistance Walked on Water: 1.60 m§7\\\\nDistance Walked under Water: 12.34 m§r\\\\nDistance Walked: 265.58 m§7\\\\nDistance by Boat: 47.56 m§r\\\\nDistance by Elytra: 309.26 m§7\\\\nDistance by Happy Ghast: 0.87 km§r\\\\nDistance by Horse: 0.57 km§7\\\\nDistance by Minecart: 7.04 m§r\\\\nDistance by Nautilus: 73.98 m§7\\\\nDistance by Pig: 21.60 m§r\\\\nDistance by Strider: 0 cm§7\\\\nDroppers Searched: 2§r\\\\nEnder Chests Opened: 0§7\\\\nFish Caught: 1§r\\\\nGames Quit: 161§7\\\\nHoppers Searched: 2§r\\\\nInteractions with Anvil: 5§7\\\\nInteractions with Beacon: 2§r\\\\nInteractions with Blast Furnace: 1§7\\\\nInteractions with Brewing Stand: 1§r\\\\nInteractions with Campfire: 0§7\\\\nInteractions with Cartography Table: 2§r\\\\nInteractions with Crafting Table: 1§7\\\\nInteractions with Furnace: 1§r\\\\nInteractions with Grindstone: 2§7\\\\nInteractions with Lectern: 2§r\\\\nInteractions with Loom: 2§7\\\\nInteractions with Smithing Table: 2§r\\\\nInteractions with Smoker: 1§7\\\\nInteractions with Stonecutter: 1§r\\\\nItems Dropped: 4§7\\\\nItems Enchanted: 1§r\\\\nJumps: 10§7\\\\nMob Kills: 26§r\\\\nMusic Discs Played: 0§7\\\\nNote Blocks Played: 0§r\\\\nNote Blocks Tuned: 0§7\\\\nNumber of Deaths: 1§r\\\\nPlants Potted: 0§7\\\\nPlayer Kills: 0§r\\\\nRaids Triggered: 0§7\\\\nRaids Won: 0§r\\\\nShulker Boxes Cleaned: 0§7\\\\nShulker Boxes Opened: 2§r\\\\nSneak Time: 24.35 s§7\\\\nTalked to Villagers: 5§r\\\\nTargets Hit: 0§7\\\\nTime Played: 0.51 h§r\\\\nTime Since Last Death: 29.82 m§7\\\\nTime Since Last Rest: 26.55 m§r\\\\nTime with World Open: 0.51 h§7\\\\nTimes Slept in a Bed: 2§r\\\\nTimes Slept in a Straw Bed: 0§7\\\\nTraded with Villagers: 2§r\\\\nTrapped Chests Triggered: 0§7\\\\nWater Taken from Cauldron: 0§r\\\\n\\\",\\\"buttons\\\":[{}]}\"]: Steve waits until the form \"\" is shown, but not after 10s. They are at 4400.5 -60.0 0.5 in dimension 0 and only got 1 EntityEvent, 6 MobEffect, 1 ModalFormRequest, 24 MoveEntityDelta, 2 NetworkStackLatency, 1 RemoveEntity, 3 SetEntityData, 2 UpdateAttributes"
+          ]
+        },
+        {
+          "name": "forms::advancements",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the granted advancements are not there, but [\"\"]"
+          ]
+        },
+        {
+          "name": "forms::settings",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the settings are [Null, Null, Null, Null]"
+          ]
+        },
+        {
+          "name": "forms::gamerules",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the errors in its log: \"\": the rule lacks: {\"content\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}],\"title\":\"Edit Game Rules\"}"
+          ]
+        },
+        {
+          "name": "forms::floodgate",
+          "why": "Forms arrive without their buttons, texts and inputs, as the program lacks what Java needs to read and write them (reflection of GraalVM).",
+          "verdict": "proxy",
+          "problems": [
+            "the errors in its log: \"[19:04:42 ERROR] Error thrown in Steve's event loop!\": they see the forms []: Steve waits until the form \"Your house\" is shown, but not after 10s. They are at -7.5 -60.0 9.5 in dimension 0 and only got 2 NetworkStackLatency, 1 SetEntityData, 2 UpdateAttributes"
+          ]
+        }
+      ],
+      "passed_later": [
+        {
+          "name": "catalog::components",
+          "attempts": 2,
+          "problems": [
+            "the server corrects beehive[bees=[{entity_data:{id:\"minecraft:bee\"},ticks_in_hive:5,min_ticks_in_hive:100}],block_state={honey_level:\"3\"}] after a move in survival"
+          ]
+        },
+        {
+          "name": "adventures::dragon",
+          "attempts": 3,
+          "problems": [
+            "this is no position"
+          ]
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "java-of-geyserlite",
+      "name": "Geyser of geyserlite, tuned",
+      "version": "2.12.2-b1351",
+      "commit": "58c6313e8",
+      "source": "https://download.geysermc.org/v2/projects/geyser/versions/2.12.2/builds/1351/downloads/standalone sha256:b9dfa9f55362dcb86f72c185e3d41cfdda55ef2d8bbc3179dd9e41b7011cccab",
+      "minecraft": "26.3",
+      "through": "ViaProxy 3.5.1",
+      "passed": 101,
+      "fair": {
+        "total": 105,
+        "passed": 101
+      },
+      "failed": [
+        {
+          "name": "versions::play_with_each",
+          "why": "It does not know the bricks of snow of Java 26.4, and ViaProxy shows another block instead.",
+          "verdict": "java_version",
+          "problems": [
+            "with 26.40: Alex waits until there is minecraft:quartz_bricks, but not after 10s. They are at 5002.5 -60.0 0.5 in dimension 0"
+          ]
+        },
+        {
+          "name": "blocks::every_block",
+          "why": "The new blocks of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "2115 of 37840 blocks in the chunk are wrong, such as",
+            "minecraft:brittle_ice[age=0] at 3011 136 15: minecraft:frosted_ice[age=0] with minecraft:air instead of minecraft:brittle_ice[age=0] with minecraft:air",
+            "minecraft:calcite_pillar[axis=x] at 3039 84 7: minecraft:quartz_pillar[pillar_axis=x] with minecraft:air instead of minecraft:calcite_pillar[pillar_axis=x] with minecraft:air",
+            "minecraft:calcite_slab[type=top,waterlogged=true] at 3026 84 8: minecraft:diorite_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:calcite_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:calcite_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3032 84 8: minecraft:diorite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:calcite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:calcite_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3032 84 13: minecraft:diorite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:calcite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:chiseled_packed_ice[] at 3010 120 14: minecraft:packed_ice[] with minecraft:air instead of minecraft:chiseled_packed_ice[] with minecraft:air",
+            "minecraft:chiseled_soulshale[] at 3039 98 11: minecraft:chiseled_polished_blackstone[] with minecraft:air instead of minecraft:chiseled_soulshale[] with minecraft:air",
+            "minecraft:ice_crystal[facing=north,waterlogged=true] at 3029 54 12: minecraft:amethyst_cluster[minecraft:block_face=north] with minecraft:water instead of minecraft:ice_crystal[minecraft:block_face=north] with minecraft:water",
+            "minecraft:icicle[attached=true,thickness=tip_merge,vertical_direction=up,waterlogged=true] at 3035 118 3: minecraft:pointed_dripstone[dripstone_thickness=merge,hanging=0] with minecraft:water instead of minecraft:icicle[attached_bit=1,dripstone_thickness=merge,hanging=0] with minecraft:water",
+            "minecraft:packed_ice_brick_slab[type=top,waterlogged=true] at 3016 118 4: minecraft:stone_brick_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:packed_ice_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:packed_ice_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3022 118 4: minecraft:stone_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:packed_ice_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:packed_ice_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3022 118 9: minecraft:stone_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:packed_ice_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:packed_ice_bricks[] at 3015 118 4: minecraft:packed_ice[] with minecraft:air instead of minecraft:packed_ice_bricks[] with minecraft:air",
+            "minecraft:polished_calcite[] at 3036 88 1: minecraft:polished_diorite[] with minecraft:air instead of minecraft:polished_calcite[] with minecraft:air",
+            "minecraft:polished_calcite_brick_slab[type=top,waterlogged=true] at 3032 90 11: minecraft:quartz_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:polished_calcite_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:polished_calcite_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3038 90 11: minecraft:quartz_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:polished_calcite_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:polished_calcite_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3038 92 0: minecraft:diorite_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:polished_calcite_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:polished_calcite_bricks[] at 3031 90 11: minecraft:quartz_bricks[] with minecraft:air instead of minecraft:polished_calcite_bricks[] with minecraft:air",
+            "minecraft:polished_calcite_slab[type=top,waterlogged=true] at 3037 88 1: minecraft:polished_diorite_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:polished_calcite_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:polished_calcite_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3027 88 2: minecraft:polished_diorite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:polished_calcite_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water"
+          ]
+        },
+        {
+          "name": "blocks::every_block_alone",
+          "why": "The new blocks of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "411 of 1840 blocks that changed alone are wrong, such as",
+            "minecraft:snow_brick_slab[type=top,waterlogged=true] at 3201 197 21: minecraft:end_stone_brick_slab[minecraft:vertical_half=top] with minecraft:water instead of minecraft:snow_brick_slab[minecraft:vertical_half=top] with minecraft:water",
+            "minecraft:snow_brick_stairs[facing=north,half=top,shape=straight,waterlogged=true] at 3217 197 -27: minecraft:end_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water instead of minecraft:snow_brick_stairs[minecraft:corner=none,upside_down_bit=1,weirdo_direction=3] with minecraft:water",
+            "minecraft:snow_brick_wall[east=none,north=none,south=none,up=true,waterlogged=true,west=none] at 3217 213 -27: minecraft:end_stone_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water instead of minecraft:snow_brick_wall[wall_connection_type_east=none,wall_connection_type_north=none,wall_connection_type_south=none,wall_connection_type_west=none,wall_post_bit=1] with minecraft:water",
+            "minecraft:snow_bricks[] at 3201 197 -11: minecraft:snow[] with minecraft:air instead of minecraft:snow_bricks[] with minecraft:air"
+          ]
+        },
+        {
+          "name": "blocks::block_entities",
+          "why": "jigsaw{name:\"minecraft:a\",target:\"minecraft:b\",pool:\"minecraft:c\",final_state:\"minecraft:stone\",joint:\"aligned\"} should be placed with {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} and have {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} in the chunk, but not {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"} and {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"}",
+          "verdict": "unknown",
+          "problems": [
+            "jigsaw{name:\"minecraft:a\",target:\"minecraft:b\",pool:\"minecraft:c\",final_state:\"minecraft:stone\",joint:\"aligned\"} should be placed with {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} and have {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"minecraft:c\"} in the chunk, but not {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"} and {final_state:\"minecraft:stone\",id:\"JigsawBlock\",joint:\"aligned\",name:\"minecraft:a\",target:\"minecraft:b\",target_pool:\"\"}",
+            "proxy: [19:03:29 ERROR] Could not translate packet ClientboundLevelEventPacket",
+            "proxy: [19:03:29 ERROR] Could not translate packet ClientboundLevelEventPacket"
+          ]
+        },
+        {
+          "name": "catalog::every_item",
+          "why": "The server corrects new items of Java 26.4 after a move, as ViaProxy made older ones of them.",
+          "verdict": "java_version",
+          "problems": [
+            "the server corrects these after a move in survival: minecraft:calcite_wall"
+          ]
+        },
+        {
+          "name": "catalog::creative_menu",
+          "why": "The creative menu shows the new items of Java 26.4, but nobody can take them, as this version does not know them.",
+          "verdict": "java_version",
+          "problems": [
+            "63 are wrong",
+            "minecraft:packed_ice_bricks can not be taken from the menu: the server says 0 are in (Hotbar, 8) and not Some(1), after [CraftCreative { creative_item_network_id: 585, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -593, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 8, stack_network_id: 0, container_name: None } }]",
+            "minecraft:chiseled_packed_ice can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 586, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:chiseled_packed_ice\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -595, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_bricks can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 587, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -597, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:packed_ice_bricks",
+            "the server does not have minecraft:chiseled_packed_ice",
+            "the server does not have minecraft:snow_bricks",
+            "minecraft:ice_ball can not be taken from the menu: the server says 0 are in (Inventory, 31) and not Some(1), after [CraftCreative { creative_item_network_id: 1185, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:ice_ball\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -1209, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 31, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:ice_ball",
+            "minecraft:potion damage 47 is {, id: \"minecraft:potion\", count: 1} on the server and minecraft:potion for others: type",
+            "minecraft:potion damage 48 is {, id: \"minecraft:potion\", count: 1} on the server and minecraft:potion for others: type",
+            "minecraft:calcite_wall can not be taken from the menu: the server says 0 are in (Hotbar, 8) and not Some(1), after [CraftCreative { creative_item_network_id: 45, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -17, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 8, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_wall can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 46, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -19, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 47, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -21, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 12) and not Some(1), after [CraftCreative { creative_item_network_id: 49, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -25, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 12, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_wall can not be taken from the menu: the server says 0 are in (Inventory, 13) and not Some(1), after [CraftCreative { creative_item_network_id: 50, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_wall\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -27, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 13, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_wall",
+            "the server does not have minecraft:polished_calcite_wall",
+            "the server does not have minecraft:polished_calcite_brick_wall",
+            "the server does not have minecraft:packed_ice_brick_wall",
+            "the server does not have minecraft:snow_brick_wall",
+            "minecraft:calcite_slab can not be taken from the menu: the server says 0 are in (Hotbar, 5) and not Some(1), after [CraftCreative { creative_item_network_id: 330, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -289, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 5, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_slab can not be taken from the menu: the server says 0 are in (Hotbar, 6) and not Some(1), after [CraftCreative { creative_item_network_id: 331, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -291, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 6, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_slab can not be taken from the menu: the server says 0 are in (Hotbar, 7) and not Some(1), after [CraftCreative { creative_item_network_id: 332, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -293, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 7, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_slab can not be taken from the menu: the server says 0 are in (Inventory, 9) and not Some(1), after [CraftCreative { creative_item_network_id: 334, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -297, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 9, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_slab can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 335, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_slab\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -299, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_slab",
+            "the server does not have minecraft:polished_calcite_slab",
+            "the server does not have minecraft:polished_calcite_brick_slab",
+            "the server does not have minecraft:packed_ice_brick_slab",
+            "the server does not have minecraft:snow_brick_slab",
+            "minecraft:polished_calcite can not be taken from the menu: the server says 0 are in (Inventory, 33) and not Some(1), after [CraftCreative { creative_item_network_id: 646, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -623, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 33, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:polished_calcite",
+            "minecraft:splash_potion damage 47 is {, id: \"minecraft:splash_potion\", count: 1} on the server and minecraft:splash_potion for others: type",
+            "minecraft:splash_potion damage 48 is {, id: \"minecraft:splash_potion\", count: 1} on the server and minecraft:splash_potion for others: type",
+            "minecraft:frostbite_spawn_egg can not be taken from the menu: the server says 0 are in (Inventory, 22) and not Some(1), after [CraftCreative { creative_item_network_id: 960, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:frostbite_spawn_egg\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -909, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 22, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:frostbite_spawn_egg",
+            "minecraft:lingering_potion damage 47 is {, id: \"minecraft:lingering_potion\", count: 1} on the server and minecraft:lingering_potion for others: type",
+            "minecraft:lingering_potion damage 48 is {, id: \"minecraft:lingering_potion\", count: 1} on the server and minecraft:lingering_potion for others: type",
+            "minecraft:calcite_stairs can not be taken from the menu: the server says 0 are in (Inventory, 25) and not Some(1), after [CraftCreative { creative_item_network_id: 134, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -51, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 25, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_stairs can not be taken from the menu: the server says 0 are in (Inventory, 26) and not Some(1), after [CraftCreative { creative_item_network_id: 135, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -53, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 26, stack_network_id: 0, container_name: None } }]",
+            "minecraft:polished_calcite_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 27) and not Some(1), after [CraftCreative { creative_item_network_id: 136, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -55, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 27, stack_network_id: 0, container_name: None } }]",
+            "minecraft:packed_ice_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 29) and not Some(1), after [CraftCreative { creative_item_network_id: 138, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:packed_ice_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -59, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 29, stack_network_id: 0, container_name: None } }]",
+            "minecraft:snow_brick_stairs can not be taken from the menu: the server says 0 are in (Inventory, 30) and not Some(1), after [CraftCreative { creative_item_network_id: 139, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:snow_brick_stairs\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -61, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 30, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:calcite_stairs",
+            "the server does not have minecraft:polished_calcite_stairs",
+            "the server does not have minecraft:polished_calcite_brick_stairs",
+            "the server does not have minecraft:packed_ice_brick_stairs",
+            "the server does not have minecraft:snow_brick_stairs",
+            "minecraft:polished_calcite_bricks can not be taken from the menu: the server says 0 are in (Hotbar, 2) and not Some(1), after [CraftCreative { creative_item_network_id: 399, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:polished_calcite_bricks\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -283, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 2, stack_network_id: 0, container_name: None } }]",
+            "minecraft:calcite_pillar can not be taken from the menu: the server says 0 are in (Hotbar, 3) and not Some(1), after [CraftCreative { creative_item_network_id: 400, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:calcite_pillar\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -285, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 3, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:polished_calcite_bricks",
+            "the server does not have minecraft:calcite_pillar",
+            "minecraft:brittle_ice can not be taken from the menu: the server says 0 are in (Inventory, 10) and not Some(1), after [CraftCreative { creative_item_network_id: 840, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:brittle_ice\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -727, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 10, stack_network_id: 0, container_name: None } }]",
+            "minecraft:icicle can not be taken from the menu: the server says 0 are in (Inventory, 11) and not Some(1), after [CraftCreative { creative_item_network_id: 841, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:icicle\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -729, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 11, stack_network_id: 0, container_name: None } }]",
+            "minecraft:ice_crystal can not be taken from the menu: the server says 0 are in (Inventory, 12) and not Some(1), after [CraftCreative { creative_item_network_id: 842, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:ice_crystal\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -731, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 12, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:brittle_ice",
+            "the server does not have minecraft:icicle",
+            "the server does not have minecraft:ice_crystal",
+            "minecraft:arrow damage 48 is {, id: \"minecraft:arrow\", count: 1} on the server and minecraft:arrow for others: type",
+            "minecraft:arrow damage 49 is {, id: \"minecraft:arrow\", count: 1} on the server and minecraft:arrow for others: type",
+            "minecraft:music_disc_flurry can not be taken from the menu: the server says 0 are in (Inventory, 21) and not Some(1), after [CraftCreative { creative_item_network_id: 1572, number_of_requested_crafts: 1 }, CraftResultsDeprecated { result_items: [CraftResultItem { item: ItemData { runtime_id: 0, damage: 0, count: 1, net_id: 0, using_net_id: false, nbt_data: [], can_place: [], can_break: [], block_runtime_id: 0, blocking_ticks: 0, has_blocking_ticks: false }, identifier: Some(\"minecraft:music_disc_flurry\") }], times_crafted: 1 }, Place { count: 1, source: ItemStackRequestSlotData { container: CreatedOutput, slot: 50, stack_network_id: -1463, container_name: None }, destination: ItemStackRequestSlotData { container: HotbarAndInventory, slot: 21, stack_network_id: 0, container_name: None } }]",
+            "the server does not have minecraft:music_disc_flurry",
+            "minecraft:hopper_minecart is {, id: \"minecraft:furnace_minecart\", count: 1} on the server and geysermc:furnace_minecart for others: type, type on the server"
+          ]
+        },
+        {
+          "name": "texts::book",
+          "why": "When a player fills a page of a book to its limit of 256 characters and signs it, the last two are not shown anymore.",
+          "verdict": "proxy",
+          "problems": [
+            "text:\"abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 123456\" is not in minecraft:written_book {GeyserHash:-1727811716,author:\"Steve\",display:{Name:\"§r§fMy Book\"},generation:0,pages:[{photoname:\"\",text:\"§rtwo\"},{photoname:\"\",text:\"§rabcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh abcde fgh 1234\"}],title:\"My Book\"}"
+          ]
+        },
+        {
+          "name": "texts::long_pages",
+          "why": "Of a page with 300 characters the client gets 254, where the scene wants the 256 that fit. Nobody can read the rest either way.",
+          "verdict": "too_strict",
+          "problems": [
+            "the client knows minecraft:writable_book {GeyserHash:748591051,pages:[{photoname:\"\",text:\"§r01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123\"},{photoname:\"\",text:\"§rshort\"}]}"
+          ]
+        },
+        {
+          "name": "entities::first_painting",
+          "why": "The painting Alban is missing. It is the default of Java, so Paper doesn't name it, and Geyser waits for the name.",
+          "verdict": "proxy",
+          "problems": [
+            "the original does not show it"
+          ]
+        },
+        {
+          "name": "movement::sneak_below_slabs",
+          "why": "they are not below the slabs but at 1.7",
+          "verdict": "unknown",
+          "problems": [
+            "they are not below the slabs but at 1.7"
+          ]
+        },
+        {
+          "name": "items::lodestone_compass",
+          "why": "The scene asks where a compass without a lodestone points to, and gets no answer. Nobody has checked if the real game ever asks that.",
+          "verdict": "too_strict",
+          "problems": [
+            "Steve waits until they hear about the lodestone, but not after 10s. They are at 4440.5 -60.0 0.5 in dimension 0 and only got nothing",
+            "proxy: [19:04:45 ERROR] Exception caught in session of Steve"
+          ]
+        },
+        {
+          "name": "adventures::end_portal",
+          "why": "blocks::every_block had left its blocks where this scene lets the player come home. Without them, it passes.",
+          "verdict": "our_fault",
+          "problems": [
+            "Hero1798484695 waits until they are at home for the first time, but not after 10s. They are at 5.5 -60.0 6.5 in dimension 0"
+          ]
+        },
+        {
+          "name": "looks::every_entity",
+          "why": "The new mobs and projectiles of Java 26.4 look like older ones that ViaProxy chose.",
+          "verdict": "java_version",
+          "problems": [
+            "not everything looks as with the original",
+            "line 102: eye_of_ender {}\n- eye_of_ender_signal color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible",
+            "line 113: frostbite {}\n- frostbite integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.6 height=1.95 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible is_ranged_mode=false health=24/24 movement=0.21\n+ zombie integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.6 height=1.8 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible health=24/24 movement=0.21",
+            "line 137: ice_ball {}\n- ice_ball color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible\n+ snowball color=0 air=300 scale=0.5 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible",
+            "line 384: frostbite {IsBaby:1b}\n- frostbite integrity=1 color=0 air=300 leash_holder=-1 scale=0.55 max_air=300 width=0.6 height=1.95 +Baby +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible is_ranged_mode=false health=24/24 movement=0.315\n+ zombie integrity=1 color=0 air=300 leash_holder=-1 scale=0.55 max_air=300 width=0.6 height=1.8 +Baby +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible health=24/24 movement=0.315"
+          ]
+        },
+        {
+          "name": "events::every_event",
+          "why": "ViaProxy translates the explosion of a creeper in Java 26.4 with a few more effects.",
+          "verdict": "java_version",
+          "problems": [
+            "not everything happens as with the original",
+            "line 199: creeper {NoAI:1b}\n+ level event 2014 20087\n+ sound intentionally_empty"
+          ]
+        },
+        {
+          "name": "items::craft_without_a_table",
+          "why": "The scene puts four items into the crafting grid with one request, and the answer lacks the last. Nobody has checked if the real game ever does it with one.",
+          "verdict": "too_strict",
+          "problems": [
+            "the server says 0 are in (CraftingInput, 31) and not Some(1), after [Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: 6, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 28, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 29, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 30, stack_network_id: 0, container_name: None } }, Place { count: 1, source: ItemStackRequestSlotData { container: Cursor, slot: 0, stack_network_id: -7, container_name: None }, destination: ItemStackRequestSlotData { container: CraftingInput, slot: 31, stack_network_id: 0, container_name: None } }]"
+          ]
+        }
+      ],
+      "passed_later": [
+        {
+          "name": "entities::mob",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"summon minecraft:pig 3003.5 -60 0.5 {Tags:[\"live\"],NoAI:1b,CustomName:\"Oinky\",CustomNameVisible:1b}\": No entity was found"
+          ]
+        },
+        {
+          "name": "entities::dropped_item",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"summon minecraft:item 3102.5 -60 0.5 {Tags:[\"live\"],Item:{id:\"minecraft:emerald\",count:3},PickupDelay:32767}\": No entity was found"
+          ]
+        },
+        {
+          "name": "entities::item_frame",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"setblock 3200 -60 4 minecraft:stone\": No entity was found"
+          ]
+        },
+        {
+          "name": "entities::armor_stand",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"summon minecraft:armor_stand 3302.5 -60 0.5 {Tags:[\"live\"],ShowArms:1b,equipment:{head:{id:\"minecraft:diamond_helmet\",count:1},mainhand:{id:\"minecraft:stick\",count:1}}}\": No entity was found"
+          ]
+        },
+        {
+          "name": "entities::horse",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"gamemode survival Alex\": No entity was found"
+          ]
+        },
+        {
+          "name": "entities::villager",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"summon minecraft:villager 3502.5 -60 0.5 {Tags:[\"live\"],NoAI:1b,VillagerData:{profession:\"minecraft:farmer\",level:2,type:\"minecraft:plains\"},Offers:{Recipes:[{buy:{id:\"minecraft:wheat\",count:20},sell:{id:\"minecraft:emerald\",count:1},maxUses:16}]}}\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::impulses",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::quick_teleports",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::no_answers",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::bed",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::along_blocks",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::gliders",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::special_blocks",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::ladder",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::water",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::powder_snow",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::emotes",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::turned_by_the_server",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::pistons",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "movement::riptide",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "fighting::shield",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "fighting::throwing",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "digging::times",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "digging::cracks_of_others",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::horse",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::boat",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::boat_breaks",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::pig",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::minecart",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::on_a_vehicle",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::teleports",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::happy_ghast",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::nautilus",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "vehicles::camel",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"effect give Steve minecraft:instant_health 1 10 true\": No entity was found"
+          ]
+        },
+        {
+          "name": "workstations::cartography",
+          "attempts": 2,
+          "problems": [
+            "the map has not become bigger: Test passed. Count: 1"
+          ]
+        },
+        {
+          "name": "workstations::trade",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"item replace entity Steve hotbar.0 with minecraft:air\": No entity was found"
+          ]
+        },
+        {
+          "name": "items::aim",
+          "attempts": 2,
+          "problems": [
+            "the server does not run \"setblock 6400 -59 3 minecraft:stone\": No entity was found"
+          ]
+        },
+        {
+          "name": "adventures::dragon",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: execute in minecraft:the_end run setblock 0 129 0 minecraft:bedrock: unexpected end of file",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "adventures::spectator",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "adventures::interaction",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "items::chest_above_the_nether",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "items::eat_and_drink",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "items::read_a_book",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::double_chest",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::six_rows_without_a_block",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::storage_blocks",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::crafter",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::donkey",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::llama",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "containers::furnaces",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "talk::chat",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "talk::commands",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "talk::dialogs",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "talk::transfer",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "forms::statistics",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "forms::advancements",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "forms::settings",
+          "attempts": 2,
+          "problems": [
+            "Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "forms::gamerules",
+          "attempts": 2,
+          "problems": [
+            "the errors in its log: \"\": Paper does not answer to: gamemode survival Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        },
+        {
+          "name": "forms::floodgate",
+          "attempts": 2,
+          "problems": [
+            "the errors in its log: \"\": Paper does not answer to: e2e forget .Steve: Broken pipe (os error 32)",
+            "Paper does not answer to: list: Broken pipe (os error 32)"
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": []
+}

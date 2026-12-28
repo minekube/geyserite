@@ -20,7 +20,8 @@ const OLDER = ["geyserlite", "java-of-geyserlite"]
 export const KNOWN: ReadonlyArray<Known> = [
   {
     scenes: ["entities::first_painting"], systems: GEYSER, problem: /the original does not show it/, verdict: "proxy",
-    why: "A painting of the first kind is not shown, as Paper leaves out what is the default."
+    // Played without the exception for the original, it waits 10 seconds for the painting. PaintingEntity spawns when it hears of the kind
+    why: "The painting Alban is missing. It is the default of Java, so Paper doesn't name it, and Geyser waits for the name."
   },
   {
     scenes: ["blocks::block_entities"], systems: GEYSER, problem: /^jigsaw\{[^\n]*target_pool:""[^\n]*$/, verdict: "proxy",
