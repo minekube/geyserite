@@ -46,8 +46,8 @@ bun run.ts --limits-from results/tries/limits.json --final
 
 ## The measurement of 2026-12-28
 
-On a Hetzner CCX43, with 16 processors of a shared AMD EPYC. The files begin with `results/2026-12-28-linux-x86_64`. **`bench/2026-12-28` in them is the commit `f790f429d`.**
-Its proxy is the one of 9ef736e95 on `main`: between the two, only `benchmarks`, the test players and a benchmark of `cargo bench` differ.
+On a Hetzner CCX43, with 16 processors of a shared AMD EPYC. The files begin with `results/2026-12-28-linux-x86_64`. **`bench/2026-12-28` in them is the commit `25b3f006e`.**
+Its proxy is the one of 36c5e6898 on `main`: between the two, only `benchmarks`, the test players and a benchmark of `cargo bench` differ.
 
 What the tables don't say:
 
