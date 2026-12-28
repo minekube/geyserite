@@ -277,13 +277,14 @@ export const describe = Effect.fn("describe")(function*(variant: Variant, commit
   // Several variants can have the same image
   const same = known.find((system) => system.image === image.Id)
   if (same) return { ...same, id: variant.id, name: variant.name, command }
+  // One after the other, as Docker 29 mixes up several copies of the files of the same container at the same time
   const sizes = yield* Effect.scoped(Effect.gen(function*() {
     const files = yield* container(`files-${variant.id}`, [], variant.image, [])
     return yield* Effect.all({
       unpacked: bytes(`docker export ${files}`),
       packed: bytes(`docker export ${files} | gzip -6`),
       program: bytes(`docker cp ${files}:${variant.program} - | tar -xO`)
-    }, { concurrency: "unbounded" })
+    })
   }))
   const { release } = variant
   const megabytes = (count: number) => rounded(count / 1e6)
