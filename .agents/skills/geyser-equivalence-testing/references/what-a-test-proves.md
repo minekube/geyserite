@@ -54,6 +54,9 @@ cause: a flaky test hides the next real one.
 - **Everybody at one place:** all test clients stood in block 8, 8 of the first chunk, so most mobs and block changes hit nothing.
 - **All in step:** 100 players who cross a chunk border in the same tick are a peak that no server has. Measure it, but
   not as the normal case.
+- **A scenario that fails disturbs the next ones.** `every_block` only took its blocks away at the end, so after a failure water and sand fell
+  to where `end_portal` lets a player come home, and geyserlite seemed to be wrong twice. Clean up in both cases, and play a failure alone before you
+  call it somebody's fault.
 - **Our own client is patient.** It accepts what the game refuses, so the last word is the real one.
 
 ## A test has to fail without the fix
