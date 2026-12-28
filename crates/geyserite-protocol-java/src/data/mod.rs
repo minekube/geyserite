@@ -12,13 +12,13 @@ pub mod component_codec;
 mod effect;
 mod entity_type;
 pub mod level;
+mod link;
 pub mod nbt_component;
 pub mod particle;
 pub(crate) mod recipe;
 mod resource_key;
 mod shared_components;
 mod sound;
-mod uri;
 
 pub use attribute::AttributeType;
 pub use builtin_sound::{builtin_sound_count, builtin_sound_name};

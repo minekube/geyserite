@@ -11,7 +11,7 @@ import geyser from "./geyser.json";
 
 const USAGE = `Usage: bun run oracle [topic...] [options]
 
-Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "world", "mixed", "stories", "bedrock-codec", "java-codec"].join(", ")}
+Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "world", "mixed", "stories", "bedrock-codec", "java-codec", "links"].join(", ")}
 
   --many <n>    Ask n times as many random questions (default 1)
   --seed <n>    Ask other random questions (default 0)
@@ -40,6 +40,7 @@ const TYPE_MAPS = join(ROOT, "crates/bedrock-protocol-rs/tests/fixtures/type_map
 const JAVA = join(ROOT, `crates/geyserite-protocol-java/tests/data/java_${geyser.java}.txt`);
 /** How many random values of each packet are stored */
 const STORED_PER_PACKET = 3;
+const LINKS = join(ROOT, "crates/geyserite-protocol-java/tests/data/java_links.txt");
 
 class OracleError extends Data.TaggedError("OracleError")<{ message: string }> {}
 
@@ -139,6 +140,9 @@ const bedrock = codec("bedrock-codec", BEDROCK, (file, count) => java("bedrock-c
 /** The ids of sounds, particles, entity data and so on in every version */
 const typeMaps = (file: string) => java("type-maps", "TypeMaps", file, geyser.bedrock.join(","));
 
+/** Which texts `java.net.URI` accepts: the chosen ones, and if there is a count, every character and that many random texts */
+const links = (file: string, count: number) => java("links", "Links", file, String(count));
+
 const TOPICS: Record<string, Topic> = {
   texts: core("texts"),
   items: core("items"),
@@ -158,6 +162,11 @@ const TOPICS: Record<string, Topic> = {
   },
   "java-codec": codec("java-codec", JAVA, (file, count) => java("java-codec", "Vectors", JAR, file, String(count)),
     "geyserite-protocol-java", ["--lib", "java_vectors"], {}, "JAVA_VECTORS"),
+  links: {
+    ask: links(join(ANSWERS, "links.txt"), 500_000 * Number(options.many)),
+    store: links(LINKS, 0),
+    compare: cargo("geyserite-protocol-java", ["--lib", "link::"], { JAVA_LINKS: join(ANSWERS, "links.txt") }),
+  },
 };
 
 /**

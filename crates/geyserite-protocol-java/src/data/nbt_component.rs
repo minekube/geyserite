@@ -22,7 +22,7 @@ use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
 use super::component::nbt_type_name;
-use super::uri::is_uri;
+use super::link::is_link;
 use crate::error::{JavaProtocolError, Result};
 use crate::memory;
 
@@ -492,7 +492,7 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
     let value = match (action, map.get(field)) {
         ("open_url", _) => {
             let url = get_string(map, field).unwrap_or_default();
-            if !is_uri(url) {
+            if !is_link(url) {
                 return Err(error(format!("Syntax exception in payload value: {url}")));
             }
             url.into()

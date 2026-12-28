@@ -27,6 +27,7 @@ per Bedrock version is made, whose packets are kept instead of sent.
 | `slots` | every slot of every window | its number and container in Bedrock, and back |
 | `bedrock-codec` | random packets of every Bedrock version, written by Cloudburst, and its type maps | our codec reads them and writes the same bytes, and has the same ids |
 | `java-codec` | random packets, components and metadata, written by MCProtocolLib | the same for our Java codec |
+| `links` | chosen and random texts, and every character of Unicode | if `java.net.URI` of the JDK accepts them |
 
 ## What is covered
 
