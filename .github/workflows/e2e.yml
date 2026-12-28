@@ -120,4 +120,4 @@ jobs:
 
       - name: Show the end of the proxy log on failure
         if: failure()
-        run: tail -n 200 target/tmp/network/proxy.log
+        run: tail -n 200 target/tmp/network/*.log

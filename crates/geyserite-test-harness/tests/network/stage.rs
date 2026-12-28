@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -15,6 +16,9 @@ use crate::Scenario;
 pub const GROUND: i32 = -60;
 /// Switching takes a while, because the server configures the player and sends its chunks
 pub const SWITCH_PATIENCE: Duration = Duration::from_secs(20);
+
+/// Of about 700 logins at a Velocity that just started, Floodgate lost one
+const MOST_LOST_LOGINS: usize = 2;
 
 /// One of the two servers behind the proxy
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +59,10 @@ pub struct Stage {
     /// Its binary, the directory of another one, and the config
     other: (PathBuf, PathBuf, String),
     joined: Mutex<Vec<Watch>>,
+    /// How many logins Floodgate on Velocity lost in all scenarios
+    lost_logins: AtomicUsize,
+    /// Whether the scenario took the proxy down that Geyserite connects to
+    front_was_down: AtomicBool,
     /// The directory for what the clients of failed scenarios received
     packets: PathBuf,
 }
@@ -88,6 +96,8 @@ advanced:
             relay,
             other,
             joined: Mutex::default(),
+            lost_logins: AtomicUsize::new(0),
+            front_was_down: AtomicBool::new(false),
             packets: directory.with_file_name("packets"),
         };
         // Only what a scenario does may change the worlds
@@ -137,7 +147,12 @@ advanced:
             }
         }
         // Some scenarios stop servers, which is an error in the log for Java, too
-        let is_gone = |line: &String| line.contains("Connection refused") || line.contains("doesn't answer anymore");
+        let front_was_down = std::mem::take(self.front_was_down.get_mut());
+        let is_gone = |line: &String| {
+            line.contains("Connection refused")
+                || line.contains("doesn't answer anymore")
+                || front_was_down && is_reset_ping(line)
+        };
         let is_error = |line: &String| (line.contains(" ERROR] ") || line.contains("panicked at")) && !is_gone(line);
         let log = self.proxy.log_since(log_start);
         problems.extend(log.into_iter().filter(is_error).map(|line| format!("proxy: {line}")));
@@ -145,6 +160,21 @@ advanced:
             problems.push("the proxy does not run anymore".to_owned());
         }
         problems
+    }
+
+    /// Takes the proxy down that Geyserite connects to, until [`Self::front_is_back`].
+    pub async fn front_goes_down(&self, says_goodbye: bool) -> Result<()> {
+        self.front_was_down.store(true, Ordering::Relaxed);
+        let service = self.front.service();
+        if says_goodbye {
+            self.network.stop(service).await
+        } else {
+            self.network.kill(service).await
+        }
+    }
+
+    pub async fn front_is_back(&self) -> Result<()> {
+        self.network.start_again(self.front.service()).await
     }
 
     /// One more proxy, whose Floodgate key is not that of the network
@@ -200,10 +230,37 @@ advanced:
     }
 
     pub async fn join_with(&self, name: &str, options: &Options) -> Result<Client> {
-        let client = Client::join(Player::new(name), options).await?;
+        let client = match Client::join(Player::new(name), options).await {
+            Ok(client) => client,
+            Err(error) if self.lost_the_login(name, &error).await? => {
+                println!("        Velocity lost the login of {name}, who joins again: {error:#}");
+                Client::join(Player::new(name), options).await?
+            }
+            Err(error) => return Err(error),
+        };
         self.joined.lock().unwrap().push(client.watch());
         self.arrives(&client, Server::One).await?;
         Ok(client)
+    }
+
+    /// Whether Floodgate on Velocity lost the login of somebody after it had read their handshake, which happens
+    /// now and then while Velocity is still new or has no processor. No proxy in front of it can prevent that.
+    ///
+    /// Floodgate holds the login back in its `PacketBlocker` while another thread decrypts the handshake. That one lets
+    /// everything through again before Velocity has handled the handshake, so Velocity can take the login for one more
+    /// handshake and close the connection, or the login stays in the queue for ever. Velocity says neither to the
+    /// player nor in its log. So it only counts if its log has the player from Floodgate, but not from Velocity, which
+    /// it never does if a server is not there. A wrong login of ours would look the same. But it would be wrong again
+    /// when they join again, and if that only happens at times, there are soon more than the few that Floodgate loses.
+    async fn lost_the_login(&self, name: &str, error: &anyhow::Error) -> Result<bool> {
+        let error = format!("{error:#}");
+        let is_silent = error.contains("the server said: End of stream") || error.contains("but not after");
+        if self.front != Front::Velocity || !is_silent {
+            return Ok(false);
+        }
+        let log = self.network.log(self.front.service(), 60).await?;
+        Ok(ends_before_velocity(&log, &self.front.name_of(name))
+            && self.lost_logins.fetch_add(1, Ordering::Relaxed) < MOST_LOST_LOGINS)
     }
 
     /// The name of a player on the servers
@@ -277,6 +334,23 @@ advanced:
             })
             .await
     }
+}
+
+/// Whether the last login of a player in the log of Velocity only got as far as Floodgate
+fn ends_before_velocity(log: &str, name: &str) -> bool {
+    let of_floodgate = format!("Floodgate player who is logged in as {name} ");
+    let of_velocity = format!("[connected player] {name} (");
+    let last = log.lines().rfind(|line| line.contains(&of_floodgate) || line.contains(&of_velocity));
+    last.is_some_and(|line| line.contains(&of_floodgate))
+}
+
+/// Whether Geyserite asked for the MOTD while Docker listened already, but nobody behind it. Docker takes such a
+/// connection and resets it. That is an error in the log of Java, too, which only is silent if nobody listens at all:
+/// `GeyserLegacyPingPassthrough.run`.
+fn is_reset_ping(line: &str) -> bool {
+    let cause = line.split_once("IO error while trying to use legacy ping passthrough").map(|(_, cause)| cause);
+    // Java writes the cause into the next line
+    cause.is_some_and(|it| it.is_empty() || it.contains("Connection reset by peer") || it.contains("Broken pipe"))
 }
 
 /// The block under the feet, if its chunk is there

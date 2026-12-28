@@ -97,6 +97,10 @@ cargo test -p geyserite-test-harness --test network -- switch::                 
 
 They need Docker and a JDK 25 or newer, which compiles a small plugin for the servers.
 
+Floodgate 2.2.5 on Velocity loses a login now and then, mostly while Velocity is new: it closes the connection or never
+answers, and says why nowhere. The scenarios join again if the log of Velocity proves that, and say so. If one fails,
+that log is next to the one of the proxy.
+
 Gate v0.84.17, the newest one, does not pass yet: it refuses Java 26.4.1, says nothing when a server
 that somebody switches to is not there, and passes the answer to a resource pack on twice, for which
 Paper kicks. CI only plays behind Velocity until a release has all three fixed.

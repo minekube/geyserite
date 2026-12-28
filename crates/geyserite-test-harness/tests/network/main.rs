@@ -107,6 +107,12 @@ async fn main() -> Result<ExitCode> {
         let log = directory.join("proxy.log");
         stage.save_log(&log)?;
         println!("The log of the proxy is in {}", log.display());
+        if !failed.is_empty() {
+            // What nobody told the player is only in there
+            let log = directory.join(format!("{}.log", front.service()));
+            std::fs::write(&log, stage.network.log(front.service(), started.elapsed().as_secs() + 1).await?)?;
+            println!("The log of {front:?} is in {}", log.display());
+        }
         stage.stop().await.context("the proxy does not stop")?;
         Ok::<_, anyhow::Error>(failed)
     };

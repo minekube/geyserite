@@ -98,23 +98,18 @@ async fn cannot_join(stage: &Stage) -> Result<()> {
 }
 
 pub async fn proxy_goes_down(stage: &Stage) -> Result<()> {
-    let service = stage.front.service();
     for says_goodbye in [true, false] {
         let steve = stage.join("Steve").await?;
         stage.switch(&steve, Server::Two).await?;
         let result = async {
-            if says_goodbye {
-                stage.network.stop(service).await?;
-            } else {
-                stage.network.kill(service).await?;
-            }
+            stage.front_goes_down(says_goodbye).await?;
             let why = reason(&steve, PATIENCE).await?;
             println!("        They read: {why}");
             ensure!(why.contains("the server said: "), "they do not read that the proxy is gone: {why}");
             cannot_join(stage).await
         }
         .await;
-        stage.network.start_again(service).await?;
+        stage.front_is_back().await?;
         result?;
     }
     let steve = stage.join("Steve").await?;
