@@ -34,5 +34,11 @@ tools/check.sh                                                         # format,
 - Only Standalone is ported, not the plugins for Spigot, Velocity and others.
 - Commits are called `port: <area> - <what>`, `fix: ...` or `docs: ...`. `CHANGELOG.md` is written by a tool.
 
+## Licenses
+
+What you contribute is under the license of the crate it goes into: MIT for most, Apache 2.0 for the protocol of Bedrock, RakNet and NBT, and the LGPL,
+version 3 or later, for `geyserite-minecraft-auth`. Code of [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) only belongs in that crate. If you
+bring code from somewhere else, say from where in the file, and add it to [NOTICE](NOTICE).
+
 [AGENTS.md](AGENTS.md) has the same rules in more detail, for people and for coding agents. [e2e/README.md](e2e/README.md) explains the
 tests with real servers.

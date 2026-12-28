@@ -8,7 +8,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Java-26.4.1-d9691e?style=flat-square" alt="Java 26.4.1">
   <img src="https://img.shields.io/badge/Bedrock-26.40_to_26.71-009e8c?style=flat-square" alt="Bedrock 26.40 to 26.71">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-59636e?style=flat-square" alt="MIT license"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT,_login_LGPL--3.0-59636e?style=flat-square" alt="MIT license, the Microsoft login LGPL 3.0 or later"></a>
 </p>
 
 Geyserite lets players of Minecraft: Bedrock Edition, on phones, consoles and Windows, join Java Edition servers. It is a port of
@@ -190,6 +190,7 @@ cargo test -p geyserite-test-harness --test live   # needs Docker
 | [`geyserite-standalone`](crates/geyserite-standalone) | The program and its console |
 | [`geyserite-health`](crates/geyserite-health) | Tells a container whether it takes players |
 | [`geyserite-protocol-java`](crates/geyserite-protocol-java) | The protocol of Java Edition, from MCProtocolLib |
+| [`geyserite-minecraft-auth`](crates/geyserite-minecraft-auth) | The Microsoft login of Java Edition, from MinecraftAuth. Under the LGPL |
 | [`bedrock-protocol-rs`](crates/bedrock-protocol-rs) | The protocol of Bedrock Edition, from CloudburstMC Protocol |
 | [`rak-rs`](crates/rak-rs) | RakNet, from CloudburstMC Network |
 
@@ -202,12 +203,23 @@ games that were never meant to talk to each other can share a world. We translat
 [support them](https://opencollective.com/geysermc).
 
 Thanks as well to [CloudburstMC](https://github.com/CloudburstMC) for the Bedrock protocol and its network,
-to everybody behind [MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib), to
+to everybody behind [MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib), to RK_01 for
+[MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth), and to
 [NetrexMC](https://github.com/NetrexMC/RakNet) and [bedrock-crustaceans](https://github.com/bedrock-crustaceans), whose Rust crates we started from.
 
 ## License
 
-MIT License - See [LICENSE](./LICENSE) for details.
+Geyserite is under the [MIT license](LICENSE), with two exceptions:
+
+- **The Microsoft login** in [`crates/geyserite-minecraft-auth`](crates/geyserite-minecraft-auth) is a part of
+  [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) by RK_01/RaphiMC and contributors, translated to Rust. It stays under the
+  [LGPL](crates/geyserite-minecraft-auth/LICENSE), version 3 or later. You may change it and
+  [build Geyserite with it](docs/building.md#with-a-changed-geyserite-minecraft-auth).
+- **What comes from CloudburstMC, NetrexMC and bedrock-crustaceans**, mostly the Bedrock protocol, RakNet and NBT, is under the
+  [Apache License 2.0](crates/bedrock-protocol-rs/LICENSE).
+
+[NOTICE](NOTICE) says who wrote what, and that a part of the data comes from Minecraft. If you pass the program on, pass its licenses on with it:
+`geyserite-licenses.txt` in a release, `/usr/share/doc/geyserite/licenses.txt` in the image, or what [`tools/licenses.sh`](tools/licenses.sh) prints.
 
 Geyserite is made by [Minekube](https://minekube.com). It is not affiliated with or endorsed by GeyserMC, Mojang or Microsoft, so please do
 not ask them for help with it. Minecraft is a trademark of Mojang Synergies AB.
