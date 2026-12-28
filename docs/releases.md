@@ -13,8 +13,12 @@ Merging the pull request "chore(main): release x.y.z" is the release. Nobody wri
 2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
 3. The workflow [Release](../.github/workflows/release.yml) builds the programs, runs the [memory test](../.github/workflows/memory.yml), and only then
    publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, `geyserite-darwin-arm64` and `SHA256SUMS` in the GitHub release,
-   with a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
+   with `geyserite-licenses.txt`, a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
    and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
+
+`geyserite-licenses.txt` is written by [`tools/licenses.sh`](../tools/licenses.sh). It has [NOTICE](../NOTICE), our license, the LGPL and the GPL
+for [`geyserite-minecraft-auth`](../crates/geyserite-minecraft-auth), and the licenses of all packages in the program. In the image it is
+`/usr/share/doc/geyserite/licenses.txt`. **Who passes the program on, for example in an image of their own, passes this file on with it.**
 
 If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
 never change. If the code has to be fixed, delete the draft and release the next version.

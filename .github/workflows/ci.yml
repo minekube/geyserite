@@ -70,7 +70,7 @@ jobs:
               - '!tools/!(check.sh)/**'
               - '!.github/{*,ISSUE_TEMPLATE/**}'
               - '!.github/workflows/!(ci|e2e).yml'
-              - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,renovate.json}'
+              - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,NOTICE,renovate.json}'
             # Everything that is not above the protocols, so also a new crate
             protocol:
               - *rust

@@ -79,6 +79,10 @@ jobs:
           else
             cp target/release/geyserite "$program"
           fi
+          # One for all of them, as it is the same on every system. Who gets a program has to get its licenses
+          if [[ "${{ matrix.target }}" == linux-amd64 ]]; then
+            tools/licenses.sh > dist/geyserite-licenses.txt
+          fi
 
       - name: Check
         env:
@@ -206,6 +210,7 @@ jobs:
           for arch in amd64 arm64; do
             install -D "dist/geyserite-linux-$arch" "context/$arch/image/usr/local/bin/geyserite"
             install -D "health/geyserite-health-linux-$arch" "context/$arch/image/usr/local/bin/geyserite-health"
+            install -D -m 644 dist/geyserite-licenses.txt "context/$arch/image/usr/share/doc/geyserite/licenses.txt"
             build "$arch" --load --tag "geyserite:$arch"
           done
           docker run --rm geyserite:amd64 --version

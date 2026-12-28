@@ -2,6 +2,8 @@
 *
 !Cargo.toml
 !Cargo.lock
+!LICENSE
+!NOTICE
 !.cargo/config.toml
 !crates
 !resources
@@ -9,3 +11,4 @@
 !tools/function-order/build.sh
 !tools/function-order/ordering-cc.sh
 !tools/function-order/functions.txt
+!tools/licenses.sh

@@ -19,6 +19,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     && install -d /symbols \
     && objcopy --only-keep-debug target/release/geyserite /symbols/geyserite.debug \
     && objcopy --strip-all --add-gnu-debuglink=/symbols/geyserite.debug target/release/geyserite /image/usr/local/bin/geyserite \
+    # Who passes the program on has to pass them on as well
+    && install -d /image/usr/share/doc/geyserite \
+    && tools/licenses.sh > /image/usr/share/doc/geyserite/licenses.txt \
     && install -d -o 65532 -g 65532 /image/data
 
 # The names of the functions, a quarter of the program. Profiles and backtraces have them if this file is next to it:

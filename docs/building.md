@@ -31,6 +31,16 @@ Never leave out the last line. Cargo compares the times of files: if the copied 
 program for up to date and tests that, without a word. Both worktrees need the same settings and the same version of Rust.
 Copy while nothing is being built.
 
+## With a changed geyserite-minecraft-auth
+
+[`crates/geyserite-minecraft-auth`](../crates/geyserite-minecraft-auth) is a part of MinecraftAuth and under the LGPL, so everybody who has the program
+may change that part and use the program with it. All that is needed is in this repository:
+
+1. Get the source of the version you have. `geyserite --version` says which one it is: `git clone --branch v0.1.0 https://github.com/minekube/geyserite`
+2. Change `crates/geyserite-minecraft-auth`, or put your own crate with the same name and the same public functions in its place.
+3. `cargo build --release` makes `target/release/geyserite`, and `docker build -t geyserite .` the image. Use it instead of the
+   published one, nothing checks where it comes from.
+
 ## What it costs
 
 `cargo test -p geyserite-core --lib --no-run`, with 4 jobs and Rust 1.96.1, on a Mac with 12 cores on 26 December 2026. One run each.
