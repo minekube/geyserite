@@ -98,7 +98,7 @@ use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
 use tokio::sync::watch;
-use tokio::time::{interval, sleep, Instant};
+use tokio::time::{interval, sleep, timeout, Instant};
 use uuid::Uuid;
 
 use answers::Answers;
@@ -111,6 +111,8 @@ const VIEW_DISTANCE: i32 = 8;
 /// That a player knows, as in the benchmark
 const RECIPES: i32 = 300;
 const CHUNKS: usize = (2 * VIEW_DISTANCE as usize + 1).pow(2);
+/// How long a server waits until a player has the first chunks. Afterwards, the answer is lost.
+const FIRST_ANSWER: Duration = Duration::from_secs(2);
 /// How fast a vanilla server begins to send them. All at once, they would pile up in the proxy.
 const CHUNKS_PER_TICK: usize = 9;
 const LEVEL_CHUNKS_LOAD_START: u8 = 13;
@@ -600,7 +602,8 @@ fn world(player: usize, players: usize, worlds: usize) -> i32 {
 /// As many chunks in each tick as a vanilla server, and as many batches without an answer: one until the client
 /// has answered, then ten (`PlayerChunkSender`). The first one comes a tick after what was before it, as a real server
 /// sends chunks at the end of a tick. In the same moment, the original Geyser may still be on its way from the configuration
-/// to the game and forgets its answer (`GeyserSession.sendDownstreamPacket`), so nobody would send anything anymore.
+/// to the game and forgets its answer (`GeyserSession.sendDownstreamPacket`), so nobody would send anything anymore. On a busy
+/// machine and through ViaProxy, even a tick later it can be too early. So the first answer is only waited for so long.
 async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place) -> Result<()> {
     let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
     let answer = game.get_serverbound_id::<ServerboundChunkBatchReceivedPacket>().context("a packet of the game")?;
@@ -611,7 +614,13 @@ async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place
     for part in world.iter() {
         ticks.tick().await;
         while unanswered >= most {
-            ensure!(player.stream.read_buf(&mut player.received).await? > 0, "the player left");
+            let patience = if most == 1 { FIRST_ANSWER } else { Duration::MAX };
+            let Ok(read) = timeout(patience, player.stream.read_buf(&mut player.received)).await else {
+                println!("{} did not answer to the first chunks", player.name);
+                (unanswered, most) = (0, 10);
+                break;
+            };
+            ensure!(read? > 0, "the player left");
             while let Some(packet) = player.codec.decode(&mut player.received)? {
                 if packet.id == answer {
                     (unanswered, most) = (unanswered - 1, 10);
