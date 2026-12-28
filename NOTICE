@@ -14,6 +14,9 @@ Copyright (C) 2022-2025 RK_01/RaphiMC and contributors
     crate is under the same license, its texts are LICENSE and LICENSE-GPL in that folder. The program geyserite uses
     the crate. docs/building.md says how to build it with a changed one.
 
+    Before December 28, 2026 that part was crates/geyserite-core/src/auth/microsoft.rs, without this note. It is under
+    the same license in those revisions, too.
+
 
 Geyser, https://github.com/GeyserMC/Geyser, MIT license, see LICENSE
 Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
