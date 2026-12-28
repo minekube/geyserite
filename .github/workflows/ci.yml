@@ -12,6 +12,10 @@ on:
         description: Also the players on a real server
         type: boolean
         default: true
+      only-windows:
+        description: Nothing but the tests on Windows
+        type: boolean
+        default: false
 
 # A newer push makes the older run pointless
 concurrency:
@@ -47,12 +51,13 @@ jobs:
       rust: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' }}
       protocol: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.protocol == 'true' }}
       e2e: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.e2e == 'true' }}
+      windows: ${{ steps.all.outputs.all == 'true' || inputs.only-windows || steps.filter.outputs.windows == 'true' }}
 
     steps:
       - name: Look what started this
         id: all
         env:
-          ALL: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'release-please--') }}
+          ALL: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'release-please--') && !inputs.only-windows }}
         run: echo "all=$ALL" >> "$GITHUB_OUTPUT"
 
       - name: Look at the changed files
@@ -78,6 +83,9 @@ jobs:
             e2e:
               - 'e2e/**'
               - '!**/*.md'
+            # A minute there costs as much as two of the others, so only for what is there for nothing else
+            windows:
+              - '**/*{windows,window}*{,/**}'
 
   # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
   # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
@@ -118,6 +126,37 @@ jobs:
         run: >-
           cargo test --workspace --exclude geyserite-core --exclude geyserite-standalone --exclude geyserite-test-harness
           --locked --no-fail-fast
+
+  # Everything that needs no Docker. Some of it starts the program, joins over both transports, types into its window
+  # and closes that
+  windows:
+    name: Tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # As in .cargo/config.toml, whose flags the ones above would replace
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: windows
+
+      # Not the benchmarks, which need Linux or macOS
+      - name: Run the tests
+        run: cargo test --workspace --lib --bins --tests --locked --no-fail-fast
+
+      # No other job compiles it. All the rest would have to be compiled again for this
+      - name: Run clippy for what is only there
+        run: cargo clippy -p geyserite-windows --all-targets --locked
 
   clippy:
     name: Clippy
@@ -166,6 +205,7 @@ jobs:
   # For every change, as its tests also look for recorded packets with logins, which can be in any file
   port-analyzer:
     name: Port Analyzer
+    if: ${{ !inputs.only-windows }}
     runs-on: ubuntu-slim
     timeout-minutes: 10
     defaults:
@@ -193,7 +233,7 @@ jobs:
   # The only check that a merge has to wait for. A job that was not needed counts as passed
   ok:
     name: CI ok
-    needs: [changes, core, protocol, clippy, e2e, lock, port-analyzer]
+    needs: [changes, core, protocol, windows, clippy, e2e, lock, port-analyzer]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5

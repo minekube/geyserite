@@ -35,7 +35,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # No Windows: jemalloc and the profiler do not build there
         include:
           - target: linux-amd64
             runner: ubuntu-24.04
@@ -45,6 +44,9 @@ jobs:
             container: rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d
           - target: darwin-arm64
             runner: macos-15
+          - target: windows-amd64
+            runner: windows-latest
+            extension: .exe
     defaults:
       run:
         shell: bash
@@ -70,14 +72,14 @@ jobs:
           # On Linux it also sorts the functions by use. As in the Dockerfile
           tools/function-order/build.sh -p geyserite-health
           mkdir dist
-          program=dist/geyserite-${{ matrix.target }}
+          program=dist/geyserite-${{ matrix.target }}${{ matrix.extension }}
           # The names of the functions are a quarter of the program, and only profiles need them. As in the Dockerfile
           if [[ "$RUNNER_OS" == Linux ]]; then
             objcopy --only-keep-debug target/release/geyserite "$program.debug"
             objcopy --strip-all --add-gnu-debuglink="$program.debug" target/release/geyserite "$program"
             install -D --strip target/release/geyserite-health health/geyserite-health-${{ matrix.target }}
           else
-            cp target/release/geyserite "$program"
+            cp "target/release/geyserite${{ matrix.extension }}" "$program"
           fi
           # One for all of them, as it is the same on every system. Who gets a program has to get its licenses
           if [[ "${{ matrix.target }}" == linux-amd64 ]]; then
@@ -88,7 +90,7 @@ jobs:
         env:
           COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
-          program=$PWD/dist/geyserite-${{ matrix.target }}
+          program=$PWD/dist/geyserite-${{ matrix.target }}${{ matrix.extension }}
           version=$("$program" --version)
           echo "$version, $COMMIT"
           [[ -z "$TAG" || "$version" == "geyserite ${TAG#v}" ]]
@@ -99,6 +101,10 @@ jobs:
           grep -aqE 'git\.build\.version=[0-9]' "$program"
           # Small images do not have these libraries
           if [[ "$RUNNER_OS" == Linux ]] && readelf -d "$program" | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)'; then
+            exit 1
+          fi
+          # A new Windows does not have this one
+          if [[ "$RUNNER_OS" == Windows ]] && grep -aqi 'vcruntime140' "$program"; then
             exit 1
           fi
           # Sorted by use, the program needs a lot less memory. The build only warns if that did not work
