@@ -279,10 +279,10 @@ pub async fn floodgate(live: &Live) -> Result<()> {
 fn second_directory() -> Result<PathBuf> {
     let all = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let directory = all.join("second-proxy");
-    std::fs::create_dir_all(directory.join("cache"))?;
+    std::fs::create_dir_all(&directory)?;
     // The original downloads the texts of the game when the first player comes, and shows their keys until it has them.
-    // The other proxy has them already
-    for name in ["locales", "cache/client_jar.hash"] {
+    // The other proxy has them already, and the skins, without which it would download everything again
+    for name in ["locales", "cache"] {
         let (from, to) = (all.join("proxy").join(name), directory.join(name));
         if from.exists() && !to.exists() {
             let copied = std::process::Command::new("cp").arg("-R").args([&from, &to]).status()?;

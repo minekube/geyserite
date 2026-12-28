@@ -167,6 +167,9 @@ pub async fn lectern(live: &Live) -> Result<()> {
 pub async fn sign(live: &Live) -> Result<()> {
     const X: i32 = 3940;
     let steve = live.join_at("Steve", X, 0).await?;
+    // The server remembers where they looked the last time, and that decides where the front of the sign is
+    live.command(&format!("tp Steve {X}.5 {GROUND} 0.5 0 0")).await?;
+    steve.until("they look at the south", |state| state.yaw.abs() < 1.0).await?;
     let alex = live.join_at("Alex", X + 3, 0).await?;
     let at = (X, GROUND, 3);
     live.command(&format!("fill {X} {GROUND} 2 {X} {GROUND} 6 minecraft:air")).await?;
