@@ -204,10 +204,14 @@ jobs:
           merge-multiple: true
 
       # No signed attestation: GitHub has them for private repositories only in the Enterprise plan
-      - name: Write the checksums
+      - name: Write the versions and the checksums
         working-directory: dist
         run: |
-          sha256sum geyserite-* > SHA256SUMS
+          # What programs read that choose between this and other builds of Geyser
+          chmod +x geyserite-linux-amd64
+          ./geyserite-linux-amd64 --versions | tee versions.json
+          jq -e --arg tag "${TAG:-none}" '.bedrockProtocol > 0 and ($tag == "none" or "v" + .version == $tag)' versions.json
+          sha256sum geyserite-* versions.json > SHA256SUMS
           { echo '```'; cat SHA256SUMS; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Buildx

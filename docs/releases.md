@@ -12,8 +12,8 @@ Merging the pull request "chore(main): release x.y.z" is the release. Nobody wri
 
 2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
 3. The workflow [Release](../.github/workflows/release.yml) builds the programs, runs the [memory test](../.github/workflows/memory.yml), and only then
-   publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, both also as `-musl` for Alpine, `geyserite-darwin-arm64`, `geyserite-windows-amd64.exe` and
-   `SHA256SUMS` in the GitHub release,
+   publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, both also as `-musl` for Alpine, `geyserite-darwin-arm64`, `geyserite-windows-amd64.exe`,
+   `versions.json` with the versions of Geyser and Bedrock that programs can compare, and `SHA256SUMS` in the GitHub release,
    with `geyserite-licenses.txt`, a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
    and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
 

@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use geyserite_core::config::variable_of_property;
+use geyserite_core::network::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
 use geyserite_core::text::GeyserLocale;
 use geyserite_core::util::build_data::GEYSER_GIT_PROPERTIES;
 
@@ -66,6 +67,7 @@ impl Arguments {
                 "--gui" | "gui" | "--nogui" | "nogui" => {}
                 "--help" | "-h" => return Err(Exit::Asked(help())),
                 "--version" | "-V" => return Err(Exit::Asked(format!("geyserite {}", env!("CARGO_PKG_VERSION")))),
+                "--versions" => return Err(Exit::Asked(versions())),
                 "--debug" | "-d" => parsed.overrides.push(("debug-mode".to_owned(), "true".to_owned())),
                 "--config" | "-c" => {
                     parsed.config = value
@@ -132,6 +134,19 @@ fn unrecognised(argument: &str) -> Exit {
     Exit::Wrong(log("geyser.bootstrap.args.unrecognised", argument))
 }
 
+/// For programs that choose between this and other builds of Geyser. It is also a file of each release.
+fn versions() -> String {
+    // Without the name of the property, as whoever looks for it in the file of the program could find this one instead
+    let commit = GEYSER_GIT_PROPERTIES.split(['=', '\n']).nth(1);
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "geyser": commit,
+        "bedrockProtocol": DEFAULT_BEDROCK_PROTOCOL,
+        "bedrockVersion": DEFAULT_BEDROCK_VERSION,
+    })
+    .to_string()
+}
+
 fn help() -> String {
     let text = GeyserLocale::get_locale_string_log;
     format!(
@@ -140,6 +155,7 @@ fn help() -> String {
     -c, --config [file]        {}
     -h, --help                 {}
     -V, --version              Show the version
+    --versions                 Show as JSON which Geyser and which Bedrock this is made for
     -d, --debug                Log debug messages
     --health                   Succeed if the Geyserite that already runs in this folder takes players
     --[option]=[value]         Override an option of the config, such as --bedrock.port=19133
@@ -236,6 +252,17 @@ mod tests {
         assert!(matches!(native, Err(Exit::Asked(help)) if help.contains("Usage: [java -jar] Geyser.jar [opts]")));
         let typo = parse(&["-bedrock.signaling.nxs.token=secret"]);
         assert!(matches!(typo, Err(Exit::Wrong(reason)) if reason.contains("nxs.token") && !reason.contains("secret")));
+    }
+
+    #[test]
+    fn tells_programs_what_it_is_made_for() {
+        let Err(Exit::Asked(answer)) = parse(&["--versions"]) else { panic!("it starts") };
+        let versions: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!(versions["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(versions["geyser"].as_str().map(str::len), Some(40));
+        let newest = geyserite_core::network::SUPPORTED_PROTOCOLS.last().unwrap();
+        assert_eq!(versions["bedrockProtocol"], newest.protocol);
+        assert_eq!(versions["bedrockVersion"], *newest.minecraft_versions.last().unwrap());
     }
 
     #[test]
