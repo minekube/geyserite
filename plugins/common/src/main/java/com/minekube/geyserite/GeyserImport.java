@@ -33,7 +33,7 @@ final class GeyserImport {
         List<String> taken = new ArrayList<>();
         for (String name : FILES) {
             if (Files.exists(from.resolve(name))) {
-                copy(from.resolve(name), to.resolve(name));
+                copyAll(host, from.resolve(name), to.resolve(name));
                 taken.add(name);
             }
         }
@@ -65,7 +65,8 @@ final class GeyserImport {
         return names;
     }
 
-    private static void copy(Path from, Path to) throws IOException {
+    /** Copies what isn't there yet. What nobody can read, such as a link to nowhere, is no reason not to start. */
+    private static void copyAll(Host host, Path from, Path to) throws IOException {
         var links = EnumSet.of(FileVisitOption.FOLLOW_LINKS);
         Files.walkFileTree(from, links, Integer.MAX_VALUE, new SimpleFileVisitor<>() {
             @Override
@@ -76,8 +77,22 @@ final class GeyserImport {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                // With the permissions, as some of them are secret
-                Files.copy(file, target(file), StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
+                if (!Files.isReadable(file)) {
+                    return leaveOut(file);
+                }
+                if (!Files.exists(target(file))) {
+                    copy(file, target(file));
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException reason) {
+                return leaveOut(file);
+            }
+
+            private FileVisitResult leaveOut(Path file) {
+                host.log(Host.Level.WARN, "Cannot read " + file + ", so Geyserite does not take it over");
                 return FileVisitResult.CONTINUE;
             }
 
@@ -85,5 +100,12 @@ final class GeyserImport {
                 return file.equals(from) ? to : to.resolve(from.relativize(file).toString());
             }
         });
+    }
+
+    /** All of the file or nothing, also if the server is killed. With the permissions, as some of them are secret. */
+    private static void copy(Path from, Path to) throws IOException {
+        Path part = to.resolveSibling(to.getFileName() + ".part");
+        Files.copy(from, part, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
+        Files.move(part, to, StandardCopyOption.REPLACE_EXISTING);
     }
 }

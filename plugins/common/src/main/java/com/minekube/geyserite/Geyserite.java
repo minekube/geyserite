@@ -17,6 +17,8 @@ public final class Geyserite {
     private JavaServer server;
     /** The last one, even if it has ended. */
     private volatile Run run;
+    /** Why it can't run on this server at all, or null. */
+    private volatile String refusal;
 
     /** How to start a program. The tests have one of their own. */
     interface Launcher {
@@ -26,7 +28,7 @@ public final class Geyserite {
     public Geyserite(Host host) {
         this(host, Timing.USUAL, () -> {
             Options options = Options.read(host.folder());
-            return List.of((options.program() != null ? options.program() : new Programs(host).find()).toString());
+            return List.of((options.program() != null ? options.program() : new Programs(host, Timing.USUAL).find()).toString());
         });
     }
 
@@ -39,9 +41,20 @@ public final class Geyserite {
     /** Call it when Java players can join. It returns at once. */
     public synchronized void start(JavaServer server) {
         stop();
+        refusal = null;
         this.server = server;
         run = new Run(host, timing, launcher, server);
         run.start();
+    }
+
+    /** Call it instead of {@link #start} if Geyserite doesn't belong on this server. The reason is for its owner. */
+    public void refuse(String reason) {
+        refusal = reason;
+        host.log(Host.Level.ERROR, reason);
+    }
+
+    String refusal() {
+        return refusal;
     }
 
     /** Returns when the players have been sent away and nobody uses the port anymore. */

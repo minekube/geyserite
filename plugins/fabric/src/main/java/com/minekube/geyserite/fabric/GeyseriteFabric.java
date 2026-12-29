@@ -37,7 +37,7 @@ public final class GeyseriteFabric implements DedicatedServerModInitializer, Hos
 
     private void start(MinecraftServer server) {
         if (FabricLoader.getInstance().isModLoaded("fabricproxy-lite")) {
-            log(Level.ERROR, "This server only takes players from a proxy, so Geyserite has to be installed there and not"
+            geyserite.refuse("This server only takes players from a proxy, so Geyserite has to be installed there and not"
                     + " here. For Velocity there is geyserite-velocity.jar.");
             return;
         }

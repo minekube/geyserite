@@ -2,15 +2,23 @@ package com.minekube.geyserite;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
@@ -24,13 +32,17 @@ import org.junit.jupiter.api.io.TempDir;
 class ProgramsTest {
     private static final byte[] PROGRAM = "a program".repeat(20_000).getBytes();
 
+    private static final Timing FAST = new Timing(
+            Duration.ofSeconds(10), Duration.ofMillis(20), Duration.ofMillis(50), Duration.ofMinutes(1), 3, 4);
+
     @TempDir
     Path plugins;
 
     private TestHost host;
     private Path bin;
     private HttpServer server;
-    private byte[] served = PROGRAM;
+    private volatile byte[] served = PROGRAM;
+    private int failures;
     private final AtomicInteger downloads = new AtomicInteger();
     private final Properties pins = new Properties();
 
@@ -50,9 +62,12 @@ class ProgramsTest {
             exchange.close();
         });
         server.createContext("/files/1", exchange -> {
-            downloads.incrementAndGet();
-            exchange.sendResponseHeaders(200, served.length);
-            exchange.getResponseBody().write(served);
+            if (downloads.incrementAndGet() <= failures) {
+                exchange.sendResponseHeaders(503, -1);
+            } else {
+                exchange.sendResponseHeaders(200, served.length);
+                exchange.getResponseBody().write(served);
+            }
             exchange.close();
         });
         server.start();
@@ -64,7 +79,7 @@ class ProgramsTest {
     }
 
     private Programs programs(String target) {
-        return new Programs(host, pins, target, "http://127.0.0.1:" + server.getAddress().getPort() + "/v");
+        return new Programs(host, FAST, pins, target, "http://127.0.0.1:" + server.getAddress().getPort() + "/v");
     }
 
     private List<String> files() throws Exception {
@@ -92,8 +107,41 @@ class ProgramsTest {
         assertTrue(problem.getMessage().contains(bin.toString()), problem.getMessage());
         served = new byte[PROGRAM.length + 1];
         problem = assertThrows(Problem.class, () -> programs("linux-amd64").find());
-        assertTrue(problem.getMessage().contains("larger"), problem.getMessage());
+        assertTrue(problem.getMessage().contains("another checksum"), problem.getMessage());
         assertEquals(List.of(), files());
+        assertEquals(2, downloads.get(), "it would be the same file again");
+    }
+
+    @Test
+    void waitsForTheNetwork() throws Exception {
+        failures = 5;
+        assertArrayEquals(PROGRAM, Files.readAllBytes(programs("linux-amd64").find()));
+        assertEquals(6, downloads.get());
+        assertEquals(1, host.count("WARN Cannot download the program yet"), "once is enough");
+        assertEquals(1, host.count("status 503"));
+    }
+
+    @Test
+    void triesAgainIfTheDownloadIsCutOff() throws Exception {
+        served = Arrays.copyOf(PROGRAM, 1000);
+        Thread owner = new Thread(() -> {
+            host.await("it ended after 1000 of " + PROGRAM.length + " bytes");
+            served = PROGRAM;
+        });
+        owner.start();
+        assertArrayEquals(PROGRAM, Files.readAllBytes(programs("linux-amd64").find()));
+        owner.join();
+    }
+
+    @Test
+    void stopsWaitingWithTheServer() throws Exception {
+        failures = Integer.MAX_VALUE;
+        Thread waiting = new Thread(() -> assertThrows(Exception.class, () -> programs("linux-amd64").find()));
+        waiting.start();
+        host.await("Cannot download the program yet");
+        waiting.interrupt();
+        waiting.join(5000);
+        assertFalse(waiting.isAlive());
     }
 
     @Test
@@ -105,10 +153,22 @@ class ProgramsTest {
     @Test
     void takesTheFileThatSomebodyPutThere() throws Exception {
         server.stop(0);
-        Problem problem = assertThrows(Problem.class, () -> programs("linux-amd64").find());
-        assertTrue(problem.getMessage().contains("Download http"), problem.getMessage());
-        Files.write(bin.resolve("geyserite-linux-amd64"), PROGRAM);
+        Path given = bin.resolve("geyserite-linux-amd64");
+        Files.write(given, Arrays.copyOf(PROGRAM, 1000));
+        Thread owner = new Thread(() -> {
+            host.await("WARN " + given + " is not the program of version 1.2.3");
+            host.await("You can also download http");
+            try {
+                Path whole = Files.write(plugins.resolve("whole"), PROGRAM);
+                Files.move(whole, given, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        owner.start();
+        // Without another start
         assertTrue(Files.isExecutable(programs("linux-amd64").find()));
+        owner.join();
         assertEquals(List.of("geyserite-1.2.3-linux-amd64"), files());
     }
 
@@ -119,8 +179,10 @@ class ProgramsTest {
                 "download123.part", "geyserite-mine", "notes.txt")) {
             Files.writeString(bin.resolve(name), "");
         }
+        Files.setLastModifiedTime(bin.resolve("download123.part"), FileTime.from(Instant.now().minus(Duration.ofDays(2))));
+        Files.writeString(bin.resolve("download456.part"), "of another server with the same folder");
         programs("linux-amd64").find();
-        assertEquals(List.of("geyserite-1.2.3-linux-amd64", "geyserite-mine", "notes.txt"), files());
+        assertEquals(List.of("download456.part", "geyserite-1.2.3-linux-amd64", "geyserite-mine", "notes.txt"), files());
     }
 
     @Test

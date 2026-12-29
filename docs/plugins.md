@@ -30,8 +30,8 @@ connects it to the server. So Bedrock players need no memory of the Java heap, a
 that file in it, and no other file is ever started. It stays in the folder `bin` for the next starts. An update of the jar downloads
 the new one and removes the old one.
 
-**Without a connection to GitHub**, download the file yourself, put it into `bin` with the name that it has there, such as `geyserite-linux-amd64`, and use
-`/geyserite restart`. If the plugin can't download it, the log has the exact address and folder. Behind a proxy, give Java `-Dhttps.proxyHost` and `-Dhttps.proxyPort`.
+**Without a connection to GitHub**, the plugin tries it again until it works. You can also download the file yourself and put it into `bin` with the name that
+it has there, such as `geyserite-linux-amd64`. `/geyserite restart` starts it at once. The log has the exact address and folder. Behind a proxy, give Java `-Dhttps.proxyHost` and `-Dhttps.proxyPort`.
 
 There are programs for Linux with amd64 and arm64, also for Alpine, Windows with amd64, and macOS with Apple processors.
 
@@ -39,7 +39,7 @@ There are programs for Linux with amd64 and arm64, also for Alpine, Windows with
 
 Stop the server, remove the jar of Geyser, add the one of Geyserite, and start. At its first start it copies `config.yml`, `packs`, `custom_mappings`,
 `custom-skulls.yml`, the saved logins and the key that players trust from the folder of Geyser. That folder stays as it is, so the way back is
-to swap the jars again. Keep Floodgate, and all plugins that use it.
+to swap the jars again. Whoever joined with Geyserite has to log in once more then. Keep Floodgate, and all plugins that use it.
 
 If both are installed, Geyserite doesn't start and says so.
 
@@ -78,7 +78,7 @@ another value. If Linux runs out of memory, it ends Geyserite before the server.
 | `/geyserite stop`, `/geyserite start` | Until the next start of the server |
 | `/geyserite list`, `version`, `dump`, `connectiontest` and so on | The commands of Geyserite itself. In its console they start with `geyser` |
 
-It works in the console and in the game. Players need the permission `geyserite.command`. Operators have it on Paper and Folia, and those of level 3 and higher on Fabric,
+It works in the console and in the game. Over RCON, only `status` and `help` answer, the rest is in the log. Players need the permission `geyserite.command`. Operators have it on Paper and Folia, and those of level 3 and higher on Fabric,
 where it is called `geyserite:command`. On Velocity nobody has it without a plugin for permissions.
 
 ## Who the players are
@@ -87,7 +87,8 @@ where it is called `geyserite:command`. On Velocity nobody has it without a plug
 
 **Without Floodgate**, players log in with a Java account, and all of them have the address of the server itself, `127.0.0.1`. So **don't ban
 Bedrock players by address then**: it would ban all of them. Velocity lets one player with the same address join every 3 seconds (`login-ratelimit`), which can hit
-two Bedrock players at once. Floodgate solves both.
+two Bedrock players at once. Paper does the same for 4 seconds (`connection-throttle` in `bukkit.yml`), but only if `server-ip` is set to an address other than
+`127.0.0.1`. Floodgate solves all of it.
 
 If your server only takes connections with the PROXY protocol (`proxy-protocol` of Paper, `haproxy-protocol` of Velocity), the plugin sees that and uses it. You
 don't have to turn it on for Geyserite, and you shouldn't: everybody who can reach the port could then choose their address.

@@ -19,14 +19,17 @@ final class Commands {
         String name = words.length == 0 ? "status" : words[0].toLowerCase(Locale.ROOT);
         Run run = geyserite.run();
         switch (name) {
-            case "status" -> answer.accept("Geyserite " + Programs.version() + " "
-                    + (run == null ? "waits until the server has started" : run.describe()));
+            case "status" -> answer.accept("Geyserite " + Programs.version() + " " + (geyserite.refusal() != null
+                    ? "does not run. " + geyserite.refusal()
+                    : run == null ? "waits until the server has started" : run.describe()));
             // It reads the config again, and which port the server has
             case "restart", "reload", "start" -> later(() -> {
                 if (name.equals("start") && run != null && run.state() == Run.State.RUNNING) {
                     answer.accept("Geyserite already runs");
                 } else {
-                    answer.accept(geyserite.restart() ? "Geyserite starts" : "Geyserite starts with the server");
+                    answer.accept(geyserite.refusal() != null
+                            ? geyserite.refusal()
+                            : geyserite.restart() ? "Geyserite starts" : "Geyserite starts with the server");
                 }
             });
             case "stop" -> later(() -> {

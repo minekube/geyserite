@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class GeyserImportTest {
@@ -45,6 +48,30 @@ class GeyserImportTest {
         assertEquals(1, host.count("INFO Took over from Geyser: custom_mappings, packs, config.yml, from "));
         assertEquals(1, host.count("WARN Extensions for Geyser need Java and don't run in Geyserite: Some.jar"));
         assertTrue(Files.exists(host.geyserFolder().resolve("packs/a.mcpack")), "it is a copy");
+    }
+
+    @Test
+    void keepsWhatIsThereAlready() throws Exception {
+        Files.createDirectories(host.folder().resolve("packs"));
+        Files.writeString(host.folder().resolve("packs/a.mcpack"), "newer");
+        write("packs/b.mcpack", "other");
+        GeyserImport.run(host);
+        assertEquals("newer", Files.readString(host.folder().resolve("packs/a.mcpack")));
+        assertEquals("other", Files.readString(host.folder().resolve("packs/b.mcpack")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // Links need a permission there
+    void leavesOutWhatItCannotRead() throws Exception {
+        Path link = host.geyserFolder().resolve("packs/gone.mcpack");
+        Files.createSymbolicLink(link, Path.of("nowhere"));
+        GeyserImport.run(host);
+        assertEquals("pack", Files.readString(host.folder().resolve("packs/a.mcpack")));
+        assertTrue(Files.exists(host.folder().resolve("config.yml")));
+        assertEquals(1, host.count("WARN Cannot read " + link));
+        try (Stream<Path> packs = Files.list(host.folder().resolve("packs"))) {
+            assertEquals(1, packs.count(), "nothing half is left");
+        }
     }
 
     @Test

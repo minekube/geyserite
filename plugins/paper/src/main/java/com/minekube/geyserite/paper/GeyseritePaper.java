@@ -33,7 +33,7 @@ public final class GeyseritePaper extends JavaPlugin implements Listener, Host {
                 ? "Velocity"
                 : Yaml.read(Path.of("spigot.yml")).isOn("settings.bungeecord") ? "BungeeCord" : null;
         if (proxy != null) {
-            log(Level.ERROR, "This server only takes players from " + proxy + ", so Geyserite has to be installed there and"
+            geyserite.refuse("This server only takes players from " + proxy + ", so Geyserite has to be installed there and"
                     + " not here. For Velocity there is geyserite-velocity.jar.");
             return;
         }

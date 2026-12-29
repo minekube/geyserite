@@ -19,6 +19,8 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
@@ -58,8 +60,13 @@ public final class GeyseriteVelocity implements SimpleCommand, Host {
         geyserite.stop();
     }
 
-    /** The API doesn't tell. */
+    /** The API doesn't tell. An option in the command line counts more than the config. */
     private static boolean needsProxyProtocol() {
+        Matcher option = Pattern.compile("\\s--haproxy[= ](true|false)\\b")
+                .matcher(System.getProperty("sun.java.command", ""));
+        if (option.find()) {
+            return option.group(1).equals("true");
+        }
         try (Stream<String> lines = Files.lines(Path.of("velocity.toml"))) {
             return lines.anyMatch(line -> line.matches("\\s*haproxy-protocol\\s*=\\s*true\\b.*"));
         } catch (IOException e) {

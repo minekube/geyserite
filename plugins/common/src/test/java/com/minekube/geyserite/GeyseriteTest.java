@@ -189,6 +189,17 @@ class GeyseriteTest {
     }
 
     @Test
+    void saysWhyItDoesNotBelongHere() {
+        geyserite = new Geyserite(host, FAST, List::of);
+        geyserite.refuse("Only on the proxy.");
+        assertEquals(1, host.count("ERROR Only on the proxy."));
+        command("status");
+        answers("does not run. Only on the proxy.");
+        command("restart");
+        answers("Only on the proxy.");
+    }
+
+    @Test
     void stopsBeforeItHasStarted() throws Exception {
         CountDownLatch downloads = new CountDownLatch(1);
         geyserite = new Geyserite(host, FAST, () -> {

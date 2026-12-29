@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Properties;
 
@@ -23,20 +25,23 @@ final class Programs {
     private static final String RELEASES = "https://github.com/minekube/geyserite/releases/download/v";
     private static final int CONNECT_TIMEOUT = 15_000;
     private static final int READ_TIMEOUT = 30_000;
-    private static final int ATTEMPTS = 3;
+    /** How old a download has to be until nobody can be busy with it anymore. */
+    private static final Duration ABANDONED = Duration.ofDays(1);
 
     private final Properties pins;
     private final String target;
     private final Path folder;
     private final String releases;
     private final Host host;
+    private final Timing timing;
 
-    Programs(Host host) throws Problem {
-        this(host, pins(), Machine.target(), RELEASES);
+    Programs(Host host, Timing timing) throws Problem {
+        this(host, timing, pins(), Machine.target(), RELEASES);
     }
 
-    Programs(Host host, Properties pins, String target, String releases) {
+    Programs(Host host, Timing timing, Properties pins, String target, String releases) {
         this.host = host;
+        this.timing = timing;
         this.pins = pins;
         this.target = target;
         this.folder = host.folder().resolve("bin");
@@ -66,8 +71,8 @@ final class Programs {
         return target.startsWith("windows") ? ".exe" : "";
     }
 
-    /** Returns the program, ready to start. Downloads it if it isn't there. */
-    Path find() throws Problem, IOException {
+    /** Returns the program, ready to start. Downloads it if it isn't there, and waits for the network if it has to. */
+    Path find() throws Problem, IOException, InterruptedException {
         String version = pins.getProperty("version");
         String checksum = pins.getProperty(target + ".sha256");
         if (checksum == null) {
@@ -77,13 +82,35 @@ final class Programs {
         long size = Long.parseLong(pins.getProperty(target + ".size"));
         Files.createDirectories(folder);
         Path program = folder.resolve("geyserite-" + version + "-" + target + suffix());
-        if (!matches(program, size, checksum)) {
-            // Somebody put it there by hand, with the name it has in the release
-            Path given = folder.resolve(asset());
+        // Somebody can put it there by hand, with the name it has in the release
+        Path given = folder.resolve(asset());
+        String address = releases + version + "/" + asset();
+        for (int failures = 0; !matches(program, size, checksum); failures++) {
             if (matches(given, size, checksum)) {
                 move(given, program);
-            } else {
-                download(releases + version + "/" + asset(), program, size, checksum);
+                break;
+            }
+            if (failures == 0) {
+                if (Files.exists(given)) {
+                    host.log(Host.Level.WARN, ("%s is not the program of version %s, so it is not used. It has %d bytes, and"
+                            + " %d would be right. Either not all of it is there, or it belongs to another version.")
+                            .formatted(given, version, Files.size(given), size));
+                }
+                host.log(Host.Level.INFO, "Downloading the program, %d MB, once for this version: %s"
+                        .formatted(Math.round(size / 1e6), address));
+            }
+            try {
+                download(address, program, size, checksum);
+            } catch (IOException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                // The machine may have started just now, before its network
+                if (failures == 0) {
+                    host.log(Host.Level.WARN, "Cannot download the program yet, so Bedrock players can't join: " + e
+                            + ". It tries it again until it works. " + byHand(address));
+                }
+                Thread.sleep(timing.pauseAfter(failures + 1).toMillis());
             }
         }
         // For the user of the server only
@@ -95,33 +122,24 @@ final class Programs {
     }
 
     private void download(String address, Path program, long size, String checksum) throws Problem, IOException {
-        host.log(Host.Level.INFO, "Downloading the program, %d MB, once for this version: %s"
-                .formatted(Math.round(size / 1e6), address));
-        String reason = "";
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-            Path part = Files.createTempFile(folder, "download", ".part");
-            try {
-                String received = fetch(address, part, size);
-                if (received.equals(checksum)) {
-                    move(part, program);
-                    return;
-                }
-                reason = "the file has another checksum than the one that belongs to this version";
-            } catch (IOException e) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw e;
-                }
-                reason = e.toString();
-            } finally {
-                Files.deleteIfExists(part);
+        Path part = Files.createTempFile(folder, "download", ".part");
+        try {
+            if (!fetch(address, part, size).equals(checksum)) {
+                throw new Problem("Cannot download the program: the file has another checksum than the one that belongs to"
+                        + " this version. " + byHand(address));
             }
+            move(part, program);
+        } finally {
+            Files.deleteIfExists(part);
         }
-        throw new Problem("Cannot download the program: " + reason + ". Download " + address + " yourself, put the file"
-                + " into " + folder.toAbsolutePath() + " and use /geyserite restart. Behind a proxy, Java needs"
-                + " -Dhttps.proxyHost and -Dhttps.proxyPort.");
     }
 
-    /** Returns the checksum of what it got. */
+    private String byHand(String address) {
+        return "You can also download " + address + " yourself, put the file into " + folder.toAbsolutePath()
+                + " and use /geyserite restart. Behind a proxy, Java needs -Dhttps.proxyHost and -Dhttps.proxyPort.";
+    }
+
+    /** Returns the checksum of what it got, which is not more than a bit too much. */
     private static String fetch(String address, Path to, long size) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) URI.create(address).toURL().openConnection();
         connection.setConnectTimeout(CONNECT_TIMEOUT);
@@ -138,14 +156,14 @@ final class Programs {
             try (InputStream input = connection.getInputStream();
                     OutputStream output = Files.newOutputStream(to)) {
                 int read;
-                while ((read = input.read(buffer)) >= 0) {
+                while (received <= size && (read = input.read(buffer)) >= 0) {
                     received += read;
-                    if (received > size) {
-                        throw new IOException("the file is larger than " + size + " bytes");
-                    }
                     sum.update(buffer, 0, read);
                     output.write(buffer, 0, read);
                 }
+            }
+            if (received < size) {
+                throw new IOException("it ended after " + received + " of " + size + " bytes");
             }
             return HexFormat.of().formatHex(sum.digest());
         } finally {
@@ -182,8 +200,10 @@ final class Programs {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
                 String name = file.getFileName().toString();
+                // Another server with the same folder can be downloading right now
                 boolean isOurs = name.matches("geyserite-\\d+\\.\\d+\\.\\d+\\S*-(linux|darwin|windows)-\\S+")
-                        || name.matches("download\\d+\\.part");
+                        || name.matches("download\\d+\\.part") && Files.getLastModifiedTime(file).toInstant()
+                                .isBefore(Instant.now().minus(ABANDONED));
                 if (isOurs && !file.equals(program)) {
                     Files.deleteIfExists(file);
                 }
