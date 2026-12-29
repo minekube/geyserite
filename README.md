@@ -16,14 +16,15 @@ server and translates, so everybody plays in the same world. It is GeyserMC's [G
 Rust: the same config and the same game, in one small program that needs no Java.
 
 <p align="center">
-  <a href="#why-geyserite">Why</a> · <a href="#quick-start">Quick start</a> · <a href="#what-works">What works</a> · <a href="#geyser-geyserlite-or-geyserite">Which one to take</a> · <a href="benchmarks/RESULTS.md">Benchmarks</a> · <a href="docs/README.md">Docs</a>
+  <a href="#why-geyserite">Why</a> · <a href="#how-it-got-this-small">How it got small</a> · <a href="#quick-start">Quick start</a> · <a href="#what-works">What works</a> · <a href="#geyser-geyserlite-or-geyserite">Which one to take</a> · <a href="benchmarks/RESULTS.md">Benchmarks</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 ## Why Geyserite
 
 Letting Bedrock players in shouldn't cost you a bigger server. That is what Geyserite is for.
 
-- **It is small.** It fits beside the server you already have, or on a very small machine of its own. There is no heap size to choose.
+- **It is small**, and [a lot of work](#how-it-got-this-small) went into that. It fits beside the server you already have, or on a very small machine of its own.
+  There is no heap size to choose.
 - **It is one file.** Start it on Linux, macOS or Windows, and it is ready in about a second.
 - **It is still Geyser.** The rules for the translation come from GeyserMC's source code, not from guesses. Your `config.yml`, Floodgate key, resource
   packs and mapping files work as they are.
@@ -59,6 +60,26 @@ Less is better. Simulated players walk around with 40 mobs near each of them. Ea
 
 **[All results](benchmarks/RESULTS.md)** also have the default commands, more load, and what players can and can't do with each of the three. **Measure it yourself** with `benchmarks/compare.sh --quick`, or without `--quick` for the whole of it. [How it works](benchmarks/README.md)
 <!-- numbers:end -->
+
+## How it got this small
+
+Rust alone didn't do it. An early version of ours needed 1,152 MB for 50 players and couldn't keep up with them (in a harder test than the one above).
+So we looked at what every megabyte is for, and at every copy of something that is already there:
+
+| What we changed | Before | Now |
+| --- | ---: | ---: |
+| **Chunks are packed** with a coder we wrote for Minecraft's blocks. It beats zstd, which needs 4.1&nbsp;KB for the same chunk. | 19&nbsp;KB a chunk | **2.4&nbsp;KB** |
+| **What is equal is there once.** Players at the same place see the same chunks, recipes, tags and skins, so they share them until somebody changes something. | 15&nbsp;MB a player, with 10 together | **2&nbsp;MB** |
+| **Mappings are tables in the program**, not objects that are built at every start. | 15&nbsp;MB | **1&nbsp;MB** |
+| **What players leave behind goes back to the system.** | 85&nbsp;MB when 100 have left | **34&nbsp;MB** |
+
+- **Chunks that nobody reads don't stay in memory.** If a container gets short of it, they go to a file until somebody needs them.
+- **The same packet is compressed once**, also if a whole crowd gets it.
+- **A slow player costs the others nothing.** Queues only have room for what waits, and there is one limit for all of them.
+
+Each number is from the time of that change, so they don't add up to the table above: today, 100 players and the program together take 81&nbsp;MB.
+[What we tried](.agents/skills/geyser-performance/references/tried.md) also lists the ideas that failed, with the reason. To look inside a running
+Geyserite, there is a [profiler](docs/profiling.md) in it.
 
 ## Quick start
 
