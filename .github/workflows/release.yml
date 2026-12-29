@@ -198,8 +198,10 @@ jobs:
             echo "$pins"
             [[ -z "$TAG" ]] || grep -qxF "version=${TAG#v}" <<< "$pins"
             for target in linux-{amd64,arm64}{,-musl} darwin-arm64 windows-amd64; do
-              program=$(ls ../../../programs/geyserite-"$target"{,.exe} 2> /dev/null)
-              grep -qxF "$target.sha256=$(sha256sum "$program" | cut -d ' ' -f 1)" <<< "$pins"
+              program=../../../programs/geyserite-$target
+              [[ "$target" != windows-* ]] || program+=.exe
+              sum=$(sha256sum "$program" | cut -d ' ' -f 1)
+              grep -qxF "$target.sha256=$sum" <<< "$pins"
             done
           done
 

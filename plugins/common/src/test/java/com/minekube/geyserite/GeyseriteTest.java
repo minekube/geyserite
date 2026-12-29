@@ -34,10 +34,11 @@ class GeyseriteTest {
     }
 
     @AfterEach
-    void stop() {
+    void stop() throws Exception {
         if (geyserite != null) {
             geyserite.stop();
         }
+        TestHost.clean(plugins);
     }
 
     private void start(String how) {

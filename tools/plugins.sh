@@ -26,7 +26,8 @@ case "$name" in *.exe) suffix=.exe ;; esac
 cp "${GEYSERITE_BIN:-$target/debug/geyserite$suffix}" "$program"
 
 e2e/plugins/servers.sh "$servers" & downloads=$!
-(cd plugins && GEYSERITE_BIN=$program ./gradlew :common:test dist --console=plain "-Pprograms=$target/plugins/programs")
+# In CI nothing may stay behind, as Windows can't save the cache while a daemon has it open
+(cd plugins && GEYSERITE_BIN=$program ./gradlew ${CI:+--no-daemon} :common:test dist --console=plain "-Pprograms=$target/plugins/programs")
 wait $downloads
 rm -rf "$target/plugins/jars"
 cp -R plugins/build/dist "$target/plugins/jars"

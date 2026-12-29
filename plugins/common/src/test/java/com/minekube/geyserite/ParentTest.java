@@ -7,6 +7,7 @@ import java.net.DatagramSocket;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,6 +16,11 @@ import org.junit.jupiter.api.io.TempDir;
 class ParentTest {
     @TempDir
     Path plugins;
+
+    @AfterEach
+    void clean() throws Exception {
+        TestHost.clean(plugins);
+    }
 
     /** The server. It says which process it has started. */
     public static final class Server {
