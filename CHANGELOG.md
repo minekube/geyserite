@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/minekube/geyserite/compare/v0.1.0...v0.2.0) (2026-12-29)
+
+
+### Features
+
+* programs for Alpine Linux ([b79cdfc](https://github.com/minekube/geyserite/commit/b79cdfc17a0aaf226d47d165154091f986c434a8))
+* say as JSON which Bedrock versions are supported, also as versions.json of each release ([197faaa](https://github.com/minekube/geyserite/commit/197faaa6283554b4bdcfbc7c94af97115ccd6f35))
+
+
+### Performance
+
+* a quarter less processor time on Alpine, as stacks end where they are known to ([5fa2096](https://github.com/minekube/geyserite/commit/5fa209662bd1f6d3ab5ad72b593a9154aa34c646))
+
 ## 0.1.0 (2026-12-29)
 
 
