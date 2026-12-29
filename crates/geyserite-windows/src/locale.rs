@@ -1,4 +1,6 @@
 //! The language of Windows.
+//!
+//! No Java counterpart: `Locale.getDefault` of the JVM knows it.
 
 use windows_sys::Win32::Globalization::{GetUserDefaultLCID, GetUserDefaultUILanguage, LCIDToLocaleName};
 

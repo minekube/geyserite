@@ -117,6 +117,8 @@ impl Arguments {
 
 impl Arguments {
     /// What is printed before the start.
+    ///
+    /// Ported from: `GeyserStandaloneBootstrap.main`
     pub fn greeting(&self) -> Option<String> {
         self.names_config.then(|| log("geyser.bootstrap.args.config_specified", &self.config.to_string_lossy()))
     }

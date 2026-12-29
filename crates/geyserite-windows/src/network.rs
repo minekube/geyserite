@@ -1,4 +1,6 @@
 //! UDP sockets that behave like everywhere else.
+//!
+//! No Java counterpart: the sockets of the JVM already do.
 
 use std::io;
 use std::os::windows::io::{AsRawSocket, AsSocket};

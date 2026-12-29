@@ -2037,10 +2037,23 @@
  {
   "class": "TagRegistryPopulator",
   "member": "populate",
+  "kind": "text",
+  "value": [
+   "26_40",
+   "26_50",
+   "26_60",
+   "26_70"
+  ],
+  "reason": "read_tags takes the name of the file from PALETTES, which has the same names for the same versions",
+  "java": "359d833fab618252"
+ },
+ {
+  "class": "TagRegistryPopulator",
+  "member": "populate",
   "kind": "constant",
   "value": "ITEM",
   "reason": "read_tags asks the item mappings for the Java item with that name, and then for the Bedrock one as Java does",
-  "java": "2918218dc6493eb7"
+  "java": "359d833fab618252"
  },
  {
   "class": "TagRegistryPopulator",
@@ -2048,7 +2061,7 @@
   "kind": "call",
   "value": "key",
   "reason": "the names in item_tags have their namespace",
-  "java": "2918218dc6493eb7"
+  "java": "359d833fab618252"
  },
  {
   "class": "SoundMapping",

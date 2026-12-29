@@ -6,8 +6,8 @@
 //! Bedrock uses tags (like `minecraft:planks`) in recipes. If the items that fit into a slot of a recipe
 //! are exactly the ones of a tag, the client gets the tag instead of every single item.
 //!
-//! The tags are the same for every Bedrock version, but the items are not. `tables/tags.bin` has them by the
-//! Java items, a test makes it from `bedrock/item_tags.26_30.json`, the newest ones that Geyser has.
+//! Every Bedrock version has its own. `tables/tags.bin` has them by the Java items, a test makes it from the
+//! files `bedrock/item_tags.*.json`.
 
 use crate::registry::ItemRegistries;
 use crate::tables::Parts;
@@ -51,9 +51,9 @@ mod tests {
     /// table
     ///
     /// Ported from: `TagRegistryPopulator.populate`
-    fn read_tags(protocol_version: i32) -> BTreeMap<Vec<i32>, String> {
+    fn read_tags((palette, protocol_version): (&str, i32)) -> BTreeMap<Vec<i32>, String> {
         let mappings = ItemRegistries::vanilla(protocol_version);
-        let json = read_resource("resources/bedrock/item_tags.26_30.json").unwrap();
+        let json = read_resource(&format!("resources/bedrock/item_tags.{palette}.json")).unwrap();
         // In the order of the file, as the last one counts if two tags have the same items
         let bedrock_tags: IndexMap<String, Vec<String>> = serde_json::from_slice(&json).unwrap();
 
@@ -81,8 +81,8 @@ mod tests {
 
     #[test]
     fn tags_table_fits() {
-        let versions = PALETTES.map(|(_, protocol_version)| {
-            let tags = read_tags(protocol_version);
+        let versions = PALETTES.map(|version| {
+            let tags = read_tags(version);
             let tags: BTreeMap<_, _> = tags.into_iter().map(|(items, tag)| (key(&items).unwrap(), tag)).collect();
             making::parts([making::sorted_parts(tags.keys()), making::parts(tags.values())])
         });
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn every_version_has_the_tags_of_the_file() {
         for (palette, protocol_version) in PALETTES {
-            let tags = read_tags(protocol_version);
+            let tags = read_tags((palette, protocol_version));
             assert!(!tags.is_empty(), "{palette}");
             for (items, tag) in &tags {
                 assert_eq!(TagRegistryPopulator::tag_of(protocol_version, items), Some(tag.as_str()), "{palette}");
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn the_last_tag_with_the_same_items_counts() {
-        let tags = read_tags(2169);
+        let tags = read_tags(PALETTES[0]);
         let has = |name: &str| tags.values().any(|tag| tag == name);
         assert!(has("minecraft:wool") && !has("minecraft:sulfur_cube_archetype_light"));
         assert!(has("minecraft:stone_tool_materials") && !has("minecraft:stone_crafting_materials"));
@@ -116,9 +116,10 @@ mod tests {
     fn planks_are_a_tag() {
         for (palette, protocol_version) in PALETTES {
             let mappings = ItemRegistries::vanilla(protocol_version);
-            // Poplar is newer than the tags of Bedrock that we have
+            // Bedrock 26.40 has no poplar
             let planks = mappings.iter().filter(|mapping| mapping.java_identifier.ends_with("_planks"));
-            let planks = planks.filter(|mapping| mapping.java_identifier != "minecraft:poplar_planks");
+            let planks =
+                planks.filter(|mapping| palette != "26_40" || mapping.java_identifier != "minecraft:poplar_planks");
             let planks: Vec<i32> = planks.map(|mapping| mapping.java_id).collect();
             let tag_of = |items: &[i32]| TagRegistryPopulator::tag_of(protocol_version, items);
             assert_eq!(tag_of(&planks), Some("minecraft:planks"), "{palette}");

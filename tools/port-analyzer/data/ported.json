@@ -1,1 +1,5 @@
-{}
+{
+ "Geyser": {
+  "core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java": "3e94e3f8e7bc9772257f29c26b8cb04fdc9e4e31"
+ }
+}

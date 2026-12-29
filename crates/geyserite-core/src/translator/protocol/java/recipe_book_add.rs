@@ -548,12 +548,10 @@ mod tests {
     #[tokio::test]
     async fn an_item_tag_that_bedrock_has_as_well_stays_one_ingredient() {
         let session = session().await;
-        // Poplar is newer than the tags of Bedrock that we have
         let planks: Vec<i32> = session
             .item_mappings()
             .iter()
             .filter(|it| it.java_identifier.ends_with("_planks"))
-            .filter(|it| it.java_identifier != "minecraft:poplar_planks")
             .map(|it| it.java_id)
             .collect();
         assert!(planks.len() > 10);

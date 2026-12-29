@@ -6,7 +6,8 @@
 mod allocator;
 #[cfg(windows)]
 mod allocator {
-    /// Does nothing. The allocator of Windows gives memory back as soon as it is freed.
+    /// Does nothing. The allocator of Windows gives memory back as soon as it is freed, and Java leaves this to
+    /// the JVM.
     pub fn release_freed_memory() {}
 }
 mod arguments;

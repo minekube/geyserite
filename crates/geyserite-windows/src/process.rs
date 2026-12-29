@@ -1,4 +1,6 @@
 //! What this process uses, and how exact its clock is.
+//!
+//! No Java counterpart: the JVM asks Windows for this itself.
 
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};

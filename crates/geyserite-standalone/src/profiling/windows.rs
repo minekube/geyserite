@@ -17,7 +17,7 @@ pub mod cpu {
 pub mod heap {
     use std::path::Path;
 
-    /// The allocator doesn't count it
+    /// The allocator doesn't count it, and Java has no such function
     pub fn allocated_bytes() -> Option<usize> {
         None
     }
