@@ -2,6 +2,7 @@
 
 **For servers**
 
+- [The plugins](plugins.md) for Paper, Folia, Velocity and Fabric
 - [Running Geyserite](running.md): how players connect, containers, Kubernetes, memory, known problems
 - [Extensions](extensions.md): why those for Geyser don't run, and what to use instead
 - [Looking into a running Geyserite](profiling.md): memory, processor time, and how far a login gets
@@ -17,5 +18,6 @@
 - [Benchmarks](../benchmarks/README.md): how Geyserite is measured next to the others, and how to repeat it. [The results](../benchmarks/RESULTS.md)
 - [What is ported and what is open](../PORTING_NEXT_STEPS.md)
 - [Lints](lints.md): which there are, and why
+- [How the plugins are built](../plugins/README.md)
 - [Releases](releases.md): how a version is made
 - [The pictures and numbers of the README](readme/README.md)

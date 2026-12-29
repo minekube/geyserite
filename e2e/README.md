@@ -120,6 +120,30 @@ login, is not part of this.
 | `GEYSER_JAR` | With `GEYSERITE_BIN=e2e/network/java-geyser.sh`, the jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
 | `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
 
+### Servers with the plugins
+
+The same clients join Paper, Folia, Velocity and Fabric servers that have the [plugins](../plugins/README.md), with Floodgate and without:
+
+```bash
+cargo build -p geyserite-standalone
+tools/plugins.sh                           # all of them
+tools/plugins.sh paper velocity-floodgate  # only some
+```
+
+Each server gets nothing but its jars, and the program put there by hand. Bedrock players join over NetherNet and RakNet, and the server has to
+know who they are, and their address with Floodgate. They come back after a crash of the program, `/geyserite restart` and `/reload`, and use the command
+as a player and as an operator. In the end the server stops or is killed, and the port has to be free again.
+
+The servers run here and not in containers, as the plugins and their program depend on the system. They need Java 25 and about 1.5 GB of memory each.
+`e2e/plugins/servers.txt` has their versions, and they are downloaded once, into `target/plugins/servers`. While they run they can't find any
+other host. The logs are in `target/tmp/plugins`.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_PLUGINS_AT_ONCE` | How many servers run at the same time, 3 |
+| `GEYSERITE_PLUGINS_ADDRESS` | The address of this machine that players use, if a VPN has the default one |
+| `GEYSERITE_PLUGINS_SERVERS` | Another place for the downloads |
+
 ## The same as the Java Geyser
 
 The same players do the same things through Geyserite and through the original Geyser Standalone, on

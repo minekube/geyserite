@@ -14,7 +14,8 @@ Merging the pull request "chore(main): release x.y.z" is the release. Nobody wri
 3. The workflow [Release](../.github/workflows/release.yml) builds the programs, runs the [memory test](../.github/workflows/memory.yml), and only then
    publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, both also as `-musl` for Alpine, `geyserite-darwin-arm64`, `geyserite-windows-amd64.exe`,
    `versions.json` with the versions of Geyser and Bedrock that programs can compare, and `SHA256SUMS` in the GitHub release,
-   with `geyserite-licenses.txt`, a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
+   with the [plugins](plugins.md) `geyserite-paper.jar`, `geyserite-velocity.jar` and `geyserite-fabric.jar`, which have the checksums of these programs in them,
+   `geyserite-licenses.txt`, a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
    and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
 
 `geyserite-licenses.txt` is written by [`tools/licenses.sh`](../tools/licenses.sh). It has [NOTICE](../NOTICE), our license, the LGPL and the GPL
@@ -23,5 +24,8 @@ for [`geyserite-minecraft-auth`](../crates/geyserite-minecraft-auth), and the li
 
 If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
 never change. If the code has to be fixed, delete the draft and release the next version.
+
+The plugins are only on GitHub. Nothing uploads them to Modrinth or Hangar. CurseForge doesn't allow them, as no file there may
+[bring or download a program](https://support.curseforge.com/support/solutions/articles/9000305672).
 
 To rehearse it without publishing anything: `gh workflow run release.yml --ref <branch>`.

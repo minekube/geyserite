@@ -174,13 +174,28 @@ impl Stage<'_> {
             is_original: false,
             answers_at_once: false,
         };
-        let steve = Client::join(Player::new("Steve"), &options).await.with_context(|| self.last_lines())?;
+        let mut steve = Client::join(Player::new("Steve"), &options).await;
+        if steve.is_err() && self.floodgate_lost_the_login() {
+            println!("        Floodgate on Velocity lost a login, Steve joins again");
+            steve = Client::join(Player::new("Steve"), &options).await;
+        }
+        let steve = steve.with_context(|| self.last_lines())?;
         let line = world.until(seen, "logged in with entity id").await?;
         // Without Floodgate, nobody tells the server the address of the player
         let address = if self.setup.floodgate { own } else { Ipv4Addr::LOCALHOST.into() };
         let start = format!("{}[/{address}", self.steve());
         ensure!(line.contains(&start), "the server should know them as {start}: {line}");
         Ok(steve)
+    }
+
+    /// Floodgate closes the connection to a Velocity that is still new now and then, whoever connects. `tests/network`
+    /// knows why. Then the log has the player from Floodgate, but not from Velocity.
+    fn floodgate_lost_the_login(&self) -> bool {
+        let log = self.main.log(0);
+        let last = log
+            .iter()
+            .rfind(|it| it.contains("Floodgate player who is logged in as") || it.contains("[connected player]"));
+        self.setup.software == Software::Velocity && last.is_some_and(|it| it.contains("Floodgate player who"))
     }
 
     /// The command, from the console and from players
@@ -205,7 +220,7 @@ impl Stage<'_> {
             return Ok(());
         }
         self.main.run(&format!("op {}", self.steve())).await?;
-        says(moment, "server operator").await?;
+        self.main.until(seen, "server operator").await?;
         steve.run("/geyserite status").await?;
         says(moment, "has been running").await?;
         steve.run("/geyserite list").await?;
