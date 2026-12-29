@@ -22,7 +22,7 @@ use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use rand::Rng;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::time::{interval, sleep};
+use tokio::time::{interval, sleep, timeout};
 use uuid::Uuid;
 
 /// How long a player can do nothing about it
@@ -241,8 +241,12 @@ impl Player {
             "Close" => {}
             "Kick" if state == ProtocolState::Login => {
                 self.send(state, &ClientboundLoginDisconnectPacket::new("\"Go away\"".to_owned())).await?;
+                self.close().await?;
             }
-            "Kick" => self.send(state, &ClientboundDisconnectPacket { reason: "\"Go away\"".to_owned() }).await?,
+            "Kick" => {
+                self.send(state, &ClientboundDisconnectPacket { reason: "\"Go away\"".to_owned() }).await?;
+                self.close().await?;
+            }
             "Garbage" => loop {
                 let garbage: [u8; 1024] = std::array::from_fn(|_| rand::thread_rng().gen());
                 self.stream.write_all(&garbage).await?;
@@ -258,6 +262,14 @@ impl Player {
             _ => return Ok(()),
         }
         bail!("{} got what they wanted", self.name)
+    }
+
+    /// Lets the player read everything before the connection is gone. Without this, bytes that nobody read
+    /// here reset the connection, and Windows then forgets what the player has not read yet.
+    async fn close(&mut self) -> Result<()> {
+        self.stream.shutdown().await?;
+        let leaves = async { while matches!(self.stream.read_buf(&mut self.received).await, Ok(1..)) {} };
+        Ok(timeout(Duration::from_secs(10), leaves).await?)
     }
 
     pub async fn read(&mut self) -> Result<RawPacket> {
