@@ -65,7 +65,8 @@ Less is better. Simulated players walk around with 40 mobs near each of them. Ea
 Download the program for your system from the [latest release](https://github.com/minekube/geyserite/releases/latest) and start it in a folder of its own:
 
 ```bash
-# Or geyserite-linux-arm64, geyserite-darwin-arm64. On Windows, geyserite-windows-amd64.exe
+# Or geyserite-linux-arm64, geyserite-darwin-arm64. On Alpine, geyserite-linux-amd64-musl or -arm64-musl.
+# On Windows, geyserite-windows-amd64.exe
 curl -fLo geyserite https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64
 chmod +x geyserite
 ./geyserite

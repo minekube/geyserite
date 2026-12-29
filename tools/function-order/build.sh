@@ -11,6 +11,9 @@ fi
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C symbol-mangling-version=v0"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$PWD/tools/function-order/ordering-cc.sh"
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
+# Alpine
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
 # Cargo doesn't notice when only the list has changed
 target=${CARGO_TARGET_DIR:-target}
 # Since Rust 1.101 the files of a build are in a folder for each crate

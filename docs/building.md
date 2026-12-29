@@ -5,6 +5,7 @@
 [Rust](https://rustup.rs), a C compiler, and on Linux and macOS make:
 
 - **Debian and Ubuntu:** `apt install build-essential`
+- **Alpine:** `apk add build-base`. The program needs no libraries and runs on every Linux
 - **macOS:** `xcode-select --install`
 - **Windows:** the "Desktop development with C++" of the [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/), which Rust offers to install
 
