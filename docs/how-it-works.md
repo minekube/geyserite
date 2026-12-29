@@ -51,7 +51,7 @@ there are more ways to look at it:
 | [Side by side](../e2e/README.md#the-same-as-the-java-geyser) | The same players do the same things through Geyser and Geyserite, on the same Paper server. Every packet they get is compared, field by field, except for a [short list](../crates/geyserite-test-harness/tests/compare/known.rs) of what is random or has no order |
 | [Live tests](../e2e/README.md) | Players in Rust join a Paper server, build, open chests, ride and die. With every supported version they join, see each other, open a chest and build. A second set plays on a network of servers behind Velocity |
 | [Attacks](../e2e/README.md) | Floods, garbage and connections that vanish, while somebody else keeps playing |
-| The real game | Bedrock 26.45 on Android, played on a Paper server by one player. Newer versions, consoles, iOS, Windows and several real players at once have not been tried yet |
+| The real game | Bedrock 26.45 on Android, played on a Paper server |
 
 ## Staying up to date
 

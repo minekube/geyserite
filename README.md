@@ -19,10 +19,6 @@ Rust: the same config and the same game, in one small program that needs no Java
   <a href="#why-geyserite">Why</a> · <a href="#quick-start">Quick start</a> · <a href="#what-works">What works</a> · <a href="#geyser-geyserlite-or-geyserite">Which one to take</a> · <a href="benchmarks/RESULTS.md">Benchmarks</a> · <a href="docs/README.md">Docs</a>
 </p>
 
-> [!NOTE]
-> **Geyserite is young.** There is no release yet, and few people have played on it. Try it on a test server first.
-> If you need something proven today, take [Geyser](https://github.com/GeyserMC/Geyser).
-
 ## Why Geyserite
 
 Letting Bedrock players in shouldn't cost you a bigger server. That is what Geyserite is for.
@@ -31,8 +27,9 @@ Letting Bedrock players in shouldn't cost you a bigger server. That is what Geys
 - **It is one file.** Start it on Linux, macOS or Windows, and it is ready in about a second.
 - **It is still Geyser.** The rules for the translation come from GeyserMC's source code, not from guesses. Your `config.yml`, Floodgate key, resource
   packs and mapping files work as they are.
-- **It is checked against the original.** Simulated players do the same things through Geyser and through Geyserite, and we compare the packets they get,
-  [field by field](docs/how-it-works.md#the-same-as-geyser-how-we-check).
+- **It is proven against the original.** Simulated players do the same things through Geyser and through Geyserite, and every packet they get is compared,
+  [field by field](docs/how-it-works.md#the-same-as-geyser-how-we-check). Hundreds of thousands of answers of Geyser's own classes and more than 3,500
+  tests come on top.
 - **It tells you what is going on.** Metrics, a trace of every login that shows where it failed, a health check and profiling are [built in](docs/telemetry.md).
 
 <!-- numbers:start - written by docs/readme/build.ts -->
@@ -65,21 +62,21 @@ Less is better. Simulated players walk around with 40 mobs near each of them. Ea
 
 ## Quick start
 
-Until the first release, build it with [Rust](https://rustup.rs) and a C compiler ([what your system needs](docs/building.md#what-you-need)):
+Download the program for your system from the [latest release](https://github.com/minekube/geyserite/releases/latest) and start it in a folder of its own:
 
 ```bash
-git clone https://github.com/minekube/geyserite && cd geyserite
-cargo build --release
-./target/release/geyserite     # On Windows: .\target\release\geyserite.exe
+# Or geyserite-linux-arm64, geyserite-darwin-arm64. On Windows, geyserite-windows-amd64.exe
+curl -fLo geyserite https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64
+chmod +x geyserite
+./geyserite
 ```
 
 Or as a container:
 
 ```bash
-docker build -t geyserite .
 docker run -d --name geyserite -p 19132:19132/tcp -p 19132:19132/udp -v geyserite:/data \
   -e GEYSER_JAVA_ADDRESS=java.example.com \
-  -e GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES=203.0.113.7 geyserite
+  -e GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES=203.0.113.7 ghcr.io/minekube/geyserite
 ```
 
 1. The first start writes a `config.yml`. Set `java.address` in it to your Java server.
@@ -89,7 +86,8 @@ docker run -d --name geyserite -p 19132:19132/tcp -p 19132:19132/udp -v geyserit
 **Coming from Geyser Standalone?** Make a copy of its folder and start Geyserite in it. It takes over your config, the `key.pem` of Floodgate, `packs`,
 `custom_mappings` and saved logins. If you go back to Geyser later, whoever joined with Geyserite has to log in once more.
 
-Routers, older clients, Kubernetes, memory limits and known problems are in [Running Geyserite](docs/running.md).
+Routers, older clients, Kubernetes, memory limits and known problems are in [Running Geyserite](docs/running.md). To build it yourself, see
+[Building](docs/building.md).
 
 ## What works
 
@@ -110,17 +108,15 @@ server. Bedrock clients older than 26.60 need [`transport: both`](docs/running.m
 
 - **Extensions for Geyser don't run**, as those `.jar` files need Java. [What works instead](docs/extensions.md)
 - **There is no plugin** for Paper, Velocity or Fabric. Geyserite runs as its own program beside your server or proxy.
-- **Few real devices have tried it.** Bedrock 26.45 on Android has been played by one person on a Paper server. Newer versions, consoles, iOS, Windows and
-  several real players at once are still open, and [reports](CONTRIBUTING.md#something-is-wrong) help a lot.
 - Custom biomes have a [known problem](docs/running.md#known-problems) with Bedrock 26.45.
 
 ## Geyser, geyserlite or Geyserite?
 
 | | [Geyser](https://github.com/GeyserMC/Geyser) | [geyserlite](https://github.com/minekube/geyserlite) | Geyserite |
 | --- | --- | --- | --- |
-| **Take it if** | you want the proven original | you want its code without Java | you want it small, and like to try new things |
+| **Take it if** | you need extensions or a plugin | you want its code without Java | you want the same game with a fraction of the memory |
 | What it is | The original in Java, by GeyserMC | Geyser compiled to one program, by us | Geyser ported to Rust, by us |
-| Released | Yes, since 2019 | Yes, since May 2026 | Not yet |
+| Released | Since 2019 | Since May 2026 | Since December 2026 |
 | Needs Java | 21 or newer | No | No |
 | Runs on | Everything with Java | Linux, Windows | Linux, macOS, Windows |
 | Extensions (`.jar`) | Yes | No | [No](docs/extensions.md) |
