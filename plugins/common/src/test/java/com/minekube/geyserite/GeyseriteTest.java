@@ -225,6 +225,8 @@ class GeyseriteTest {
         host.hasGeyser = true;
         start("usual");
         host.await("ERROR Geyser is installed as well");
+        host.await("the end", () -> geyserite.run().state() == Run.State.FAILED);
+        assertEquals(1, host.log.size());
         assertEquals(0, host.count("Loading Geyserite"));
     }
 

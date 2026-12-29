@@ -78,6 +78,10 @@ final class Run extends Thread {
     private void fail(String reason) {
         state = State.FAILED;
         host.log(Level.ERROR, reason);
+        if (host.hasGeyser()) {
+            // They can, with that one
+            return;
+        }
         host.log(Level.ERROR, "Bedrock players can't join now. Java players can. Use /geyserite restart to try it again.");
     }
 

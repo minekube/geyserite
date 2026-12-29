@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
   "description": "Only what is built and shipped. Everything in upstream/, e2e/ and tools/ belongs to the version of Geyser that is ported, and moves with it by hand",
-  "enabledManagers": ["cargo", "custom.regex", "dockerfile", "github-actions", "rust-toolchain"],
+  "enabledManagers": ["cargo", "custom.regex", "dockerfile", "github-actions", "gradle", "gradle-wrapper", "rust-toolchain"],
   "git-submodules": { "enabled": false },
   "ignorePaths": ["upstream/**", "e2e/**", "tools/**", "crates/sctp-proto/**", "crates/**/.github/**"],
   "timezone": "Europe/Berlin",
@@ -59,6 +59,17 @@
     {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "What builds and tests the plugins",
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "groupName": "Gradle"
+    },
+    {
+      "description": "The oldest servers that the plugins run on, and the version of the game: moved by hand",
+      "matchManagers": ["gradle"],
+      "matchPackageNames": ["com.mojang:minecraft", "com.velocitypowered:**", "io.papermc.paper:**", "net.fabricmc:fabric-loader", "net.fabricmc.fabric-api:**"],
+      "enabled": false
     },
     {
       "description": "CI runs these itself, so a green CI says that they work. The others only run in a release",
