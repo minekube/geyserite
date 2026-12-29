@@ -47,6 +47,109 @@ pub fn release_freed_memory() {
     }
 }
 
+/// Records the stacks for the heap profiles without the search that each of them would end with on Alpine.
+///
+/// Threads begin in a function of musl there, for which the program has no information how to unwind it. Before the
+/// unwinder accepts that, it goes through what there is about all functions, 2 MB. That was a quarter of the
+/// processor time with 50 players. So this remembers what was outermost once, and ends there the next time.
+#[cfg(any(test, target_env = "musl"))]
+pub mod stacks {
+    use std::ffi::{c_int, c_uint, c_void};
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    /// `_URC_NO_REASON` and `_URC_END_OF_STACK`
+    const CONTINUE: c_int = 0;
+    const END: c_int = 5;
+
+    /// The functions that threads begin with, as far as the unwinder sees. There is one for the main thread, one for
+    /// those of Rust and one for that of jemalloc. Without room for another one, its stacks only take longer.
+    static OUTERMOST: [AtomicUsize; 8] = [const { AtomicUsize::new(0) }; 8];
+
+    unsafe extern "C" {
+        fn _Unwind_Backtrace(each: extern "C" fn(*mut c_void, *mut c_void) -> c_int, walk: *mut c_void) -> c_int;
+        fn _Unwind_GetIP(context: *mut c_void) -> usize;
+        fn _Unwind_GetRegionStart(context: *mut c_void) -> usize;
+    }
+
+    struct Walk<'a> {
+        stack: &'a mut [*mut c_void],
+        length: usize,
+        /// Where the last function starts
+        function: usize,
+        is_done: bool,
+    }
+
+    /// Makes jemalloc use this. Before, it asks the unwinder itself.
+    pub fn use_for_heap_profiles() {
+        let mut hook: unsafe extern "C" fn(*mut *mut c_void, *mut c_uint, c_uint) = record;
+        let (none, no_length) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: the name is a C string, and the value has the type that belongs to it
+        let error = unsafe {
+            tikv_jemalloc_sys::mallctl(
+                c"experimental.hooks.prof_backtrace".as_ptr(),
+                none,
+                no_length,
+                (&raw mut hook).cast(),
+                size_of_val(&hook),
+            )
+        };
+        // There is no log yet, and nothing is wrong with the profiles
+        debug_assert_eq!(error, 0);
+    }
+
+    /// Runs while something is allocated, so it may not do that itself
+    unsafe extern "C" fn record(stack: *mut *mut c_void, length: *mut c_uint, maximum: c_uint) {
+        // SAFETY: jemalloc has as much room as it says
+        let stack = unsafe { std::slice::from_raw_parts_mut(stack, maximum as usize) };
+        let recorded = walk(stack);
+        // SAFETY: jemalloc wants to know it
+        unsafe { *length = recorded as c_uint };
+    }
+
+    /// Returns how many addresses it has found
+    pub(super) fn walk(stack: &mut [*mut c_void]) -> usize {
+        let mut walk = Walk { stack, length: 0, function: 0, is_done: false };
+        // SAFETY: `each` gets what it expects, and only until this returns
+        unsafe { _Unwind_Backtrace(each, (&raw mut walk).cast()) };
+        if !walk.is_done && walk.function != 0 {
+            remember(walk.function);
+        }
+        walk.length
+    }
+
+    extern "C" fn each(context: *mut c_void, walk: *mut c_void) -> c_int {
+        // SAFETY: it is the one from above, and nobody else has it
+        let walk = unsafe { &mut *walk.cast::<Walk>() };
+        // SAFETY: the context is valid until this returns
+        let (address, function) = unsafe { (_Unwind_GetIP(context), _Unwind_GetRegionStart(context)) };
+        if address == 0 {
+            return END;
+        }
+        let Some(next) = walk.stack.get_mut(walk.length) else {
+            walk.is_done = true;
+            return END;
+        };
+        *next = address as *mut c_void;
+        walk.length += 1;
+        walk.function = function;
+        walk.is_done = function != 0 && OUTERMOST.iter().any(|it| it.load(Relaxed) == function);
+        if walk.is_done {
+            END
+        } else {
+            CONTINUE
+        }
+    }
+
+    fn remember(function: usize) {
+        for place in &OUTERMOST {
+            match place.compare_exchange(0, function, Relaxed, Relaxed) {
+                Err(other) if other != function => {}
+                _ => return,
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,6 +177,32 @@ mod tests {
             // The second one where the system has no huge pages at all
             assert!(huge_pages == c"never" || huge_pages == c"not supported", "{huge_pages:?}");
         }
+    }
+
+    #[test]
+    fn stacks_are_complete_when_the_outermost_function_is_known() {
+        stacks::use_for_heap_profiles();
+        let last_of_all = || {
+            let mut last = None;
+            // With glibc there is a frame without an address after it
+            backtrace::trace(|frame| {
+                last = Some(frame.ip()).filter(|it| !it.is_null()).or(last);
+                true
+            });
+            last
+        };
+        std::thread::spawn(move || {
+            // The first one may have to find it
+            for _ in 0..3 {
+                let mut stack = [std::ptr::null_mut(); 128];
+                let length = stacks::walk(&mut stack);
+                assert_eq!(stack[..length].last().copied(), last_of_all());
+            }
+            // As much as there is room for
+            assert_eq!(stacks::walk(&mut [std::ptr::null_mut(); 2]), 2);
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]
