@@ -635,7 +635,8 @@ elder_guardian {NoGravity:1b}
 > tp @0 7000.5 -60 6.5
 ~ elder_guardian target=you
 
-evoker {}
+# It would flee so far that it forgets the player
+evoker {attributes:[{id:"minecraft:movement_speed",base:0.0}]}
 > tp @0 7000.5 -60 7.5
 ~ evocation_illager +Casting
 ~ evocation_fang appears
