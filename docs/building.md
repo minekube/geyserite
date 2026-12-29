@@ -1,4 +1,18 @@
-# Building fast
+# Building
+
+## What you need
+
+[Rust](https://rustup.rs), a C compiler, and on Linux and macOS make:
+
+- **Debian and Ubuntu:** `apt install build-essential`
+- **macOS:** `xcode-select --install`
+- **Windows:** the "Desktop development with C++" of the [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/), which Rust offers to install
+
+```bash
+cargo build --release          # target/release/geyserite
+```
+
+## Building fast
 
 The fastest loop of editing, building and testing is plain cargo, without a build cache or another build system:
 

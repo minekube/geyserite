@@ -10,10 +10,11 @@
 
 **For developers**
 
+- [How Geyserite works](how-it-works.md): what is where, how we check it against Geyser, and how it stays up to date
 - [Contributing](../CONTRIBUTING.md): how to report a bug and how to port something
-- [Building fast](building.md)
+- [Building](building.md): what you need, and how to make it fast
 - [Tests with real servers](../e2e/README.md)
-- [Benchmarks](../benchmarks/README.md): Geyserite next to the others, and how to repeat it
+- [Benchmarks](../benchmarks/README.md): how Geyserite is measured next to the others, and how to repeat it. [The results](../benchmarks/RESULTS.md)
 - [What is ported and what is open](../PORTING_NEXT_STEPS.md)
 - [Lints](lints.md): which there are, and why
 - [Releases](releases.md): how a version is made

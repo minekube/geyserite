@@ -1,10 +1,10 @@
-// Draws the pictures of the README and writes the measured numbers into it.
+// Draws the pictures of the README, and writes the measured numbers into it and into benchmarks/RESULTS.md.
 //
 //   bun install && bun run build    after new measurements in benchmarks/results, or a change here
 //   bun run check                   fails if something is out of date
 //   bun run build --port            also counts the Java files again, after `bun run extract` in tools/port-analyzer
 //   bun run build --results <file> [--scenes <file>] --out <folder>
-//                                   tries results that are not final: a copy of the README and its pictures in the folder
+//                                   tries results that are not final: a copy of both pages and their pictures in the folder
 //
 // README.md here says which files it reads.
 import { Console, Data, Effect, Schema } from "effect"
@@ -12,8 +12,8 @@ import { mkdir, readdir } from "node:fs/promises"
 import { basename, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
-  conditions, headline, heldBack, howMeasured, isHeavy, lost, memory, mostPlayers, notMeasured, numbers, problemOf, Results, Scenes, sceneOf,
-  scenesTable, table, warmUp
+  conditions, headline, heldBack, howMeasured, isHeavy, lost, memory, mostPlayers, notMeasured, numbers, overview, problemOf, Results, Scenes, sceneOf,
+  scenesTable, smallest, smallestLimits, table, warmUp
 } from "./charts.ts"
 import { howItWorks, portMap } from "./diagrams.ts"
 import { header } from "./header.ts"
@@ -102,13 +102,16 @@ const latestScenes = Effect.gen(function*() {
   return all.filter(({ scenes }) => scenes.status === "final").toSorted((a, b) => b.scenes.date.localeCompare(a.scenes.date))[0]
 })
 
-const themed = (name: string, alt: string, width: number) =>
+const themed = (images: string, name: string, alt: string, width: number) =>
   `<p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/${name}-dark.svg">
-    <img src="docs/images/${name}-light.svg" alt="${alt}" width="${width}">
+    <source media="(prefers-color-scheme: dark)" srcset="${images}/${name}-dark.svg">
+    <img src="${images}/${name}-light.svg" alt="${alt}" width="${width}">
   </picture>
 </p>`
+
+/** The pictures, seen from benchmarks/RESULTS.md */
+const IMAGES = "../docs/images"
 
 interface Latest {
   readonly file: string
@@ -124,7 +127,7 @@ interface LatestScenes {
 const heavyText = ({ file, results }: Latest) => {
   const problem = problemOf(results)
   const runs = Math.max(...results.summary.filter(({ metric }) => metric === "memory_playing").map((it) => it.runs))
-  const intro = `**With more load, ${runs > 1 ? `${runs} runs:**` : "one run:** nobody knows how much these numbers would differ in another one."} The same as above, but every mob moves in each tick, about three times as often as on a real server. Geyser was only measured with the tuned command here. [All results](benchmarks/results/${file})`
+  const intro = `**With more load, ${runs > 1 ? `${runs} runs:**` : "one run:** nobody knows how much these numbers would differ in another one."} The same as above, but every mob moves in each tick, about three times as often as on a real server. Geyser was only measured with the tuned command here. [All results](results/${file})`
   if (problem) return `${intro}\n\nThis can not be compared: ${lost(results).join(" ") || `${problem}.`}`
   return [intro, conditions(results), [...lost(results), ...heldBack(results)].join(" "), table(results)].filter(Boolean).join("\n\n")
 }
@@ -133,43 +136,62 @@ const measuredText = ({ file, heavy, results }: Latest & { readonly heavy?: Late
   const { machine } = results
   const { memory_mb, seconds } = sceneOf(results)!
   const more = [...notMeasured(results), ...lost(results), ...heldBack(results)]
-  return `${headline(results)}
+  return `## In numbers
 
-${conditions(results)} [All results](benchmarks/results/${file})${more.length ? `\n\n${more.join(" ")}` : ""}
+${headline(results)}
 
-${themed("numbers", "The proxies in numbers, see the table below", 640)}
+${conditions(results)} [All results](results/${file})${more.length ? `\n\n${more.join(" ")}` : ""}
 
-${themed("memory", `Memory of the proxies with up to ${mostPlayers(results)} players, see the table below`, 640)}
+${themed(IMAGES, "numbers", "The proxies in numbers, see the table below", 640)}
+
+${themed(IMAGES, "memory", `Memory of the proxies with up to ${mostPlayers(results)} players, see the table below`, 640)}
 
 Less is better everywhere. Unless it says something else, each may use ${memory_mb.toLocaleString("en-US")} MB. Java takes the heap that it is allowed to have, so the smallest container says more about what is needed. A round trip goes twice through the proxy, without a network and with \`forward-player-ping\`, which is off by default.
 
-<details>
-<summary>The numbers as a table, and how they were measured</summary>
+## All numbers, and how they were measured
 
 ${table(results)}
 
 The median of at least three runs, with the lowest and the highest. Memory, processor time and round trips are
 from ${seconds} seconds in which everybody walks around. The first players had walked for ${Number((warmUp(results) / 60).toFixed(1))} minutes before, as Java gets faster while it runs. The machine has ${machine.cores} cores, ${machine.memory_gb} GB and ${machine.system}. The start is one with the files of an earlier run.
 
-${howMeasured(results)}${heavy ? `\n\n${heavyText(heavy)}` : ""}
-
-All runs, the commands and what they don't tell are in [\`benchmarks\`](benchmarks/README.md).
-
-</details>`
+${howMeasured(results)}${heavy ? `\n\n${heavyText(heavy)}` : ""}`
 }
 
 const scenesText = ({ file, scenes }: LatestScenes) =>
-  `**What players can do:** the [scenes](e2e/README.md#whole-sessions-on-a-real-server) in which simulated players join a real Paper server, build, trade, ride and die. They were written for Geyserite, so that it passes says only that it does what we test. For every failure of the others we read their source, and it only counts if players can notice it. ${scenes.date.slice(0, 10)}, [all results](benchmarks/results/${file})
+  `## What players can do
+
+The [scenes](../e2e/README.md#whole-sessions-on-a-real-server) in which simulated players join a real Paper server, build, trade, ride and die. They were written for Geyserite, so that it passes says only that it does what we test. For every failure of the others we read their source, and it only counts if players can notice it. ${scenes.date.slice(0, 10)}, [all results](results/${file})
 
 ${scenesTable(scenes)}`
 
-const numbersText = (latest: Latest & { readonly heavy?: Latest } | undefined, scenes: LatestScenes | undefined) => {
-  const parts = [
-    latest ? measuredText(latest) : "The three are being measured. There are no numbers here until that is done, and none of the older ones.",
-    ...(scenes ? [scenesText(scenes)] : [])
-  ]
-  const isSample = [latest?.results.status, scenes?.scenes.status].includes("trial")
-  return [...(isSample ? ["**SAMPLE DATA, NOT MEASURED WELL ENOUGH TO PUBLISH**"] : []), ...parts].join("\n\n")
+const NOTHING = "The three are being measured. There are no numbers here until that is done, and none of the older ones."
+const SAMPLE = "**SAMPLE DATA, NOT MEASURED WELL ENOUGH TO PUBLISH**"
+
+/** benchmarks/RESULTS.md, with everything that was measured */
+const resultsText = (latest: Latest & { readonly heavy?: Latest } | undefined, scenes: LatestScenes | undefined) => [
+  "<!-- Written by docs/readme/build.ts, don't change it by hand -->\n# Geyserite, geyserlite and Geyser in numbers",
+  ...([latest?.results.status, scenes?.scenes.status].includes("trial") ? [SAMPLE] : []),
+  "All numbers behind the short table in the [README](../README.md). What is compared, what each number means, what they don't tell and how to repeat them is in [README.md](README.md) here.",
+  latest ? measuredText(latest) : NOTHING,
+  ...(scenes ? [scenesText(scenes)] : [])
+].join("\n\n") + "\n"
+
+/** The part of the README: one look at what matters */
+const numbersText = (latest: Latest | undefined) => {
+  if (!latest) return `## In numbers\n\n${NOTHING}`
+  const { results } = latest
+  const { java, own, players } = smallestLimits(results)
+  const { memory_mb, mobs, processors } = sceneOf(results)!
+  return [
+    `## ${own ? `${players} players in ${own}` : "In numbers"}`,
+    ...(results.status === "trial" ? [SAMPLE] : []),
+    ...(own && java ? [`A container with ${own} of memory is enough for ${players} players in our benchmark. Geyser needs ${java} for them, with the best flags we found.`] : []),
+    themed("docs/images", "smallest", `The smallest container for ${players} players, see the table below`, 640),
+    overview(results),
+    `Less is better. Simulated players walk around with ${mobs} mobs near each of them. Each proxy has ${processors} processors and, except in the first two rows, ${memory_mb.toLocaleString("en-US")} MB. geyserlite and Geyser run with a tuned heap here, as they need the smallest container with it. The size of Geyser is without the Java that it needs. Measured on ${results.date.slice(0, 10)} on one rented server, and a real server with real players will differ.`,
+    `**[All results](benchmarks/RESULTS.md)** also have the default commands, more load, and what players can and can't do with each of the three. **Measure it yourself** with \`benchmarks/compare.sh --quick\`, or without \`--quick\` for the whole of it. [How it works](benchmarks/README.md)`
+  ].join("\n\n")
 }
 
 const program = Effect.gen(function*() {
@@ -197,7 +219,7 @@ const program = Effect.gen(function*() {
 
   const draw: Record<string, (theme: Theme) => string> = {
     header, "how-it-works": howItWorks, port: (theme) => portMap(theme, port),
-    ...(shown && { numbers: (theme: Theme) => numbers(theme, shown), memory: (theme: Theme) => memory(theme, shown) })
+    ...(shown && { smallest: (theme: Theme) => smallest(theme, shown), numbers: (theme: Theme) => numbers(theme, shown), memory: (theme: Theme) => memory(theme, shown) })
   }
   const target = out ?? root
   const files = Object.entries(draw).flatMap(([name, picture]) =>
@@ -206,14 +228,15 @@ const program = Effect.gen(function*() {
   const old = yield* attempt("read the README", () => Bun.file(join(root, "README.md")).text())
   const parts = old.split(/(?<=<!-- numbers:start[^\n]*-->\n)[^]*?(?=<!-- numbers:end -->)/)
   if (parts.length !== 2) return yield* new ReadmeError({ message: "The README has no place for the numbers" })
-  files.push([join(target, "README.md"), `${parts[0]}${numbersText(latest, scenes)}\n${parts[1]}`])
+  files.push([join(target, "README.md"), `${parts[0]}${numbersText(latest)}\n${parts[1]}`])
+  files.push([join(target, "benchmarks/RESULTS.md"), resultsText(latest, scenes)])
   const changed = yield* Effect.filter(files, ([file, content]) =>
     attempt(`read ${file}`, async () => !(await Bun.file(file).exists()) || (await Bun.file(file).text()) !== content))
   if (isCheck) {
     if (changed.length === 0) return yield* Console.log("Everything is up to date")
     return yield* new ReadmeError({ message: `Out of date, run "bun run build" in docs/readme:\n${changed.map(([file]) => file).join("\n")}` })
   }
-  yield* attempt("make the folder", () => mkdir(join(target, "docs/images"), { recursive: true }))
+  yield* Effect.forEach(["docs/images", "benchmarks"], (folder) => attempt("make the folders", () => mkdir(join(target, folder), { recursive: true })))
   yield* Effect.forEach(changed, ([file, content]) => attempt(`write ${file}`, () => Bun.write(file, content)))
   yield* Console.log(`${changed.length} of ${files.length} files changed`)
 })

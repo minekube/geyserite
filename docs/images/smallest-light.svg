@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 158" width="640" height="158" role="img" color="#1f2328" font-family="-apple-system, BlinkMacSystemFont, &#34;Segoe UI&#34;, &#34;Noto Sans&#34;, Helvetica, Arial, sans-serif">
+<title>The smallest container for each proxy, less is better</title>
+<text x="0" y="20" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Smallest container for 100 players</text>
+<text x="0" y="49" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Geyserite</text>
+<path fill="#009e8c" d="M144 34H147.8125Q151.8125 34 151.8125 38V48Q151.8125 52 147.8125 52H144Z"/>
+<text x="159.8125" y="49" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">40 MB</text>
+<text x="0" y="73" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">geyserlite</text>
+<text x="144" y="73" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">2,048 MB are not enough</text>
+<text x="0" y="97" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">geyserlite, tuned</text>
+<text x="144" y="97" font-size="17" font-weight="400" fill="currentColor" text-anchor="start">2,048 MB are not enough</text>
+<text x="0" y="121" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Geyser</text>
+<path fill="#d9691e" d="M144 106H540Q544 106 544 110V120Q544 124 540 124H144Z"/>
+<text x="552" y="121" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">2,048 MB</text>
+<text x="0" y="145" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Geyser, tuned</text>
+<path fill="#6a4ce2" d="M144 130H440Q444 130 444 134V144Q444 148 440 148H144Z"/>
+<text x="452" y="145" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">1,536 MB</text>
+</svg>

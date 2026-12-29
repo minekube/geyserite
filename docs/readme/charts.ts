@@ -230,13 +230,20 @@ const sample = (theme: Theme, results: Results, height: number) =>
 
 const colorOf = (theme: Theme, { id }: { readonly id: string }) => theme.series[SYSTEMS.findIndex((it) => it.id === id)]!
 
+/** Only the smallest container for the most players, as that says most in one look */
+export const smallest = (theme: Theme, results: Results) =>
+  bars(theme, results, limitRows(results).slice(-1), "The smallest container for each proxy, less is better")
+
 /** Small bars, each group on its own scale, as they have different units */
-export const numbers = (theme: Theme, results: Results) => {
+export const numbers = (theme: Theme, results: Results) =>
+  bars(theme, results, rows(results, false), "The proxies in numbers, less is better everywhere")
+
+const bars = (theme: Theme, results: Results, shown: ReadonlyArray<Row>, title: string) => {
   const left = 144
   const longest = WIDTH - left - 96
   let y = 20
   const body: Array<string> = []
-  for (const { title, cells } of rows(results, false)) {
+  for (const { title, cells } of shown) {
     const largest = Math.max(...cells.map(({ value, tried }) => value?.median ?? tried ?? 0))
     body.push(text(0, y, title, { size: 19, weight: 600 }))
     y += 14
@@ -254,7 +261,7 @@ export const numbers = (theme: Theme, results: Results) => {
     y += 32
   }
   const height = y - 28
-  return picture(theme, WIDTH, height, "The proxies in numbers, less is better everywhere", [...body, sample(theme, results, height)])
+  return picture(theme, WIDTH, height, title, [...body, sample(theme, results, height)])
 }
 
 const niceStep = (largest: number, steps: number) => {
@@ -324,10 +331,46 @@ export const table = (results: Results) => {
   return markdown(["", ...measured(results).map(({ short }) => short)], rows(results, true).map(({ cells, title }) => [title, ...cells.map(cell)]))
 }
 
+const limitRows = (results: Results) => rows(results, false).filter(({ cells }) => cells.some(({ value }) => value?.metric === "smallest_limit"))
+
+/** What the README shows: the others with the command that needs the smallest container, whoever wins */
+export const overview = (results: Results) => {
+  const most = mostPlayers(results)
+  const best = measured(results).filter(({ id }) => id !== "java" && !(id === "geyserlite" && measured(results).some((it) => it.id === "geyserlite-tuned")))
+  const names: Record<string, string> = { "geyserlite-tuned": "geyserlite", "java-tuned": "Geyser" }
+  const metrics: Record<string, string> = {
+    memory_playing: `Memory, ${most} players`,
+    cpu_per_player_second: `Processor time per player and second, ${most} players`,
+    round_trip_median: `Round trip through the proxy, ${most} players`,
+    round_trip_p99: `The slowest 1 % of them, ${most} players`,
+    first_player: "From a restart until somebody plays",
+    program: "Size of the program"
+  }
+  const cell = ({ instead, tried, value }: Cell) =>
+    (value ? show(value.median, value.unit) : tried ? `not with ${whole.format(tried)} MB` : instead).replaceAll(" ", "&nbsp;")
+  const shown = rows(results, true).flatMap(({ cells, title }) => {
+    const value = cells.find((it) => it.value)?.value
+    if (!value || (value.metric !== "smallest_limit" && value.players !== undefined && value.players !== most)) return []
+    const name = value.metric === "smallest_limit" ? `**${title}**` : metrics[value.metric]
+    return name === undefined ? [] : [[name, ...best.map(({ id }) => {
+      const text = cell(cells.find(({ system }) => system.id === id)!)
+      return value.metric === "smallest_limit" ? `**${text}**` : text
+    })]]
+  })
+  return markdown(["", ...best.map(({ id, short }) => names[id] ?? short)], shown)
+}
+
+/** The smallest container for the most players, of Geyserite and of Geyser with its better command */
+export const smallestLimits = (results: Results) => {
+  const players = mostPlayers(results)
+  const limit = (system: string) => find(results, system, "smallest_limit", { players })
+  const [own, java] = [limit("geyserite"), limit("java-tuned")]
+  return { players, own: own && show(own.median, own.unit), java: java && show(java.median, java.unit) }
+}
+
 /** The most important numbers alone, whoever wins */
 export const headline = (results: Results) =>
-  markdown(["Smallest container for", ...measured(results).map(({ short }) => short)], rows(results, false)
-    .filter(({ cells }) => cells.some(({ value }) => value?.metric === "smallest_limit"))
+  markdown(["Smallest container for", ...measured(results).map(({ short }) => short)], limitRows(results)
     .map(({ cells, title }) => [title.replace("Smallest container for ", ""), ...cells.map(({ instead, tried, value }) =>
       value ? `**${show(value.median, value.unit)}**`.replace(" ", "&nbsp;") : tried ? `not with ${whole.format(tried)}&nbsp;MB` : instead)]))
 
