@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       built:
-        description: Whether the run already has the program, as the artifacts geyserite-linux-amd64 and health-linux-amd64
+        description: Whether the run already has the programs, as the artifacts geyserite-linux-amd64[-musl] and health-linux-amd64[-musl]
         type: boolean
         required: true
       ref:
@@ -27,7 +27,12 @@ env:
 
 jobs:
   memory:
-    name: 100 players in 64 MB
+    name: 100 players in 64 MB${{ matrix.program == 'linux-amd64-musl' && ', Alpine' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Without programs of the run, the Dockerfile builds the first one
+        program: ${{ fromJSON(inputs.built && '["linux-amd64", "linux-amd64-musl"]' || '["linux-amd64"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
@@ -52,7 +57,7 @@ jobs:
         if: steps.look.outputs.run && inputs.built
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "*-linux-amd64"
+          pattern: "*-${{ matrix.program }}"
           path: dist
           merge-multiple: true
 
@@ -61,8 +66,8 @@ jobs:
         if: steps.look.outputs.run
         run: |
           if [[ -d dist ]]; then
-            install -D dist/geyserite-linux-amd64 context/image/usr/local/bin/geyserite
-            install -D dist/geyserite-health-linux-amd64 context/image/usr/local/bin/geyserite-health
+            install -D "dist/geyserite-${{ matrix.program }}" context/image/usr/local/bin/geyserite
+            install -D "dist/geyserite-health-${{ matrix.program }}" context/image/usr/local/bin/geyserite-health
             docker buildx build . --build-context build=context --load --tag geyserite:memory
           else
             docker build . --tag geyserite:memory
