@@ -1,0 +1,9 @@
+4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d  paper.jar  https://fill-data.papermc.io/v1/objects/4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d/paper-26.4.1-90.jar
+c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e  folia.jar  https://fill-data.papermc.io/v1/objects/c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e/folia-26.3-31.jar
+b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78  velocity.jar  https://fill-data.papermc.io/v1/objects/b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78/velocity-4.4.1-1.jar
+4915a5af8af1ee618b7a7efc7d8cb9fb123fa1675e5cc77faea2876d362903ed  fabric.jar  https://meta.fabricmc.net/v2/versions/loader/26.4.1/0.20.1/2.0.1/server/jar
+f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b  fabric-api.jar  https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.170.1+26.4.1/fabric-api-0.170.1+26.4.1.jar
+139e2cf7fbe5cc58f2533c1fc560395cbf1b7cd304667c6b19537e1486c628f1  floodgate-spigot.jar  https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot
+6f07bb5e0c7ba31c91cc24e7bbf83b1b6b48105fd23ac54f7b5190edd7720113  floodgate-velocity.jar  https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/velocity
+9b14ec94c1a49afc6e14f20709f92781b7da9eb280ee4b62a78940a161fa0794  floodgate-fabric.jar  https://cdn.modrinth.com/data/bWrNNfkb/versions/B2A3nP6t/Floodgate-Fabric-2.2.8-b72.jar
+5561defb8cc436f390de59af47eab9a25f6b74031d40b1cbc64e3462cb3a14df  viaversion.jar  https://cdn.modrinth.com/data/P1OZGk5p/versions/TfM1sYji/ViaVersion-5.13.3-SNAPSHOT.jar

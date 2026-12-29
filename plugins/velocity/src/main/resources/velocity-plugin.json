@@ -1,0 +1,12 @@
+{
+  "id": "geyserite",
+  "name": "Geyserite",
+  "version": "${version}",
+  "description": "Lets Bedrock players join, with a fraction of the memory",
+  "url": "https://github.com/minekube/geyserite",
+  "authors": ["Minekube"],
+  "dependencies": [
+    { "id": "floodgate", "optional": true }
+  ],
+  "main": "com.minekube.geyserite.velocity.GeyseriteVelocity"
+}

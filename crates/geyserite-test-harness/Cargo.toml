@@ -70,6 +70,13 @@ path = "tests/network/main.rs"
 harness = false
 test = false
 
+# Needs Java and what e2e/plugins/servers.sh downloads
+[[test]]
+name = "plugins"
+path = "tests/plugins/main.rs"
+harness = false
+test = false
+
 [[test]]
 name = "live"
 path = "tests/live/main.rs"

@@ -46,3 +46,8 @@ captures/
 
 # Notes and dumps that nobody else needs
 /tmp/
+
+# What Gradle and the servers leave behind
+/plugins/.gradle/
+/plugins/**/build/
+/plugins/**/run/

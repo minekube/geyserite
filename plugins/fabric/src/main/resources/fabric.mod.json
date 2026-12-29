@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "geyserite",
+  "version": "${version}",
+  "name": "Geyserite",
+  "description": "Lets Bedrock players join, with a fraction of the memory",
+  "authors": ["Minekube"],
+  "contact": {
+    "homepage": "https://github.com/minekube/geyserite",
+    "sources": "https://github.com/minekube/geyserite",
+    "issues": "https://github.com/minekube/geyserite/issues"
+  },
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["com.minekube.geyserite.fabric.GeyseriteFabric"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-command-api-v2": "*",
+    "fabric-permission-api-v1": "*",
+    "minecraft": ">=26.4.1"
+  }
+}
