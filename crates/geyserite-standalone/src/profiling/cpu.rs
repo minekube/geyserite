@@ -164,7 +164,7 @@ impl Timer {
     }
 
     fn set(interval: Duration) -> std::io::Result<()> {
-        let interval = libc::timeval { tv_sec: 0, tv_usec: interval.subsec_micros() as libc::suseconds_t };
+        let interval = libc::timeval { tv_sec: 0, tv_usec: interval.subsec_micros() as _ };
         let timer = libc::itimerval { it_interval: interval, it_value: interval };
         // SAFETY: the timer lives until the call is over
         match unsafe { libc::setitimer(libc::ITIMER_PROF, &timer, std::ptr::null_mut()) } {
