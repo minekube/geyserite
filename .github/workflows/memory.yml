@@ -83,7 +83,8 @@ jobs:
         if: steps.look.outputs.run
         run: cargo test --locked --release -p geyserite-test-harness --test memory --no-run
 
-      # Everybody walks: with new chunks all the time it needs the most
+      # Everybody walks: with new chunks all the time it needs the most. The slower processors that GitHub has need more
+      # than one of them for 100 players, and this is about the memory.
       - name: Play
         if: steps.look.outputs.run
         run: |
@@ -92,7 +93,7 @@ jobs:
           for transport in raknet nethernet; do
             echo "== $transport"
             cargo test --locked --release -p geyserite-test-harness --test memory -- --image geyserite:memory \
-              --memory 64m --players 10,50,100 --worlds 20 --walk yes --transport "$transport"
+              --memory 64m --cpus 2 --players 10,50,100 --worlds 20 --walk yes --transport "$transport"
           done | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
