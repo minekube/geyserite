@@ -22,8 +22,13 @@ use tracing::warn;
 use crate::geyser_standalone_logger::GeyserStandaloneLogger;
 
 /// Reads on a thread of its own until the program ends. `stop` is called for Ctrl+C, which the terminal
-/// doesn't make a signal while a command is being typed.
-pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl Fn() + Send + 'static) {
+/// doesn't make a signal while a command is being typed, and with `stops_with_input` also when a pipe ends.
+pub fn start(
+    geyser: &'static Geyser,
+    logger: GeyserStandaloneLogger,
+    stops_with_input: bool,
+    stop: impl Fn() + Send + 'static,
+) {
     let run = one_after_another(|line| {
         if let Some(commands) = geyser.command_registry() {
             commands.run_command(&console(), line);
@@ -37,6 +42,10 @@ pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl
         } else {
             // Without a terminal, there can still be a pipe. In a container it has no lines at all.
             std::io::stdin().lock().lines().map_while(Result::ok).for_each(|line| run(&line));
+            // The system closes the pipe when the program that started this one is gone, however it ended
+            if stops_with_input {
+                stop();
+            }
         }
     });
     if let Err(error) = reading {
