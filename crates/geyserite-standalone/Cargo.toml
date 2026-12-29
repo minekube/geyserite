@@ -34,6 +34,7 @@ chrono.workspace = true
 flate2.workspace = true
 parking_lot.workspace = true
 rustyline = { version = "19.0", default-features = false }
+serde_json.workspace = true
 
 tempfile.workspace = true
 
@@ -58,7 +59,6 @@ bytes.workspace = true
 geyserite-protocol-java.workspace = true
 geyserite-test-harness.workspace = true
 rand.workspace = true
-serde_json.workspace = true
 uuid.workspace = true # Also of the examples
 
 # A window for the tests
