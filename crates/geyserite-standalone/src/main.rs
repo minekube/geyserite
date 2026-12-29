@@ -44,6 +44,8 @@ fn main() -> ExitCode {
     if std::env::args_os().any(|argument| argument == "--health") {
         return geyserite_health::run(Path::new(bootstrap::FOLDER));
     }
+    #[cfg(target_env = "musl")]
+    allocator::stacks::use_for_heap_profiles();
     build_data::set(BuildData {
         branch: env!("GEYSERITE_BRANCH"),
         commit: env!("GEYSERITE_COMMIT"),
