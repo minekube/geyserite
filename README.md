@@ -148,7 +148,7 @@ server. Bedrock clients older than 26.60 need [`transport: both`](docs/running.m
 | **Entities** | Mobs, players with their skins, armor stands, item frames, text displays |
 | **Interface** | Chat, commands, scoreboards, boss bars, titles, books, dialogs as forms, statistics, advancements |
 | **Custom content** | Items, blocks, skulls and biomes with the mapping files of Geyser, and resource packs |
-| **Running it** | The `config.yml` of Geyser, console commands, health check, [profiling](docs/profiling.md), [telemetry](docs/telemetry.md) |
+| **Running it** | The `config.yml` of Geyser, [extras](docs/extras.md) for the off hand, a menu and capes, console commands, health check, [profiling](docs/profiling.md), [telemetry](docs/telemetry.md) |
 
 **What doesn't:**
 

@@ -37,6 +37,19 @@ Smaller parts of GeyserMC, all under the MIT license with the same text as in LI
     Ported to Rust in single files of crates/geyserite-core and crates/geyserite-api. They name what they come from.
 
 
+ThirdPartyCosmetics, https://github.com/GeyserMC/ThirdPartyCosmetics, MIT license, the same text as in LICENSE
+Copyright (c) 2024-2025 GeyserMC. http://geysermc.org
+
+    An extension for Geyser. Ported to Rust in crates/geyserite-core/src/skin/cosmetics.rs. resources/extras has two of its files, the
+    shapes of players with ears.
+
+
+GeyserPlus, https://github.com/leemwood/GeyserPlus, MIT license, the same text as in LICENSE
+Copyright (c) 2024 LetsGoAway
+
+    An extension for Geyser, which continues GeyserExtras. Parts of it are ported to Rust in crates/geyserite-core/src/extras.
+
+
 MCProtocolLib, https://github.com/GeyserMC/MCProtocolLib, MIT license, the same text as in LICENSE
 Copyright (C) 2013-2021 Steveice10
 Copyright (C) 2021-2026 GeyserMC
