@@ -11,6 +11,7 @@ import { Console, Data, Effect, Schema } from "effect"
 import { mkdir, readdir } from "node:fs/promises"
 import { basename, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { buttons } from "./buttons.ts"
 import {
   conditions, headline, heldBack, howMeasured, isHeavy, lost, memory, mostPlayers, notMeasured, numbers, overview, problemOf, Results, Scenes, sceneOf,
   scenesTable, smallest, smallestLimits, table, warmUp
@@ -224,6 +225,8 @@ const program = Effect.gen(function*() {
   const target = out ?? root
   const files = Object.entries(draw).flatMap(([name, picture]) =>
     THEMES.map((theme): readonly [string, string] => [join(target, "docs/images", `${name}-${theme.name}.svg`), picture(theme)]))
+
+  for (const [name, picture] of buttons()) files.push([join(target, "docs/images", name), picture])
 
   const old = yield* attempt("read the README", () => Bun.file(join(root, "README.md")).text())
   const parts = old.split(/(?<=<!-- numbers:start[^\n]*-->\n)[^]*?(?=<!-- numbers:end -->)/)
