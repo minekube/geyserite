@@ -170,6 +170,22 @@ impl SkinGeometry {
     }
 }
 
+impl SkinGeometry {
+    /// A player with the ears of the extension ThirdPartyCosmetics
+    ///
+    /// Ported from: `EarsFetcher.geometry`
+    pub(crate) fn ears(slim: bool) -> Self {
+        if slim {
+            shared_geometry!(
+                "geometry.humanoid.earsSlim",
+                &crate::resources::text("extras/geometry.humanoid.earsSlim.json")
+            )
+        } else {
+            shared_geometry!("geometry.humanoid.ears", &crate::resources::text("extras/geometry.humanoid.ears.json"))
+        }
+    }
+}
+
 impl Default for SkinGeometry {
     fn default() -> Self {
         Self::wide()

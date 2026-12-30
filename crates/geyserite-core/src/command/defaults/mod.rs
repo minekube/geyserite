@@ -20,6 +20,7 @@ use crate::extension::{Extension, ExtensionDescription};
 use crate::text::{GeyserLocale, GREEN, RESET, WHITE, YELLOW};
 
 pub use connection_test::connection_test_motd;
+pub(crate) use player::{show_statistics, toggle_tooltips};
 
 /// The help comes first, as the root command shows it too.
 pub(super) fn all(extensions: &[Arc<dyn Extension>]) -> Vec<GeyserCommand> {

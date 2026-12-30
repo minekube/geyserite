@@ -10,10 +10,10 @@ use serde_yaml::{Mapping, Value};
 use tracing::{error, info, warn};
 
 use super::document::Document;
-use super::{environment, migrations, GeyserConfig, SECRETS};
+use super::{environment, migrations, Action, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
-/// What Java writes for a new Standalone configuration, and `telemetry`, which only Geyserite has.
+/// What Java writes for a new Standalone configuration, and `extras` and `telemetry`, which only Geyserite has.
 const DEFAULT_FILE: &str = include_str!("default.yml");
 
 const HEADER: &str = "\
@@ -33,11 +33,16 @@ In most cases, especially with server hosting providers, further hosting-specifi
 --------------------------------";
 
 /// The options with a choice of names, which are read in any case.
-const CHOICES: [&str; 5] = [
+const CHOICES: [&str; 10] = [
     "bedrock.transport",
     "bedrock.signaling.mode",
     "java.auth-type",
     "gameplay.cooldown-type",
+    "extras.actions.emote",
+    "extras.actions.double-inventory",
+    "extras.actions.sneak-inventory",
+    "extras.actions.pick-block",
+    "extras.actions.sneak-drop",
     "telemetry.player-identity",
 ];
 
@@ -115,6 +120,19 @@ impl ConfigLoader {
         // An override can name it as well
         migrations::move_raknet_only(&mut current);
         config = read(&current.root, &defaults)?;
+        if config.extras.actions.all().contains(&Action::Menu) && !config.extras.menu {
+            let message = "extras.actions: \"menu\" does nothing without the menu, so set extras.menu to true as well";
+            return Err(ConfigError::Invalid(message.to_owned()));
+        }
+        let cosmetics = &config.extras.cosmetics;
+        for (option, urls) in [("cape-urls", &cosmetics.cape_urls), ("ears-urls", &cosmetics.ears_urls)] {
+            let is_web =
+                |url: &String| reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+            if let Some(wrong) = urls.iter().find(|url| !is_web(url)) {
+                let message = format!("extras.cosmetics.{option}: {wrong:?} is not the address of a website");
+                return Err(ConfigError::Invalid(message));
+            }
+        }
         Ok(config)
     }
 
@@ -144,7 +162,9 @@ impl ConfigLoader {
 
 /// The config in a file. What isn't there is as in `defaults`.
 fn read(root: &Value, defaults: &Value) -> Result<GeyserConfig, ConfigError> {
-    let config: GeyserConfig = serde_yaml::from_value(fit(root, defaults, "")?)?;
+    let fitted = fit(root, defaults, "")?;
+    let config: GeyserConfig =
+        serde_yaml::from_value(fitted.clone()).map_err(|error| name_option(fitted, defaults, error))?;
     let level = config.advanced.bedrock.compression_level;
     if !(-1..=9).contains(&level) {
         return Err(ConfigError::Invalid(format!(
@@ -152,6 +172,23 @@ fn read(root: &Value, defaults: &Value) -> Result<GeyserConfig, ConfigError> {
         )));
     }
     Ok(config)
+}
+
+/// Says which option has a value that doesn't exist, as the error only knows the value.
+fn name_option(root: Value, defaults: &Value, error: serde_yaml::Error) -> ConfigError {
+    let message = error.to_string();
+    let is_wrong = |path: &&&str| {
+        let path: Vec<&str> = path.split('.').collect();
+        let default = path.iter().try_fold(defaults, |section, name| section.get(*name));
+        let mut without = Document::default().with_root(root.clone());
+        without.set(&path, default.cloned().unwrap_or_default());
+        let result = serde_yaml::from_value::<GeyserConfig>(without.root);
+        result.err().is_none_or(|other| other.to_string() != message)
+    };
+    match CHOICES.iter().find(is_wrong) {
+        Some(path) => ConfigError::Invalid(format!("{path}: {message}")),
+        None => error.into(),
+    }
 }
 
 /// The options that `defaults` has, each converted to the type it has there. As with Configurate, a

@@ -10,7 +10,9 @@ use bedrock_protocol_rs::packet::{EmoteFlag, EmotePacket};
 use geyserite_api::{ClientEmoteEvent, EventBus};
 use uuid::Uuid;
 
+use crate::config::Action;
 use crate::entity::Entity;
+use crate::extras::actions;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -26,8 +28,11 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
 
         let geyser = Geyser::instance();
         let mut event = ClientEmoteEvent::new(session.session_id(), packet.emote_id.clone());
-        event.set_cancelled(!session.emotes_enabled());
+        let action = session.extras().actions.emote;
+        event.set_cancelled(!session.emotes_enabled() || action == Action::Disabled);
         geyser.event_bus().fire(&mut event);
+        // Also if others don't see the emote, as in the extensions for it
+        actions::run(session, action);
         if event.is_cancelled() {
             return;
         }

@@ -28,10 +28,12 @@ pub fn settings() -> GeyserCommand {
 }
 
 pub fn statistics() -> GeyserCommand {
-    command("statistics", |session| {
-        session.set_waiting_for_statistics(true);
-        session.request_statistics();
-    })
+    command("statistics", show_statistics)
+}
+
+pub(crate) fn show_statistics(session: &GeyserSession) {
+    session.set_waiting_for_statistics(true);
+    session.request_statistics();
 }
 
 pub fn advancements() -> GeyserCommand {
@@ -39,21 +41,23 @@ pub fn advancements() -> GeyserCommand {
 }
 
 pub fn tooltips() -> GeyserCommand {
-    let mut command = command("tooltips", |session| {
-        let shown = !session.advanced_tooltips();
-        session.set_advanced_tooltips(shown);
-
-        let locale = session.locale();
-        let state = if shown { "debug.advanced_tooltips.on" } else { "debug.advanced_tooltips.off" };
-        session.send_message(&format!(
-            "{BOLD}{YELLOW}{} {RESET}{}",
-            MinecraftLocale::get_locale_string("debug.prefix", &locale),
-            MinecraftLocale::get_locale_string(state, &locale)
-        ));
-        PlayerInventoryTranslator.update_inventory(session);
-    });
+    let mut command = command("tooltips", toggle_tooltips);
     command.description = "geyser.commands.advancedtooltips.desc".to_owned();
     command
+}
+
+pub(crate) fn toggle_tooltips(session: &GeyserSession) {
+    let shown = !session.advanced_tooltips();
+    session.set_advanced_tooltips(shown);
+
+    let locale = session.locale();
+    let state = if shown { "debug.advanced_tooltips.on" } else { "debug.advanced_tooltips.off" };
+    session.send_message(&format!(
+        "{BOLD}{YELLOW}{} {RESET}{}",
+        MinecraftLocale::get_locale_string("debug.prefix", &locale),
+        MinecraftLocale::get_locale_string(state, &locale)
+    ));
+    PlayerInventoryTranslator.update_inventory(session);
 }
 
 pub fn ping() -> GeyserCommand {

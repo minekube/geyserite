@@ -31,6 +31,7 @@ use geyserite_protocol_java::packets::BlockBreakStage;
 use parking_lot::Mutex;
 
 use crate::entity::class::item_frame_at;
+use crate::extras::actions;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
 use crate::privacy::runtime_detail;
@@ -358,6 +359,9 @@ impl BlockBreakHandler {
             // ABORT_BREAK, so it's fine; each other branch converts its own face individually.
             match action_data.action {
                 PlayerActionType::DropItem => {
+                    if actions::keeps_dropped_item(session) {
+                        continue;
+                    }
                     session.send_player_action(
                         PlayerActionStatus::DropItem,
                         position.0,

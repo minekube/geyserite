@@ -130,9 +130,10 @@ fn to_sections(config: &mut Document) {
     config.rename(&["add-non-bedrock-items"], &["gameplay", "enable-custom-content"]);
     config.rename(&["above-bedrock-nether-building"], &["gameplay", "nether-roof-workaround"]);
     if let Some(workaround) = config.remove(&["emote-offhand-workaround"]) {
+        // Geyser refers to an extension instead. Here it is an option again
         let workaround = as_text(&workaround);
-        if workaround.as_deref() != Some("disabled") {
-            warn!("The emote-offhand-workaround option has been removed from Geyser. If you still wish to have this functionality, use this Geyser extension: https://github.com/GeyserMC/EmoteOffhandExtension/");
+        if matches!(workaround.as_deref(), Some("no-emotes" | "emotes-and-offhand")) {
+            config.set(&["extras", "actions", "emote"], "swap-offhand");
         }
         if workaround.as_deref() == Some("no-emotes") {
             config.set(&["gameplay", "emotes-enabled"], false);

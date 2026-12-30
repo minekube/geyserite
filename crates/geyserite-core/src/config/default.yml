@@ -347,6 +347,46 @@ enable-metrics: false
 # The bstats metrics uuid. Do not touch!
 metrics-uuid: 00000000-0000-0000-0000-000000000000
 
+# Only Geyserite has these. All of them are off, see docs/extras.md for what they do.
+extras:
+  # What buttons of Bedrock players do, as some keys of Java Edition don't exist there. Each can be "default" for what it
+  # always does, "disabled", "swap-offhand", "reconnect", "toggle-tooltips", "menu", "advancements", "statistics",
+  # "player-list" or "open-inventory".
+  actions:
+    # Any emote. Others still see it, unless this is "disabled" or emotes-enabled is off.
+    emote: default
+
+    # Opening the inventory twice quickly. If this isn't "default", the inventory opens a fifth of a second later.
+    double-inventory: default
+
+    # Opening the inventory while sneaking.
+    sneak-inventory: default
+
+    # Picking a block or an entity. Most phones have no button for it.
+    pick-block: default
+
+    # Dropping an item from the hotbar while sneaking. If this isn't "default", the item stays.
+    sneak-drop: default
+
+  # A menu with the off hand, a reconnect, the settings, advancements, statistics, the player list and the links of the server.
+  # Players open it with /geyser menu, and with the action "menu" from above.
+  menu: false
+
+  # Capes and ears that players of Java Edition have from OptiFine, MinecraftCapes and LabyMod, for the Bedrock players
+  # who see them. This sends the names and UUIDs of the Java players to these websites. Bedrock players are among them if
+  # they play with a Java account, which all of them do with "auth-type: online".
+  cosmetics:
+    capes: false
+    ears: false
+
+    # Where to look, in this order. {username} is the name of the player, {uuid} the UUID without dashes, {full_uuid} with them.
+    cape-urls:
+      - https://optifine.net/capes/{username}.png
+      - https://api.minecraftcapes.net/profile/{uuid}/cape
+      - https://dl.labymod.net/capes/{full_uuid}
+    ears-urls:
+      - https://api.minecraftcapes.net/profile/{uuid}/ears
+
 # Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:

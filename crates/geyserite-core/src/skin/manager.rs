@@ -12,6 +12,7 @@ use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfil
 use uuid::Uuid;
 
 use super::avatar::Avatar;
+use super::cosmetics;
 use super::provider::{self, Loader};
 use super::textures::Textures;
 use super::types::{GameProfileData, SkinData, SkinGeometry};
@@ -51,7 +52,7 @@ pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) ->
     let mut skin = None;
     let mut cape = None;
     let mut geometry = SkinGeometry::wide();
-    if let Some(data) = data {
+    if let Some(data) = &data {
         skin = provider::cached_skin(&data.skin_url);
         cape = data.cape_url.as_deref().and_then(provider::cached_cape);
         geometry = SkinGeometry::for_model(data.is_slim);
@@ -70,13 +71,19 @@ pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) ->
             fallback
         }
     };
+    let shown = match data {
+        Some(data) if *shown.skin.texture_url == *data.skin_url => {
+            cosmetics::dress_from_cache(session, avatar, shown, data.is_slim)
+        }
+        _ => shown,
+    };
     build_entry(session, avatar, shown)
 }
 
 /// Whether [`build_entry_from_cached_skin`] shows the skin of the server, or there is none
-pub fn has_cached_skin(avatar: &Avatar) -> bool {
+pub fn has_cached_skin(session: &GeyserSession, avatar: &Avatar) -> bool {
     let data = GameProfileData::from_textures(avatar.textures.as_deref());
-    data.is_none_or(|data| provider::cached_skin(&data.skin_url).is_some())
+    data.is_none_or(|data| provider::cached_skin(&data.skin_url).is_some() && cosmetics::are_loaded(session, avatar))
 }
 
 fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData) -> SharedEntry {
@@ -244,7 +251,10 @@ pub fn request_and_handle_skin_and_cape(session: &GeyserSession, avatar: Avatar)
     let Some(session) = session.get_arc() else { return };
     tokio::spawn(super::web::for_session(session.session_id(), async move {
         let shown = provider::request_skin_data(&avatar, &session).await;
-        send_skin_packet(&session, &avatar, &shown);
+        let player = avatar.uuid;
+        let wears_no_head =
+            move |session: &GeyserSession| !session.entity_cache().read().custom_heads().read().contains_key(&player);
+        cosmetics::show(session, avatar, shown, wears_no_head).await;
     }));
 }
 

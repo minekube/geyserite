@@ -9,6 +9,7 @@ use geyserite_protocol_java::packets::serverbound::{Hand, PlayerState};
 use crate::entity::class::living::{AbstractHorseEntity, AbstractNautilusEntity};
 use crate::entity::class::vehicle::ChestBoatEntity;
 use crate::entity::class::Cx;
+use crate::extras::actions;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
@@ -107,12 +108,12 @@ fn interact(session: &GeyserSession, action: InteractAction, entity_id: i32, gey
                 Cx::new(session, entity.as_ref()).update_interactive_tag();
             }
         }
-        InteractAction::OpenInventory => open_inventory(session),
+        InteractAction::OpenInventory => actions::press_inventory(session),
         InteractAction::NpcOpen | InteractAction::None => {}
     }
 }
 
-fn open_inventory(session: &GeyserSession) {
+pub(crate) fn open_inventory(session: &GeyserSession) {
     if session.current_inventory().is_some() {
         return;
     }

@@ -5,11 +5,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java
 //!
 //! The fields are in the order in which they are written to a file. `default.yml` is the file Java
-//! writes with `telemetry`, which only Geyserite has; the comments of the options come from there.
+//! writes with `extras` and `telemetry`, which only Geyserite has; the comments of the options come from there.
 
 pub mod custom_skulls;
 mod document;
 mod environment;
+mod extras;
 mod loader;
 mod migrations;
 
@@ -22,6 +23,7 @@ use uuid::Uuid;
 pub use custom_skulls::GeyserCustomSkullConfiguration;
 pub(crate) use environment::is_on;
 pub use environment::variable_of_property;
+pub use extras::{Action, ActionsConfig, CosmeticsConfig, ExtrasConfig};
 pub use loader::{ConfigError, ConfigLoader};
 
 #[cfg(feature = "packet-capture")]
@@ -118,6 +120,8 @@ pub struct GeyserConfig {
     /// bStats metrics UUID (do not modify)
     #[serde(rename = "metrics-uuid", default = "generate_uuid")]
     pub metrics_uuid: Uuid,
+    /// What extensions of Geyser do. No Java counterpart
+    pub extras: ExtrasConfig,
     /// OpenTelemetry. No Java counterpart
     pub telemetry: TelemetryConfig,
     /// Enable debug messages in console
@@ -164,6 +168,7 @@ impl Default for GeyserConfig {
             advanced: AdvancedConfig::default(),
             enable_metrics: false,
             metrics_uuid: generate_uuid(),
+            extras: ExtrasConfig::default(),
             telemetry: TelemetryConfig::default(),
             debug_mode: false,
             config_version: CONFIG_VERSION,

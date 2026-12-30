@@ -73,7 +73,8 @@ fn apply_difficulty_fix(session: &GeyserSession) {
     }
 }
 
-fn translate_entry(key: &str, locale: &str) -> String {
+/// A text of the client with a percent sign, one of Geyser or one of Java Edition
+pub(crate) fn translate_entry(key: &str, locale: &str) -> String {
     if key.starts_with('%') {
         // The client translates these
         key.to_string()

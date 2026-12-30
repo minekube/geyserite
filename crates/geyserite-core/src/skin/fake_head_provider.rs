@@ -12,7 +12,7 @@ use geyserite_protocol_java::data::component::{DataComponents, ResolvableProfile
 use uuid::Uuid;
 
 use super::avatar::Avatar;
-use super::manager::{profile_textures, resolve_profile, send_skin_packet};
+use super::manager::{profile_textures, resolve_profile};
 use super::provider::{request_skin, request_skin_data};
 use super::types::{to_https, Skin, SkinData, SkinGeometry};
 use crate::inventory::GeyserItemStack;
@@ -69,9 +69,15 @@ fn set_head(session: &GeyserSession, avatar: Avatar, profile: &ResolvableProfile
     tokio::spawn(super::web::for_session(session.session_id(), async move {
         let skin = profile_textures(&resolved.await).and_then(|textures| textures.skin);
         let Some(head) = skin else { return };
-        remember_head(&session, avatar.uuid, profile);
+        remember_head(&session, avatar.uuid, profile.clone());
         match merged_skin(&session, &avatar, to_https(&head.url)).await {
-            Some(merged) => send_skin_packet(&session, &avatar, &merged),
+            Some(merged) => {
+                let player = avatar.uuid;
+                let wears_it = move |session: &GeyserSession| {
+                    session.entity_cache().read().custom_heads().read().get(&player) == Some(&profile)
+                };
+                super::cosmetics::show(session, avatar, merged, wears_it).await;
+            }
             None => tracing::error!(
                 "Couldn't merge the skin of {} with a head: the skin took too long to load",
                 crate::privacy::runtime_detail(&avatar.username)

@@ -277,9 +277,14 @@ mod tests {
         let registry = CommandRegistry::new(Vec::new(), &[], &GeyserEventBus::new(), folder.path());
         let commands = registry.commands(DEFAULT_ROOT_COMMAND).iter().map(|command| command.permission.clone());
         let mut known: HashSet<String> = commands.collect();
-        // The first command is only there with extensions, which have permissions of their own, and the
-        // second one is added by `geyserite-standalone`
-        let others = ["geyser.command.extensions", "geyser.command.profile", Permissions::SERVER_SETTINGS];
+        // The first command is only there with extensions, which have permissions of their own, the
+        // second one is added by `geyserite-standalone`, and the third one is for `extras.menu`
+        let others = [
+            "geyser.command.extensions",
+            "geyser.command.profile",
+            "geyser.command.menu",
+            Permissions::SERVER_SETTINGS,
+        ];
         known.extend(others.map(str::to_owned));
         // The bracket is there because the test reads this file, too
         move |key| {

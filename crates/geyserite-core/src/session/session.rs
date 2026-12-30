@@ -49,6 +49,7 @@ use crate::entity::spectate::SpectateMode;
 use crate::entity::vehicle::{VehicleController, VehicleKind};
 use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, SessionPlayerEntity, Vec3f};
 use crate::erosion::{self, Erosion};
+use crate::extras::Extras;
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
@@ -340,6 +341,7 @@ pub struct GeyserSession {
     translator_failures: AtomicU32,
     /// Boss bar cache
     boss_bar_cache: BossBarCache,
+    extras: Extras,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
@@ -606,6 +608,7 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = Geyser::try_instance().map(|geyser| geyser.config().gameplay.clone()).unwrap_or_default();
+        let extras = Extras::new(Geyser::current_config());
         let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
@@ -672,6 +675,7 @@ impl GeyserSession {
             reconfig_count: AtomicU32::new(0),
             translator_failures: AtomicU32::new(0),
             boss_bar_cache: BossBarCache::default(),
+            extras,
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
@@ -2385,6 +2389,15 @@ impl GeyserSession {
     /// Get access to the boss bar cache
     pub fn boss_bar_cache(&self) -> &BossBarCache {
         &self.boss_bar_cache
+    }
+
+    pub fn extras(&self) -> &Extras {
+        &self.extras
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_extras(&mut self, extras: Extras) {
+        self.extras = extras;
     }
 
     /// The objectives and teams of the Java server. Updates of a session wait for each other here.

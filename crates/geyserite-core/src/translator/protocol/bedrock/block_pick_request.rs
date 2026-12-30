@@ -6,6 +6,7 @@
 //! Handles block pick requests (middle-click to get block in creative)
 
 use crate::entity::class::item_frame_at;
+use crate::extras::actions;
 use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -31,6 +32,9 @@ pub struct BedrockBlockPickRequestTranslator;
 
 impl PacketTranslator<ServerboundBlockPickRequestPacket> for BedrockBlockPickRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundBlockPickRequestPacket) {
+        if actions::run(session, session.extras().actions.pick_block) {
+            return;
+        }
         let ServerboundBlockPickRequestPacket { x, y, z, include_data, .. } = packet;
         let state = BlockState::from_java_id(session.get_block_at(x, y, z));
         if state.java_id() == JAVA_AIR_STATE_ID {

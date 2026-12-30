@@ -20,6 +20,7 @@ use crate::entity::class::living::EnderDragonEntity;
 use crate::entity::class::{item_frame_at, Cx};
 use crate::entity::session_player::PendingBedInteraction;
 use crate::entity::{Entity, EntityFlag, Vec3f};
+use crate::extras::actions;
 use crate::inventory::holder::block::{block_at, BlockPos};
 use crate::inventory::instrument::GeyserInstrument;
 use crate::inventory::{GeyserItemStack, InventoryHolderRef, PlayerInventory};
@@ -103,7 +104,7 @@ fn drop_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
         let item = inventory.get_item(PlayerInventory::HOTBAR_START + slot);
         (slot == inventory.held_item_slot(), item.is_empty())
     };
-    if is_empty {
+    if is_empty || actions::keeps_dropped_item(session) {
         return;
     }
     if is_held {

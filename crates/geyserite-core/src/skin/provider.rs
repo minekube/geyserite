@@ -30,7 +30,7 @@ use crate::util::background::in_background;
 use crate::util::expiring_cache::ExpiringCache;
 use crate::util::interner::{Interned, Interner};
 
-const KEEP: Duration = Duration::from_secs(60 * 60);
+pub(super) const KEEP: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(60 * 60 * 24);
 
 /// Bedrock shows a transparent base layer where Java shows a solid one. A set bit marks a pixel
@@ -62,6 +62,12 @@ where
     /// See [`ExpiringCache::with_max_size`]
     pub(super) fn new(max_size: usize, size_of: fn(&K, &V) -> usize) -> Self {
         Self { loaded: ExpiringCache::new(KEEP).with_max_size(max_size, size_of), loading: Mutex::new(HashMap::new()) }
+    }
+
+    /// See [`ExpiringCache::with_lifetime`]
+    pub(super) fn with_lifetime(mut self, lifetime: fn(&V) -> Duration) -> Self {
+        self.loaded = self.loaded.with_lifetime(lifetime);
+        self
     }
 
     pub(super) fn clean(&self) {
@@ -142,6 +148,7 @@ pub(crate) async fn clean_caches() {
         BEDROCK_CAPES.clean();
         super::manager::clean_profiles();
         super::fake_head_provider::clean_merged_skins();
+        super::cosmetics::clean();
     }
 }
 
@@ -460,7 +467,7 @@ fn fit_cape(cape: RgbaImage) -> RgbaImage {
 }
 
 /// Makes every pixel the average of the four it covers, of which transparent ones have no color.
-fn halve(image: &RgbaImage) -> RgbaImage {
+pub(super) fn halve(image: &RgbaImage) -> RgbaImage {
     RgbaImage::from_fn(image.width() / 2, image.height() / 2, |x, y| {
         let covered = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| image.get_pixel(2 * x + dx, 2 * y + dy).0);
         let alpha: u32 = covered.iter().map(|pixel| u32::from(pixel[3])).sum();

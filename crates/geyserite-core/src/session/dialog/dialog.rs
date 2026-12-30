@@ -93,6 +93,20 @@ impl Dialog {
         dialog.cloned().ok_or_else(|| "it isn't in the registry".to_string())
     }
 
+    /// The links of the server. Not from its registry, as an older one has no such dialog
+    pub fn of_server_links() -> Arc<Self> {
+        Arc::new(Self {
+            title: translatable("menu.server_links.title"),
+            external_title: None,
+            can_close_with_escape: true,
+            after_action: AfterAction::Close,
+            labels: Vec::new(),
+            inputs: Vec::new(),
+            kind: Kind::ServerLinks,
+            exit_action: None,
+        })
+    }
+
     fn from_nbt(registries: &JavaRegistryProvider, dialog: &Value) -> Result<Self, String> {
         // A list of dialogs can have the dialogs in it, which can be lists themselves
         let _level = nesting::enter().map_err(|_| "it is nested too deeply")?;

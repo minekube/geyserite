@@ -216,6 +216,10 @@ impl Scoreboard {
         }
     }
 
+    pub fn teams(&self) -> impl Iterator<Item = (&str, &Arc<Team>)> {
+        self.teams.iter().map(|(name, team)| (&**name, team))
+    }
+
     pub fn team_names(&self) -> Vec<String> {
         self.teams.keys().map(|name| name.to_string()).collect()
     }

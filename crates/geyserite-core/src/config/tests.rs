@@ -73,7 +73,7 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the section
-/// for telemetry, and with comments
+/// for extras and the one for telemetry, and with comments
 /// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
@@ -139,6 +139,7 @@ fn migrates_every_option_of_version_4() {
     assert!(gameplay.xbox_achievements_enabled);
     assert_eq!(gameplay.unusable_space_block, "minecraft:apple");
     assert!(gameplay.emotes_enabled);
+    assert_eq!(config.extras.actions.emote, Action::SwapOffhand);
 
     let advanced = &config.advanced;
     assert_eq!((advanced.cache_images, advanced.scoreboard_packet_threshold), (10, 10));
@@ -209,10 +210,13 @@ fn migrates_legacy_values() {
     let config = load(files.copy("legacy.yml"));
     assert_eq!(config.advanced.floodgate_key_file, "key.pem");
     assert_eq!(config.gameplay.cooldown_type, CooldownType::Crosshair);
+    assert!(config.gameplay.emotes_enabled);
+    assert_eq!(config.extras, ExtrasConfig::default());
 
     let config = load(files.copy("no-emotes-no-skulls.yml"));
     assert_eq!(config.gameplay.max_visible_custom_skulls, 0);
     assert!(!config.gameplay.emotes_enabled);
+    assert_eq!(config.extras.actions.emote, Action::SwapOffhand);
 }
 
 #[test]
@@ -307,6 +311,55 @@ fn refuses_invalid_files() {
     for option in ["advanced: { bedrock: { compression-level: 10 } }", "motd: { max-players: many }", "motd: 5"] {
         let files = Files::new();
         assert!(ConfigLoader::new(files.write("config.yml", option)).load().is_err(), "{option}");
+    }
+}
+
+#[test]
+fn an_unknown_action_is_an_error_that_says_what_there_is() {
+    let files = Files::new();
+    let load = |text: &str| ConfigLoader::new(files.write("config.yml", text)).load();
+    let config = load("extras: { actions: { pick-block: Swap-Offhand, sneak-drop: disabled } }").unwrap();
+    let expected =
+        ActionsConfig { pick_block: Action::SwapOffhand, sneak_drop: Action::Disabled, ..ActionsConfig::default() };
+    assert_eq!(config.extras, ExtrasConfig { actions: expected, ..ExtrasConfig::default() });
+
+    let error = load("extras: { actions: { pick-block: jump } }").unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "extras.actions.pick-block: unknown variant `jump`, expected one of `default`, `disabled`, `swap-offhand`, `reconnect`, \
+         `toggle-tooltips`, `menu`, `advancements`, `statistics`, `player-list`, `open-inventory`"
+    );
+
+    let error = load("gameplay: { cooldown-type: loud }").unwrap_err().to_string();
+    assert!(error.starts_with("gameplay.cooldown-type: unknown variant `loud`"), "{error}");
+
+    let error = load("extras: { actions: { emote: menu } }").unwrap_err().to_string();
+    assert!(error.contains("set extras.menu to true"), "{error}");
+    assert!(load("extras: { actions: { emote: menu }, menu: true }").unwrap().extras.menu);
+    // Both can also come from somewhere else than the file
+    let variables = environment(&[("GEYSER_EXTRAS_MENU", "true")]);
+    let file = files.write("config.yml", "extras: { actions: { emote: menu } }");
+    assert!(ConfigLoader::new(file).environment(variables).load().unwrap().extras.menu);
+}
+
+#[test]
+fn both_sections_of_geyserite_keep_their_comments() {
+    assert!(latest_comment(&["extras"]).starts_with("Only Geyserite has these."));
+    assert!(latest_comment(&["telemetry"]).starts_with("Sends metrics,"));
+}
+
+#[test]
+fn the_websites_for_capes_are_a_list_of_addresses() {
+    let files = Files::new();
+    let load = |text: &str| ConfigLoader::new(files.write("config.yml", text)).load();
+    let config = load("extras: { cosmetics: { capes: true, cape-urls: ['http://a.example/{uuid}'], ears-urls: [] } }");
+    let cosmetics = config.unwrap().extras.cosmetics;
+    assert!(cosmetics.capes && !cosmetics.ears && cosmetics.ears_urls.is_empty());
+    assert_eq!(cosmetics.cape_urls, ["http://a.example/{uuid}"]);
+
+    for wrong in ["optifine", "file:///etc/passwd", ""] {
+        let error = load(&format!("extras: {{ cosmetics: {{ cape-urls: ['{wrong}'] }} }}")).unwrap_err().to_string();
+        assert_eq!(error, format!("extras.cosmetics.cape-urls: {wrong:?} is not the address of a website"));
     }
 }
 

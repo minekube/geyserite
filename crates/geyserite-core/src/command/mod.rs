@@ -7,6 +7,7 @@ mod registry;
 mod source;
 
 pub use defaults::connection_test_motd;
+pub(crate) use defaults::{show_statistics, toggle_tooltips};
 pub use geyser_command::{Argument, ArgumentKind, Arguments, CommandContext, GeyserCommand, DEFAULT_ROOT_COMMAND};
 pub use registry::CommandRegistry;
 pub use source::{console, GeyserCommandSource};

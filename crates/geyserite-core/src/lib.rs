@@ -19,6 +19,7 @@ pub mod entity;
 pub mod erosion;
 pub mod event;
 pub mod extension;
+pub mod extras;
 pub mod geyser;
 pub mod geyser_impl;
 pub mod geyser_logger;

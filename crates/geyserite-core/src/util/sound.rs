@@ -82,4 +82,36 @@ mod tests {
             assert_eq!(session.take_sent::<PlaySoundPacket>(), [expected], "{java}");
         }
     }
+
+    /// The sounds of Java's combat. Two of them come from the integrated pack, as Bedrock doesn't have them
+    #[tokio::test]
+    async fn every_attack_has_its_own_sound() {
+        use std::io::Read;
+
+        let session = GeyserSession::for_test().await;
+        let pack = std::io::Cursor::new(crate::resources::read("GeyserIntegratedPack.mcpack").unwrap());
+        let mut definitions = String::new();
+        let mut pack = zip::ZipArchive::new(pack).unwrap();
+        pack.by_name("sounds/sound_definitions.json").unwrap().read_to_string(&mut definitions).unwrap();
+        let definitions: serde_json::Value = serde_json::from_str(&definitions).unwrap();
+        for (java, bedrock) in [
+            ("sweep", "geyseropt:entity.player.attack.sweep"),
+            ("knockback", "geyseropt:entity.player.attack.knockback"),
+            ("crit", "game.player.attack.critical"),
+            ("strong", "game.player.attack.strong"),
+            ("weak", "game.player.attack.nodamage"),
+            ("nodamage", "game.player.attack.nodamage"),
+        ] {
+            let position = Vector3f::new(1.0, 2.0, 3.0);
+            play_sound(&session, &format!("minecraft:entity.player.attack.{java}"), position, 1.0, 1.0);
+            assert_eq!(session.take_sent::<PlaySoundPacket>()[0].sound, bedrock);
+            if bedrock.starts_with("geyseropt:") {
+                let sounds = &definitions["sound_definitions"][bedrock]["sounds"];
+                for sound in sounds.as_array().unwrap() {
+                    let file = format!("{}.ogg", sound["name"].as_str().unwrap());
+                    assert!(pack.by_name(&file).unwrap().size() > 1000, "{file}");
+                }
+            }
+        }
+    }
 }
