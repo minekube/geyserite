@@ -22,13 +22,17 @@ get() {
 # In a directory for each, with everything that a server downloads or makes before it needs a world
 unpack() {
   if [ "$(cat "$1/unpacked" 2> /dev/null)" = "$(sum "$1.jar")" ]; then return; fi
-  rm -rf "$1"
-  mkdir "$1"
-  # Without the EULA, they end after that
-  if ! (cd "$1" && java "${@:2}" -jar "../$1.jar" nogui > unpack.log 2>&1); then
+  local attempt
+  for attempt in 1 2 3 4; do
+    rm -rf "$1"
+    mkdir "$1"
+    # Without the EULA, they end after that
+    if (cd "$1" && java "${@:2}" -jar "../$1.jar" nogui > unpack.log 2>&1); then break; fi
     tail -n 50 "$1/unpack.log" >&2
-    return 1
-  fi
+    if [ "$attempt" = 4 ]; then return 1; fi
+    # They download from Mojang, which doesn't always answer, and they only try once
+    sleep $((attempt * 15))
+  done
   rm -rf "$1"/{logs,eula.txt,server.properties,unpack.log}
   sum "$1.jar" > "$1/unpacked"
 }

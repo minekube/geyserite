@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::TextPacket;
 use futures::StreamExt;
-use geyserite_test_harness::client::{Client, Keeps, Moment, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, Moment, Options, Player, Transport, NEWEST, PATIENCE};
 use geyserite_test_harness::process::free_port;
+use rak_rs::protocol::SESSION_TIMEOUT;
 
 use server::{Files, JavaServer, Setup, Software};
 
@@ -94,7 +95,9 @@ async fn check(setup: &Setup, files: &Files, directory: &Path, own_address: Ipv4
     let seen = stage.main.log(0).len();
     kill(stage.child().await?).await?;
     stage.main.until(seen, "It starts again in 1 seconds").await?;
-    steve.until("they are gone", |state| state.ended.is_some()).await?;
+    // A killed server says nothing, so the client only knows it after the timeout of RakNet
+    let patience = SESSION_TIMEOUT + PATIENCE;
+    steve.until_within(patience, "they are gone", |state| state.ended.is_some()).await?;
     stage.main.until(seen, joins).await?;
     let steve = stage.join(Transport::RakNet).await?;
 
@@ -122,7 +125,7 @@ async fn check(setup: &Setup, files: &Files, directory: &Path, own_address: Ipv4
         stage.main.stop().await?;
         stage.main.until(seen, "Geyser shutdown successfully").await?;
     }
-    steve.until("the server is gone", |state| state.ended.is_some()).await?;
+    steve.until_within(patience, "the server is gone", |state| state.ended.is_some()).await?;
     let deadline = Instant::now() + Duration::from_secs(20);
     while UdpSocket::bind((Ipv4Addr::UNSPECIFIED, bedrock)).is_err() {
         ensure!(Instant::now() < deadline, "process {child} still has the port 20 s after the server has ended");
