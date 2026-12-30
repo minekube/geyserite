@@ -373,6 +373,20 @@ extras:
   # Players open it with /geyser menu, and with the action "menu" from above.
   menu: false
 
+  # Capes and ears that players of Java Edition have from OptiFine, MinecraftCapes and LabyMod, for the Bedrock players
+  # who see them. This sends the names and UUIDs of the Java players to these websites.
+  cosmetics:
+    capes: false
+    ears: false
+
+    # Where to look, in this order. {username} is the name of the player, {uuid} the UUID without dashes, {full_uuid} with them.
+    cape-urls:
+      - https://optifine.net/capes/{username}.png
+      - https://api.minecraftcapes.net/profile/{uuid}/cape
+      - https://dl.labymod.net/capes/{full_uuid}
+    ears-urls:
+      - https://api.minecraftcapes.net/profile/{uuid}/ears
+
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:
   # The address of the collector, for OTLP over HTTP, such as "http://127.0.0.1:4318". Nothing is sent if this is empty.

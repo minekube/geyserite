@@ -124,6 +124,15 @@ impl ConfigLoader {
             let message = "extras.actions: \"menu\" does nothing without the menu, so set extras.menu to true as well";
             return Err(ConfigError::Invalid(message.to_owned()));
         }
+        let cosmetics = &config.extras.cosmetics;
+        for (option, urls) in [("cape-urls", &cosmetics.cape_urls), ("ears-urls", &cosmetics.ears_urls)] {
+            let is_web =
+                |url: &String| reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+            if let Some(wrong) = urls.iter().find(|url| !is_web(url)) {
+                let message = format!("extras.cosmetics.{option}: {wrong:?} is not the address of a website");
+                return Err(ConfigError::Invalid(message));
+            }
+        }
         Ok(config)
     }
 

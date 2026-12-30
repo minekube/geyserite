@@ -142,6 +142,7 @@ pub(crate) async fn clean_caches() {
         BEDROCK_CAPES.clean();
         super::manager::clean_profiles();
         super::fake_head_provider::clean_merged_skins();
+        super::cosmetics::clean();
     }
 }
 
@@ -460,7 +461,7 @@ fn fit_cape(cape: RgbaImage) -> RgbaImage {
 }
 
 /// Makes every pixel the average of the four it covers, of which transparent ones have no color.
-fn halve(image: &RgbaImage) -> RgbaImage {
+pub(super) fn halve(image: &RgbaImage) -> RgbaImage {
     RgbaImage::from_fn(image.width() / 2, image.height() / 2, |x, y| {
         let covered = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| image.get_pixel(2 * x + dx, 2 * y + dy).0);
         let alpha: u32 = covered.iter().map(|pixel| u32::from(pixel[3])).sum();

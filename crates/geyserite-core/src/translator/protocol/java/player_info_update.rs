@@ -97,7 +97,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
             if added.insert(uuid) {
                 let avatar = Avatar::listed(&player);
                 to_add.push(build_entry_from_cached_skin(session, &avatar));
-                if !has_cached_skin(&avatar) {
+                if !has_cached_skin(session, &avatar) {
                     without_skin.push(avatar);
                 }
             }

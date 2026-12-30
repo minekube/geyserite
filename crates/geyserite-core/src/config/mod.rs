@@ -23,7 +23,7 @@ use uuid::Uuid;
 pub use custom_skulls::GeyserCustomSkullConfiguration;
 pub(crate) use environment::is_on;
 pub use environment::variable_of_property;
-pub use extras::{Action, ActionsConfig, ExtrasConfig};
+pub use extras::{Action, ActionsConfig, CosmeticsConfig, ExtrasConfig};
 pub use loader::{ConfigError, ConfigLoader};
 
 #[cfg(feature = "packet-capture")]

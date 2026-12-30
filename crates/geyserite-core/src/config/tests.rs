@@ -340,6 +340,21 @@ fn an_unknown_action_is_an_error_that_says_what_there_is() {
 }
 
 #[test]
+fn the_websites_for_capes_are_a_list_of_addresses() {
+    let files = Files::new();
+    let load = |text: &str| ConfigLoader::new(files.write("config.yml", text)).load();
+    let config = load("extras: { cosmetics: { capes: true, cape-urls: ['http://a.example/{uuid}'], ears-urls: [] } }");
+    let cosmetics = config.unwrap().extras.cosmetics;
+    assert!(cosmetics.capes && !cosmetics.ears && cosmetics.ears_urls.is_empty());
+    assert_eq!(cosmetics.cape_urls, ["http://a.example/{uuid}"]);
+
+    for wrong in ["optifine", "file:///etc/passwd", ""] {
+        let error = load(&format!("extras: {{ cosmetics: {{ cape-urls: ['{wrong}'] }} }}")).unwrap_err().to_string();
+        assert_eq!(error, format!("extras.cosmetics.cape-urls: {wrong:?} is not the address of a website"));
+    }
+}
+
+#[test]
 fn converts_values_like_configurate() {
     let (config, _) = migrate(&format!(
         "java: {{ port: '25570', auth-type: OFFLINE }}\nmotd: {{ primary-motd: 5, passthrough-motd: 'no' }}\n\

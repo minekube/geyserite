@@ -6,12 +6,13 @@ pub mod actions;
 pub mod menu;
 pub mod player_list;
 
-use crate::config::{Action, ActionsConfig, ExtrasConfig};
+use crate::config::{Action, ActionsConfig, CosmeticsConfig, ExtrasConfig};
 
 /// What a session keeps for them. Changes of the config are for who joins after them.
 pub struct Extras {
     pub(crate) actions: ActionsConfig,
     pub(crate) menu: bool,
+    pub(crate) cosmetics: CosmeticsConfig,
     pub(crate) player_list: Option<player_list::PlayerList>,
     inventory_press: actions::InventoryPress,
 }
@@ -22,6 +23,7 @@ impl Extras {
         Self {
             actions: config.actions,
             menu: config.menu,
+            cosmetics: config.cosmetics.clone(),
             player_list: has_player_list.then(Default::default),
             inventory_press: Default::default(),
         }

@@ -10,6 +10,34 @@ pub struct ExtrasConfig {
     pub actions: ActionsConfig,
     /// Whether there is a menu, which also is a command
     pub menu: bool,
+    pub cosmetics: CosmeticsConfig,
+}
+
+/// Capes and ears of players on Java Edition from other websites than Mojang's
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct CosmeticsConfig {
+    pub capes: bool,
+    pub ears: bool,
+    /// Whichever has a cape first counts. `{username}`, `{uuid}` and `{full_uuid}` stand for the player.
+    pub cape_urls: Vec<String>,
+    pub ears_urls: Vec<String>,
+}
+
+impl Default for CosmeticsConfig {
+    fn default() -> Self {
+        let urls = |urls: &[&str]| urls.iter().map(ToString::to_string).collect();
+        Self {
+            capes: false,
+            ears: false,
+            cape_urls: urls(&[
+                "https://optifine.net/capes/{username}.png",
+                "https://api.minecraftcapes.net/profile/{uuid}/cape",
+                "https://dl.labymod.net/capes/{full_uuid}",
+            ]),
+            ears_urls: urls(&["https://api.minecraftcapes.net/profile/{uuid}/ears"]),
+        }
+    }
 }
 
 /// What each button does, see [`crate::extras::actions`]

@@ -4,6 +4,7 @@
 
 pub mod avatar;
 pub mod converted_skin;
+mod cosmetics;
 pub mod fake_head_provider;
 pub mod manager;
 pub mod picture;
