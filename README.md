@@ -20,15 +20,15 @@ Rust: the same config and the same game, in one small program that needs no Java
 </p>
 
 <p align="center">
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-paper.jar"><img src="docs/images/get-paper.svg" alt="Download the plugin for Paper and Folia" width="164"></a>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-velocity.jar"><img src="docs/images/get-velocity.svg" alt="Download the plugin for Velocity" width="164"></a>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-fabric.jar"><img src="docs/images/get-fabric.svg" alt="Download the mod for Fabric" width="164"></a>
-  <a href="https://gate.minekube.com/guide/bedrock"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-paper.jar"><img src="docs/images/get-paper.svg" alt="Download the plugin for Paper and Folia" width="142"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-velocity.jar"><img src="docs/images/get-velocity.svg" alt="Download the plugin for Velocity" width="142"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-fabric.jar"><img src="docs/images/get-fabric.svg" alt="Download the mod for Fabric" width="142"></a>
+  <a href="https://gate.minekube.com/guide/bedrock"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="142"></a>
   <br>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="164"></a>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-arm64"><img src="docs/images/get-linux-arm64.svg" alt="Download the program for Linux on arm64" width="164"></a>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-windows-amd64.exe"><img src="docs/images/get-windows.svg" alt="Download the program for Windows" width="164"></a>
-  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-darwin-arm64"><img src="docs/images/get-macos.svg" alt="Download the program for macOS on Apple processors" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="142"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-arm64"><img src="docs/images/get-linux-arm64.svg" alt="Download the program for Linux on arm64" width="142"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-windows-amd64.exe"><img src="docs/images/get-windows.svg" alt="Download the program for Windows" width="142"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-darwin-arm64"><img src="docs/images/get-macos.svg" alt="Download the program for macOS on Apple processors" width="142"></a>
 </p>
 
 <p align="center">
