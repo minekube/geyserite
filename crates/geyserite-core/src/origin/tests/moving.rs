@@ -4,14 +4,14 @@ use super::super::choice::LIMIT;
 use super::*;
 
 /// The chunk around the end of what the client may see
-const BORDER: Shift = Shift::of_chunks(LIMIT as i32 / 16, 0);
+pub(super) const BORDER: Shift = Shift::of_chunks(LIMIT as i32 / 16, 0);
 /// Where the player is right after they crossed it
-const OLD: [f32; 3] = [LIMIT as f32 + 0.5, 64.0, 8.5];
+pub(super) const OLD: [f32; 3] = [LIMIT as f32 + 0.5, 64.0, 8.5];
 /// The same place as the client has it then
-const NEW: [f32; 3] = [0.5, 64.0, 8.5];
+pub(super) const NEW: [f32; 3] = [0.5, 64.0, 8.5];
 
 /// A player who stands one step before the end, in a world that is there already. The 0/0 is the real one.
-async fn at_the_border() -> Arc<GeyserSession> {
+pub(super) async fn at_the_border() -> Arc<GeyserSession> {
     let session = new_session(Client::NearOrigin).await;
     join(&session, Shift::NONE);
     // Nobody waits here until they have walked so far
@@ -22,7 +22,7 @@ async fn at_the_border() -> Arc<GeyserSession> {
     session
 }
 
-fn settle(session: &Arc<GeyserSession>) {
+pub(super) fn settle(session: &Arc<GeyserSession>) {
     for _ in 0..12 {
         session.tick();
     }
@@ -31,12 +31,12 @@ fn settle(session: &Arc<GeyserSession>) {
     session.sent_java_packets.lock().clear();
 }
 
-fn offset(session: &GeyserSession) -> Shift {
+pub(super) fn offset(session: &GeyserSession) -> Shift {
     session.origin().unwrap().offset()
 }
 
 /// Where the server has the player, in all packets since the last call
-fn walked(session: &GeyserSession) -> Vec<[f64; 3]> {
+pub(super) fn walked(session: &GeyserSession) -> Vec<[f64; 3]> {
     let positions = take_java::<ServerboundMovePlayerPosPacket>(session).into_iter().map(|it| [it.x, it.y, it.z]);
     let with_rotation =
         take_java::<ServerboundMovePlayerPosRotPacket>(session).into_iter().map(|it| [it.x, it.y, it.z]);
@@ -50,12 +50,12 @@ fn teleports(session: &GeyserSession) -> Vec<[f32; 3]> {
     packets.map(|it| [it.position.x, it.position.y - crate::entity::player::PLAYER_OFFSET, it.position.z]).collect()
 }
 
-fn chunks(session: &GeyserSession) -> BTreeMap<(i32, i32), LevelChunkPacket> {
+pub(super) fn chunks(session: &GeyserSession) -> BTreeMap<(i32, i32), LevelChunkPacket> {
     session.take_sent::<LevelChunkPacket>().into_iter().map(|it| ((it.chunk_x, it.chunk_z), it)).collect()
 }
 
 #[track_caller]
-fn assert_same_chunk(got: &LevelChunkPacket, expected: &LevelChunkPacket) {
+pub(super) fn assert_same_chunk(got: &LevelChunkPacket, expected: &LevelChunkPacket) {
     assert_same_bytes(&format!("chunk {} {}", got.chunk_x, got.chunk_z), &got.data, &expected.data);
     let [got, expected] = [got, expected].map(|it| LevelChunkPacket { data: Vec::new(), ..it.clone() });
     assert_eq!(got, expected);

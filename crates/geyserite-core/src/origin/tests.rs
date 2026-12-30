@@ -25,6 +25,7 @@ use crate::level::block::java_block::JavaBlock;
 use crate::network::{JavaPacketHandler, PacketHandler};
 use crate::registry::java::JavaRegistries;
 
+mod left_behind;
 mod moving;
 mod numbers;
 mod same_game;

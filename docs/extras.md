@@ -127,10 +127,11 @@ extras:
 The client then always thinks that it is near 0/0. Geyserite subtracts whole chunks from every position that it sends, and adds them to every
 position that it gets. The Java server and its plugins don't notice.
 
-**Within 8,192 blocks of 0/0 everything is as without the option.** Farther out, a player gets a 0/0 of their own when they join, teleport or
-change the world. If they get more than 16,384 blocks away from it, it moves to them, and the client loads the chunks around them again. The
-nearest ones come at once, the others within about a second. Nobody falls or leaves their vehicle. While a chest or another window
-is open, or the player is in bed, it waits.
+**Players who join, teleport or change the world within 8,192 blocks of 0/0 have everything as without the option.** Farther out, they get a
+0/0 of their own. If they get more than 16,384 blocks away from it, it moves to them, and the client loads the chunks around them again. The
+nearest ones come at once, the others within about a second. Nobody falls or leaves their vehicle. While a chest or another window is open,
+or the player is in bed, it waits. It also moves only when it has to, so players who walk home from far away can still have their own 0/0
+there.
 
 What players notice:
 
@@ -144,9 +145,11 @@ What players notice:
 
 For owners of servers:
 
-- Resource packs that use the position of something (`query.position`) get what the client has.
+- Resource packs that use the position of something (`query.position`) get what the client has, and so do extensions that read the packets
+  of the client themselves.
 - An extension that holds the camera at a place has to set it again after the chunks were loaded.
-- Every player needs a bit more memory, also near 0/0, for the biomes and block entities that Geyserite otherwise forgets.
+- Every player needs a bit more memory, also near 0/0, for the biomes and block entities that Geyserite otherwise forgets. With a large view
+  that is up to a few MB in the End, and less in the other worlds.
 - The [Erosion](https://github.com/GeyserMC/Erosion) plugin on the Java server isn't used with this.
 
 ## Combat sounds

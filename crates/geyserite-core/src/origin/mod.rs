@@ -58,6 +58,10 @@ const CHUNKS_PER_TICK: usize = 24;
 const MAX_UNSENT: usize = 512 << 10;
 /// After so many inputs from before the move, the client is moved once more. That is one second.
 const RESEND_AFTER: u32 = 20;
+/// The client itself can only cause a move this many ticks after its last one, which is five seconds. In a vehicle it
+/// can claim to be anywhere, and every move costs much more than the packet that causes it. Nobody is fast enough to
+/// need two of them earlier.
+const MOVE_INTERVAL: u32 = 100;
 
 /// The offset of a session. There only is one with the option.
 #[derive(Default)]
@@ -74,6 +78,8 @@ struct State {
     before: Vec<Before>,
     /// How many inputs came from there since the last move
     old_inputs: u32,
+    /// How many ticks the client can't cause another move
+    rests_for: u32,
     /// The chunks that the client still has to get again, the next one last
     waiting: Vec<(i32, i32)>,
     /// The lodestones that the client knows, where they are for the server
@@ -214,14 +220,19 @@ fn after_input(session: &GeyserSession, origin: &Origin) {
     let real = origin.offset().point(position);
     let Some(new) = choose(session, origin, [real[0], real[2]]) else { return };
     move_offset(session, origin, new);
+    origin.state.lock().rests_for = MOVE_INTERVAL;
     show_player(session);
     show_world(session, origin);
 }
 
 /// Whether nothing would end that the player is doing. A few blocks more don't matter.
 fn can_move(session: &GeyserSession, origin: &Origin) -> bool {
-    session.is_spawned()
-        && origin.state.lock().before.is_empty()
+    let is_settled = {
+        let state = origin.state.lock();
+        state.before.is_empty() && state.rests_for == 0
+    };
+    is_settled
+        && session.is_spawned()
         && session.unconfirmed_teleport().is_none()
         && session.open_inventory().is_none()
         && !session.is_closing_inventory()
@@ -247,7 +258,7 @@ fn move_offset(session: &GeyserSession, origin: &Origin, new: Shift) {
         state.world.shift(by);
     }
     origin.set_offset(new);
-    tracing::debug!(?old, ?new, "The client gets another 0/0");
+    tracing::debug!("The client gets another 0/0");
 
     session.shift_positions(by);
     let entities = session.entity_cache().read().all_entities();
@@ -354,7 +365,12 @@ fn send_chunks(session: &GeyserSession, origin: &Origin, most: usize) {
 
 /// Called every tick
 pub fn tick(session: &GeyserSession, origin: &Origin) {
-    if !origin.state.lock().waiting.is_empty() && session.upstream().read().unsent_bytes() < MAX_UNSENT {
+    let is_waiting = {
+        let mut state = origin.state.lock();
+        state.rests_for = state.rests_for.saturating_sub(1);
+        !state.waiting.is_empty()
+    };
+    if is_waiting && session.upstream().read().unsent_bytes() < MAX_UNSENT {
         send_chunks(session, origin, CHUNKS_PER_TICK);
     }
     coordinates::tick(session, origin);
