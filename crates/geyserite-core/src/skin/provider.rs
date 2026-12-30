@@ -30,7 +30,7 @@ use crate::util::background::in_background;
 use crate::util::expiring_cache::ExpiringCache;
 use crate::util::interner::{Interned, Interner};
 
-const KEEP: Duration = Duration::from_secs(60 * 60);
+pub(super) const KEEP: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(60 * 60 * 24);
 
 /// Bedrock shows a transparent base layer where Java shows a solid one. A set bit marks a pixel
@@ -62,6 +62,12 @@ where
     /// See [`ExpiringCache::with_max_size`]
     pub(super) fn new(max_size: usize, size_of: fn(&K, &V) -> usize) -> Self {
         Self { loaded: ExpiringCache::new(KEEP).with_max_size(max_size, size_of), loading: Mutex::new(HashMap::new()) }
+    }
+
+    /// See [`ExpiringCache::with_lifetime`]
+    pub(super) fn with_lifetime(mut self, lifetime: fn(&V) -> Duration) -> Self {
+        self.loaded = self.loaded.with_lifetime(lifetime);
+        self
     }
 
     pub(super) fn clean(&self) {

@@ -1,11 +1,13 @@
 use std::time::Instant;
 
+use base64::Engine;
 use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket, PlayerListSkin};
+use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
+use geyserite_protocol_java::data::DataComponents;
 use image::Rgba;
 use parking_lot::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use uuid::Uuid;
 
 use super::*;
 use crate::config::CosmeticsConfig;
@@ -14,6 +16,10 @@ use crate::extras::testing::session_with;
 use crate::skin::manager::{build_entry_from_cached_skin, has_cached_skin, request_and_handle_skin_and_cape};
 use crate::skin::web::testing::{answer_skin, png};
 use crate::skin::Textures;
+use crate::translator::protocol::java::set_equipment::{
+    ClientboundSetEquipmentPacket, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava, JavaSetEquipmentTranslator,
+};
+use crate::translator::PacketTranslator;
 use crate::util::player_list_utils::batch_send_player_list_add;
 
 const RED: Rgba<u8> = Rgba([255, 0, 0, 255]);
@@ -24,6 +30,8 @@ const GREY: [u8; 4] = [90, 90, 90, 255];
 struct Website {
     url: String,
     requests: Arc<Mutex<Vec<String>>>,
+    /// Answers of `gate` wait for it
+    gate: Arc<Semaphore>,
 }
 
 impl Website {
@@ -31,10 +39,11 @@ impl Website {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let (site, seen) = (url.clone(), requests.clone());
+        let gate = Arc::new(Semaphore::new(0));
+        let (site, seen, opened) = (url.clone(), requests.clone(), gate.clone());
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
-                let (site, seen) = (site.clone(), seen.clone());
+                let (site, seen, opened) = (site.clone(), seen.clone(), opened.clone());
                 tokio::spawn(async move {
                     let mut request = Vec::new();
                     while !request.ends_with(b"\r\n\r\n") {
@@ -44,12 +53,15 @@ impl Website {
                     }
                     let path = String::from_utf8(request).unwrap().split(' ').nth(1).unwrap().to_owned();
                     seen.lock().push(path.clone());
+                    if path.starts_with("/gate/") {
+                        let _ = opened.acquire().await;
+                    }
                     // The client may have had enough by now
                     let _ = answer(&mut stream, &site, &path).await;
                 });
             }
         });
-        Self { url, requests }
+        Self { url, requests, gate }
     }
 
     fn at(&self, path: &str) -> String {
@@ -64,12 +76,13 @@ impl Website {
 async fn answer(stream: &mut tokio::net::TcpStream, site: &str, path: &str) -> std::io::Result<()> {
     let image = |width, height, color| png(&RgbaImage::from_pixel(width, height, color));
     let (status, body) = match path.split('/').nth(1).unwrap() {
-        "cape" => ("200 OK", image(64, 32, RED)),
+        "cape" | "gate" => ("200 OK", image(64, 32, RED)),
         "ears" => ("200 OK", image(14, 7, BLUE)),
         "tall" => ("200 OK", image(64, 320, RED)),
         "giant" => ("200 OK", image(4096, 32, RED)),
         "broken" => ("200 OK", b"<html>We moved</html>".to_vec()),
         "half" => ("200 OK", image(64, 32, RED)[..40].to_vec()),
+        "busy" => ("429 Too Many Requests", Vec::new()),
         "error" => ("500 Internal Server Error", image(64, 32, RED)),
         "moved" => {
             let answer = format!(
@@ -103,12 +116,42 @@ async fn session(capes: &[String], ears: &[String]) -> Arc<GeyserSession> {
 }
 
 fn player(session: &GeyserSession, name: &str) -> Avatar {
-    let textures = Textures::parse(&answer_skin(&format!("cosmetics of {name}"), GREY)).unwrap();
+    player_with(session, name, &answer_skin(&format!("cosmetics of {name}"), GREY))
+}
+
+fn player_with(session: &GeyserSession, name: &str, textures: &str) -> Avatar {
+    let textures = Textures::parse(textures).unwrap();
     let player = PlayerEntity::new(700, Uuid::new_v4(), Some(name.to_owned()), Some(Arc::new(textures)));
     let player = Arc::new(player);
     session.entity_cache().write().add_player_entity(player.clone());
     player.set_listed(true);
     Avatar::player(&player)
+}
+
+/// Someone who can wear something, as they are in the world as well
+fn spawned(session: &GeyserSession, name: &str) -> Avatar {
+    let avatar = player(session, name);
+    let player = session.entity_cache().read().get_player_entity(&avatar.uuid).unwrap();
+    player.set_entity_id(7);
+    player.send_player(session);
+    avatar
+}
+
+fn wear(session: &GeyserSession, head: Option<[u8; 4]>) {
+    let item = head.map_or_else(ItemStackJava::empty, |color| {
+        let textures = answer_skin(&format!("a head of {color:?}"), color);
+        let mut data_components = DataComponents::new();
+        data_components.set_profile(ResolvableProfile {
+            name: Some("Head".to_owned()),
+            uuid: Some(Uuid::from_u128(71)),
+            properties: vec![ProfileProperty { name: "textures".to_owned(), value: textures, signature: None }],
+            ..Default::default()
+        });
+        let head = session.item_mappings().get_by_identifier("minecraft:player_head").unwrap();
+        ItemStackJava { item_id: head.java_id, count: 1, data_components }
+    });
+    let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item }];
+    JavaSetEquipmentTranslator.translate(session, ClientboundSetEquipmentPacket { entity_id: 7, equipment });
 }
 
 /// The next times the client is told how a player looks
@@ -202,21 +245,20 @@ async fn only_accounts_of_java_edition_are_looked_up() {
 #[tokio::test]
 async fn whatever_a_website_answers_the_next_one_is_asked() {
     let site = Website::start().await;
-    let bad = ["none", "error", "broken", "half", "tall", "giant", "circle", "endless"];
+    let bad = ["none", "error", "broken", "half", "tall", "giant", "circle", "moved", "endless"];
     let mut capes: Vec<String> = bad.iter().map(|kind| site.at(kind)).collect();
     // Nobody listens there
     capes.push("http://127.0.0.1:1/cape".to_owned());
-    capes.push(site.at("moved"));
+    capes.push(site.at("cape/at last"));
     let session = session(&capes, &[site.at("broken/ears")]).await;
 
     request_and_handle_skin_and_cape(&session, player(&session, "BadLuck"));
     let [first, shown] = shown(&session).await;
     assert!(first.cape_data.is_empty());
     assert_eq!(shown.cape_data[..4], RED.0);
-    assert!(shown.cape_id.ends_with("/moved") && !shown.geometry_data.contains("leftEar"));
+    assert!(shown.cape_id.ends_with("/cape/at last") && !shown.geometry_data.contains("leftEar"));
     let requests = site.requests();
     assert!(bad.iter().all(|kind| requests.contains(&format!("/{kind}"))), "{requests:?}");
-    assert_eq!(requests.iter().filter(|path| *path == "/circle").count(), MAX_REDIRECTS + 1);
 }
 
 #[tokio::test]
@@ -241,7 +283,6 @@ async fn a_website_that_never_answers_holds_up_nothing() {
     drop(session);
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(weak.upgrade().is_none());
-    assert!(download(&site.at("silent"), Duration::from_millis(50)).await.unwrap_err().ends_with("took too long"));
 }
 
 #[tokio::test]
@@ -295,6 +336,166 @@ async fn deadmau5_has_ears_without_a_website() {
     let [shown] = shown(&session).await;
     assert!(shown.geometry_data.contains("leftEar"));
     assert_eq!(pixel(&shown, 24, 0), GREY);
+}
+
+#[tokio::test]
+async fn a_late_cape_never_replaces_a_head() {
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    let site = Website::start().await;
+    let session = session(&[site.at("gate/{uuid}")], &[]).await;
+    let avatar = spawned(&session, "Changing");
+    let looks = |skin: &PlayerListSkin| (pixel(skin, 8, 8), !skin.cape_data.is_empty());
+
+    request_and_handle_skin_and_cape(&session, avatar);
+    let [plain] = shown(&session).await;
+    wear(&session, Some(BLUE.0));
+    let [blue] = shown(&session).await;
+    wear(&session, Some(GREEN));
+    let [green] = shown(&session).await;
+    assert_eq!([&plain, &blue, &green].map(looks), [(GREY, false), (BLUE.0, false), (GREEN, false)]);
+
+    // Now all three get their cape, and only one of them is still right
+    site.gate.add_permits(1);
+    let [last] = shown(&session).await;
+    assert_eq!(looks(&last), (GREEN, true));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(session.take_sent::<PlayerListPacket>().is_empty());
+
+    // Without the head the cape is known by now
+    wear(&session, None);
+    let [own] = shown(&session).await;
+    assert_eq!(looks(&own), (GREY, true));
+}
+
+#[tokio::test]
+async fn a_cape_that_mojang_does_not_give_can_come_from_a_website() {
+    let site = Website::start().await;
+    let session = session(&[site.at("cape/{uuid}")], &[]).await;
+    answer_skin("skin without its cape", GREY);
+    let both = r#"{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/skin without its cape"},
+        "CAPE":{"url":"http://textures.minecraft.net/texture/no such cape"}}}"#;
+    let textures = base64::engine::general_purpose::STANDARD.encode(both);
+    let avatar = player_with(&session, "Unlucky", &textures);
+    request_and_handle_skin_and_cape(&session, avatar.clone());
+    let [first, second] = shown(&session).await;
+    assert!(first.cape_data.is_empty());
+    assert_eq!(second.cape_data[..4], RED.0);
+
+    // The same once everything is known
+    batch_send_player_list_add(&session, vec![build_entry_from_cached_skin(&session, &avatar)]);
+    assert_eq!(shown(&session).await, [second]);
+}
+
+#[tokio::test]
+async fn only_an_answer_counts_as_no_cape() {
+    let site = Website::start().await;
+    let kind = async |path: &str| match load_cape(site.at(path)).await {
+        Answer::Found(_) => "found",
+        Answer::Nothing => "nothing",
+        Answer::Failed => "failed",
+    };
+    assert_eq!(kind("cape").await, "found");
+    for path in ["none", "broken", "half", "tall", "giant", "endless", "moved"] {
+        assert_eq!(kind(path).await, "nothing", "{path}");
+    }
+    for path in ["error", "busy", "silent"] {
+        assert_eq!(kind(path).await, "failed", "{path}");
+    }
+    assert!(matches!(load_cape("http://127.0.0.1:1/cape".to_owned()).await, Answer::Failed), "nobody listens");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_counts_for_an_hour_and_a_failure_for_a_minute() {
+    static ANSWERS: LazyLock<Answers<Cape>> = LazyLock::new(|| answers(1000, |_, _| 0));
+    let [nothing, failed] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    ANSWERS.get(nothing, async { Answer::Nothing }).await;
+    ANSWERS.get(failed, async { Answer::Failed }).await;
+    // Looking at the player again and again doesn't make it count for longer
+    let mut known = Vec::new();
+    for _ in 0..13 {
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+        known.push(ANSWERS.loaded(&nothing).is_some());
+    }
+    assert_eq!(known, [vec![true; 11], vec![false; 2]].concat());
+
+    ANSWERS.get(failed, async { Answer::Failed }).await;
+    tokio::time::advance(Duration::from_secs(50)).await;
+    assert!(ANSWERS.loaded(&failed).is_some());
+    tokio::time::advance(Duration::from_secs(20)).await;
+    assert!(ANSWERS.loaded(&failed).is_none());
+}
+
+#[tokio::test]
+async fn thousands_without_a_cape_are_remembered() {
+    let urls = CosmeticsConfig::default().cape_urls;
+    static ANSWERS: LazyLock<Answers<Cape>> = LazyLock::new(|| answers(MAX_CAPES, |_, _| 0));
+    let players: Vec<Vec<String>> =
+        (0..2000).map(|index| urls.iter().map(|url| url.replace('{', &format!("{index}"))).collect()).collect();
+    for urls in &players {
+        assert!(first(&ANSWERS, urls, |_| async { Answer::Nothing }).await.is_none());
+    }
+    let known = players.iter().filter(|urls| matches!(first_loaded(&ANSWERS, urls), Some(None)));
+    assert_eq!(known.count(), players.len());
+}
+
+#[tokio::test]
+async fn downloads_have_limits() {
+    let site = Website::start().await;
+    let why = async |path: &str, timeout: Duration, may_lead_to: fn(IpAddr) -> bool| match download(
+        &site.at(path),
+        timeout,
+        may_lead_to,
+    )
+    .await
+    {
+        Ok(_) => "nothing".to_owned(),
+        Err(Failure::Lasting(why) | Failure::Passing(why)) => why.replace(&site.url, ""),
+    };
+    assert_eq!(why("endless", TIMEOUT * 3, is_public).await, "/endless has too much");
+    assert_eq!(why("silent", Duration::from_millis(50), is_public).await, "/silent took too long");
+    // Out of the internet and into this machine, or not
+    assert_eq!(why("moved", TIMEOUT, is_public).await, "/moved leads to /cape/moved");
+    assert!(!site.requests().contains(&"/cape/moved".to_owned()));
+    assert_eq!(why("moved", TIMEOUT, |_| true).await, "nothing");
+    assert_eq!(why("circle", TIMEOUT, |_| true).await, "/circle has too many redirects");
+    assert_eq!(site.requests().iter().filter(|path| *path == "/circle").count(), MAX_REDIRECTS + 1);
+}
+
+#[test]
+fn redirects_stay_on_the_internet_and_encrypted() {
+    let may_follow = |from: &str, to: &str| may_follow(&from.parse().unwrap(), &to.parse().unwrap(), is_public);
+    let (http, https) = ("http://capes.example/1", "https://capes.example/1");
+    assert!(may_follow(http, http) && may_follow(http, https) && may_follow(https, "https://1.1.1.1/"));
+    assert!(!may_follow(https, http) && !may_follow(https, "file:///etc/passwd"));
+    // The last two are other ways to write 127.0.0.1
+    for inside in
+        ["10.1.2.3", "169.254.169.254", "100.64.0.1", "[::1]", "[fd00::1]", "[::ffff:127.0.0.1]", "2130706433"]
+    {
+        assert!(!may_follow(https, &format!("https://{inside}/")), "{inside}");
+    }
+}
+
+#[tokio::test]
+async fn a_name_does_not_lead_into_the_own_network() {
+    let resolve =
+        async |name: &str| PublicResolver.resolve(name.parse().unwrap()).await.map(Iterator::collect::<Vec<_>>);
+    let error = resolve("localhost").await.unwrap_err().to_string();
+    assert_eq!(error, "localhost is not on the internet");
+    let public = resolve("1.1.1.1").await.unwrap();
+    assert_eq!(public.iter().map(|address| address.ip().to_string()).collect::<Vec<_>>(), ["1.1.1.1"]);
+}
+
+#[tokio::test]
+async fn only_a_few_answers_wait_to_be_decoded() {
+    let site = Website::start().await;
+    let turn = DECODING.acquire().await.unwrap();
+    let loading: Vec<_> = (0..30).map(|index| tokio::spawn(load_cape(site.at(&format!("cape/{index}"))))).collect();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(site.requests().len() <= 14, "{}", site.requests().len());
+    drop(turn);
+    for cape in futures::future::join_all(loading).await {
+        assert!(matches!(cape.unwrap(), Answer::Found(_)));
+    }
 }
 
 #[test]

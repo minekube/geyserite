@@ -373,7 +373,8 @@ extras:
   menu: false
 
   # Capes and ears that players of Java Edition have from OptiFine, MinecraftCapes and LabyMod, for the Bedrock players
-  # who see them. This sends the names and UUIDs of the Java players to these websites.
+  # who see them. This sends the names and UUIDs of the Java players to these websites. Bedrock players are among them if
+  # they play with a Java account, which all of them do with "auth-type: online".
   cosmetics:
     capes: false
     ears: false

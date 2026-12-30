@@ -10,20 +10,27 @@
 
 use std::future::Future;
 use std::io::Cursor;
+use std::net::IpAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use bedrock_protocol_rs::network::nethernet::is_public;
 use futures::FutureExt;
 use image::{imageops, ImageFormat, ImageReader, Limits, RgbaImage};
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::LOCATION;
 use reqwest::redirect::Policy;
-use reqwest::Client;
+use reqwest::{Client, Response, StatusCode, Url};
 use tokio::sync::Semaphore;
+use url::Host;
+use uuid::Uuid;
 
 use super::avatar::Avatar;
 use super::manager::send_skin_packet;
 use super::picture::Picture;
-use super::provider::{halve, Loader};
+use super::provider::{halve, Loader, KEEP};
 use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
+use crate::auth::name_uuid_from_bytes;
 use crate::session::GeyserSession;
 use crate::util::background::in_background;
 use crate::util::fair_queue::FairQueue;
@@ -49,15 +56,55 @@ static DECODING: Semaphore = Semaphore::const_new(1);
 const MAX_CAPES: usize = 512 * 1024;
 const MAX_EARS: usize = 128 * 1024;
 
-/// By address, also those without an image
-static CAPES: LazyLock<Loader<String, Option<Cape>>> = LazyLock::new(|| {
-    Loader::new(MAX_CAPES, |url, cape| {
-        url.len() + cape.as_ref().map_or(0, |cape| 2 * url.len() + cape.cape_data.compressed_size())
+/// How long a website that didn't answer isn't asked again for the same player
+const RETRY: Duration = Duration::from_secs(60);
+
+/// What a website says about a player
+enum Answer<T> {
+    Found(Arc<T>),
+    Nothing,
+    /// It is down or busy, so it may have something
+    Failed,
+}
+
+impl<T> Clone for Answer<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Found(found) => Self::Found(found.clone()),
+            Self::Nothing => Self::Nothing,
+            Self::Failed => Self::Failed,
+        }
+    }
+}
+
+impl<T: Clone> Answer<T> {
+    fn map<U>(self, change: impl FnOnce(T) -> U) -> Answer<U> {
+        match self {
+            Self::Found(found) => Answer::Found(Arc::new(change(Arc::unwrap_or_clone(found)))),
+            Self::Nothing => Answer::Nothing,
+            Self::Failed => Answer::Failed,
+        }
+    }
+}
+
+/// By a hash of the address, as most players have nothing and an address is longer than all else about that.
+/// The age counts from the answer: what an address leads to can change.
+type Answers<T> = Loader<Uuid, Answer<T>>;
+
+fn answers<T: Send + Sync + 'static>(max_size: usize, size_of: fn(&Uuid, &Answer<T>) -> usize) -> Answers<T> {
+    Loader::new(max_size, size_of).with_lifetime(|answer| if matches!(answer, Answer::Failed) { RETRY } else { KEEP })
+}
+
+static CAPES: LazyLock<Answers<Cape>> = LazyLock::new(|| {
+    answers(MAX_CAPES, |_, answer| match answer {
+        Answer::Found(cape) => size_of::<Cape>() + cape.texture_url.len() + cape.cape_data.compressed_size(),
+        _ => 0,
     })
 });
-static EARS: LazyLock<Loader<String, Option<EarsImage>>> = LazyLock::new(|| {
-    Loader::new(MAX_EARS, |url, ears| {
-        url.len() + ears.as_ref().map_or(0, |ears| ears.url.len() + ears.pixels.compressed_size())
+static EARS: LazyLock<Answers<EarsImage>> = LazyLock::new(|| {
+    answers(MAX_EARS, |_, answer| match answer {
+        Answer::Found(ears) => size_of::<EarsImage>() + ears.url.len() + ears.pixels.compressed_size(),
+        _ => 0,
     })
 });
 
@@ -66,7 +113,6 @@ pub(super) fn clean() {
     EARS.clean();
 }
 
-#[derive(Clone)]
 struct EarsImage {
     url: String,
     pixels: Picture,
@@ -75,7 +121,7 @@ struct EarsImage {
 enum Ears {
     /// The skin already has them, only the shape is missing
     OfSkin,
-    Image(EarsImage),
+    Image(Arc<EarsImage>),
 }
 
 /// Where to look for one player, with the address that counts most first
@@ -87,14 +133,14 @@ struct Addresses {
 
 /// What there is for a player
 struct Found {
-    cape: Option<Cape>,
+    cape: Option<Arc<Cape>>,
     ears: Option<Ears>,
 }
 
 impl Addresses {
     /// `None` if this player can't have anything
     fn of(session: &GeyserSession, avatar: &Avatar) -> Option<Self> {
-        let config = &session.extras().cosmetics;
+        let config = session.extras().cosmetics();
         // Only accounts of Java Edition have such a UUID, and the name becomes a part of the address
         if !(config.capes || config.ears) || avatar.uuid.get_version_num() != 4 || !is_java_name(&avatar.username) {
             return None;
@@ -122,7 +168,7 @@ impl Addresses {
         self.found(cape, ears)
     }
 
-    fn found(&self, cape: Option<Cape>, ears: Option<EarsImage>) -> Found {
+    fn found(&self, cape: Option<Arc<Cape>>, ears: Option<Arc<EarsImage>>) -> Found {
         Found { cape, ears: if self.has_ears { Some(Ears::OfSkin) } else { ears.map(Ears::Image) } }
     }
 }
@@ -137,29 +183,22 @@ fn address(url: &str, avatar: &Avatar) -> String {
         .replace("{uuid}", &avatar.uuid.simple().to_string())
 }
 
-fn first_loaded<T: Clone + Send + Sync + 'static>(
-    loader: &Loader<String, Option<T>>,
-    urls: &[String],
-) -> Option<Option<T>> {
+fn first_loaded<T: Send + Sync + 'static>(answers: &Answers<T>, urls: &[String]) -> Option<Option<Arc<T>>> {
     for url in urls {
-        if let Some(found) = loader.loaded(url)? {
+        if let Answer::Found(found) = answers.loaded(&name_uuid_from_bytes(url))? {
             return Some(Some(found));
         }
     }
     Some(None)
 }
 
-async fn first<T, F>(
-    loader: &'static Loader<String, Option<T>>,
-    urls: &[String],
-    load: impl Fn(String) -> F,
-) -> Option<T>
+async fn first<T, F>(answers: &'static Answers<T>, urls: &[String], load: impl Fn(String) -> F) -> Option<Arc<T>>
 where
-    T: Clone + Send + Sync + 'static,
-    F: Future<Output = Option<T>> + Send + 'static,
+    T: Send + Sync + 'static,
+    F: Future<Output = Answer<T>> + Send + 'static,
 {
     for url in urls {
-        if let Some(found) = loader.get(url.clone(), load(url.clone())).await {
+        if let Answer::Found(found) = answers.get(name_uuid_from_bytes(url), load(url.clone())).await {
             return Some(found);
         }
     }
@@ -208,12 +247,13 @@ fn request(
     avatar: &Avatar,
     shown: &SkinData,
 ) -> impl Future<Output = Option<SkinData>> + Send + 'static {
-    let own = GameProfileData::from_textures(avatar.textures.as_deref());
-    let addresses = own.as_ref().and_then(|_| Addresses::of(session, avatar));
-    let shown = shown.clone();
+    let known = Addresses::of(session, avatar).and_then(|addresses| {
+        let own = GameProfileData::from_textures(avatar.textures.as_deref())?;
+        Some((addresses, own, shown.clone()))
+    });
     async move {
-        let own = own?;
-        let mut found = addresses?.load().await;
+        let (addresses, own, shown) = known?;
+        let mut found = addresses.load().await;
         if *shown.cape.texture_url != *own.cape_url.unwrap_or_default() {
             found.cape = None;
         }
@@ -227,7 +267,7 @@ fn request(
 
 fn dress(mut shown: SkinData, is_slim: bool, found: Found) -> SkinData {
     if let Some(cape) = found.cape {
-        shown.cape = cape;
+        shown.cape = Cape::clone(&cape);
     }
     if let Some(ears) = found.ears {
         let skin = match ears {
@@ -254,58 +294,136 @@ fn with_ears(skin: &Skin, ears: &EarsImage) -> Option<Skin> {
     Some(Skin::new(format!("{}#{}", skin.texture_url, ears.url), pixels.into_raw()))
 }
 
-async fn load_cape(url: String) -> Option<Cape> {
-    let cape = load(&url, fit_cape).await?;
-    Some(Cape::new(url.clone(), url, cape))
+async fn load_cape(url: String) -> Answer<Cape> {
+    let url: Arc<str> = url.into();
+    load(&url, fit_cape).await.map(|cape| Cape::new(url.clone(), url, cape))
 }
 
-async fn load_ears(url: String) -> Option<EarsImage> {
+async fn load_ears(url: String) -> Answer<EarsImage> {
     let pixels = load(&url, |image| {
         let mut ears = RgbaImage::new(EARS_SIZE.0, EARS_SIZE.1);
         imageops::replace(&mut ears, &image, 0, 0);
         ears
     });
-    let pixels = pixels.await?;
-    Some(EarsImage { url, pixels })
+    pixels.await.map(|pixels| EarsImage { url, pixels })
 }
 
-async fn load(url: &str, fit: fn(RgbaImage) -> RgbaImage) -> Option<Picture> {
-    let downloaded = {
-        let _permit = REQUESTS.acquire(super::web::session_id()).await;
-        download(url, TIMEOUT).await
-    };
-    let image = match downloaded {
+/// Why there is no image
+enum Failure {
+    /// It is the same the next time
+    Lasting(String),
+    Passing(String),
+}
+
+impl From<reqwest::Error> for Failure {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Passing(error.to_string())
+    }
+}
+
+async fn load(url: &str, fit: fn(RgbaImage) -> RgbaImage) -> Answer<Picture> {
+    // Until it is decoded, as an answer takes up to 1 MB until then
+    let _permit = REQUESTS.acquire(super::web::session_id()).await;
+    let image = match download(url, TIMEOUT, is_public).await {
         Ok(image) => {
             let _turn = DECODING.acquire().await.expect("it is never closed");
             let picture = in_background(move || Some(Picture::from(fit(read_image(&image)?).into_raw()))).await;
-            picture.map_err(|error| error.to_string()).and_then(|picture| picture.ok_or("no usable image".to_owned()))
+            picture.ok().flatten().ok_or_else(|| Failure::Lasting(format!("{url} is no image that fits")))
         }
-        Err(error) => Err(error),
+        Err(failure) => Err(failure),
+    };
+    let (message, answer) = match image {
+        Ok(picture) => return Answer::Found(Arc::new(picture)),
+        Err(Failure::Lasting(message)) => (message, Answer::Nothing),
+        Err(Failure::Passing(message)) => (message, Answer::Failed),
     };
     // Who has nothing there is most players, and the address has the name of the player in it
-    image.inspect_err(|error| tracing::debug!("No cape or ears: {}", crate::privacy::runtime_detail(error))).ok()
+    tracing::debug!("No cape or ears: {}", crate::privacy::runtime_detail(&message));
+    answer
 }
 
-async fn download(url: &str, timeout: Duration) -> Result<Vec<u8>, String> {
-    static CLIENT: LazyLock<Client> = LazyLock::new(|| {
-        let client = Client::builder().user_agent(get_user_agent()).redirect(Policy::limited(MAX_REDIRECTS));
-        client.build().expect("Failed to build HTTP client")
-    });
+/// `may_lead_to` says which addresses a redirect can have.
+async fn download(url: &str, timeout: Duration, may_lead_to: fn(IpAddr) -> bool) -> Result<Vec<u8>, Failure> {
     let answer = async {
-        let mut response = CLIENT.get(url).send().await?.error_for_status()?;
+        let mut response = open(url, may_lead_to).await?;
+        let status = response.status();
+        if !status.is_success() {
+            let is_passing = status.is_server_error()
+                || matches!(status, StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT);
+            let message = format!("{url} says {status}");
+            return Err(if is_passing { Failure::Passing(message) } else { Failure::Lasting(message) });
+        }
         let mut body = Vec::new();
         while let Some(part) = response.chunk().await? {
             if body.len() + part.len() > MAX_DOWNLOAD {
-                return Ok(None);
+                return Err(Failure::Lasting(format!("{url} has too much")));
             }
             body.extend_from_slice(&part);
         }
-        Ok::<_, reqwest::Error>(Some(body))
+        Ok(body)
     };
-    match tokio::time::timeout(timeout, answer).await {
-        Ok(Ok(body)) => body.ok_or_else(|| format!("{url} has too much")),
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err(format!("{url} took too long")),
+    let took_too_long = || Err(Failure::Passing(format!("{url} took too long")));
+    tokio::time::timeout(timeout, answer).await.unwrap_or_else(|_| took_too_long())
+}
+
+/// The owner may name any website, also one in their own network. But a website must not lead Geyserite to
+/// something there, so redirects only go to the internet.
+async fn open(url: &str, may_lead_to: fn(IpAddr) -> bool) -> Result<Response, Failure> {
+    static CLIENT: LazyLock<Client> = LazyLock::new(|| new_client().build().expect("Failed to build HTTP client"));
+    static ON_THE_INTERNET: LazyLock<Client> = LazyLock::new(|| {
+        new_client().dns_resolver(Arc::new(PublicResolver)).build().expect("Failed to build HTTP client")
+    });
+
+    let mut response = CLIENT.get(url).send().await?;
+    for _ in 0..MAX_REDIRECTS {
+        let Some(next) = redirect_of(&response) else { return Ok(response) };
+        if !may_follow(response.url(), &next, may_lead_to) {
+            return Err(Failure::Lasting(format!("{url} leads to {next}")));
+        }
+        response = ON_THE_INTERNET.get(next).send().await?;
+    }
+    match redirect_of(&response) {
+        Some(_) => Err(Failure::Lasting(format!("{url} has too many redirects"))),
+        None => Ok(response),
+    }
+}
+
+fn new_client() -> reqwest::ClientBuilder {
+    Client::builder().user_agent(get_user_agent()).redirect(Policy::none())
+}
+
+fn may_follow(from: &Url, to: &Url, may_lead_to: fn(IpAddr) -> bool) -> bool {
+    let is_as_safe = to.scheme() == "https" || to.scheme() == from.scheme();
+    is_as_safe
+        && match to.host() {
+            Some(Host::Ipv4(address)) => may_lead_to(address.into()),
+            Some(Host::Ipv6(address)) => may_lead_to(address.into()),
+            // The resolver looks at what it stands for
+            Some(Host::Domain(_)) => true,
+            None => false,
+        }
+}
+
+fn redirect_of(response: &Response) -> Option<Url> {
+    if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    response.url().join(response.headers().get(LOCATION)?.to_str().ok()?).ok()
+}
+
+/// Only finds addresses on the internet. The connection uses what this returns, so a name can't change in between.
+struct PublicResolver;
+
+impl Resolve for PublicResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let found = tokio::net::lookup_host((name.as_str(), 0)).await?;
+            let public: Vec<_> = found.filter(|address| is_public(address.ip())).collect();
+            if public.is_empty() {
+                return Err(format!("{} is not on the internet", name.as_str()).into());
+            }
+            Ok(Box::new(public.into_iter()) as Addrs)
+        })
     }
 }
 

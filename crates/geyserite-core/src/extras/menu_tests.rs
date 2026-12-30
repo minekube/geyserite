@@ -1,7 +1,5 @@
 //! What a player sees in the menu and in the player list, and what their clicks do
 
-use std::sync::Arc;
-
 use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket, ShowProfilePacket, TransferPacket};
 use bytes::BytesMut;
 use geyserite_protocol_java::packet::RawPacket;
@@ -21,6 +19,7 @@ use super::testing::session_with;
 use super::*;
 use crate::auth::ClientData;
 use crate::command::{CommandRegistry, GeyserCommandSource};
+use crate::config::ExtrasConfig;
 use crate::event::GeyserEventBus;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::session::GeyserSession;

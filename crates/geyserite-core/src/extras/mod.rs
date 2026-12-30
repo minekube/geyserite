@@ -6,27 +6,34 @@ pub mod actions;
 pub mod menu;
 pub mod player_list;
 
-use crate::config::{Action, ActionsConfig, CosmeticsConfig, ExtrasConfig};
+use std::sync::Arc;
+
+use crate::config::{Action, ActionsConfig, CosmeticsConfig, GeyserConfig};
 
 /// What a session keeps for them. Changes of the config are for who joins after them.
 pub struct Extras {
     pub(crate) actions: ActionsConfig,
     pub(crate) menu: bool,
-    pub(crate) cosmetics: CosmeticsConfig,
     pub(crate) player_list: Option<player_list::PlayerList>,
     inventory_press: actions::InventoryPress,
+    config: Arc<GeyserConfig>,
 }
 
 impl Extras {
-    pub(crate) fn new(config: &ExtrasConfig) -> Self {
-        let has_player_list = config.menu || config.actions.all().contains(&Action::PlayerList);
+    pub(crate) fn new(config: Arc<GeyserConfig>) -> Self {
+        let extras = &config.extras;
+        let has_player_list = extras.menu || extras.actions.all().contains(&Action::PlayerList);
         Self {
-            actions: config.actions,
-            menu: config.menu,
-            cosmetics: config.cosmetics.clone(),
+            actions: extras.actions,
+            menu: extras.menu,
             player_list: has_player_list.then(Default::default),
             inventory_press: Default::default(),
+            config,
         }
+    }
+
+    pub(crate) fn cosmetics(&self) -> &CosmeticsConfig {
+        &self.config.extras.cosmetics
     }
 }
 
@@ -34,17 +41,16 @@ impl Extras {
 mod menu_tests;
 #[cfg(test)]
 pub(crate) mod testing {
-    use std::sync::Arc;
-
     use super::*;
+    use crate::config::ExtrasConfig;
     use crate::session::GeyserSession;
 
     /// A player on a server with these extras
     pub(crate) async fn session_with(change: impl FnOnce(&mut ExtrasConfig)) -> Arc<GeyserSession> {
-        let mut config = ExtrasConfig::default();
-        change(&mut config);
+        let mut config = GeyserConfig::default();
+        change(&mut config.extras);
         let mut session = GeyserSession::for_test().await;
-        session.set_extras(Extras::new(&config));
+        session.set_extras(Extras::new(Arc::new(config)));
         let session = Arc::new(session);
         session.set_self_ref(&session);
         session.set_spawned(true);

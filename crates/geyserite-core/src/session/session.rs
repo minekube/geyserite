@@ -608,7 +608,7 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = Geyser::try_instance().map(|geyser| geyser.config().gameplay.clone()).unwrap_or_default();
-        let extras = Extras::new(&Geyser::current_config().extras);
+        let extras = Extras::new(Geyser::current_config());
         let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),

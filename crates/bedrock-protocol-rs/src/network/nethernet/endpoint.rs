@@ -61,6 +61,11 @@ pub(in crate::network) fn scope(address: IpAddr) -> Scope {
     }
 }
 
+/// Whether an address is on the internet, and not on this machine, in its network, or otherwise special.
+pub fn is_public(address: IpAddr) -> bool {
+    scope(address.to_canonical()) == Scope::Public
+}
+
 /// Whether an address is worth publishing to a peer elsewhere.
 pub(super) fn advertisable(address: IpAddr) -> bool {
     matches!(scope(address), Scope::Public | Scope::Private)
@@ -246,6 +251,10 @@ mod tests {
         ] {
             assert_eq!(scope(address.parse().unwrap()), expected, "{address}");
         }
+        // An address in one of the other kind is still the same place
+        let is_public = |address: &str| is_public(address.parse().unwrap());
+        assert!(is_public("::ffff:93.184.216.34"));
+        assert!(["::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254"].iter().all(|it| !is_public(it)));
     }
 
     #[test]

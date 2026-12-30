@@ -31,6 +31,7 @@ mod tls;
 mod transport;
 
 pub use address::{AddressSource, SourcedAddress};
+pub use endpoint::is_public;
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
 pub use listener::{NetherNetConfig, NetherNetListener, WebRtcPort};
 pub use peer::{JoinFailure, NetherNetStats};

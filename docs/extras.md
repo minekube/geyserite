@@ -86,8 +86,8 @@ extras:
 ```
 
 **This tells other websites who plays on your server.** Geyserite asks OptiFine with the name of each Java player, and MinecraftCapes and
-LabyMod with the UUID. Nothing is sent about Bedrock players, unless they linked a Java account. Say so in the privacy policy of your server,
-if you have one.
+LabyMod with the UUID. Bedrock players are looked up as well if they play with a Java account: those who linked one, and everybody with
+`auth-type: online`. About other Bedrock players nothing is sent. Say so in the privacy policy of your server, if you have one.
 
 Geyserite asks one website after another, and the first cape counts. It comes before the cape from Mojang. You can change the order, remove
 some, or add your own:
@@ -104,9 +104,11 @@ extras:
 `{username}` is the name of the player, `{uuid}` the UUID without dashes and `{full_uuid}` the one with them. The answer has to be a PNG.
 
 - Nobody waits for these websites. A player shows up with the normal skin, and the cape follows as soon as it is there.
-- A website has 3 seconds to answer, then the next one is asked. The answer counts for about an hour, so a new cape can take that long.
+- A website has 3 seconds to answer, then the next one is asked. The answer counts for an hour, so a new cape can take that long. A website
+  that is down or busy is asked again after a minute.
 - Only players with a Java account are looked up. A server in offline mode only knows them if a proxy in front of it checks the accounts.
 - Capes don't move, and large ones are scaled down to 64x32 pixels, as Bedrock needs that. Answers above 1 MB or 2048x1024 pixels are left out.
+- An address of yours can be in your own network. A redirect only counts if it leads to a public address, and not from https to http.
 
 ## Combat sounds
 
