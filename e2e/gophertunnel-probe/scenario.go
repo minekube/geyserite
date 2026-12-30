@@ -382,11 +382,12 @@ func (conn *answeringConn) confirmSpawnTeleport(timeout time.Duration) error {
 
 func drainSpawnPackets(conn *answeringConn, rec *Recorder, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
+	// Once is enough, and it panics if the deadline has just passed.
+	_ = conn.SetReadDeadline(deadline)
 	for time.Now().Before(deadline) {
 		if rec.InternalCount("ChunkRadiusUpdated") > 0 && rec.InternalCount("LevelChunk") > 0 {
 			return nil
 		}
-		_ = conn.SetReadDeadline(deadline)
 		if _, err := conn.ReadPacket(); err != nil {
 			if time.Now().Before(deadline) {
 				return errors.New("connection ended before current-protocol spawn packets")
