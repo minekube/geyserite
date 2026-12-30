@@ -20,7 +20,7 @@ use super::handler::{log_client_packet, log_packet_decode_failure, packet_name, 
 use super::login_identity::{check_login, LoginError, LoginIdentity};
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
 use crate::auth::create_encryption_handshake;
-use crate::constants::GEYSER_DOWNLOAD_LOCATION;
+use crate::constants::{GEYSERITE_DOWNLOAD_LOCATION, NAME};
 use crate::geyser::Geyser;
 use crate::privacy::{runtime_address, runtime_detail};
 use crate::session::lifecycle::SessionConnection;
@@ -127,7 +127,7 @@ impl LoginPacketHandler {
         self.session.upstream().write().set_protocol_version(version);
         if !is_supported(version) {
             self.session.telemetry().ends_because(EndReason::UnsupportedVersion);
-            self.session.disconnect(&outdated_message(version));
+            self.session.disconnect(&outdated_message(version, VersionCheckUtils::latest_bedrock_release()));
             return Ok(());
         }
 
@@ -246,18 +246,17 @@ impl LoginPacketHandler {
 /// Says which versions can join instead
 ///
 /// Ported from: `LoginPacketHandler.setCorrectCodec`
-fn outdated_message(client_version: i32) -> String {
+fn outdated_message(client_version: i32, latest_release: Option<i32>) -> String {
     let supported = all_supported_versions();
     if client_version < DEFAULT_BEDROCK_PROTOCOL {
         return GeyserLocale::get_locale_string_log_args("geyser.network.outdated.client", &[&supported]);
     }
     // Too early to know the language of the player
     let mut message = GeyserLocale::get_locale_string_log_args("geyser.network.outdated.server", &[&supported]);
-    if VersionCheckUtils::latest_bedrock_release() == Some(client_version) {
-        // A longer message would be cut off on smaller screens
-        message.push('\n');
-        message +=
-            &GeyserLocale::get_locale_string_log_args("geyser.version.new.on_disconnect", &[GEYSER_DOWNLOAD_LOCATION]);
+    if latest_release == Some(client_version) {
+        // A longer message would be cut off on smaller screens. Not the text of Java, which says that the latest
+        // Geyser supports this version: Geyserite may follow later
+        message += &format!("\n§aA server admin can look for a newer {NAME} at §9{GEYSERITE_DOWNLOAD_LOCATION}");
     }
     message
 }
@@ -448,7 +447,15 @@ mod tests {
     #[test]
     fn the_message_tells_who_has_to_update() {
         GeyserLocale::load("en_US").unwrap();
-        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL - 1).starts_with("Outdated Bedrock client! "));
-        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL + 1).starts_with("Outdated Geyser proxy! "));
+        let newer = DEFAULT_BEDROCK_PROTOCOL + 1;
+        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL - 1, Some(newer)).starts_with("Outdated Bedrock client! "));
+        let unreleased = outdated_message(newer, None);
+        assert!(unreleased.starts_with("Outdated Geyser proxy! "));
+        assert_eq!(
+            outdated_message(newer, Some(newer)),
+            unreleased
+                + "\n§aA server admin can look for a newer Geyserite at \
+                   §9https://github.com/minekube/geyserite/releases/latest"
+        );
     }
 }

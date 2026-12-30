@@ -24,8 +24,12 @@ pub const NEWS_PROJECT_NAME: &str = "geyser";
 /// Floodgate download location
 pub const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
-/// Geyser download location  
-pub const GEYSER_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download";
+/// Where to get the latest Geyserite. Java names the downloads of Geyser, where nobody would find it
+pub const GEYSERITE_DOWNLOAD_LOCATION: &str = "https://github.com/minekube/geyserite/releases/latest";
+
+/// The versions in the latest release of Geyserite. The api of GitHub only answers 60 times an hour
+pub const GEYSERITE_LATEST_VERSIONS_URL: &str =
+    "https://github.com/minekube/geyserite/releases/latest/download/versions.json";
 
 /// Saved auth chains filename
 pub const SAVED_AUTH_CHAINS_FILE: &str = "saved-auth-chains.json";
