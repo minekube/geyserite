@@ -436,6 +436,23 @@ async fn whoever_flies_faster_than_anybody_falls_sees_the_world_too() {
     assert!(flier.moves.len() > 500 / FIRST_CHUNKS, "{:?}", flier.moves);
 }
 
+/// The client doesn't cause a teleport of the server, so that comes with all chunks, even if nothing is left of its budget.
+#[tokio::test(start_paused = true)]
+async fn a_teleport_of_the_server_needs_no_budget() {
+    let session = at_height(Client::Tall, 300.0).await;
+    send_air(&session);
+    settle(&session);
+    {
+        let mut state = session.origin().unwrap().state.lock();
+        state.was_early = true;
+        state.budget.moved(1_000_000);
+    }
+    from_server(&session, &teleport_to([8.5, 1900.0, 8.5], &[]));
+    assert_eq!(sections(&session), 91);
+    (0..5).for_each(|_| session.tick());
+    assert!(chunks(&session).len() >= 9 * 9);
+}
+
 /// Soon after a move a plugin puts the vehicle somewhere else, which nobody can ride to in that time.
 #[tokio::test(start_paused = true)]
 async fn whoever_is_carried_far_up_sees_the_world_there() {
