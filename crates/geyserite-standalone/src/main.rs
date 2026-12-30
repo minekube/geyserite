@@ -153,7 +153,7 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
     };
     if started.is_ok() {
         let stopped = stop.clone();
-        console::start(geyser, logger, move || stopped.notify_one());
+        console::start(geyser, logger, arguments.stops_with_input, move || stopped.notify_one());
         profiling::serve_if_wanted(profiles).await;
         allocator::release_freed_memory();
         stop.notified().await;

@@ -31,7 +31,7 @@ tools/check.sh                                                         # format,
 - The first lines of a ported file name the Java file it comes from (`//! Ported from: ...`). The port analyzer finds
   gaps with them, `cd tools/port-analyzer && bun install && bun run extract`.
 - A test shows what happens: packets, bytes or state. Port the Java test if there is one.
-- Only Standalone is ported, not the plugins for Spigot, Velocity and others.
+- Only Standalone is ported, not the plugins of Geyser for Spigot, Velocity and others. [`plugins`](plugins/README.md) has our own, which only start the program.
 - Commits are called `port: <area> - <what>`, `fix: ...` or `docs: ...`. `CHANGELOG.md` is written by a tool.
 
 ## Licenses

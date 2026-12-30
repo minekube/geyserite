@@ -1,5 +1,7 @@
 # Running Geyserite
 
+This is about the program on its own. On a server with Paper, Velocity or Fabric, [a plugin](plugins.md) can start and connect it for you.
+
 The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone. Everything
 else is in the folder that Geyserite is started in, wherever the config is, as with Geyser: the cache, locales, logs,
 packs, custom mappings and skulls, and the key that players trust. Only the Microsoft logins of `saved-user-logins` are

@@ -33,6 +33,8 @@ pub struct Arguments {
     pub variables: Vec<(&'static str, String)>,
     /// What only means something to a JVM
     pub ignored: Vec<String>,
+    /// Whether the end of its input stops it, as that is the end of the program that started it
+    pub stops_with_input: bool,
     /// Where tests want to read how the connection to the Java server went
     pub downstream_lifecycle_diagnostic: Option<PathBuf>,
 }
@@ -53,6 +55,7 @@ impl Arguments {
             overrides: Vec::new(),
             variables: Vec::new(),
             ignored: Vec::new(),
+            stops_with_input: false,
             downstream_lifecycle_diagnostic: None,
         };
         let mut arguments = arguments.into_iter();
@@ -68,6 +71,7 @@ impl Arguments {
                 "--help" | "-h" => return Err(Exit::Asked(help())),
                 "--version" | "-V" => return Err(Exit::Asked(format!("geyserite {}", env!("CARGO_PKG_VERSION")))),
                 "--versions" => return Err(Exit::Asked(versions())),
+                "--stop-with-input" => parsed.stops_with_input = true,
                 "--debug" | "-d" => parsed.overrides.push(("debug-mode".to_owned(), "true".to_owned())),
                 "--config" | "-c" => {
                     parsed.config = value
@@ -157,6 +161,7 @@ fn help() -> String {
     -V, --version              Show the version
     --versions                 Show as JSON which Geyser and which Bedrock this is made for
     -d, --debug                Log debug messages
+    --stop-with-input          Stop when the input ends, so also when the program that started this one is gone
     --health                   Succeed if the Geyserite that already runs in this folder takes players
     --[option]=[value]         Override an option of the config, such as --bedrock.port=19133
     --bedrock-port [port]      The same as --bedrock.port=[port]
@@ -250,6 +255,8 @@ mod tests {
         // Scripts look for the usage of Geyser itself
         let native = parse(&["-Xmx512m", "--help"]);
         assert!(matches!(native, Err(Exit::Asked(help)) if help.contains("Usage: [java -jar] Geyser.jar [opts]")));
+        assert!(!parse(&[]).unwrap().stops_with_input);
+        assert!(parse(&["--stop-with-input"]).unwrap().stops_with_input);
         let typo = parse(&["-bedrock.signaling.nxs.token=secret"]);
         assert!(matches!(typo, Err(Exit::Wrong(reason)) if reason.contains("nxs.token") && !reason.contains("secret")));
     }

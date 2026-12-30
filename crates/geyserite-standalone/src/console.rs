@@ -22,8 +22,13 @@ use tracing::warn;
 use crate::geyser_standalone_logger::GeyserStandaloneLogger;
 
 /// Reads on a thread of its own until the program ends. `stop` is called for Ctrl+C, which the terminal
-/// doesn't make a signal while a command is being typed.
-pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl Fn() + Send + 'static) {
+/// doesn't make a signal while a command is being typed, and with `stops_with_input` also when a pipe ends.
+pub fn start(
+    geyser: &'static Geyser,
+    logger: GeyserStandaloneLogger,
+    stops_with_input: bool,
+    stop: impl Fn() + Send + 'static,
+) {
     let run = one_after_another(|line| {
         if let Some(commands) = geyser.command_registry() {
             commands.run_command(&console(), line);
@@ -36,11 +41,24 @@ pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl
             }
         } else {
             // Without a terminal, there can still be a pipe. In a container it has no lines at all.
-            std::io::stdin().lock().lines().map_while(Result::ok).for_each(|line| run(&line));
+            read_pipe(std::io::stdin().lock(), &run);
+            // The system closes the pipe when the program that started this one is gone, however it ended
+            if stops_with_input {
+                stop();
+            }
         }
     });
     if let Err(error) = reading {
         warn!("Commands cannot be typed: {error}");
+    }
+}
+
+/// Returns when the pipe ends. A line that is no text is only a command that nobody knows.
+fn read_pipe(mut input: impl BufRead, run: &impl Fn(&str)) {
+    let mut line = Vec::new();
+    while input.read_until(b'\n', &mut line).is_ok_and(|length| length > 0) {
+        run(&String::from_utf8_lossy(&line));
+        line.clear();
     }
 }
 
@@ -140,6 +158,13 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn a_pipe_is_read_to_its_end() {
+        let lines = std::cell::RefCell::new(Vec::new());
+        read_pipe(&b"geyser list\n\xff\ngeyser stop"[..], &|line| lines.borrow_mut().push(line.trim_end().to_owned()));
+        assert_eq!(lines.into_inner(), ["geyser list", "\u{fffd}", "geyser stop"]);
+    }
 
     #[tokio::test]
     async fn a_command_waits_for_the_one_before() {

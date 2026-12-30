@@ -37,6 +37,9 @@ services:
   one:
     <<: *paper
     container_name: geyserite-proxy-one
+    networks:
+      default:
+        ipv4_address: 198.51.100.11
     environment:
       <<: *environment
       MODE: survival
@@ -56,6 +59,9 @@ services:
   two:
     <<: *paper
     container_name: geyserite-proxy-two
+    networks:
+      default:
+        ipv4_address: 198.51.100.12
     environment:
       <<: *environment
       MODE: creative
@@ -110,6 +116,14 @@ services:
       - ${GEYSERITE_NETWORK_KEY:-/dev/null}:/key.pem:ro
     mem_limit: 300m
     cpus: 2
+
+# Docker gives a free address to whoever starts next. If both servers start again, they could swap theirs, and Velocity
+# would lead players to the wrong one for as long as it remembers the old address. The range is for documentation.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24
 
 volumes:
   one-data:

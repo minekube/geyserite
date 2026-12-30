@@ -766,7 +766,10 @@ pub fn free_port() -> Result<u16> {
     for _ in 0..100 {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         let port = socket.local_addr()?.port();
-        if TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
+        // macOS gives the port for all addresses to one program while another one has it for the loopback address, and
+        // that one gets the connections. So each has to be free
+        let is_free = |address| TcpListener::bind((address, port)).is_ok();
+        if is_free(Ipv4Addr::UNSPECIFIED) && is_free(Ipv4Addr::LOCALHOST) {
             return Ok(port);
         }
     }

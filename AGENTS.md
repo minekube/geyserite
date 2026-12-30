@@ -7,6 +7,9 @@ Port Standalone mode only:
 - Port `core/`, core-required `api/`, and `bootstrap/standalone/` behavior.
 - Do not port Spigot/Paper, BungeeCord, Velocity, Fabric, NeoForge, ViaProxy, or
   other platform integration code.
+- `plugins/` is not a port. It is our own thin wrapper in Java, which starts the
+  Geyserite binary next to Paper, Velocity or Fabric. Keep it thin: what
+  translates or talks to players belongs in Rust. `plugins/README.md` has its rules.
 - Shared API types that core consumes remain in scope even when they enumerate
   multiple platforms.
 

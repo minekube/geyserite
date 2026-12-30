@@ -51,6 +51,7 @@ jobs:
       rust: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' }}
       protocol: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.protocol == 'true' }}
       e2e: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.e2e == 'true' }}
+      plugins: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.plugins == 'true' }}
       windows: ${{ steps.all.outputs.all == 'true' || inputs.only-windows || steps.filter.outputs.windows == 'true' }}
 
     steps:
@@ -71,7 +72,7 @@ jobs:
             rust: &rust
               - '**'
               - '!**/*.md'
-              - '!{.agents,.claude,e2e}/**'
+              - '!{.agents,.claude,e2e,plugins}/**'
               - '!tools/!(check.sh)/**'
               - '!.github/{*,ISSUE_TEMPLATE/**}'
               - '!.github/workflows/!(ci|e2e).yml'
@@ -82,10 +83,16 @@ jobs:
               - '!crates/geyserite-{core,standalone,test-harness}/**'
             e2e:
               - 'e2e/**'
+              - '!e2e/plugins/**'
               - '!**/*.md'
-            # A minute there costs as much as two of the others, so only for what is there for nothing else
+            plugins:
+              - '{plugins,e2e/plugins}/**'
+              - '!**/*.md'
+            # A minute there costs as much as two of the others, so only for what is there for nothing else, and for the
+            # plugins, which start a program there in another way
             windows:
-              - '**/*{windows,window}*{,/**}'
+              - '{**/*{windows,window}*{,/**},plugins/**,e2e/plugins/**}'
+              - '!**/*.md'
 
   # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
   # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
@@ -154,9 +161,71 @@ jobs:
       - name: Run the tests
         run: cargo test --workspace --lib --bins --tests --locked --no-fail-fast
 
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+          cache-dependency-path: plugins/**/*.gradle.kts
+
+      # With the program that the tests above have built
+      - name: Run the tests of the plugins, and players on servers with them
+        run: tools/plugins.sh paper velocity-floodgate fabric-floodgate
+
+      - name: Keep the logs of the servers on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugins-windows-logs
+          path: target/tmp/plugins/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       # No other job compiles it. All the rest would have to be compiled again for this
       - name: Run clippy for what is only there
         run: cargo clippy -p geyserite-windows --all-targets --locked
+
+  # The plugins for Paper, Velocity and Fabric, on real servers
+  plugins:
+    name: Plugins
+    needs: changes
+    if: needs.changes.outputs.plugins == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same flags as there, so nothing has to compile twice
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: core
+          save: "false"
+
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+          cache-dependency-path: plugins/**/*.gradle.kts
+
+      - name: Build the program
+        run: cargo build --locked -p geyserite-standalone
+
+      - name: Run the tests of the plugins, and players on servers with them
+        run: tools/plugins.sh
+
+      - name: Keep the logs of the servers on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugins-logs
+          path: target/tmp/plugins/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   clippy:
     name: Clippy
@@ -233,7 +302,7 @@ jobs:
   # The only check that a merge has to wait for. A job that was not needed counts as passed
   ok:
     name: CI ok
-    needs: [changes, core, protocol, windows, clippy, e2e, lock, port-analyzer]
+    needs: [changes, core, protocol, windows, plugins, clippy, e2e, lock, port-analyzer]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5

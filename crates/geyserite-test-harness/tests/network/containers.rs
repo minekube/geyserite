@@ -208,32 +208,41 @@ pub struct Relay {
 /// Addresses for documentation, so they belong to nobody
 pub const CLIENTS: [u8; 3] = [203, 0, 113];
 
+/// After this time without a packet, whoever sends from the same port is somebody new. The proxy forgets a client after
+/// 10 seconds and then needs the header again.
+const FORGETS_AFTER: Duration = Duration::from_secs(5);
+
 impl Relay {
     pub async fn start(server: SocketAddr) -> Result<Self> {
         let front = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await?);
         let address = front.local_addr()?;
         let task = tokio::spawn(async move {
-            let mut clients = HashMap::<SocketAddr, Arc<UdpSocket>>::new();
+            let mut clients = HashMap::<SocketAddr, (Arc<UdpSocket>, Instant)>::new();
+            let mut met = 0_usize;
             let mut answers = JoinSet::new();
             let mut datagram = [0; 2048];
             while let Ok((length, client)) = front.recv_from(&mut datagram).await {
                 let mut sent = Vec::new();
-                if !clients.contains_key(&client) {
+                let now = Instant::now();
+                if clients.get(&client).is_none_or(|(_, heard)| now - *heard >= FORGETS_AFTER) {
                     let Ok(back) = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await else { continue };
                     if back.connect(server).await.is_err() {
                         continue;
                     }
-                    let number = u8::try_from(clients.len() % 250 + 1).expect("at most 250");
+                    let number = u8::try_from(met % 250 + 1).expect("at most 250");
+                    met += 1;
                     let [a, b, c] = CLIENTS;
                     let source = SocketAddrV4::new(Ipv4Addr::new(a, b, c, number), client.port());
                     sent = proxy_protocol_header(source.into(), server);
                     let back = Arc::new(back);
                     answers.spawn(answer(back.clone(), front.clone(), client));
-                    clients.insert(client, back);
+                    clients.insert(client, (back, now));
                 }
                 sent.extend(&datagram[..length]);
+                let (back, heard) = clients.get_mut(&client).expect("it is there by now");
+                *heard = now;
                 // Datagrams may get lost
-                let _ = clients[&client].send(&sent).await;
+                let _ = back.send(&sent).await;
             }
         });
         Ok(Self { address, task })

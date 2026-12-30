@@ -25,7 +25,8 @@ Letting Bedrock players in shouldn't cost you a bigger server. That is what Geys
 
 - **It is small**, and [a lot of work](#how-it-got-this-small) went into that. It fits beside the server you already have, or on a very small machine of its own.
   There is no heap size to choose.
-- **It is one file.** Start it on Linux, macOS or Windows, and it is ready in about a second.
+- **It is one file.** Start it on Linux, macOS or Windows, and it is ready in about a second. Or let a [plugin](docs/plugins.md) for Paper, Velocity
+  or Fabric do that.
 - **It is still Geyser.** The rules for the translation come from GeyserMC's source code, not from guesses. Your `config.yml`, Floodgate key, resource
   packs and mapping files work as they are.
 - **It is proven against the original.** Simulated players do the same things through Geyser and through Geyserite, and every packet they get is compared,
@@ -83,7 +84,10 @@ Geyserite, there is a [profiler](docs/profiling.md) in it.
 
 ## Quick start
 
-Download the program for your system from the [latest release](https://github.com/minekube/geyserite/releases/latest) and start it in a folder of its own:
+**As a plugin:** put the jar for Paper, Velocity or Fabric from the [latest release](https://github.com/minekube/geyserite/releases/latest) into `plugins`
+or `mods`, start the server, and open port 19132 for TCP and UDP. That is all, also with Floodgate. [More about the plugins](docs/plugins.md)
+
+**On its own:** download the program for your system from the [latest release](https://github.com/minekube/geyserite/releases/latest) and start it in a folder of its own:
 
 ```bash
 # Or geyserite-linux-arm64, geyserite-darwin-arm64. On Alpine, geyserite-linux-amd64-musl or -arm64-musl.
@@ -105,7 +109,8 @@ docker run -d --name geyserite -p 19132:19132/tcp -p 19132:19132/udp -v geyserit
 2. Open port 19132 for **TCP and UDP**.
 3. Add the server in Bedrock by its address, and play. Consoles need [a little help](https://geysermc.org/wiki/geyser/using-geyser-with-consoles/) with that, as with Geyser.
 
-**Coming from Geyser Standalone?** Make a copy of its folder and start Geyserite in it. It takes over your config, the `key.pem` of Floodgate, `packs`,
+**Coming from the plugin of Geyser?** Swap the jars, Geyserite [takes over the config](docs/plugins.md#coming-from-the-plugin-of-geyser).
+**From Geyser Standalone?** Make a copy of its folder and start Geyserite in it. It takes over your config, the `key.pem` of Floodgate, `packs`,
 `custom_mappings` and saved logins. If you go back to Geyser later, whoever joined with Geyserite has to log in once more.
 
 Routers, older clients, Kubernetes, memory limits and known problems are in [Running Geyserite](docs/running.md). To build it yourself, see
@@ -129,20 +134,20 @@ server. Bedrock clients older than 26.60 need [`transport: both`](docs/running.m
 **What doesn't:**
 
 - **Extensions for Geyser don't run**, as those `.jar` files need Java. [What works instead](docs/extensions.md)
-- **There is no plugin** for Paper, Velocity or Fabric. Geyserite runs as its own program beside your server or proxy.
+- **Plugins that use the Java API of Geyser** don't find it. Those that use Floodgate work.
 - Custom biomes have a [known problem](docs/running.md#known-problems) with Bedrock 26.45.
 
 ## Geyser, geyserlite or Geyserite?
 
 | | [Geyser](https://github.com/GeyserMC/Geyser) | [geyserlite](https://github.com/minekube/geyserlite) | Geyserite |
 | --- | --- | --- | --- |
-| **Take it if** | you need extensions or a plugin | you want its code without Java | you want the same game with a fraction of the memory |
+| **Take it if** | you need extensions | you want its code without Java | you want the same game with a fraction of the memory |
 | What it is | The original in Java, by GeyserMC | Geyser compiled to one program, by us | Geyser ported to Rust, by us |
 | Released | Since 2019 | Since May 2026 | Since December 2026 |
 | Needs Java | 21 or newer | No | No |
 | Runs on | Everything with Java | Linux, Windows | Linux, macOS, Windows |
 | Extensions (`.jar`) | Yes | No | [No](docs/extensions.md) |
-| Plugin for Paper, Velocity, Fabric | Yes | No | No |
+| Plugin for Paper, Velocity, Fabric | Yes | No | [Yes](docs/plugins.md) |
 | New versions of Geyser | At once | Compiled again | [Ported](docs/how-it-works.md#staying-up-to-date) |
 
 ## Join in
