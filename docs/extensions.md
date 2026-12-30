@@ -18,6 +18,7 @@ Much of what extensions are used for needs none:
 | Custom items, blocks, skulls, biomes and waypoint styles | The [mapping files](https://geysermc.org/wiki/geyser/custom-items/) of Geyser, in `custom_mappings`. See the [known problem](running.md#known-problems) with biomes |
 | Textures, models and sounds | Resource packs of Bedrock, in `packs` |
 | Forms for Bedrock players | A plugin on the Java server that uses the API of [Floodgate](https://geysermc.org/wiki/floodgate/), as with Geyser |
+| Any item in the off hand, as with EmoteOffhand | `emote-offhand-swap: true` under `gameplay:` in the config. An emote then swaps both hands. `/geyser offhand` does it without an emote |
 | Anything about the game itself | A plugin on the Java server. It doesn't notice which of the two is in front of it |
 
 Only an extension can add custom entities, commands to Geyserite itself, or move the camera of a player, for example.

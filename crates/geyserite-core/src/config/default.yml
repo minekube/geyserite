@@ -147,6 +147,11 @@ gameplay:
   # Whether to show Bedrock Edition emotes to other Bedrock Edition players.
   emotes-enabled: true
 
+  # Whether an emote of a Bedrock player swaps the items in their main hand and their off hand,
+  # as Bedrock only lets a few items into the off hand. This works even if emotes aren't shown to others.
+  # Only Geyserite has this option. For Geyser there is an extension.
+  emote-offhand-swap: false
+
   # Whether to remove legacy text formatting codes sent by Bedrock players.
   # Unlike on Java Edition, typing section signs for legacy color codes is possible on Bedrock Edition.
   # See https://minecraft.wiki/w/Formatting_codes for further information.

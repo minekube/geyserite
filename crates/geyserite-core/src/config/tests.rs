@@ -73,7 +73,7 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the section
-/// for telemetry, and with comments
+/// for telemetry, the option `emote-offhand-swap`, and with comments
 /// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
@@ -138,7 +138,7 @@ fn migrates_every_option_of_version_4() {
     assert!(!gameplay.force_resource_packs);
     assert!(gameplay.xbox_achievements_enabled);
     assert_eq!(gameplay.unusable_space_block, "minecraft:apple");
-    assert!(gameplay.emotes_enabled);
+    assert!(gameplay.emotes_enabled && gameplay.emote_offhand_swap);
 
     let advanced = &config.advanced;
     assert_eq!((advanced.cache_images, advanced.scoreboard_packet_threshold), (10, 10));
@@ -209,10 +209,11 @@ fn migrates_legacy_values() {
     let config = load(files.copy("legacy.yml"));
     assert_eq!(config.advanced.floodgate_key_file, "key.pem");
     assert_eq!(config.gameplay.cooldown_type, CooldownType::Crosshair);
+    assert!(config.gameplay.emotes_enabled && !config.gameplay.emote_offhand_swap);
 
     let config = load(files.copy("no-emotes-no-skulls.yml"));
     assert_eq!(config.gameplay.max_visible_custom_skulls, 0);
-    assert!(!config.gameplay.emotes_enabled);
+    assert!(!config.gameplay.emotes_enabled && config.gameplay.emote_offhand_swap);
 }
 
 #[test]

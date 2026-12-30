@@ -5,7 +5,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java
 //!
 //! The fields are in the order in which they are written to a file. `default.yml` is the file Java
-//! writes with `telemetry`, which only Geyserite has; the comments of the options come from there.
+//! writes with `telemetry` and `emote-offhand-swap`, which only Geyserite has; the comments of the options come from there.
 
 pub mod custom_skulls;
 mod document;
@@ -223,6 +223,10 @@ pub struct GameplayConfig {
     /// Whether to show Bedrock Edition emotes to other Bedrock players
     #[serde(rename = "emotes-enabled")]
     pub emotes_enabled: bool,
+    /// Whether an emote swaps the items in the main hand and the off hand. No option of Java, see
+    /// [`BedrockEmoteTranslator`](crate::translator::protocol::bedrock::emote::BedrockEmoteTranslator)
+    #[serde(rename = "emote-offhand-swap", default)]
+    pub emote_offhand_swap: bool,
     /// Whether to remove legacy text formatting codes (section-sign codes) sent by
     /// Bedrock players. Unlike on Java Edition, typing section signs for legacy
     /// color codes is possible on Bedrock Edition.
@@ -266,6 +270,7 @@ impl Default for GameplayConfig {
             disable_bedrock_scaffolding: false,
             nether_roof_workaround: false,
             emotes_enabled: true,
+            emote_offhand_swap: false,
             unusable_space_block: "minecraft:barrier".to_string(),
             enable_custom_content: true,
             force_resource_packs: true,
