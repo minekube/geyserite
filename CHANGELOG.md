@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/minekube/geyserite/compare/v0.2.0...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* plugins for Paper, Velocity and Fabric ([#6](https://github.com/minekube/geyserite/issues/6)) ([213b257](https://github.com/minekube/geyserite/commit/213b257ba0fd90b5b3346b5eea4bb3f7b136bfb6))
+
 ## [0.2.0](https://github.com/minekube/geyserite/compare/v0.1.0...v0.2.0) (2026-12-29)
 
 
