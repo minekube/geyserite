@@ -39,14 +39,6 @@ impl EntityClass for ProjectileEntity {
     fn shift(&self, cx: Cx, by: Shift) {
         self.parent.shift(cx, by);
         self.last_java_position.set(by.vec(self.last_java_position.get()));
-        // Different from every position, so that the next movement tells all axes
-        self.last_sent_position.set(Some(Vec3f::new(f32::NAN, f32::NAN, f32::NAN)));
-    }
-
-    fn show_again(&self, cx: Cx) {
-        let last_java_position = self.last_java_position.get();
-        self.parent.show_again(cx);
-        self.last_java_position.set(last_java_position);
     }
 
     fn tick(&self, cx: Cx) {

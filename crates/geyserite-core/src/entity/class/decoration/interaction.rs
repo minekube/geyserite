@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::{Cx, EntityClass, Field, Root, Rotation};
 use super::name_tag::NameTag;
 use crate::entity::{EntityFlag, Vec3f};
+use crate::origin::Shift;
 use crate::util::InteractionResult;
 
 /// Bedrock has problems with larger ones
@@ -62,6 +63,16 @@ impl EntityClass for InteractionEntity {
     fn despawn(&self, cx: Cx) {
         self.name_tag.remove(cx);
         self.parent.despawn(cx);
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.name_tag.shift(cx, by);
+    }
+
+    fn show_again(&self, cx: Cx) {
+        self.parent.show_again(cx);
+        self.name_tag.show_again(cx);
     }
 
     fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {

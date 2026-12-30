@@ -531,6 +531,13 @@ impl EntityBase {
         self.parked_vehicle.get_or_init(Box::default)
     }
 
+    pub fn shift_parked_vehicle(&self, by: crate::origin::Shift) {
+        let Some(parked) = self.parked_vehicle.get() else { return };
+        if let Some(vehicle) = parked.lock().as_mut() {
+            vehicle.shift(by);
+        }
+    }
+
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
     pub fn leash_holder_bedrock_id(&self) -> i64 {
         self.state.read().rare.as_ref().and_then(|rare| rare.leash_holder_bedrock_id).unwrap_or(-1)
@@ -959,6 +966,16 @@ impl EntityBase {
         self.extra_entity_data.apply_all(&mut data);
         data.flags = self.flags();
         data
+    }
+
+    /// Tells these data once more with the next update, if the entity has them.
+    pub fn repeat_entity_data(&self, ids: &[u32]) {
+        self.extra_entity_data.repeat(ids);
+    }
+
+    /// Tells all properties once more, for when the client forgot the entity.
+    pub fn repeat_entity_properties(&self) {
+        self.extra_entity_data.repeat_properties();
     }
 
     /// Everything about the entity, for a packet after which the client knows all of it.

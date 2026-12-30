@@ -25,6 +25,7 @@ use crate::entity::{
 use crate::geyser::Geyser;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
+use crate::origin::Shift;
 use crate::session::SessionConnection;
 use crate::skin::manager::{profile_textures, request_and_handle_skin_and_cape, resolve_profile};
 use crate::skin::{Avatar, Textures};
@@ -71,6 +72,11 @@ impl EntityClass for AvatarEntity {
         };
         base.set_valid(true);
         cx.session.send_packet(&packet);
+    }
+
+    fn show_again(&self, cx: Cx) {
+        // The client teleports players, unlike all other entities, and would forget the skin
+        cx.class().move_absolute_raw(cx, cx.base().position(), cx.rotation(), cx.base().is_on_ground(), true);
     }
 
     // The client already moves players smoothly, so Java doesn't either
@@ -230,6 +236,16 @@ impl EntityClass for PlayerClass {
         self.parent.spawn(cx);
     }
 
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.for_parrots(cx, |parrot| parrot.class().shift(parrot, by));
+    }
+
+    fn show_again(&self, cx: Cx) {
+        self.parent.show_again(cx);
+        self.show_parrots_again(cx);
+    }
+
     fn despawn(&self, cx: Cx) {
         self.parent.despawn(cx);
         if let Some(player) = cx.entity.as_player() {
@@ -281,6 +297,15 @@ impl PlayerClass {
         self.for_parrots(cx, |parrot| {
             parrot.class().move_absolute_raw(parrot, position, rotation, true, teleported);
         });
+    }
+
+    pub fn show_parrots_again(&self, cx: Cx) {
+        for (parrot, is_right) in self.parrots.get().into_iter().zip([false, true]) {
+            let Some(parrot) = parrot else { continue };
+            let entity = Cx::new(cx.session, parrot.as_ref());
+            entity.class().show_again(entity);
+            put_on_shoulder(cx, &parrot, is_right);
+        }
     }
 
     fn for_parrots(&self, cx: Cx, action: impl Fn(Cx)) {
@@ -336,12 +361,16 @@ fn spawn_parrot(cx: Cx, variant: i32, is_right: bool) -> Option<Arc<NetworkEntit
     parrot.put(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(1));
     parrot.update_bedrock_metadata();
 
+    put_on_shoulder(cx, &entity, is_right);
+    Some(entity)
+}
+
+fn put_on_shoulder(cx: Cx, parrot: &NetworkEntity, is_right: bool) {
     let link_type = if is_right { EntityLinkType::Passenger } else { EntityLinkType::Rider };
-    let link = EntityLinkData::new(cx.entity.geyser_id() as i64, entity.base().geyser_id() as i64, link_type);
+    let link = EntityLinkData::new(cx.entity.geyser_id() as i64, parrot.base().geyser_id() as i64, link_type);
     cx.session.schedule_in_event_loop(LINK_DELAY, move |session| {
         session.send_packet(&SetEntityLinkPacket::new(link));
     });
-    Some(entity)
 }
 
 /// The own player of a session, who is always there and moves by themselves

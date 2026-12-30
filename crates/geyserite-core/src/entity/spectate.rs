@@ -116,6 +116,14 @@ impl EntitySpectateHelper {
         apply(session, &target, mode);
     }
 
+    /// The client got the entity once more, with all of its flags, so the one it sees through would be visible.
+    pub fn on_entity_respawned(session: &GeyserSession, entity: &dyn Entity) {
+        let Some(target) = session.spectated_entity() else { return };
+        if target.geyser_id() == entity.geyser_id() {
+            hide(session, &target, session.spectate_mode() == SpectateMode::FirstPerson);
+        }
+    }
+
     /// Per-tick update: keeps the Bedrock camera tracking the spectated entity's current
     /// position/rotation, or stops spectating if the target despawned.
     ///

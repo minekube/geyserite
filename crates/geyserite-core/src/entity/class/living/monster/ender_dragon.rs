@@ -113,6 +113,11 @@ impl EntityClass for EnderDragonEntity {
         self.history.set([current_segment(cx); HISTORY]);
     }
 
+    fn spawn_again(&self, cx: Cx) {
+        // Its parts are entities of their own, and stay the same
+        self.parent.spawn(cx);
+    }
+
     fn despawn(&self, cx: Cx) {
         for part in self.parts.replace(Vec::new()) {
             let part: Arc<dyn Entity> = part;

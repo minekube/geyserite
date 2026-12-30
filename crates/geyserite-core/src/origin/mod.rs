@@ -25,9 +25,11 @@ mod table;
 mod tests;
 mod world;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use bedrock_protocol_rs::packet::{EntityLinkType, MobEffectEvent, MobEffectPacket};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPacket, PositionElement};
@@ -39,14 +41,15 @@ pub use shift::Shift;
 
 use self::coordinates::Coordinates;
 use self::world::World;
-use crate::entity::class::Cx;
-use crate::entity::Vec3f;
+use crate::entity::class::{Cx, TextDisplayEntity};
+use crate::entity::{BedrockAttribute, Entity, Vec3f};
 use crate::network::java_packet::{self, JavaPacketError};
 use crate::session::cache::LodestonePos;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::level_chunk_with_light::JavaLevelChunkWithLightTranslator;
 use crate::translator::protocol::java::set_default_spawn_position::JavaSetDefaultSpawnPositionTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
+use crate::translator::protocol::java::set_passengers::send_entity_link;
 use crate::translator::PacketTranslator;
 use crate::util::chunk::update_chunk_position;
 
@@ -62,6 +65,9 @@ const RESEND_AFTER: u32 = 20;
 /// can claim to be anywhere, and every move costs much more than the packet that causes it. Nobody is fast enough to
 /// need two of them earlier.
 const MOVE_INTERVAL: u32 = 100;
+
+/// What an entity knows about others. The client may forget it if they aren't there at that moment.
+const OTHER_ENTITIES: [u32; 3] = [entity_data_id::LEASH_HOLDER, entity_data_id::TARGET_EID, entity_data_id::OWNER_EID];
 
 /// The offset of a session. There only is one with the option.
 #[derive(Default)]
@@ -80,11 +86,29 @@ struct State {
     old_inputs: u32,
     /// How many ticks the client can't cause another move
     rests_for: u32,
+    /// How many ticks a vehicle can't fall through the ground
+    holds_for: u32,
+    /// How many inputs came from below the ground since the last move
+    falls: u32,
     /// The chunks that the client still has to get again, the next one last
     waiting: Vec<(i32, i32)>,
+    /// What the client was told about every entity, and nobody else remembers
+    entities: HashMap<u64, Known>,
+    /// How many ticks the session lasts already
+    ticks: u32,
     /// The lodestones that the client knows, where they are for the server
     lodestones: BTreeMap<i32, LodestonePos>,
     coordinates: Coordinates,
+}
+
+/// What the client knows of an entity
+#[derive(Clone, Default)]
+pub struct Known {
+    pub attributes: Vec<BedrockAttribute>,
+    /// The duration ends in the tick with this number
+    pub effects: Vec<MobEffectPacket>,
+    /// How it sits on its vehicle. Not every passenger is there on the client, so the first one there may not steer.
+    link: Option<EntityLinkType>,
 }
 
 struct Before {
@@ -124,6 +148,51 @@ impl Origin {
         state.world.clear();
         state.before.clear();
         state.waiting = Vec::new();
+    }
+
+    pub fn attributes_sent(&self, geyser_id: u64, attributes: &[BedrockAttribute]) {
+        let mut state = self.state.lock();
+        let known = &mut state.entities.entry(geyser_id).or_default().attributes;
+        for attribute in attributes {
+            match known.iter_mut().find(|known| known.name == attribute.name) {
+                Some(known) => *known = *attribute,
+                None => known.push(*attribute),
+            }
+        }
+    }
+
+    pub fn effect_sent(&self, packet: &MobEffectPacket) {
+        let mut state = self.state.lock();
+        let ticks = state.ticks;
+        let known = &mut state.entities.entry(packet.runtime_entity_id).or_default().effects;
+        known.retain(|known| known.effect_id != packet.effect_id);
+        if packet.event != MobEffectEvent::Remove {
+            // Less than 0 is forever
+            let ends = if packet.duration < 0 { -1 } else { packet.duration.saturating_add_unsigned(ticks) };
+            known.push(MobEffectPacket { duration: ends, event: MobEffectEvent::Add, ..packet.clone() });
+        }
+    }
+
+    pub fn sits_as(&self, passenger: u64, link: EntityLinkType) {
+        self.state.lock().entities.entry(passenger).or_default().link = Some(link);
+    }
+
+    /// What the client has to be told again about an entity. The effects have the duration that is left.
+    pub fn known(&self, geyser_id: u64) -> Known {
+        let state = self.state.lock();
+        let mut known = state.entities.get(&geyser_id).cloned().unwrap_or_default();
+        known.effects.retain_mut(|effect| {
+            if effect.duration < 0 {
+                return true;
+            }
+            effect.duration = effect.duration.saturating_sub_unsigned(state.ticks);
+            effect.duration > 0
+        });
+        known
+    }
+
+    pub fn entity_removed(&self, geyser_id: u64) {
+        self.state.lock().entities.remove(&geyser_id);
     }
 
     pub fn lodestone_sent(&self, tracking_id: i32, position: &LodestonePos) {
@@ -265,6 +334,7 @@ fn move_offset(session: &GeyserSession, origin: &Origin, new: Shift) {
     for entity in entities {
         let cx = Cx::new(session, entity.as_ref());
         cx.class().shift(cx, by);
+        entity.base().shift_parked_vehicle(by);
     }
     let player = session.player_entity();
     player.base().set_position(by.vec(player.position()));
@@ -276,13 +346,13 @@ fn move_offset(session: &GeyserSession, origin: &Origin, new: Shift) {
 }
 
 /// Tells the client where the player is, who goes on as before
+///
+/// A vehicle only glides there, and takes the player with it. So they get off, until [`show_vehicle`] or
+/// [`show_entities`]. The server doesn't notice.
 fn show_player(session: &GeyserSession) {
     let player = session.player_entity();
     if let Some(vehicle) = player.vehicle_entity(session) {
-        // The client takes the player with it
-        let cx = Cx::new(session, vehicle.as_ref());
-        cx.class().show_again(cx);
-        return;
+        send_entity_link(session, vehicle.geyser_id(), player.geyser_id(), EntityLinkType::Remove);
     }
     let base = player.base();
     player.move_absolute(
@@ -296,6 +366,71 @@ fn show_player(session: &GeyserSession) {
     );
     // The client stops in a teleport
     player.send_motion(session);
+}
+
+/// Shows what the player sits on where it is now, with everybody on it
+fn show_vehicle(session: &GeyserSession) {
+    if let Some(vehicle) = session.player_entity().vehicle_entity(session) {
+        show_again(session, vehicle.as_ref());
+        show_passengers(session, vehicle.as_ref());
+        // It can be a passenger itself
+        if let Some(below) = vehicle.base().vehicle() {
+            session.with_entity(below, |below| show_passengers(session, below));
+        }
+        let id = EntityDataValue::Long(vehicle.geyser_id() as i64);
+        let entities = session.entity_cache().read().all_entities();
+        for entity in entities {
+            let its = OTHER_ENTITIES.map(|data| entity.base().get_entity_data(data));
+            if its.iter().flatten().any(|it| *it == id) {
+                show_relations(session, entity.as_ref());
+            }
+        }
+    }
+}
+
+fn show_again(session: &GeyserSession, entity: &dyn Entity) {
+    let cx = Cx::new(session, entity);
+    cx.class().show_again(cx);
+    session.camera_view().on_entity_respawned(entity);
+    crate::entity::spectate::EntitySpectateHelper::on_entity_respawned(session, entity);
+}
+
+fn show_relations(session: &GeyserSession, entity: &dyn Entity) {
+    entity.base().repeat_entity_data(&OTHER_ENTITIES);
+    Cx::new(session, entity).update_bedrock_metadata();
+}
+
+fn show_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
+    for passenger in vehicle.base().passengers() {
+        let link = session.origin().and_then(|origin| origin.known(passenger).link);
+        send_entity_link(session, vehicle.geyser_id(), passenger, link.unwrap_or(EntityLinkType::Passenger));
+        session.with_entity(passenger, |passenger| {
+            let cx = Cx::new(session, passenger);
+            // The text is attached to the vehicle, which wasn't there for a moment
+            if let Some(text) = cx.class().find::<TextDisplayEntity>() {
+                text.mark_dirty();
+                cx.update_bedrock_metadata();
+            }
+        });
+    }
+}
+
+/// Shows all entities where they are now. The chunk around the player has to be there already, because the client moves
+/// what the player steers by itself, and lets it fall as long as there is no ground.
+fn show_entities(session: &GeyserSession) {
+    let mut entities = session.entity_cache().read().all_entities();
+    entities.retain(|entity| entity.base().is_valid());
+    for entity in &entities {
+        show_again(session, entity.as_ref());
+    }
+    // Now that all of them are there again, they can belong together
+    for entity in &entities {
+        show_relations(session, entity.as_ref());
+        show_passengers(session, entity.as_ref());
+    }
+    let player = session.player_entity();
+    show_passengers(session, player);
+    player.show_shoulder_parrots_again(session);
 }
 
 /// Sends everything to the client that it had before the move
@@ -314,17 +449,7 @@ fn show_world(session: &GeyserSession, origin: &Origin) {
     origin.state.lock().waiting = waiting;
     send_chunks(session, origin, FIRST_CHUNKS);
 
-    // Passengers go with their vehicle
-    let vehicle = player.base().vehicle();
-    let entities = session.entity_cache().read().all_entities();
-    for entity in entities {
-        let base = entity.base();
-        if base.is_valid() && base.vehicle().is_none() && vehicle != Some(base.geyser_id()) {
-            let cx = Cx::new(session, entity.as_ref());
-            cx.class().show_again(cx);
-        }
-    }
-    player.move_shoulder_parrots(session, true);
+    show_entities(session);
 
     let (spawn, last_death, metadata) = {
         let world = &origin.state.lock().world;
@@ -368,6 +493,8 @@ pub fn tick(session: &GeyserSession, origin: &Origin) {
     let is_waiting = {
         let mut state = origin.state.lock();
         state.rests_for = state.rests_for.saturating_sub(1);
+        state.holds_for = state.holds_for.saturating_sub(1);
+        state.ticks = state.ticks.wrapping_add(1);
         !state.waiting.is_empty()
     };
     if is_waiting && session.upstream().read().unsent_bytes() < MAX_UNSENT {

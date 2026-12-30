@@ -19,9 +19,11 @@ impl PacketTranslator<ClientboundRemoveMobEffectPacket> for JavaRemoveMobEffectT
         } else if let Some(effect) = effect_from_java(packet.effect) {
             session.change_vehicle(entity, |it| it.remove_effect(effect));
         }
-        session.send_packet(&MobEffectPacket::remove(
-            entity.geyser_id(),
-            EffectType::from_java_effect(packet.effect).bedrock_id(),
-        ));
+        let packet =
+            MobEffectPacket::remove(entity.geyser_id(), EffectType::from_java_effect(packet.effect).bedrock_id());
+        if let Some(origin) = session.origin() {
+            origin.effect_sent(&packet);
+        }
+        session.send_packet(&packet);
     }
 }

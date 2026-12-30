@@ -275,6 +275,11 @@ impl SessionPlayerEntity {
         cx.class().find::<PlayerClass>().expect("it is a player").move_parrots(cx, teleported);
     }
 
+    pub fn show_shoulder_parrots_again(&self, session: &GeyserSession) {
+        let cx = Cx::new(session, self);
+        cx.class().find::<PlayerClass>().expect("it is a player").show_parrots_again(cx);
+    }
+
     pub fn set_java_flags(&self, session: &GeyserSession, flags: i8) {
         // Spectators don't need them, and the client doesn't show everything right with them
         if session.is_spectator() {

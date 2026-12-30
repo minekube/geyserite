@@ -83,10 +83,10 @@ entity_methods! {
 
     /// Moves everything it knows, but not what the client knows. Only for [`crate::origin`].
     fn shift(cx, by: Shift) { cx.base().set_position(by.vec(cx.base().position())) }
-    /// Tells the client where it is after that.
-    fn show_again(cx) {
-        cx.class().move_absolute_raw(cx, cx.base().position(), cx.rotation(), cx.base().is_on_ground(), true);
-    }
+    /// Shows it at its new place after that.
+    fn show_again(cx) { entity::show_again(cx) }
+    /// Adds the entity on Bedrock, which already had it.
+    fn spawn_again(cx) { cx.class().spawn(cx) }
 
     fn tick(_cx) {}
     /// Like `tick`, but also while the server is frozen

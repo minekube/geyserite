@@ -15,6 +15,7 @@ use super::super::{Cx, EntityClass, Field, Rotation};
 use super::display::{Billboard, DisplayBaseEntity, Transformation};
 use super::name_tag::NameTag;
 use crate::entity::Vec3f;
+use crate::origin::Shift;
 use crate::translator::text::{color_to_rgb, convert_message, convert_no_color_message, parse_component, wrap_lines};
 use crate::translator::text_budget::TextBudget;
 use crate::util::extract_all_colors;
@@ -165,6 +166,16 @@ impl EntityClass for TextDisplayEntity {
         } else {
             self.send_text(cx);
         }
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.name_tag.shift(cx, by);
+    }
+
+    fn show_again(&self, cx: Cx) {
+        self.parent.show_again(cx);
+        self.name_tag.show_again(cx);
     }
 
     fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {

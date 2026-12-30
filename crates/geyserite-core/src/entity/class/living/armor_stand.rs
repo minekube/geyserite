@@ -11,6 +11,7 @@ use super::super::{armor_stand_definition, Cx, EntityClass, Field, Rotation};
 use super::LivingEntity;
 use crate::entity::{riding, Entity, EntityFlag, EquipmentSlot, NetworkEntity, SpawnContext, Vec3f};
 use crate::inventory::GeyserItemStack;
+use crate::origin::Shift;
 use crate::util::math::wrap_degrees_f32;
 use crate::util::InteractionResult;
 
@@ -41,6 +42,22 @@ impl EntityClass for ArmorStandEntity {
     fn despawn(&self, cx: Cx) {
         self.remove_name_tag(cx);
         self.parent.despawn(cx);
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        if let Some(name_tag) = self.name_tag.get() {
+            let tag = Cx::new(cx.session, name_tag.as_ref());
+            tag.class().shift(tag, by);
+        }
+    }
+
+    fn show_again(&self, cx: Cx) {
+        self.parent.show_again(cx);
+        if let Some(name_tag) = self.name_tag.get() {
+            let tag = Cx::new(cx.session, name_tag.as_ref());
+            tag.class().show_again(tag);
+        }
     }
 
     fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {

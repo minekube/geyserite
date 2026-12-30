@@ -9,6 +9,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
 use super::super::{Cx, Field, Rotation};
 use crate::entity::{EntityDefinition, JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
+use crate::origin::Shift;
 use crate::util::nbt_map::Compound;
 
 #[derive(Default)]
@@ -50,6 +51,20 @@ impl NameTag {
             } else {
                 tag.class().spawn(tag);
             }
+        }
+    }
+
+    pub fn show_again(&self, cx: Cx) {
+        if let Some(armor_stand) = self.armor_stand.get() {
+            let tag = Cx::new(cx.session, armor_stand.as_ref());
+            tag.class().show_again(tag);
+        }
+    }
+
+    pub fn shift(&self, cx: Cx, by: Shift) {
+        if let Some(armor_stand) = self.armor_stand.get() {
+            let tag = Cx::new(cx.session, armor_stand.as_ref());
+            tag.class().shift(tag, by);
         }
     }
 

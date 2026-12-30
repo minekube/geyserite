@@ -247,25 +247,27 @@ async fn entities_go_along() {
 
     let mut seen = BTreeMap::new();
     let mut see = |id: u64, at: [f32; 3]| _ = seen.insert(id, at);
-    for it in session.take_sent::<MoveEntityAbsolutePacket>() {
-        see(it.runtime_entity_id, [it.position.x, it.position.y, it.position.z]);
+    for it in session.take_sent::<AddEntityPacket>() {
+        see(it.runtime_entity_id, it.position.into());
     }
-    for it in session.take_sent::<MoveEntityDeltaPacket>() {
-        assert!(it.has_flag(MoveEntityDeltaFlag::Teleporting) || it.force_move, "{it:?} would glide there");
-        see(it.runtime_entity_id, [it.x, it.y, it.z]);
+    for it in session.take_sent::<AddItemEntityPacket>() {
+        see(it.runtime_entity_id, it.position.into());
     }
+    // They would glide there, and get stuck on the way
+    assert_eq!(session.take_sent::<MoveEntityAbsolutePacket>().len(), 0);
+    assert_eq!(session.take_sent::<MoveEntityDeltaPacket>().len(), 0);
     let paintings = session.take_sent::<AddPaintingPacket>();
     assert_eq!(paintings.len(), 1);
     assert!(paintings[0].position.x < 10.0, "{:?}", paintings[0]);
     let id = |java_id| session.entity_cache().read().get_entity_by_java_id(java_id).unwrap().geyser_id();
     for java_id in [100, 101, 102, 103, 104, 111] {
-        let at = seen.get(&id(java_id)).unwrap_or_else(|| panic!("nobody moved {java_id}"));
+        let at = seen.get(&id(java_id)).unwrap_or_else(|| panic!("{java_id} is gone"));
         let x = if java_id == 111 { 6.5 } else { (java_id - 100) as f32 + 0.5 };
         assert!((at[0] - x).abs() < 0.1 && (at[2] - 2.5).abs() < 0.1, "{java_id}: {at:?}");
     }
     let beam = session.take_sent::<SetEntityDataPacket>().into_iter().rfind(|it| it.runtime_entity_id == id(111));
-    let beam = beam.unwrap().metadata.entries[&bedrock_protocol_rs::types::entity_data_id::BLOCK_TARGET_POS].clone();
-    assert_eq!(beam, bedrock_protocol_rs::types::EntityDataValue::Vector3i(1, 90, 1));
+    let beam = beam.unwrap().metadata.entries[&entity_data_id::BLOCK_TARGET_POS].clone();
+    assert_eq!(beam, EntityDataValue::Vector3i(1, 90, 1));
 
     // What the server tells afterwards fits
     from_server(
@@ -291,7 +293,8 @@ async fn an_open_chest_stays_open() {
     assert_eq!(offset(&session), BORDER);
 }
 
-/// Only the vehicle is moved. A teleport of the player would throw them out of it.
+/// The vehicle would glide to the new place and get stuck on the way, with the player on it. So the client gets it again,
+/// and the player is on it at once.
 #[tokio::test]
 async fn nobody_loses_the_vehicle() {
     let session = at_the_border().await;
@@ -310,10 +313,13 @@ async fn nobody_loses_the_vehicle() {
     assert_eq!(offset(&session), BORDER);
     let moved = take_java::<ServerboundMoveVehiclePacket>(&session);
     assert_eq!((moved.len(), moved[0].x, moved[0].z), (1, LIMIT + 0.5, 8.5));
-    assert_eq!(teleports(&session), [[0.0; 3]; 0]);
-    assert_eq!(session.take_sent::<SetEntityLinkPacket>().len(), 0);
-    let to: Vec<_> = session.take_sent::<MoveEntityAbsolutePacket>();
-    assert_eq!((to.len(), to[0].runtime_entity_id, to[0].position.x), (1, boat.geyser_id(), 0.5));
+    assert_eq!(teleports(&session).len(), 1);
+    let to: Vec<_> = session.take_sent::<AddEntityPacket>();
+    assert_eq!((to.len(), to[0].runtime_entity_id, to[0].position.0), (1, boat.geyser_id(), 0.5));
+    let links: Vec<_> =
+        session.take_sent::<SetEntityLinkPacket>().into_iter().map(|it| it.entity_link.link_type).collect();
+    assert_eq!(links, [EntityLinkType::Remove, EntityLinkType::Rider]);
+    assert_eq!(session.take_sent::<MoveEntityAbsolutePacket>().len(), 0);
 
     from_client(&session, &steer(OLD[0] + 0.25));
     from_client(&session, &steer(NEW[0] + 0.25));
