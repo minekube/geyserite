@@ -20,6 +20,7 @@ Much of what extensions are used for needs none:
 | Forms for Bedrock players | A plugin on the Java server that uses the API of [Floodgate](https://geysermc.org/wiki/floodgate/), as with Geyser |
 | Any item in the off hand, as with EmoteOffhand, or other actions on a button, as with GeyserExtras | The [extras](extras.md#actions) of Geyserite. `/geyser offhand` swaps the hands without them |
 | Capes and ears from other websites, as with ThirdPartyCosmetics | The [extras](extras.md#capes-and-ears) of Geyserite |
+| Worlds taller than what Bedrock shows, as with Hauteur | The [extras](extras.md#tall-worlds) of Geyserite |
 | Anything about the game itself | A plugin on the Java server. It doesn't notice which of the two is in front of it |
 
 Only an extension can add custom entities, commands to Geyserite itself, or move the camera of a player, for example.

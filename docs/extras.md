@@ -13,6 +13,7 @@ restart.
 | [Menu](#menu) | `/geyser menu` with the off hand, statistics, the player list and more | `menu` |
 | [Capes and ears](#capes-and-ears) | Bedrock players see capes from OptiFine, MinecraftCapes and LabyMod | `cosmetics` |
 | [No jitter far away](#no-jitter-far-away) | Bedrock players 100,000 blocks away from 0/0 see the same smooth world as at the spawn | `fix-distance-jitter` |
+| [Tall worlds](#tall-worlds) | Bedrock players see, build and move at every height of a world, for example at y = 1950 | `show-tall-worlds` |
 
 ## Actions
 
@@ -152,6 +153,54 @@ For owners of servers:
   that is up to a few MB in the End, and less in the other worlds.
 - The [Erosion](https://github.com/GeyserMC/Erosion) plugin on the Java server isn't used with this.
 
+## Tall worlds
+
+A data pack can make a world up to 4,064 blocks high. Bedrock shows at most those from -512 to 512, and in the nether 128. Everything above
+and below is missing for Bedrock players, and who goes there floats in nothing. With this they see it:
+
+```yaml
+extras:
+  show-tall-worlds: true
+```
+
+The client still has the same number of blocks from top to bottom, but they follow the player: near the end of what the client can show, it
+gets the heights around the player instead. Geyserite subtracts whole sections of 16 blocks from every height that it sends, and adds them
+to every height that it gets. The Java server and its plugins don't notice.
+
+**In worlds that fit, nothing is different.** In a taller one everything is as without the option until a player is 64 blocks from the end
+of what the client shows. In an overworld from -64 on that is at y = 448, and then the client has the 576 blocks around them. Whoever joins
+in between, above y = 336, has those at once. It is the same as what happens far away from 0/0 with `fix-distance-jitter`: the nearest
+chunks come at once, the others within about a second. Nobody falls or leaves their vehicle, and somebody who falls sees where they fall.
+While a chest or another window is open it waits, but not longer than until 32 blocks are left. Then the window closes.
+
+It also shows what is above the roof of the nether, where Bedrock otherwise has nothing. With `gameplay.above-bedrock-nether-building` the
+client already sees that, and nothing has to move.
+
+What players notice:
+
+- **They see a part of the world.** From high up, the ground is missing if it is more than some 200 to 500 blocks below, and there is sky
+  instead. The same is true for what is far above.
+- **For a moment the world loads again,** once every 224 blocks up or down in a tall overworld, and more often in a world where the client
+  has fewer blocks. A jukebox and a chest that somebody has open are as [far away from 0/0](#no-jitter-far-away), and so are textures that
+  vary by position.
+- **The coordinates are in another place** as long as the client doesn't have the lowest part of the world. They are above the hotbar then, as
+  with `fix-distance-jitter`.
+- **It can be too bright.** The client calculates the light itself. What is above the heights that it has can't make a shadow, so a cave
+  whose roof is not among them gets light from the sky.
+- **Clouds are at another height,** as the client has them where it thinks that they are.
+- **Entities outside of what they see** can still be there, such as a player far below who seems to float in the air.
+- While they watch through the eyes of somebody else, the heights stay the same.
+
+For owners of servers:
+
+- The overworld of Bedrock can only be taller than from -64 to 320 if Geyserite knows it when the player joins. If a proxy sends somebody
+  from a usual world to a server with a tall one, they have 384 blocks at once instead of 576. The end has 256 and the nether 128.
+- Every player needs about 300 KiB more in a tall world with a view of eight chunks, for the biomes and block entities that Geyserite
+  otherwise forgets. The blocks outside of what the client shows are in memory either way, as in Geyser.
+- What is said there about `query.position`, extensions, cameras and Erosion is true for this option too.
+
+Both options work together.
+
 ## Combat sounds
 
 There is no option for the sounds of attacks, as Geyserite already has them. The resource pack of Geyser has those of a sweeping attack and
@@ -160,5 +209,6 @@ of a knockback, and Bedrock has the others itself. If you turned off `gameplay.e
 ## Where this comes from
 
 The actions and the menu are ported from [GeyserPlus](https://github.com/leemwood/GeyserPlus), which continues GeyserExtras by LetsGoAway.
-Capes and ears are ported from [ThirdPartyCosmetics](https://github.com/GeyserMC/ThirdPartyCosmetics) by GeyserMC. Thank you! Both have the MIT
-license. If one of these doesn't work in Geyserite, please [tell us](https://github.com/minekube/geyserite/issues) and not them.
+Capes and ears are ported from [ThirdPartyCosmetics](https://github.com/GeyserMC/ThirdPartyCosmetics) by GeyserMC. The idea for the tall
+worlds is from [Hauteur](https://github.com/MaxLananas/MyHauteur) by MaxLananas. Thank you! All of them have the MIT license. If one of
+these doesn't work in Geyserite, please [tell us](https://github.com/minekube/geyserite/issues) and not them.
