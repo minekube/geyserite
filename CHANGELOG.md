@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/minekube/geyserite/compare/v0.3.1...v0.4.0) (2026-12-30)
+
+
+### Features
+
+* no jitter for Bedrock players far away from 0/0 ([#18](https://github.com/minekube/geyserite/issues/18)) ([52a8abc](https://github.com/minekube/geyserite/commit/52a8abcc80452d96b5e9b9255f4ed65ed97f267b))
+* popular Geyser extensions built in: actions, a menu, capes and ears ([#16](https://github.com/minekube/geyserite/issues/16)) ([7d2046a](https://github.com/minekube/geyserite/commit/7d2046a77f8a8c7eafeee0d4b70762d5c3a9d424))
+
+
+### Bug Fixes
+
+* ask Mojang again for the texts of the game if the first download fails ([#19](https://github.com/minekube/geyserite/issues/19)) ([ba5124a](https://github.com/minekube/geyserite/commit/ba5124af42e20018cc336b39ce7412994ee89e21))
+
 ## [0.3.1](https://github.com/minekube/geyserite/compare/v0.3.0...v0.3.1) (2026-12-30)
 
 

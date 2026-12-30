@@ -31,7 +31,7 @@ sctp-proto = { path = "crates/sctp-proto" }
 str0m-rust-crypto = { path = "crates/str0m-rust-crypto" }
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/minekube/geyserite"
