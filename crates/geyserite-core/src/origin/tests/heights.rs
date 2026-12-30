@@ -325,7 +325,7 @@ impl Faller {
             ..input(self.position.map(|it| it as f32))
         };
         from_client(&self.session, &input);
-        if self.tick % self.ticks_for == 0 {
+        if self.tick.is_multiple_of(self.ticks_for) {
             self.session.tick();
         }
         if offset(&self.session) != before {
@@ -907,4 +907,37 @@ async fn a_tall_world_needs_little_more_memory() {
     let [without, with] = [kept[0], kept[1]].map(|bytes| bytes / 1024);
     println!("{} chunks: {without} KiB without the option and {with} KiB with it", chunks.len());
     assert!(with - without < 100, "{with} KiB instead of {without}");
+}
+
+/// What the client knows of an entity is only remembered where it can have to come again.
+#[tokio::test]
+async fn a_world_that_fits_remembers_no_entity() {
+    use geyserite_protocol_java::data::Effect;
+    for size in [USUAL, TALL] {
+        let session = new_session_in(Client::Tall, size).await;
+        from_server(&session, &login(None));
+        from_server(&session, &add_entity(100, EntityType::Horse, [4.5, 64.0, 8.5]));
+        let attributes = vec![EntityAttribute { attribute_id: 26, value: 0.2, modifiers: Vec::new() }];
+        from_server(&session, &ClientboundUpdateAttributesPacket { entity_id: 100, attributes });
+        let known = |session: &GeyserSession| {
+            let state = session.origin().unwrap().state.lock();
+            state.entities.values().fold([0, 0], |[attributes, effects], it| {
+                [attributes + it.attributes.len(), effects + it.effects.len()]
+            })
+        };
+        let with_attributes = known(&session);
+        let effect = ClientboundUpdateMobEffectPacket {
+            entity_id: 100,
+            effect: Effect::Speed,
+            amplifier: 2,
+            duration: 100,
+            ambient: false,
+            show_particles: true,
+            show_icon: true,
+            blend: false,
+        };
+        from_server(&session, &effect);
+        let is_kept = size == TALL;
+        assert_eq!([with_attributes[0] > 0, known(&session)[1] > 0], [is_kept; 2], "{size:?}");
+    }
 }
