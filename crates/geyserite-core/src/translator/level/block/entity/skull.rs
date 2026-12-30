@@ -49,9 +49,12 @@ pub fn translate_skull(session: &GeyserSession, java: &Compound, position: Posit
 
     // The profile is just a name, so its skin has to be asked for
     let session = session.get_arc()?;
+    // Until then the client can have another 0/0
+    let real = session.origin().map_or(position, |origin| origin.offset().block(position));
     tokio::spawn(async move {
         let profile = resolving.await;
         session.execute_in_event_loop(move |session| {
+            let position = session.origin().map_or(real, |origin| origin.to_client().block(real));
             let (x, y, z) = position;
             let state = session.block_at(position);
             // The head can be gone by now
@@ -92,6 +95,7 @@ mod tests {
     use super::super::update_test_chunk;
     use super::*;
     use crate::level::block::java_block::state;
+    use crate::origin::Shift;
     use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
     use crate::skin::web::testing::{answer, textures_property};
 
@@ -151,6 +155,32 @@ mod tests {
         let defined = defined_head(&session, "d3d3cafe", 1);
         assert_eq!((update.block_position_z, update.definition_runtime_id), (3, defined));
         assert!(session.take_sent::<AddPlayerPacket>().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_head_is_found_again_if_the_client_got_another_origin() {
+        let id = "5c1b1f2e0a3d4c57a4b8c6d2e9f01a7b";
+        answer(
+            "https://api.mojang.com/users/profiles/minecraft/FarHeadOwner",
+            format!(r#"{{"name":"FarHeadOwner","id":"{id}"}}"#),
+        );
+        answer(
+            &format!("https://sessionserver.mojang.com/session/minecraft/profile/{id}"),
+            format!(r#"{{"properties":[{{"value":"{}"}}]}}"#, textures_property("d4d4cafe")),
+        );
+        let session = session_with_defined_head("d4d4cafe").await;
+        session.keep_near_origin_for_test(Shift::NONE);
+        let floor = state("player_head", &[("rotation", "1")]);
+        let nbt = head(compound([("name", string("FarHeadOwner"))]));
+        assert_eq!(translate_skull(&session, &nbt, (1, 2, 3), floor), None);
+
+        session.keep_near_origin_for_test(Shift::of_chunks(-1, 2));
+        update_test_chunk(&session, floor, (17, 2, -29));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let [update] = &session.take_sent::<UpdateBlockPacket>()[..] else { panic!() };
+        assert_eq!((update.block_position_x, update.block_position_z), (17, -29));
+        assert!(session.skull_cache().read().defined_block((17, 2, -29)).is_some());
     }
 
     #[tokio::test]

@@ -310,6 +310,11 @@ impl VehicleController {
     pub fn vehicle_geyser_id(&self) -> u64 {
         self.vehicle_geyser_id
     }
+    pub(crate) fn shift(&mut self, by: crate::origin::Shift) {
+        by.move_box(&mut self.component.bounding_box);
+        self.context.loaded = None;
+    }
+
     pub fn component(&self) -> &VehicleComponent {
         &self.component
     }

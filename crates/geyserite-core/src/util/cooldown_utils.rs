@@ -122,6 +122,9 @@ fn send_cooldown(session: &GeyserSession, preference: CooldownType, cooldown: f6
         });
     }
 
+    if let Some(origin) = session.origin().filter(|_| preference == CooldownType::Hotbar) {
+        origin.action_bar_is_used();
+    }
     session.set_need_attack_cooldown_clear(true);
 }
 

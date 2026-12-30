@@ -15,6 +15,7 @@ use nbtx::Value;
 use super::super::{Cx, EntityClass, Field};
 use super::HangingEntity;
 use crate::entity::Entity;
+use crate::origin::Shift;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_entity_utils::update_block_entity;
@@ -69,6 +70,15 @@ impl EntityClass for ItemFrameEntity {
             item_frames.remove(&position);
         }
         cx.base().set_valid(false);
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.block.set(by.block(self.block.get()));
+    }
+
+    fn show_again(&self, _cx: Cx) {
+        // It comes with its chunk
     }
 
     fn set_direction(&self, _cx: Cx, direction: Direction) {

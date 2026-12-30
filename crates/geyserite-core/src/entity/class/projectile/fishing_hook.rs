@@ -10,6 +10,7 @@ use super::ProjectileEntity;
 use crate::entity::{EntityFlag, Vec3f};
 use crate::level::block::{get_fluid, get_water_height, Fluid};
 use crate::level::physics::CollisionManager;
+use crate::origin::Shift;
 use crate::util::BlockUtils;
 
 const SIZE: f64 = 0.25;
@@ -52,6 +53,11 @@ impl EntityClass for FishingHookEntity {
         cx.base().set_head_yaw(0.0);
         cx.set_height(SILENT_HEIGHT);
         self.search_lava(cx, cx.base().position());
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.lava.with(|lava| lava.searched_at = lava.searched_at.map(|block| by.block(block)));
     }
 
     fn set_gravity(&self, cx: Cx, no_gravity: bool) {

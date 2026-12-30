@@ -90,7 +90,7 @@ impl Player {
             return Ok(());
         }
         self.configure().await?;
-        self.enter_world().await?;
+        self.enter_world(Vec3d::new(8.5, -48.0, 8.5)).await?;
         self.misbehave(ProtocolState::Game).await?;
         let mut keep_alive = interval(Duration::from_secs(5));
         let mut chat = interval(Duration::from_millis(200));
@@ -152,7 +152,7 @@ impl Player {
         Ok(self.stream.write_all(&self.codec.encode(&ping)?).await?)
     }
 
-    async fn configure(&mut self) -> Result<()> {
+    pub async fn configure(&mut self) -> Result<()> {
         self.misbehave(ProtocolState::Configuration).await?;
         // Without data it is that of the game
         for (registry, entry) in [("dimension_type", "overworld"), ("worldgen/biome", "plains")] {
@@ -170,7 +170,8 @@ impl Player {
         Ok(())
     }
 
-    async fn enter_world(&mut self) -> Result<()> {
+    /// Puts the player into the world, with chunks around them. The floor is at -48.
+    pub async fn enter_world(&mut self, position: Vec3d) -> Result<()> {
         let game = ProtocolState::Game;
         let login = ClientboundLoginPacket {
             entity_id: 1,
@@ -196,9 +197,9 @@ impl Player {
             enforces_secure_chat: false,
         };
         self.send(game, &login).await?;
-        self.place_at(Vec3d::new(8.5, -48.0, 8.5)).await?;
-        for (x, z) in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
-            self.send(game, &chunk(x, z)).await?;
+        self.place_at(position).await?;
+        for chunk in chunks_around(position) {
+            self.send(game, &chunk).await?;
         }
         Ok(())
     }
@@ -291,6 +292,12 @@ impl Player {
         let bytes = self.codec.encode(&RawPacket::new(id, data.freeze()))?;
         Ok(self.stream.write_all(&bytes).await?)
     }
+}
+
+/// Everything that somebody at this position sees
+pub fn chunks_around(position: Vec3d) -> impl Iterator<Item = ClientboundLevelChunkWithLightPacket> {
+    let [center_x, center_z] = [position.x, position.z].map(|it| it.floor() as i32 >> 4);
+    (-4..=4).flat_map(move |x| (-4..=4).map(move |z| chunk(center_x + x, center_z + z)))
 }
 
 /// Stone at the bottom and air above it

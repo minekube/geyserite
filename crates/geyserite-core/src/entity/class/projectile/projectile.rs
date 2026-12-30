@@ -8,6 +8,7 @@ use geyserite_protocol_java::data::EntityType;
 use super::super::{Cx, EntityClass, Field, Root, Rotation};
 use crate::entity::{EntityFlag, Vec3f};
 use crate::level::block::get_water_level;
+use crate::origin::Shift;
 
 /// `LevelEvent.PARTICLE_TELEPORT`
 const PARTICLE_TELEPORT: i32 = 2013;
@@ -33,6 +34,19 @@ impl EntityClass for ProjectileEntity {
     fn spawn(&self, cx: Cx) {
         self.parent.spawn(cx);
         self.last_sent_position.set(Some(cx.entity.bedrock_position()));
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.last_java_position.set(by.vec(self.last_java_position.get()));
+        // Different from every position, so that the next movement tells all axes
+        self.last_sent_position.set(Some(Vec3f::new(f32::NAN, f32::NAN, f32::NAN)));
+    }
+
+    fn show_again(&self, cx: Cx) {
+        let last_java_position = self.last_java_position.get();
+        self.parent.show_again(cx);
+        self.last_java_position.set(last_java_position);
     }
 
     fn tick(&self, cx: Cx) {

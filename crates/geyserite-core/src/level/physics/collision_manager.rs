@@ -65,6 +65,10 @@ impl CollisionManager {
         *self.player_bounding_box.lock()
     }
 
+    pub(crate) fn shift(&self, by: crate::origin::Shift) {
+        by.move_box(&mut self.player_bounding_box.lock());
+    }
+
     pub fn set_player_bounding_box(&self, bounding_box: BoundingBox) {
         *self.player_bounding_box.lock() = bounding_box;
     }

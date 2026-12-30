@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::entity::Entity;
 use crate::event::GeyserEventBus;
+use crate::origin::Shift;
 use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
@@ -421,6 +422,24 @@ impl WaypointCache {
             Arc::new(NamedStyle { style: style.clone(), identifier: identifier.clone() })
         });
         used.clone()
+    }
+
+    pub(crate) fn shift(&mut self, by: Shift) {
+        for waypoint in self.waypoints.values_mut() {
+            let Vector3f { x, y, z } = waypoint.position;
+            waypoint.position = by.vec((x, y, z).into()).into();
+        }
+    }
+
+    /// Tells the client all positions again
+    pub(crate) fn show_again(&mut self, session: &GeyserSession) {
+        let mut waypoints: Vec<_> =
+            self.waypoints.iter_mut().filter_map(|(key, it)| Some((key.group()?, it))).collect();
+        waypoints.sort_unstable_by_key(|(group, _)| *group);
+        for (group, waypoint) in waypoints {
+            waypoint.last_sent = None;
+            waypoint.send_location_packet(session, group);
+        }
     }
 
     /// Handle a tracked waypoint packet

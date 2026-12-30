@@ -61,6 +61,11 @@ impl EntityClass for PaintingEntity {
         }
     }
 
+    fn show_again(&self, cx: Cx) {
+        // The client can't move it
+        self.update_painting(cx);
+    }
+
     fn set_direction(&self, cx: Cx, direction: Direction) {
         self.direction.set(direction);
         self.update_painting(cx);

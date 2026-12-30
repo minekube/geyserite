@@ -61,6 +61,7 @@ use bedrock_protocol_rs::types::ProtocolResult;
 use super::codec_processor::{self, read_held_slot, ClientPacket};
 use super::resource_packs::PackTransfer;
 use super::unhandled_packets::log_unhandled_bedrock;
+use crate::origin::bedrock::ClientPositions;
 use crate::session::{event_loop, GeyserSession};
 use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{
@@ -240,10 +241,21 @@ impl PacketHandler {
     /// Translates a packet after everything that happened to the player before
     ///
     /// Ported from: `PacketTranslatorRegistry.translate`
-    fn translate<P: Send + 'static>(&self, translator: impl PacketTranslator<P> + 'static, packet: P) {
+    fn translate<P>(&self, translator: impl PacketTranslator<P> + 'static, mut packet: P)
+    where
+        P: ClientPositions + Send + 'static,
+    {
         self.session.execute_packet_in_event_loop(self.packet_size, move |session| {
             let name = std::any::type_name::<P>().rsplit("::").next().unwrap_or_default();
-            event_loop::translate(session, name, || translator.translate(session, packet));
+            event_loop::translate(session, name, || {
+                if let Some(origin) = session.origin() {
+                    packet.before(session, origin);
+                }
+                translator.translate(session, packet);
+                if let Some(origin) = session.origin() {
+                    P::after(session, origin);
+                }
+            });
         });
     }
 

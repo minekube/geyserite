@@ -16,5 +16,8 @@ impl PacketTranslator<ClientboundSetActionBarTextPacket> for JavaSetActionBarTex
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetActionBarTextPacket) {
         let text = convert_message(&packet.text, &session.locale());
         session.send_packet(&SetTitlePacket::actionbar(text));
+        if let Some(origin) = session.origin() {
+            origin.action_bar_is_used();
+        }
     }
 }

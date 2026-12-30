@@ -49,7 +49,7 @@ jobs:
         run: |
           docker compose -p geyserite-e2e-paper -f e2e/docker-compose.yml up -d --quiet-pull paper-live & paper=$!
           docker compose -f e2e/docker-compose.yml build --quiet paper-floodgate & floodgate=$!
-          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test live
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test live --test far
           wait $paper
           wait $floodgate
 
@@ -63,6 +63,9 @@ jobs:
 
       - name: Run the scenarios
         run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live
+
+      - name: Play far away from 0/0
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test far
 
       - name: Run twenty players for three minutes
         if: inputs.load

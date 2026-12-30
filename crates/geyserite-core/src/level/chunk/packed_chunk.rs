@@ -90,6 +90,19 @@ impl PackedChunk {
         Self(StoredBytes::new(&data))
     }
 
+    /// The blocks of all sections, or nothing if a broken disk has lost them
+    pub fn sections(&self) -> Vec<SectionBlocks> {
+        let Some(data) = self.0.read() else { return Vec::new() };
+        let blocks = sections(&data).map(|section| match section {
+            Section::Uniform(state) => SectionBlocks::Uniform(state),
+            Section::Mixed(section) => {
+                let (palette, ids) = read_mixed(section);
+                SectionBlocks::Mixed { palette, ids: Box::new(ids) }
+            }
+        });
+        blocks.collect()
+    }
+
     /// Whether its sections can be read without waiting for the disk
     pub fn is_in_memory(&self) -> bool {
         self.0.is_in_memory()
@@ -130,6 +143,14 @@ impl PackedChunk {
         unpacked.insert(place, Arc::downgrade(&section));
         Some(Ok(section))
     }
+}
+
+/// All blocks of a section
+pub enum SectionBlocks {
+    /// The section consists of one block only
+    Uniform(i32),
+    /// The different blocks, and which of them is at each index in Java's order
+    Mixed { palette: Box<[i32]>, ids: Box<[u16; BLOCK_STORAGE_SIZE]> },
 }
 
 fn sections(mut rest: &[u8]) -> impl Iterator<Item = Section<'_>> {

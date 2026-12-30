@@ -72,9 +72,8 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
     variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
 }
 
-/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the section
-/// for extras and the one for telemetry, and with comments
-/// of our own where this server differs.
+/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the sections
+/// `extras` and `telemetry`, and with comments of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
     let files = Files::new();
@@ -90,6 +89,27 @@ fn creates_the_file_of_java() {
     assert_eq!(load(files.new_file()).metrics_uuid.to_string(), uuid);
     assert_eq!(fs::read_to_string(files.new_file()).unwrap(), written);
     assert_eq!(fs::metadata(files.new_file()).unwrap().modified().unwrap(), modified);
+}
+
+/// Who doesn't ask for an extra gets what Geyser does.
+#[test]
+fn extras_are_off_until_somebody_turns_them_on() {
+    let files = Files::new();
+    assert_eq!(load(files.new_file()).extras, ExtrasConfig::default());
+    assert!(!ExtrasConfig::default().fix_distance_jitter);
+
+    // A file from before there were any stays as it is
+    let file = files.new_file();
+    let written = fs::read_to_string(&file).unwrap();
+    let start = written.find("# Only Geyserite has these").unwrap();
+    let end = written.find("# Sends metrics").unwrap();
+    let old = [&written[..start], &written[end..]].concat();
+    fs::write(&file, &old).unwrap();
+    assert_eq!(load(file.clone()).extras, ExtrasConfig::default());
+    assert_eq!(fs::read_to_string(&file).unwrap(), old);
+
+    fs::write(&file, old + "\nextras:\n  fix-distance-jitter: true\n").unwrap();
+    assert!(load(file).extras.fix_distance_jitter);
 }
 
 #[test]

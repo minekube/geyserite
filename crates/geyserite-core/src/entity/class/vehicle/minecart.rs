@@ -10,6 +10,7 @@ use geyserite_protocol_java::packets::MinecartStep;
 
 use super::super::{Cx, EntityClass, Field, Root, Rotation};
 use crate::entity::Vec3f;
+use crate::origin::Shift;
 use crate::util::math::wrap_degrees_f32;
 use crate::util::{InteractionResult, InteractiveTag};
 
@@ -92,6 +93,16 @@ impl EntityClass for MinecartEntity {
             dirty_yaw: rotation.yaw != previous.yaw,
             dirty_pitch: rotation.pitch != previous.pitch,
             dirty_head_yaw: rotation.head_yaw != previous.head_yaw,
+        });
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.lerp.with(|lerp| lerp.target = by.vec(lerp.target));
+        self.rail_lerp.with(|lerp| {
+            for step in lerp.next.iter_mut().chain(&mut lerp.current).chain(&mut lerp.start) {
+                by.move_point(&mut step.x, &mut step.y, &mut step.z);
+            }
         });
     }
 

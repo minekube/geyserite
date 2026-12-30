@@ -34,6 +34,7 @@ use crate::entity::class::item_frame_at;
 use crate::extras::actions;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
+use crate::origin::Shift;
 use crate::privacy::runtime_detail;
 use crate::session::GeyserSession;
 use crate::telemetry::EndReason;
@@ -169,6 +170,19 @@ fn bu_pos(position: BlockPos) -> block_utils::BlockPos {
 }
 
 impl BlockBreakHandler {
+    pub(crate) fn shift(&self, by: Shift) {
+        let mut current = self.current.lock();
+        let CurrentBreak { current_block_pos, last_mined_position, item_frame_pos, .. } = &mut *current;
+        for position in [current_block_pos, last_mined_position, item_frame_pos].into_iter().flatten() {
+            *position = by.block(*position);
+        }
+        drop(current);
+        let mut restored = self.restored_blocks.lock();
+        *restored = restored.iter().map(|position| by.block(*position)).collect();
+        drop(restored);
+        self.destruction_progress.lock().iter_mut().for_each(|(position, ..)| *position = by.block(*position));
+    }
+
     const MAX_DESTRUCTION_PROGRESS: usize = 200;
     const DESTRUCTION_PROGRESS_LIFETIME: Duration = Duration::from_secs(3 * 60);
 

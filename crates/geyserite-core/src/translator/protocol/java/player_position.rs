@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::clientbound::{ClientboundPlayerPositionPac
 use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
 
 use crate::entity::Vec3f;
+use crate::origin::Origin;
 use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -107,12 +108,18 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 /// The server compares the position with where the player was at the start of the tick. If it gets
 /// the answer in the same tick, it teleports a player in a bed again, and again.
 fn accept_teleport(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
-    let packet = ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch };
+    let mut packet = ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch };
+    let offset = session.origin().map(Origin::offset);
     let reconfig_count = session.reconfig_count();
     session.send_network_latency_stack_packet(id.into(), true, move |session| {
         // A client that loads another server answers late. The ids start again there, so that
         // server would think that this is about its own teleport.
         if session.reconfig_count() == reconfig_count {
+            // The offset can be another one by then
+            if let (Some(before), Some(origin)) = (offset, session.origin()) {
+                let by = before.then(origin.to_client());
+                by.move_point(&mut packet.x, &mut packet.y, &mut packet.z);
+            }
             session.send_java_packet(&packet);
         }
     });

@@ -34,6 +34,7 @@ mod memory_tests;
 pub mod network;
 #[cfg(test)]
 mod oracle;
+pub mod origin;
 pub mod pack;
 mod panic_output;
 pub mod permissions;

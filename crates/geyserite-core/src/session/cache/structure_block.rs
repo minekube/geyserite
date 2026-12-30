@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/session/cache/StructureBlockCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/StructureBlockCache.java
 
+use crate::origin::Shift;
+
 /// Cache for structure block state
 ///
 /// Used to track the current structure being edited and any offset
@@ -55,6 +57,11 @@ impl StructureBlockCache {
     /// Set the current structure block position
     pub fn set_current_structure_block(&mut self, pos: Option<(i32, i32, i32)>) {
         self.current_structure_block = pos;
+    }
+
+    /// `bedrock_offset` is relative
+    pub(crate) fn shift(&mut self, by: Shift) {
+        self.current_structure_block = self.current_structure_block.map(|position| by.block(position));
     }
 
     /// Clear all cached data

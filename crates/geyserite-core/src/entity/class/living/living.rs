@@ -15,6 +15,7 @@ use crate::entity::vehicle::{VehicleAttribute, VehicleKind};
 use crate::entity::{riding, BedrockAttribute, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::level::effect_type::EffectType;
+use crate::origin::Shift;
 use crate::session::cache::tags::ItemTag;
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
 use crate::util::InteractionResult;
@@ -242,6 +243,11 @@ impl EntityClass for LivingEntity {
         } else {
             self.parent.move_absolute(cx, position, rotation, on_ground, teleported);
         }
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.state.with(|state| state.lerp.target = by.vec(state.lerp.target));
     }
 
     fn should_lerp(&self, cx: Cx) -> bool {

@@ -88,6 +88,7 @@ impl GeyserEntity for EntityApiView {
 
     fn position(&self) -> Vector3f {
         let position = self.entity.position();
+        let position = self.session().map_or(position, |session| crate::origin::real_position(&session, position));
         Vector3f::new(position.x, position.y, position.z)
     }
 

@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::BlockState;
 use crate::level::physics::{Axis, BoundingBox, Direction};
+use crate::origin::Shift;
 use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
 
@@ -96,6 +97,17 @@ impl PistonCache {
             player_slime_collision: AtomicBool::new(false),
             player_attached_to_honey: false,
         }
+    }
+
+    pub(crate) fn shift(&mut self, by: Shift) {
+        let pistons = std::mem::take(&mut self.pistons).into_iter().map(|(at, mut piston)| {
+            piston.position = by.block(piston.position);
+            piston.attached_blocks = piston.attached_blocks.into_iter().map(|(at, it)| (by.block(at), it)).collect();
+            (by.block(at), piston)
+        });
+        self.pistons = pistons.collect();
+        let moving = std::mem::take(&mut self.moving_blocks).into_iter();
+        self.moving_blocks = moving.map(|(at, piston)| (by.block(at), by.block(piston))).collect();
     }
 
     pub fn positions(&self) -> Vec<(i32, i32, i32)> {

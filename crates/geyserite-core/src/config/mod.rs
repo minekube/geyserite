@@ -120,7 +120,7 @@ pub struct GeyserConfig {
     /// bStats metrics UUID (do not modify)
     #[serde(rename = "metrics-uuid", default = "generate_uuid")]
     pub metrics_uuid: Uuid,
-    /// What extensions of Geyser do. No Java counterpart
+    /// What only Geyserite can do. No Java counterpart
     pub extras: ExtrasConfig,
     /// OpenTelemetry. No Java counterpart
     pub telemetry: TelemetryConfig,
