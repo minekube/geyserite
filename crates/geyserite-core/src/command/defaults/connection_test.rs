@@ -186,7 +186,7 @@ async fn test(source: Arc<dyn GeyserCommandSource>, host: String, port: u16) {
             );
             source.send_message(
                 "If that does not work, see https://wiki.geysermc.org/geyser/fixing-unable-to-connect-to-world/, or \
-                 contact us on Discord: https://discord.gg/geysermc",
+                 ask for help here: https://github.com/minekube/geyserite/issues",
             );
         }
         failed => {

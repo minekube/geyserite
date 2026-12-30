@@ -65,8 +65,8 @@ async fn check(source: Arc<dyn GeyserCommandSource>, own: &str, url: &str) {
 /// The version of the latest release, if it is newer than our own.
 async fn newer_version(own: &str, url: &str) -> WebResult<Option<String>> {
     let Latest { version } = WebUtils::get_json(url).await?;
-    let latest = numbers(&version).ok_or_else(|| WebError::Parse(format!("{version:?} from {url} is no version")))?;
-    Ok((Some(latest) > numbers(own)).then_some(version))
+    let parse = |text: &str| numbers(text).ok_or_else(|| WebError::Parse(format!("{text:?} is no version")));
+    Ok((parse(&version)? > parse(own)?).then_some(version))
 }
 
 /// As numbers, 0.10.0 comes after 0.9.0.
@@ -175,6 +175,7 @@ mod tests {
         let failed = format!("{RED}Failed to check for updates");
         assert_eq!(answer("0.3.0", "404 Not Found", "").await, failed);
         assert_eq!(answer("0.3.0", "200 OK", r#"{"version":"latest"}"#).await, failed);
+        assert_eq!(answer("0.4.0-rc.1", "200 OK", r#"{"version":"0.3.0"}"#).await, failed);
 
         // Taken but not listening, so nobody answers
         let taken = tokio::net::TcpSocket::new_v4().unwrap();
