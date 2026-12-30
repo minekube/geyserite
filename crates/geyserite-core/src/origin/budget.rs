@@ -61,3 +61,30 @@ impl Budget {
 fn work(entities: usize) -> f64 {
     (FIRST_CHUNKS as f64 + entities as f64 / ENTITIES_PER_CHUNK).min(MOST)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever has a large view gets hundreds of chunks after a move, and can need the next one before all are there.
+    #[tokio::test(start_paused = true)]
+    async fn chunks_leave_enough_for_the_next_moves() {
+        let mut budget = Budget::default();
+        assert_eq!(budget.take_chunks(1000), 250);
+        assert_eq!(budget.take_chunks(1000), 0);
+        for _ in 0..10 {
+            assert!(budget.has_enough_for(0));
+            budget.moved(0);
+        }
+        assert!(!budget.has_enough_for(0));
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(budget.has_enough_for(1000));
+        assert!(!budget.has_enough_for(2000));
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert_eq!(budget.take_chunks(1000), 250);
+        // There can be any number of entities
+        assert!(!budget.has_enough_for(1_000_000));
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert!(budget.has_enough_for(1_000_000));
+    }
+}
