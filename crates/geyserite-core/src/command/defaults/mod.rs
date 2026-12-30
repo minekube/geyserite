@@ -21,6 +21,7 @@ use crate::text::{GeyserLocale, GREEN, RESET, WHITE, YELLOW};
 
 pub use connection_test::connection_test_motd;
 pub(crate) use player::{show_statistics, toggle_tooltips};
+pub(crate) use version::tell_about_newer_version;
 
 /// The help comes first, as the root command shows it too.
 pub(super) fn all(extensions: &[Arc<dyn Extension>]) -> Vec<GeyserCommand> {

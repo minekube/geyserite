@@ -401,6 +401,7 @@ impl Geyser {
         }
         if config.notify_on_new_bedrock_update {
             VersionCheckUtils::check_for_geyser_update(crate::command::console);
+            crate::command::tell_about_newer_version();
         }
         Ok(())
     }

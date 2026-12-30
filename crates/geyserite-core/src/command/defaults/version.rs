@@ -43,16 +43,39 @@ pub fn command() -> GeyserCommand {
     )
 }
 
+/// Tells the console after the start if there is a newer release, and nothing otherwise.
+///
+/// No Java counterpart: Geyser only does that in the command.
+pub fn tell_about_newer_version() {
+    if build_data::is_production() {
+        tokio::spawn(async {
+            if let Some(message) = message_at_start(build_data::VERSION, GEYSERITE_LATEST_VERSIONS_URL).await {
+                tracing::info!("{message}");
+            }
+        });
+    }
+}
+
+async fn message_at_start(own: &str, url: &str) -> Option<String> {
+    match newer_version(own, url).await {
+        Ok(version) => version.map(|version| message(&version)),
+        Err(error) => {
+            tracing::debug!("The latest version of {NAME} is unknown: {error}");
+            None
+        }
+    }
+}
+
+/// Only in English, as the text of Geyser wants to know how many builds are in between
+fn message(version: &str) -> String {
+    format!("{NAME} {version} is available. Download it here: {GEYSERITE_DOWNLOAD_LOCATION}")
+}
+
 /// Unlike Java, this compares versions and not the numbers of builds: ours have nothing to do with those of Geyser.
 async fn check(source: Arc<dyn GeyserCommandSource>, own: &str, url: &str) {
     match newer_version(own, url).await {
         Ok(None) => source.send_locale_string("geyser.commands.version.no_updates", &[]),
-        // Only in English, as the text of Geyser wants to know how many builds are in between
-        Ok(Some(version)) => {
-            source.send_message(&format!(
-                "{NAME} {version} is available. Download it here: {GEYSERITE_DOWNLOAD_LOCATION}"
-            ));
-        }
+        Ok(Some(version)) => source.send_message(&message(&version)),
         Err(error) => {
             let failed = "geyser.commands.version.failed";
             tracing::error!("{}: {error}", GeyserLocale::get_locale_string_log(failed));
@@ -125,9 +148,8 @@ mod tests {
 
     impl GeyserCommandSource for Console {}
 
-    /// What the console reads if this is the answer of the server
-    async fn answer(own: &str, status: &str, body: &str) -> String {
-        GeyserLocale::load("en_US").unwrap();
+    /// Runs this with the address of a server that has this answer
+    async fn with_server<T>(status: &str, body: &str, run: impl AsyncFnOnce(String) -> T) -> T {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/versions.json", listener.local_addr().unwrap());
         let server = async {
@@ -140,8 +162,14 @@ mod tests {
             let response = format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}");
             connection.write_all(response.as_bytes()).await.unwrap();
         };
+        tokio::join!(server, run(url)).1
+    }
+
+    /// What the console reads if this is the answer of the server
+    async fn answer(own: &str, status: &str, body: &str) -> String {
+        GeyserLocale::load("en_US").unwrap();
         let console = Arc::new(Console::default());
-        tokio::join!(server, check(console.clone(), own, &url));
+        with_server(status, body, async |url| check(console.clone(), own, &url).await).await;
         let messages = console.0.lock();
         assert_eq!(messages.len(), 1, "{messages:?}");
         messages[0].clone()
@@ -168,6 +196,17 @@ mod tests {
             };
             assert_eq!(answer(own, "200 OK", &versions).await, expected, "{own} and {latest}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_start_only_tells_about_a_newer_version() {
+        let told =
+            async |own, status, body| with_server(status, body, async |url| message_at_start(own, &url).await).await;
+        let newer = "Geyserite 0.10.0 is available. Download it here: \
+                     https://github.com/minekube/geyserite/releases/latest";
+        assert_eq!(told("0.9.0", "200 OK", r#"{"version":"0.10.0"}"#).await.as_deref(), Some(newer));
+        assert_eq!(told("0.10.0", "200 OK", r#"{"version":"0.10.0"}"#).await, None);
+        assert_eq!(told("0.9.0", "404 Not Found", "").await, None);
     }
 
     #[tokio::test]
