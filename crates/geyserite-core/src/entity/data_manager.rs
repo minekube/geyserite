@@ -478,6 +478,24 @@ impl GeyserEntityDataManager {
         Some(properties.values[index].number.value(&properties.definitions[index]))
     }
 
+    /// Tells these values once more with the next packet, if the entity has them.
+    pub fn repeat(&self, ids: &[u32]) {
+        let mut data = self.data.write();
+        for id in ids {
+            if data.values.read().get(*id).is_some() {
+                data.values.change().mark_dirty(*id);
+            }
+        }
+    }
+
+    /// Tells all properties once more with the next packet.
+    pub fn repeat_properties(&self) {
+        let mut data = self.data.write();
+        for value in data.properties_mut().into_iter().flat_map(|properties| properties.values.iter_mut()) {
+            value.dirty = true;
+        }
+    }
+
     /// Drains values that have changed since the preceding Bedrock entity packet.
     /// Property indices are their declaration indices in the advertised schema,
     /// exactly as `GeyserEntityProperties.getPropertyIndex` supplies in Java.

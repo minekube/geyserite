@@ -961,6 +961,16 @@ impl EntityBase {
         data
     }
 
+    /// Tells these data once more with the next update, if the entity has them.
+    pub fn repeat_entity_data(&self, ids: &[u32]) {
+        self.extra_entity_data.repeat(ids);
+    }
+
+    /// Tells all properties once more, for when the client forgot the entity.
+    pub fn repeat_entity_properties(&self) {
+        self.extra_entity_data.repeat_properties();
+    }
+
     /// Everything about the entity, for a packet after which the client knows all of it.
     pub fn take_entity_data(&self) -> EntityDataMap {
         self.extra_entity_data.mark_sent();

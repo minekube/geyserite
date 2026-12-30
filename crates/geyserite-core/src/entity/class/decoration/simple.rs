@@ -100,6 +100,10 @@ impl EntityClass for LightningEntity {
         cx.play_sound("ambient.weather.thunder", 10000.0, 0.8 + rand::random::<f32>() * 0.2);
         cx.play_sound("ambient.weather.lightning.impact", 2.0, 0.5 + rand::random::<f32>() * 0.2);
     }
+
+    fn spawn_again(&self, cx: Cx) {
+        self.parent.spawn(cx);
+    }
 }
 
 #[derive(Default)]

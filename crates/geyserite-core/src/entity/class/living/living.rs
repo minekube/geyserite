@@ -293,6 +293,21 @@ impl EntityClass for LivingEntity {
         cx.session.queue_packet_immediately(&packet);
     }
 
+    fn show_again(&self, cx: Cx) {
+        // Some have others when they appear
+        let attributes = cx.session.origin().map(|origin| origin.attributes(cx.entity.geyser_id()));
+        self.parent.show_again(cx);
+        if !cx.base().is_valid() {
+            return;
+        }
+        if self.equipment.with(|equipment| !equipment.is_empty()) {
+            cx.class().update_armor(cx);
+            cx.class().update_main_hand(cx);
+            cx.class().update_off_hand(cx);
+        }
+        cx.send_attributes(&attributes.unwrap_or_default());
+    }
+
     fn update_armor(&self, cx: Cx) {
         if !cx.base().is_valid() {
             return;
@@ -562,6 +577,9 @@ impl Cx<'_> {
 
     /// Also sends an empty list
     pub fn send_attribute_list(self, attributes: &[BedrockAttribute]) {
+        if let Some(origin) = self.session.origin() {
+            origin.attributes_sent(self.entity.geyser_id(), attributes);
+        }
         let attributes = attributes
             .iter()
             .map(|attribute| AttributeData {

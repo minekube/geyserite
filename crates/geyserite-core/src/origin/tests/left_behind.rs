@@ -136,6 +136,8 @@ async fn a_dragon_moves_along() {
     from_client(&session, &input(OLD));
     assert_eq!(offset(&session), BORDER);
     let id = session.entity_cache().read().get_entity_by_java_id(100).unwrap().geyser_id();
-    let all: Vec<_> = session.take_sent::<MoveEntityAbsolutePacket>();
-    assert!(all.iter().any(|it| it.runtime_entity_id == id && it.position.x == 20.5), "{all:?}");
+    let all: Vec<_> = session.take_sent::<AddEntityPacket>();
+    assert!(all.iter().any(|it| it.runtime_entity_id == id && it.position.0 == 20.5), "{all:?}");
+    // Each of its parts comes again, and only once
+    assert_eq!(all.len(), session.entity_cache().read().all_entities().len());
 }

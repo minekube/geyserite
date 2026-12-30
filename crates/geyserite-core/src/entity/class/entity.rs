@@ -96,7 +96,24 @@ pub fn despawn(cx: Cx) {
     }
     remove_passengers(cx.session, cx.entity);
     cx.session.send_packet(&RemoveEntityPacket::new(base.geyser_id() as i64));
+    if let Some(origin) = cx.session.origin() {
+        origin.entity_removed(base.geyser_id());
+    }
     base.set_valid(false);
+}
+
+/// Takes the entity from the client and adds it where it is now, with everything the client knew about it.
+///
+/// The client doesn't move an entity that far. It lets it glide in some steps, even in a teleport. After the first one
+/// the entity is somewhere without a chunk, where nothing happens anymore, and stays there.
+pub fn show_again(cx: Cx) {
+    let base = cx.base();
+    if !base.is_valid() {
+        return;
+    }
+    cx.session.send_packet(&RemoveEntityPacket::new(base.geyser_id() as i64));
+    base.repeat_entity_properties();
+    cx.class().spawn_again(cx);
 }
 
 /// The entity is not on this vehicle anymore.

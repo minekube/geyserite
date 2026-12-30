@@ -8,8 +8,18 @@ use bedrock_protocol_rs::types::{Vector3f, Vector3i};
 
 use super::{Before, Origin, Shift, RESEND_AFTER};
 use crate::entity::Vec3f;
+use crate::level::physics::{BoundingBox, CollisionManager};
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::*;
+
+/// So many ticks after a move, and after each fall, a vehicle can't fall through the ground
+const HOLD_VEHICLE: u32 = 40;
+/// Blocks aren't exactly as high on Bedrock as on Java. A fall is this deep after three ticks.
+const IN_THE_GROUND: f64 = 0.25;
+/// The client gets the vehicle back after so many inputs from below. Mostly the ground is there by then.
+const CATCH_AFTER: u32 = 5;
+/// Who is still in the ground then may be right about it
+const MAX_FALLS: u32 = 100;
 
 /// A packet of the client
 pub trait ClientPositions {
@@ -184,10 +194,19 @@ impl ClientPositions for PlayerAuthInputPacket {
     }
 
     fn before(&mut self, session: &GeyserSession, origin: &Origin) {
-        let Some(place) = self.place().filter(|_| origin.is_moving()) else { return };
+        let Some(place) = self.place().filter(|_| origin.is_moving()) else {
+            origin.hold_vehicle(session, self);
+            return;
+        };
         let Some(by) = origin.way_from(session, place) else {
             // The client knows of the move now
-            origin.state.lock().before.clear();
+            {
+                let mut state = origin.state.lock();
+                state.before.clear();
+                state.holds_for = HOLD_VEHICLE;
+                state.falls = 0;
+            }
+            origin.hold_vehicle(session, self);
             return;
         };
         self.shift(by);
@@ -208,6 +227,7 @@ impl ClientPositions for PlayerAuthInputPacket {
             };
             if inputs % RESEND_AFTER == 0 {
                 super::show_player(session);
+                super::show_vehicle(session);
             }
         }
     }
@@ -221,6 +241,44 @@ impl Origin {
     /// Whether the client doesn't know of the last move yet
     fn is_moving(&self) -> bool {
         !self.state.lock().before.is_empty()
+    }
+
+    /// The client moves what the player steers by itself. Before it has read the chunks it finds no ground there and
+    /// lets it fall, and the Java server believes that sooner or later. Without a vehicle the collision manager notices.
+    fn hold_vehicle(&self, session: &GeyserSession, input: &mut PlayerAuthInputPacket) {
+        if self.state.lock().holds_for == 0 {
+            return;
+        }
+        let Some(vehicle) = session.player_entity().vehicle_entity(session) else { return };
+        let stays_at = vehicle.position().up(vehicle.bedrock_offset());
+        let down = f64::from(input.position.1 - stays_at.y);
+        if down >= 0.0 {
+            return;
+        }
+        // From a bit higher, as it already is in the ground a little after the first ticks. Only what is right below the
+        // middle counts, and no wall next to it.
+        let [x, y, z] = [input.position.0, vehicle.position().y, input.position.2].map(f64::from);
+        let (above, size) = (2.0 * IN_THE_GROUND, 0.1);
+        let feet = BoundingBox::new(x, y + above + size / 2.0, z, size, size, size);
+        let way = (0.0, down - above, 0.0);
+        let (_, possible, _) = CollisionManager::correct_movement_for_collisions(session, way, &feet, true, false);
+        if possible - way.1 < IN_THE_GROUND {
+            return;
+        }
+        input.position = stays_at.into();
+        let falls = {
+            let mut state = self.state.lock();
+            state.falls += 1;
+            if state.falls <= MAX_FALLS {
+                state.holds_for = HOLD_VEHICLE;
+            }
+            state.falls
+        };
+        // It doesn't come up again by itself
+        if falls % CATCH_AFTER == 0 {
+            super::show_player(session);
+            super::show_vehicle(session);
+        }
     }
 }
 

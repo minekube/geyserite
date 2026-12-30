@@ -152,7 +152,7 @@ fn view(session: &GeyserSession, entity: &EntityRef) -> Arc<EntityApiView> {
 }
 
 /// Send an entity link packet to the Bedrock client
-fn send_entity_link(
+pub fn send_entity_link(
     session: &GeyserSession,
     vehicle_geyser_id: u64,
     passenger_geyser_id: u64,
