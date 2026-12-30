@@ -1,9 +1,9 @@
 // The download buttons under the header, with the look of those on the website. One picture works on a light and a dark page,
-// and two fit next to each other on a phone.
+// and two fit next to each other on a phone, where GitHub leaves 293 pixels of 360.
 import { picture, rect, text, THEMES } from "./svg.ts"
 
-const WIDTH = 164
-const HEIGHT = 52
+const WIDTH = 142
+const HEIGHT = 48
 
 /** Lucide's download, and its power sign for what has no file */
 const ICONS = {
@@ -36,10 +36,10 @@ const draw = ({ icon, main, note, title }: Button) => {
     : ["#24292f", "#57606a", "#ffffff", "#c9d1d9", "#3d444d"]
   return picture(THEMES[0]!, WIDTH, HEIGHT, `${title}, ${note}`, [
     rect(0.5, 0.5, WIDTH - 1, HEIGHT - 1, fill, `rx="${(HEIGHT - 1) / 2}" stroke="${line}"`),
-    `<circle cx="28" cy="26" r="15" fill="${circle}"/>`,
-    `<path transform="translate(19 17) scale(0.75)" d="${ICONS[icon]}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-    text(52, 24, title, { size: 16, weight: 650, color }),
-    text(52, 40, note, { size: 12.5, color: quiet })
+    `<circle cx="24" cy="24" r="13" fill="${circle}"/>`,
+    `<path transform="translate(16.2 16.2) scale(0.65)" d="${ICONS[icon]}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    text(44, 22, title, { size: 14.5, weight: 650, color }),
+    text(44, 37, note, { size: 11.5, color: quiet })
   ])
 }
 
