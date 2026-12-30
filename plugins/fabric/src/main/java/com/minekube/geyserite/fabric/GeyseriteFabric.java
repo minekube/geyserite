@@ -6,7 +6,10 @@ import com.minekube.geyserite.JavaServer;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import io.netty.channel.ChannelFuture;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.List;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -18,6 +21,7 @@ import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerConnectionListener;
 import net.minecraft.server.permissions.PermissionLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +45,24 @@ public final class GeyseriteFabric implements DedicatedServerModInitializer, Hos
                     + " here. For Velocity there is geyserite-velocity.jar.");
             return;
         }
+        if (floodgateFolder() != null) {
+            letFloodgateBeFirst(server);
+        }
         geyserite.start(new JavaServer(server.getLocalIp(), server.getPort(), false));
+    }
+
+    /** Nobody offers the open ports of the server, and a mixin for them could stop the start of a newer Minecraft. */
+    private static void letFloodgateBeFirst(MinecraftServer server) {
+        try {
+            Field field = ServerConnectionListener.class.getDeclaredField("channels");
+            field.setAccessible(true);
+            List<?> channels = (List<?>) field.get(server.getConnection());
+            synchronized (channels) {
+                channels.forEach(it -> FloodgateFirst.install(((ChannelFuture) it).channel()));
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            LOGGER.warn("Floodgate may miss a Bedrock player now and then, who has to join again: {}", error.toString());
+        }
     }
 
     private void register(CommandDispatcher<CommandSourceStack> dispatcher) {

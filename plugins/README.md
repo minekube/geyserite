@@ -8,8 +8,8 @@ Java wrappers that start Geyserite next to a server. [docs/plugins.md](../docs/p
 | `paper`, `velocity`, `fabric` | What each server calls differently: where it listens, its folders, its log, its commands |
 
 ```bash
-./gradlew :common:test                                 # with a program that only pretends
-GEYSERITE_BIN=<geyserite> ./gradlew :common:test       # also with the real one
+./gradlew test                                         # with a program that only pretends
+GEYSERITE_BIN=<geyserite> ./gradlew test               # also with the real one
 ./gradlew dist -Pprograms=<directory>                  # the three jars, in build/dist
 ../tools/plugins.sh                                    # all of it, with players on real servers
 ```
