@@ -66,6 +66,8 @@ pub(super) fn address_to_reconnect(session: &GeyserSession) -> Option<JoinAddres
 pub(crate) fn press_inventory(session: &GeyserSession) {
     let actions = session.extras().actions;
     if session.sneaking() && run(session, actions.sneak_inventory) {
+        // A press just before this one must not open the inventory on top of it
+        session.extras().inventory_press.0.lock().is_waiting = false;
         return;
     }
     if actions.double_inventory == Action::Default {
@@ -291,6 +293,26 @@ mod tests {
         assert_eq!((sent(&session), opened()), (vec![swap()], 0));
         pass(Duration::from_millis(250)).await;
         assert_eq!((sent(&session), opened()), (vec![], 1));
+    }
+
+    #[tokio::test]
+    async fn sneaking_ends_the_wait_for_a_second_press() {
+        let (double_inventory, sneak_inventory) = (Action::Advancements, Action::SwapOffhand);
+        let session = with(ActionsConfig { double_inventory, sneak_inventory, ..Default::default() }).await;
+        ask_for_inventory(&session);
+        session.set_sneaking(true);
+        ask_for_inventory(&session);
+        assert_eq!(sent(&session), [swap()]);
+        tokio::time::sleep(DOUBLE_PRESS * 2).await;
+        session.wait_for_event_loop().await;
+        assert!(session.take_sent::<ContainerOpenPacket>().is_empty());
+
+        // The next one is a first press again
+        session.set_sneaking(false);
+        ask_for_inventory(&session);
+        tokio::time::sleep(DOUBLE_PRESS * 2).await;
+        session.wait_for_event_loop().await;
+        assert_eq!(session.take_sent::<ContainerOpenPacket>().len(), 1);
     }
 
     #[tokio::test]
