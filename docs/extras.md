@@ -184,7 +184,7 @@ What players notice:
   has fewer blocks. A jukebox and a chest that somebody has open are as [far away from 0/0](#no-jitter-far-away), and so are textures that
   vary by position.
 - **The coordinates are in another place** as long as the client doesn't have the lowest part of the world. They are above the hotbar then, as
-  with `fix-distance-jitter`.
+  with `fix-distance-jitter`. Rarely that stays so at the ground, until the next teleport of at least 2,048 blocks.
 - **It can be too bright.** The client calculates the light itself. What is above the heights that it has can't make a shadow, so a cave
   whose roof is not among them gets light from the sky.
 - **Clouds are at another height,** as the client has them where it thinks that they are.
