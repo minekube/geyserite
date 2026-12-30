@@ -117,6 +117,20 @@ services:
     mem_limit: 2g
     cpus: "${GEYSERITE_LIVE_PAPER_CPUS:-4}"
 
+  # The same with an overworld of 2,032 blocks, for the scenarios of tests/live/tall.rs
+  paper-tall:
+    extends: paper-live
+    container_name: "${GEYSERITE_TALL_PAPER_NAME:-geyserite-tall-paper}"
+    profiles: [tall]
+    ports: !override
+      - "127.0.0.1:${GEYSERITE_TALL_PAPER_PORT:-25584}:25565"
+      - "127.0.0.1:${GEYSERITE_TALL_RCON_PORT:-25585}:25575"
+    volumes: !override
+      - paper-tall-data:/data
+      - ./fixtures/live/bukkit.yml:/config/bukkit.yml:ro
+      - ./fixtures/live/plugins:/config/plugins:ro
+      - ./fixtures/tall/world:/config/world:ro
+
   # The same for the comparison with the Java Geyser in crates/geyserite-test-harness/tests/compare,
   # with a dimension in which every block stands
   paper-compare:
@@ -139,4 +153,5 @@ volumes:
   paper-data:
   paper-floodgate-data:
   paper-live-data:
+  paper-tall-data:
   paper-compare-data:

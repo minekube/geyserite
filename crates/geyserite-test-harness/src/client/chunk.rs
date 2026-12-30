@@ -43,12 +43,20 @@ pub struct Chunk {
 }
 
 impl Height {
-    pub fn of(dimension: i32) -> Self {
+    pub const OVERWORLD: Self = Self { lowest: -4, count: 24 };
+
+    /// The server can say that the overworld is another one.
+    pub fn of(dimension: i32, overworld: Self) -> Self {
         match dimension {
-            0 => Self { lowest: -4, count: 24 },
+            0 => overworld,
             1 => Self { lowest: 0, count: 8 },
             _ => Self { lowest: 0, count: 16 },
         }
+    }
+
+    /// Whether a block at this height is in the dimension
+    pub fn has(&self, y: i32) -> bool {
+        (self.lowest..self.lowest + self.count as i32).contains(&(y >> 4))
     }
 }
 

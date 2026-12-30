@@ -28,6 +28,8 @@ use uuid::Uuid;
 /// How long a player can do nothing about it
 const HANGS_FOR: Duration = Duration::from_secs(120);
 const SECTIONS: usize = 24;
+/// Everything that somebody at a position sees
+pub type Terrain = fn(Vec3d) -> Vec<ClientboundLevelChunkWithLightPacket>;
 
 pub struct Server {
     pub address: SocketAddr,
@@ -52,8 +54,15 @@ impl Server {
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let count = count.clone();
-                let player =
-                    Player { stream, codec: PacketCodec::new(), received: BytesMut::new(), name: String::new(), count };
+                let player = Player {
+                    stream,
+                    codec: PacketCodec::new(),
+                    received: BytesMut::new(),
+                    name: String::new(),
+                    count,
+                    overworld: RegistryEntry { id: "minecraft:overworld".to_owned(), data: None },
+                    terrain: |position| chunks_around(position).collect(),
+                };
                 // Ends with an error if the player leaves
                 tokio::spawn(game(player));
             }
@@ -74,6 +83,9 @@ pub struct Player {
     pub name: String,
     /// Counts who is online
     count: Arc<AtomicUsize>,
+    /// Without data it is that of the game
+    pub overworld: RegistryEntry,
+    pub terrain: Terrain,
 }
 
 impl Drop for Player {
@@ -155,8 +167,9 @@ impl Player {
     pub async fn configure(&mut self) -> Result<()> {
         self.misbehave(ProtocolState::Configuration).await?;
         // Without data it is that of the game
-        for (registry, entry) in [("dimension_type", "overworld"), ("worldgen/biome", "plains")] {
-            let entries = vec![RegistryEntry { id: format!("minecraft:{entry}"), data: None }];
+        let plains = RegistryEntry { id: "minecraft:plains".to_owned(), data: None };
+        for (registry, entry) in [("dimension_type", self.overworld.clone()), ("worldgen/biome", plains)] {
+            let entries = vec![entry];
             let registry_id = format!("minecraft:{registry}");
             self.send(ProtocolState::Configuration, &ClientboundRegistryDataPacket { registry_id, entries }).await?;
         }
@@ -198,7 +211,7 @@ impl Player {
         };
         self.send(game, &login).await?;
         self.place_at(position).await?;
-        for chunk in chunks_around(position) {
+        for chunk in (self.terrain)(position) {
             self.send(game, &chunk).await?;
         }
         Ok(())

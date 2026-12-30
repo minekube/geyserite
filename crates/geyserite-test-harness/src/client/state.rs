@@ -101,6 +101,8 @@ pub struct ClientState {
     /// Whether a dimension is being loaded
     pub changes_dimension: bool,
     pub dimension: i32,
+    /// If the server said that it is another one than usual
+    overworld: Option<Height>,
     /// Of the eyes
     pub position: Vector3f,
     pub yaw: f32,
@@ -298,6 +300,10 @@ impl ClientState {
             };
             PlayStatusPacket => |p| if p.status == PlayStatus::PlayerSpawn {
                 self.changes_dimension = false;
+            };
+            DimensionDataPacket => |p| for it in p.definitions.iter().filter(|it| it.id == "minecraft:overworld") {
+                let (lowest, highest) = (it.minimum_height >> 4, it.maximum_height >> 4);
+                self.overworld = Some(Height { lowest, count: (highest - lowest) as usize });
             };
             ChangeDimensionPacket => |p| {
                 self.dimension = p.dimension;
@@ -526,7 +532,7 @@ impl ClientState {
             self.problem(format!("{place} came before the blocks were known"));
             return;
         };
-        match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
+        match Chunk::read(packet, self.height_of(packet.dimension_id), palette) {
             Ok(mut chunk) => {
                 let at = (packet.chunk_x, packet.chunk_z);
                 // It has the block entities as they are now
@@ -675,7 +681,12 @@ impl ClientState {
     /// Everything that is in a chunk
     pub fn contents(&self, packet: &LevelChunkPacket) -> anyhow::Result<Contents> {
         let palette = self.palette.as_ref().ok_or_else(|| anyhow::anyhow!("the blocks are not known"))?;
-        Contents::read(packet, Height::of(packet.dimension_id), palette)
+        Contents::read(packet, self.height_of(packet.dimension_id), palette)
+    }
+
+    /// Which heights the client has in a dimension
+    pub fn height_of(&self, dimension: i32) -> Height {
+        Height::of(dimension, self.overworld.unwrap_or(Height::OVERWORLD))
     }
 
     pub fn item_name(&self, item: &ItemData) -> &str {

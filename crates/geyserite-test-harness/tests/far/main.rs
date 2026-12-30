@@ -1,8 +1,10 @@
-//! The same game far away from 0/0, without and with `extras.fix-distance-jitter`. Needs no Docker:
-//! `cargo test -p geyserite-test-harness --test far`
+//! The same game far away from 0/0, without and with `extras.fix-distance-jitter`, and high up with
+//! `extras.show-tall-worlds`. Needs no Docker: `cargo test -p geyserite-test-harness --test far`
 //!
-//! The client has to see the same world both times and the server the same player, only that nothing jitters with the
-//! option. The client is not a real one, so how it looks there is not proven.
+//! The client has to see the same world every time and the server the same player, only that nothing jitters with the
+//! first option. The client is not a real one, so how it looks there is not proven.
+
+mod tall;
 
 #[path = "../hostile/server.rs"]
 #[expect(dead_code, reason = "this only needs a part of it")]
@@ -32,7 +34,7 @@ use tokio::sync::mpsc::{channel, Receiver, Sender};
 use tokio::time::interval;
 use uuid::Uuid;
 
-use server::{chunks_around, Server};
+use server::{chunks_around, Server, Terrain};
 
 /// Where the player joins, in the middle of a chunk
 const START: [f64; 3] = [1_000_008.5, -48.0, -1_999_991.5];
@@ -43,6 +45,16 @@ const HOP: f64 = 2_000.0;
 /// What the client walks in a tick
 const STEP: f64 = 0.2;
 
+/// The world of the server
+#[derive(Clone, Copy)]
+struct World {
+    /// Where players join
+    start: [f64; 3],
+    /// If the overworld is not as usual. It starts at -64.
+    height: Option<i32>,
+    terrain: Terrain,
+}
+
 /// The Java server, which does what the test says
 struct Java {
     address: SocketAddr,
@@ -51,13 +63,13 @@ struct Java {
 }
 
 impl Java {
-    async fn start() -> Result<Self> {
+    async fn start(world: World) -> Result<Self> {
         // More than the test ever says at once
         let (orders, waiting) = channel(1000);
         let waiting = Arc::new(tokio::sync::Mutex::new(waiting));
         let received = Arc::<Mutex<Vec<RawPacket>>>::default();
         let record = received.clone();
-        let game = move |player| play(player, waiting.clone(), record.clone());
+        let game = move |player| play(player, world, waiting.clone(), record.clone());
         let server = Server::with_game(SocketAddr::from(([127, 0, 0, 1], 0)), game).await?;
         Ok(Self { address: server.address, orders, received })
     }
@@ -149,14 +161,20 @@ impl Java {
 
 async fn play(
     mut player: server::Player,
+    world: World,
     orders: Arc<tokio::sync::Mutex<Receiver<RawPacket>>>,
     received: Arc<Mutex<Vec<RawPacket>>>,
 ) -> Result<()> {
     if !player.log_in().await? {
         return Ok(());
     }
+    player.terrain = world.terrain;
+    player.overworld.data = world.height.map(|height| {
+        let size = [("min_y", -64), ("height", height)].map(|(key, it)| (key.to_owned(), nbtx::Value::Int(it)));
+        nbtx::Value::Compound(size.into())
+    });
     player.configure().await?;
-    let [x, y, z] = START;
+    let [x, y, z] = world.start;
     player.enter_world(Vec3d::new(x, y, z)).await?;
     let mut orders = orders.lock().await;
     let mut keep_alive = interval(Duration::from_secs(5));
@@ -185,11 +203,11 @@ struct View {
 /// So far it looks in every direction
 const VIEW: i32 = 40;
 
-/// `offset` is what the client doesn't know of its position.
-fn view(client: &Client, offset: [i32; 2]) -> Result<View> {
+/// `offset` is what the client doesn't know of its position, and `floor` where the player stands for the client.
+fn view(client: &Client, offset: [i32; 3], floor: i32) -> Result<View> {
     let spawn = client.packets::<SetSpawnPositionPacket>(Moment::START);
     let spawn = spawn.last().context("no spawn")?;
-    let real = |x: i32, y: i32, z: i32| [x + offset[0], y, z + offset[1]];
+    let real = |x: i32, y: i32, z: i32| [x + offset[0], y + offset[1], z + offset[2]];
     let state = client.state();
     let feet = state.feet();
     let (center_x, center_z) = (feet.x.floor() as i32, feet.z.floor() as i32);
@@ -197,7 +215,7 @@ fn view(client: &Client, offset: [i32; 2]) -> Result<View> {
 
     let mut blocks = BTreeMap::new();
     for (x, z) in (-VIEW..=VIEW).flat_map(|x| (-VIEW..=VIEW).map(move |z| (center_x + x, center_z + z))) {
-        for y in [-49, -48] {
+        for y in [floor - 1, floor] {
             ensure!(state.chunks.contains_key(&(x >> 4, z >> 4)), "no chunk at {x} {z}, the feet are at {feet:?}");
             // A chunk ends where only air comes above it
             let block = state.block(x, y, z).unwrap_or("minecraft:air");
@@ -212,14 +230,14 @@ fn view(client: &Client, offset: [i32; 2]) -> Result<View> {
         // A chest only has one if it comes with its chunk, and it says nothing
         let is_plain_chest = nbt.get_string("id").is_some_and(|id| id == "Chest");
         if is_near(x, z) && !is_plain_chest {
-            let tags = nbt.iter().filter(|(key, _)| !matches!(key.as_str(), "x" | "z"));
+            let tags = nbt.iter().filter(|(key, _)| !matches!(key.as_str(), "x" | "y" | "z"));
             block_entities.insert(real(x, y, z), tags.map(|(key, value)| (key.clone(), value.clone())).collect());
         }
     }
     let entities = state.entities.values().map(|entity| {
-        let (x, z) =
-            (f64::from(entity.position.x) + f64::from(offset[0]), f64::from(entity.position.z) + f64::from(offset[1]));
-        format!("{} at {x} {} {z}", entity.identifier, entity.position.y)
+        let at = [entity.position.x, entity.position.y, entity.position.z].map(f64::from);
+        let [x, y, z] = std::array::from_fn(|i| at[i] + f64::from(offset[i]));
+        format!("{} at {x} {y} {z}", entity.identifier)
     });
     let spawn = real(spawn.block_position_x, spawn.block_position_y, spawn.block_position_z);
     Ok(View { blocks, block_entities, entities: entities.collect(), spawn })
@@ -244,12 +262,24 @@ fn jitter(walk: &[[f64; 3]]) -> f64 {
 
 /// Joins far away, walks, and walks on over the border where the 0/0 of the client moves
 async fn game(name: &str, near_origin: bool) -> Result<(Story, f64)> {
-    let java = Java::start().await?;
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("far-{name}"));
-    let option = [("GEYSER_EXTRAS_FIX_DISTANCE_JITTER", if near_origin { "true" } else { "false" })];
+    let world = World { start: START, height: None, terrain: |position| chunks_around(position).collect() };
+    let option = ("GEYSER_EXTRAS_FIX_DISTANCE_JITTER", if near_origin { "true" } else { "false" });
+    let game = async |java: &Java, client: &Client| walk_far(java, client, near_origin).await;
+    play_with(&format!("far-{name}"), world, &[option], game).await
+}
+
+/// Lets somebody join through a proxy with these options, and play. Nothing may be wrong with what the client got.
+async fn play_with<T>(
+    name: &str,
+    world: World,
+    options: &[(&str, &str)],
+    game: impl AsyncFnOnce(&Java, &Client) -> Result<T>,
+) -> Result<T> {
+    let java = Java::start(world).await?;
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let binary = proxy_binary_with_deadlock_detection()?;
-    let mut proxy = Geyserite::start_with(&binary, &directory, java.address.port(), &option).await?;
-    let options = Options {
+    let mut proxy = Geyserite::start_with(&binary, &directory, java.address.port(), options).await?;
+    let player = Options {
         server: proxy.address,
         transport: Transport::RakNet,
         version: NEWEST,
@@ -259,8 +289,8 @@ async fn game(name: &str, near_origin: bool) -> Result<(Story, f64)> {
         is_original: false,
         answers_at_once: false,
     };
-    let client = Client::join(Player::new("Alex"), &options).await?;
-    let result = walk_far(&java, &client, near_origin).await;
+    let client = Client::join(Player::new("Alex"), &player).await?;
+    let result = game(&java, &client).await;
     let problems = client.state().problems();
     client.leave().await;
     proxy.save_log(&directory.join("proxy.log"))?;
@@ -273,7 +303,7 @@ async fn game(name: &str, near_origin: bool) -> Result<(Story, f64)> {
     let is_error = |line: &String| (line.contains("ERROR") || line.contains("panicked")) && !is_expected(line);
     let errors: Vec<_> = proxy.log_since(0).into_iter().filter(is_error).collect();
     ensure!(errors.is_empty(), "{}", errors.join("\n"));
-    result.with_context(|| format!("the option is {}", if near_origin { "on" } else { "off" }))
+    result.with_context(|| format!("in the game {name}"))
 }
 
 async fn walk_far(java: &Java, client: &Client, near_origin: bool) -> Result<(Story, f64)> {
@@ -357,7 +387,7 @@ async fn walk_and_look(java: &Java, client: &Client, offset: [i32; 2], to: [f64;
     let block = java.received::<ServerboundPickItemFromBlockPacket>()?.pop().context("it was just there")?;
     story.picked.push([block.x, block.y, block.z]);
     story.stood.push(java.positions()?.pop().context("they walked")?);
-    story.views.push(view(client, offset)?);
+    story.views.push(view(client, [offset[0], 0, offset[1]], START[1] as i32)?);
     Ok(())
 }
 

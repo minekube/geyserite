@@ -27,6 +27,7 @@ mod movement;
 mod nbt;
 mod players;
 mod talk;
+mod tall;
 mod texts;
 mod vehicles;
 mod versions;
@@ -51,8 +52,9 @@ macro_rules! scenarios {
     };
 }
 
-const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test live -- [name...] [--list]
-Runs the scenarios with one of the names in theirs, or all but the long ones of load.";
+const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test live -- [name...] [--list] [--tall]
+Runs the scenarios with one of the names in theirs, or all but the long ones of load and those of tall.
+With --tall the overworld has 2,032 blocks from bottom to top, and those of tall are the only ones by default.";
 const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
@@ -175,22 +177,31 @@ async fn main() -> Result<ExitCode> {
         forms::gamerules,
         forms::floodgate,
         load::twenty_at_once,
+        tall::build,
+        tall::build_far_away,
+        tall::climb_and_fall,
+        tall::vehicle,
+        tall::teleports,
+        tall::death,
+        tall::dimensions,
+        tall::come_back,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
-    if let Some(option) = options.iter().find(|it| *it != "--list") {
+    let has = |option: &str| options.iter().any(|it| it == option);
+    if let Some(option) = options.iter().find(|it| !["--list", "--tall"].contains(&it.as_str())) {
         bail!("unknown option {option}\n{USAGE}");
     }
     let is_long = |name: &str| name.starts_with("load::");
     let is_chosen = |name: &str| {
         if names.is_empty() {
-            !is_long(name)
+            !is_long(name) && name.starts_with("tall::") == has("--tall")
         } else {
             names.iter().any(|it| name.contains(&**it))
         }
     };
     let chosen: Vec<_> = scenarios.iter().filter(|(name, _)| is_chosen(name)).collect();
     ensure!(!chosen.is_empty(), "no scenario is called {}\n{USAGE}", names.join(" or "));
-    if !options.is_empty() {
+    if has("--list") {
         chosen.iter().for_each(|(name, _)| println!("{name}"));
         return Ok(ExitCode::SUCCESS);
     }
@@ -203,9 +214,14 @@ async fn main() -> Result<ExitCode> {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
+    let (server, extras) = if has("--tall") {
+        (PaperServer::TALL, &[("GEYSER_EXTRAS_SHOW_TALL_WORLDS", "true")][..])
+    } else {
+        (PaperServer::LIVE, &[][..])
+    };
     let result = async {
-        let paper = Paper::start(PaperServer::LIVE, keeps_paper).await?;
-        let proxy = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
+        let paper = Paper::start(server, keeps_paper).await?;
+        let proxy = Geyserite::start_with(&binary, &directory.join("proxy"), paper.port, extras).await?;
         println!("Paper and the proxy run after {:.1} s", started.elapsed().as_secs_f32());
         let mut live = Live::new(paper, proxy).await?;
         let mut failed = Vec::new();
@@ -246,7 +262,7 @@ async fn main() -> Result<ExitCode> {
         _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("interrupted")),
     };
     if !keeps_paper {
-        Paper::remove(PaperServer::LIVE).await?;
+        Paper::remove(server).await?;
     }
     let failed = result?;
     println!("{} failed, {:.0} s", failed.len(), started.elapsed().as_secs_f32());
