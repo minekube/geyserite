@@ -25,7 +25,11 @@ for [`geyserite-minecraft-auth`](../crates/geyserite-minecraft-auth), and the li
 If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
 never change. If the code has to be fixed, delete the draft and release the next version.
 
-The plugins are only on GitHub. Nothing uploads them to Modrinth or Hangar. CurseForge doesn't allow them, as no file there may
+After that, [Hangar](../.github/workflows/hangar.yml) uploads the plugins for Paper and Velocity to
+[Hangar](https://hangar.papermc.io/minekube/Geyserite), if the secret `HANGAR_API_KEY` is there. The key needs the permission
+`create_version`. For a release that is missing there: `gh workflow run hangar.yml -f tag=<vx.y.z>`.
+
+Nothing uploads the plugins to Modrinth. CurseForge doesn't allow them, as no file there may
 [bring or download a program](https://support.curseforge.com/support/solutions/articles/9000305672).
 
 To rehearse it without publishing anything: `gh workflow run release.yml --ref <branch>`.

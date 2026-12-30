@@ -50,3 +50,14 @@ jobs:
       packages: write
     with:
       tag: ${{ needs.release-please.outputs.tag }}
+
+  hangar:
+    name: Hangar
+    needs: [release-please, release]
+    uses: ./.github/workflows/hangar.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets:
+      HANGAR_API_KEY: ${{ secrets.HANGAR_API_KEY }}
