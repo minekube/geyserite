@@ -28,6 +28,10 @@ const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";
 /// For a language, which has about 500 KB
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Until Mojang is asked again after a failure, which doubles each time
+const FIRST_RETRY: Duration = Duration::from_secs(5);
+const LAST_RETRY: Duration = Duration::from_secs(10 * 60);
+
 /// Hash of every language file Mojang offers for this Java version
 static LOCALE_HASHES: OnceLock<HashMap<String, String>> = OnceLock::new();
 
@@ -74,21 +78,33 @@ async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
 ///
 /// Ported from: `AssetUtils.generateAssetCache`, `MinecraftLocale.ensureEN_US`,
 /// `MinecraftLocale.downloadDeprecations` and `AssetUtils.downloadAndRunClientJarTasks`
+///
+/// A decision that differs from Java, which only tries once: if Mojang doesn't answer at the start, all players
+/// would see the keys instead of the texts until the next one.
 pub async fn prepare_locales(config_folder: &Path) {
-    let client = match generate_asset_cache().await {
-        Ok(client) => client,
-        Err(error) => {
-            let reason = format!("{error:#}");
-            tracing::error!(
-                "{}",
-                GeyserLocale::get_locale_string_log_args("geyser.locale.fail.asset_cache", &[&reason])
-            );
-            return;
-        }
-    };
-    if let Err(error) = run_client_jar_tasks(config_folder, &client).await {
-        tracing::error!("{} {error:#}", GeyserLocale::get_locale_string_log("geyser.locale.fail.en_us"));
+    until_it_works(|| try_to_prepare_locales(config_folder)).await;
+}
+
+/// Only the first failure is an error in the log, the others would say the same again and again.
+async fn until_it_works<F: Future<Output = Result<(), String>>>(mut work: impl FnMut() -> F) {
+    let Err(error) = work().await else { return };
+    tracing::error!("{error}");
+    let mut wait = FIRST_RETRY;
+    loop {
+        tokio::time::sleep(wait).await;
+        let Err(error) = work().await else { return };
+        tracing::debug!("{error}");
+        wait = (wait * 2).min(LAST_RETRY);
     }
+}
+
+async fn try_to_prepare_locales(config_folder: &Path) -> Result<(), String> {
+    let client = generate_asset_cache().await.map_err(|error| {
+        let reason = format!("{error:#}");
+        GeyserLocale::get_locale_string_log_args("geyser.locale.fail.asset_cache", &[&reason])
+    })?;
+    let loaded = run_client_jar_tasks(config_folder, &client).await;
+    loaded.map_err(|error| format!("{} {error:#}", GeyserLocale::get_locale_string_log("geyser.locale.fail.en_us")))
 }
 
 /// Learns which languages there are, and where the client is.
@@ -240,6 +256,23 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_start_is_tried_again() {
+        let (start, tries) = (tokio::time::Instant::now(), Mutex::new(Vec::new()));
+        let work = || async {
+            let mut tries = tries.lock();
+            tries.push(start.elapsed().as_secs());
+            if tries.len() < 10 {
+                Err("Mojang is away".to_owned())
+            } else {
+                Ok(())
+            }
+        };
+        until_it_works(work).await;
+        // Quickly at first, and every ten minutes in the end
+        assert_eq!(*tries.lock(), [0, 5, 15, 35, 75, 155, 315, 635, 1235, 1835]);
+    }
 
     #[tokio::test]
     #[serial]
