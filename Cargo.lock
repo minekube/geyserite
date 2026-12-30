@@ -1337,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-api"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "indexmap",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-debug"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "geyserite-windows",
@@ -1433,14 +1433,14 @@ dependencies = [
 
 [[package]]
 name = "geyserite-health"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "geyserite-minecraft-auth"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "parking_lot",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-protocol-java"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes",
  "bedrock-protocol-rs",
@@ -1476,7 +1476,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-standalone"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "backtrace",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-test-harness"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "geyserite-windows"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "tempfile",
  "tracing",

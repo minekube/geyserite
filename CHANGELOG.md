@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/minekube/geyserite/compare/v0.3.0...v0.3.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* compare the version with the releases of Geyserite ([#10](https://github.com/minekube/geyserite/issues/10)) ([7897b42](https://github.com/minekube/geyserite/commit/7897b42bdf27a34ba2c81aed5a7890a6fb1bad70))
+
 ## [0.3.0](https://github.com/minekube/geyserite/compare/v0.2.0...v0.3.0) (2026-12-30)
 
 
