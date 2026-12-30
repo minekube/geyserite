@@ -11,7 +11,7 @@ sum() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a
 
 get() {
   if [ -f "$2" ] && [ "$(sum "$2")" = "$1" ]; then return; fi
-  curl --fail --silent --show-error --location --retry 3 --output "$2.part" "$3"
+  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$2.part" "$3"
   if [ "$(sum "$2.part")" != "$1" ]; then
     echo "$3 has another checksum than in servers.txt" >&2
     return 1
