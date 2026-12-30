@@ -32,6 +32,9 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     let is_nether_like = dimension.is_nether_like;
 
     session.chunk_cache().write().clear();
+    if let Some(origin) = session.origin() {
+        origin.forget_world();
+    }
     session.remove_all_entities();
     session.camera_view().on_dimension_change();
     session.item_frame_cache().write().clear();

@@ -4,13 +4,15 @@ use serde::{Deserialize, Serialize};
 
 /// Everything is off by default, and then nothing is different from Geyser
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct ExtrasConfig {
     /// What buttons do
     pub actions: ActionsConfig,
     /// Whether there is a menu, which also is a command
     pub menu: bool,
     pub cosmetics: CosmeticsConfig,
+    /// Whether clients stay near the 0/0 of their world, see [`crate::origin`]. Not from an extension
+    pub fix_distance_jitter: bool,
 }
 
 /// Capes and ears of players on Java Edition from other websites than Mojang's

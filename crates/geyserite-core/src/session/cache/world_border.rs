@@ -18,6 +18,7 @@ use geyserite_api::CameraData;
 use crate::entity::class::{Cx, Rotation};
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, NetworkEntity, SpawnContext, Vec3f, BORDER_COLLISION};
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
+use crate::origin::Shift;
 use crate::session::GeyserSession;
 use crate::util::math::{ceil, clamp, floor};
 use crate::util::nbt_map::Compound;
@@ -71,6 +72,8 @@ struct Area {
     /// Absolute maximum size the border can reach
     absolute_max_size: i32,
     resizing: bool,
+    /// Where the 0/0 of the world is, which no border can be too far away from
+    middle: (f64, f64),
 
     // Computed from the others by `update_boundaries`
     min_x: f64,
@@ -88,10 +91,11 @@ impl Area {
     fn update_boundaries(&mut self) {
         let radius = self.size / 2.0;
         let max = f64::from(self.absolute_max_size);
-        self.min_x = clamp(self.center_x - radius, -max, max);
-        self.min_z = clamp(self.center_z - radius, -max, max);
-        self.max_x = clamp(self.center_x + radius, -max, max);
-        self.max_z = clamp(self.center_z + radius, -max, max);
+        let (x, z) = self.middle;
+        self.min_x = clamp(self.center_x - radius, x - max, x + max);
+        self.min_z = clamp(self.center_z - radius, z - max, z + max);
+        self.max_x = clamp(self.center_x + radius, x - max, x + max);
+        self.max_z = clamp(self.center_z + radius, z - max, z + max);
 
         let warning = f64::from(self.warning_blocks);
         self.warning_min_x = self.min_x + warning;
@@ -156,6 +160,7 @@ impl WorldBorder {
             warning_blocks: 5,
             absolute_max_size: 29999984,
             resizing: false,
+            middle: (0.0, 0.0),
             min_x: 0.0,
             min_z: 0.0,
             max_x: 0.0,
@@ -174,6 +179,14 @@ impl WorldBorder {
             x_collision_entity: RwLock::new(None),
             z_collision_entity: RwLock::new(None),
         }
+    }
+
+    /// The entities that stop the player follow with their next movement
+    pub(crate) fn shift(&self, by: Shift) {
+        self.change(|area| {
+            by.move_point(&mut area.center_x, &mut 0.0, &mut area.center_z);
+            by.move_point(&mut area.middle.0, &mut 0.0, &mut area.middle.1);
+        });
     }
 
     /// Changes the border and what follows from it at once, so nobody sees half of it

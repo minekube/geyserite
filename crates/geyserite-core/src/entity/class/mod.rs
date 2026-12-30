@@ -32,6 +32,7 @@ use super::{
     Pose, Vec3f,
 };
 use crate::inventory::GeyserItemStack;
+use crate::origin::Shift;
 use crate::registry::java::RegistryUnit;
 use crate::session::cache::tags::Tag;
 use crate::session::GeyserSession;
@@ -79,6 +80,13 @@ entity_methods! {
     fn add_spawn_data(_cx, _packet: &mut AddEntityPacket) {}
     /// Removes the entity from Bedrock.
     fn despawn(cx) { entity::despawn(cx) }
+
+    /// Moves everything it knows, but not what the client knows. Only for [`crate::origin`].
+    fn shift(cx, by: Shift) { cx.base().set_position(by.vec(cx.base().position())) }
+    /// Tells the client where it is after that.
+    fn show_again(cx) {
+        cx.class().move_absolute_raw(cx, cx.base().position(), cx.rotation(), cx.base().is_on_ground(), true);
+    }
 
     fn tick(_cx) {}
     /// Like `tick`, but also while the server is frozen

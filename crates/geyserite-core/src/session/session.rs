@@ -56,6 +56,7 @@ use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
 use crate::network::outbox::LargePacket;
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::origin::{Origin, Shift};
 use crate::registry::java::JavaRegistryProvider;
 use crate::registry::populator::PALETTES;
 use crate::registry::{ItemMappings, ItemRegistries};
@@ -366,6 +367,8 @@ pub struct GeyserSession {
     book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
+    /// Only there with `extras.fix-distance-jitter`
+    origin: OnceLock<Box<Origin>>,
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
     component_cache: RwLock<ComponentCache>,
@@ -608,7 +611,12 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = Geyser::try_instance().map(|geyser| geyser.config().gameplay.clone()).unwrap_or_default();
-        let extras = Extras::new(Geyser::current_config());
+        let config = Geyser::current_config();
+        let origin = OnceLock::new();
+        if config.extras.fix_distance_jitter {
+            origin.get_or_init(Box::<Origin>::default);
+        }
+        let extras = Extras::new(config);
         let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
@@ -685,6 +693,7 @@ impl GeyserSession {
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
+            origin,
             advanced_tooltips: AtomicBool::new(false),
             component_cache: RwLock::new(ComponentCache::new()),
             custom_biome_cache: CustomBiomeCache::default(),
@@ -1383,10 +1392,61 @@ impl GeyserSession {
             .is_some_and(|registry| registry.has_permission(self, permission))
     }
 
+    /// Where the client thinks that 0/0 is, if that can be another place than for the server
+    #[inline]
+    pub fn origin(&self) -> Option<&Origin> {
+        self.origin.get().map(|origin| &**origin)
+    }
+
+    /// As with `extras.fix-distance-jitter`, for a player who has this offset already
+    #[cfg(test)]
+    pub(crate) fn keep_near_origin_for_test(&self, offset: Shift) {
+        self.origin.get_or_init(Box::default).set_offset(offset);
+    }
+
+    /// Moves every position that the session knows. The entities and the player have their own.
+    pub(crate) fn shift_positions(&self, by: Shift) {
+        let move_block = |position: &mut (i32, i32, i32)| *position = by.block(*position);
+        self.set_last_chunk_position(None);
+        {
+            let mut item_frames = self.item_frame_cache.write();
+            *item_frames = std::mem::take(&mut *item_frames).into_iter().map(|(at, id)| (by.block(at), id)).collect();
+        }
+        self.last_block_place_position.write().iter_mut().for_each(move_block);
+        self.last_lower_door_position.write().iter_mut().for_each(move_block);
+        move_block(&mut self.last_interaction_block_position.write());
+        {
+            let mut position = self.last_interaction_player_position.write();
+            *position = by.vec((*position).into()).into();
+        }
+        self.chunk_cache().write().shift(by);
+        self.skull_cache().write().shift(self, by);
+        self.piston_cache().write().shift(by);
+        self.structure_block_cache().write().shift(by);
+        self.block_break_handler().shift(by);
+        self.world_cache().shift(by);
+        self.world_border().shift(by);
+        self.waypoint_cache().shift(by);
+        self.collision_manager().shift(by);
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            vehicle.shift(by);
+        }
+        if let Some(holder) = self.open_inventory() {
+            let mut inventory = holder.inventory_mut();
+            // One without a block
+            if inventory.holder_position() != (0, 0, 0) {
+                let position = by.block(inventory.holder_position());
+                inventory.set_holder_position(position);
+            }
+        }
+    }
+
     /// Tells the client to show or hide the coordinates
     pub fn update_show_coordinates(&self) {
         let reduced_debug_info = self.reduced_debug_info();
         let show = self.preferences_cache.write().update_show_coordinates(reduced_debug_info);
+        // The client only knows where it thinks it is
+        let show = show && self.origin().is_none_or(|origin| origin.offset().is_none());
         self.send_bedrock_game_rule("showcoordinates", show);
     }
 
@@ -2826,6 +2886,10 @@ impl GeyserSession {
         // Tick dialog manager (for timed dialogs)
         self.dialog_manager.tick(self);
 
+        if let Some(origin) = self.origin() {
+            crate::origin::tick(self, origin);
+        }
+
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
 
@@ -3052,6 +3116,12 @@ impl GeyserSession {
     pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
         use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
+        let mut place = (pos.x, pos.y, pos.z);
+        if let Some(origin) = self.origin() {
+            origin.lodestone_sent(tracking_id, pos);
+            place = origin.to_client().block(place);
+        }
+
         // Convert Java dimension to Bedrock dimension ID
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
@@ -3061,7 +3131,7 @@ impl GeyserSession {
             ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
             ("version".to_string(), nbtx::Value::Byte(1)),
             ("status".to_string(), nbtx::Value::Byte(0)),
-            ("pos".to_string(), nbtx::Value::List([pos.x, pos.y, pos.z].map(nbtx::Value::Int).to_vec())),
+            ("pos".to_string(), nbtx::Value::List([place.0, place.1, place.2].map(nbtx::Value::Int).to_vec())),
         ]));
         let tag = match nbtx::to_net_bytes(&tag) {
             Ok(tag) => tag,
@@ -3907,7 +3977,7 @@ impl GeyserSession {
     ///
     /// Called at the end of each tick to send all queued packets at once.
     /// Based on Java's `upstream.getSession().getPeer().sendPacketsImmediately(...)` call.
-    fn flush_queued_immediately_packets(&self) {
+    pub(crate) fn flush_queued_immediately_packets(&self) {
         let packets = std::mem::take(&mut *self.queued_immediately_packets.write());
         let upstream = self.upstream.read();
         for packet in packets {

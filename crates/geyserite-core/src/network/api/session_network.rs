@@ -329,7 +329,10 @@ impl GeyserSession {
     }
 
     /// Sends a packet to the Java server. Returns whether there is a connection.
-    pub(crate) fn send_raw_java(&self, packet: RawPacket) -> bool {
+    pub(crate) fn send_raw_java(&self, mut packet: RawPacket) -> bool {
+        if let Some(origin) = self.origin() {
+            origin.send(self, &mut packet);
+        }
         if !self.network().has_packet_handlers() {
             return self.send_to_server(&packet);
         }

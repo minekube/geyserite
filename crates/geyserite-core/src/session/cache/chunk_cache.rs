@@ -14,6 +14,7 @@ use rand::Rng;
 
 use crate::level::bedrock_dimension::BedrockDimension;
 use crate::level::chunk::{index_in_chunk, PackedChunk, UnpackedSection, BLOCK_STORAGE_SIZE};
+use crate::origin::Shift;
 
 /// Java's AIR block state ID
 pub const AIR_BLOCK_STATE: i32 = 0;
@@ -332,6 +333,26 @@ impl ChunkCache {
             self.forget_changes((x, z));
             self.recent.get_mut().forget(&chunk.packed);
         }
+    }
+
+    /// The positions of all chunks
+    pub fn positions(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.chunks.iter().map(|chunk| chunk.position)
+    }
+
+    /// The chunk with all changes
+    pub fn chunk(&self, position: (i32, i32)) -> Option<PackedChunk> {
+        let packed = &self.chunks[self.find(position).ok()?].packed;
+        Some(match self.changes.get(&position) {
+            Some(changes) if !changes.blocks.is_empty() => packed.with_changes(&changes.blocks),
+            _ => packed.clone(),
+        })
+    }
+
+    pub(crate) fn shift(&mut self, by: Shift) {
+        self.chunks.iter_mut().for_each(|chunk| chunk.position = by.chunk(chunk.position));
+        self.chunks.sort_unstable_by_key(|chunk| chunk.position);
+        self.changes = std::mem::take(&mut self.changes).into_iter().map(|(at, it)| (by.chunk(at), it)).collect();
     }
 
     /// Clears all entries in the chunk cache.

@@ -29,7 +29,7 @@ use tokio::time::Instant;
 use super::presets::{free_preset, to_scheme, PresetEntry, PresetRegistry, FIRST_PERSON};
 use super::{fade_instruction, to_ease, to_vector, to_vector2};
 use crate::entity::class::ItemFrameEntity;
-use crate::entity::{Entity, EntityApiView};
+use crate::entity::{Entity, EntityApiView, Vec3f};
 use crate::geyser::Geyser;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::{EntityRef, GeyserSession};
@@ -377,8 +377,8 @@ impl CameraView<'_> {
         if entry.is_free() {
             // The client keeps the last position of a free camera, so that of the preset is sent
             // when the set has none
-            instruction.pos = set.position().or(entry.data.position).map(to_vector);
-            instruction.facing = set.facing().map(to_vector);
+            instruction.pos = set.position().or(entry.data.position).map(|at| seen_position(self.session, at));
+            instruction.facing = set.facing().map(|at| seen_position(self.session, at));
             if set.facing().is_none() {
                 instruction.rot = set.rotation().or(entry.data.rotation).map(to_vector2);
             }
@@ -483,11 +483,11 @@ impl CameraView<'_> {
         let mut packet = CameraInstructionPacket {
             set_instruction: Some(CameraSetInstruction {
                 preset_id: entry.id,
-                pos: Some(to_vector(animation.resting_point())),
+                pos: Some(seen_position(self.session, animation.resting_point())),
                 rot: Some(upright(end.pitch(), end.yaw())),
                 ..Default::default()
             }),
-            spline_instruction: Some(spline_instruction(animation)),
+            spline_instruction: Some(spline_instruction(self.session, animation)),
             ..Default::default()
         };
         if self.look_at.take().is_some() {
@@ -840,7 +840,12 @@ fn own_fov() -> CameraFovInstruction {
     CameraFovInstruction { clear: true, ..Default::default() }
 }
 
-fn spline_instruction(animation: &CameraAnimation) -> CameraSplineInstruction {
+/// Where the client has a place in the world
+fn seen_position(session: &GeyserSession, at: geyserite_api::Vector3f) -> Vector3f {
+    crate::origin::seen_position(session, Vec3f::new(at.x, at.y, at.z)).into()
+}
+
+fn spline_instruction(session: &GeyserSession, animation: &CameraAnimation) -> CameraSplineInstruction {
     use bedrock_protocol_rs::packet::CameraSplineType as BedrockSplineType;
 
     CameraSplineInstruction {
@@ -849,7 +854,7 @@ fn spline_instruction(animation: &CameraAnimation) -> CameraSplineInstruction {
             CameraSplineType::CatmullRom => BedrockSplineType::CatmullRom,
             CameraSplineType::Linear => BedrockSplineType::Linear,
         },
-        curve: animation.points().iter().copied().map(to_vector).collect(),
+        curve: animation.points().iter().map(|at| seen_position(session, *at)).collect(),
         progress_key_frames: animation
             .progress_key_frames()
             .iter()

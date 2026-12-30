@@ -34,6 +34,11 @@ impl PreferencesCache {
     /// Returns whether the coordinates are shown from now on
     pub fn update_show_coordinates(&mut self, reduced_debug_info: bool) -> bool {
         self.allow_show_coordinates = !reduced_debug_info && self.show_coordinates;
+        self.shows_coordinates()
+    }
+
+    /// Whether the player sees coordinates, no matter where
+    pub fn shows_coordinates(&self) -> bool {
         self.allow_show_coordinates && self.prefers_show_coordinates
     }
 

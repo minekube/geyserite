@@ -387,6 +387,11 @@ extras:
     ears-urls:
       - https://api.minecraftcapes.net/profile/{uuid}/ears
 
+  # Fixes that blocks, entities and the movement jitter for Bedrock players far away from 0/0, from some 10,000 blocks on.
+  # Their client then thinks that it is near 0/0. Now and then it has to load the chunks around the player again, and the
+  # coordinates are shown above the hotbar instead of the usual place.
+  fix-distance-jitter: false
+
 # Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:

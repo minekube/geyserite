@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::level::block::update::{update_block, update_block_client_side};
+use crate::origin::Shift;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
@@ -121,6 +122,15 @@ impl Difficulty {
 }
 
 impl WorldCache {
+    pub(crate) fn shift(&self, by: Shift) {
+        fn moved<T>(by: Shift, map: &mut HashMap<BlockPos, T>) {
+            *map = std::mem::take(map).into_iter().map(|(at, it)| (by.block(at), it)).collect();
+        }
+        moved(by, &mut self.active_records.write());
+        moved(by, &mut self.playing_records.lock());
+        moved(by, &mut self.unverified_predictions.write());
+    }
+
     /// Create a new world cache with default values
     pub fn new() -> Self {
         Self {

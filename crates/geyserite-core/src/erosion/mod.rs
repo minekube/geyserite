@@ -87,6 +87,11 @@ fn read(session: &GeyserSession, data: Bytes) {
 }
 
 fn handshake(session: &GeyserSession, transport: TransportType) {
+    if session.origin().is_some() {
+        // Its positions are other ones, and without a chunk cache there would be no chunks to send again
+        tracing::debug!("Erosion is not used together with fix-distance-jitter");
+        return;
+    }
     let Some(session_arc) = session.get_arc() else {
         tracing::error!("Erosion can't be used before the session is set up");
         return;

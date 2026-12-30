@@ -4,6 +4,7 @@
 use super::super::{Cx, EntityClass, Field, Rotation};
 use super::{AgeableEntity, LivingEntity};
 use crate::entity::{EntityFlag, Vec3f};
+use crate::origin::Shift;
 
 /// Java squids turn into the direction they swim to on the client
 #[derive(Default)]
@@ -21,6 +22,11 @@ impl EntityClass for SquidEntity {
     fn initialize_metadata(&self, cx: Cx) {
         self.parent.initialize_metadata(cx);
         self.last_block.set(Some(cx.base().position().block()));
+    }
+
+    fn shift(&self, cx: Cx, by: Shift) {
+        self.parent.shift(cx, by);
+        self.last_block.set(self.last_block.get().map(|block| by.block(block)));
     }
 
     fn tick(&self, cx: Cx) {

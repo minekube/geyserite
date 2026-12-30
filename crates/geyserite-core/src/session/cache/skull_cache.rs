@@ -13,6 +13,7 @@ use crate::entity::base::Vec3f;
 use crate::entity::skull::SkullPlayerEntity;
 use crate::level::block::java_block::wall_skull_degrees;
 use crate::level::block::BlockState;
+use crate::origin::Shift;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::skin::manager::profile_textures;
@@ -222,6 +223,16 @@ impl SkullCache {
                 self.assign_entity(session, next);
             }
         }
+    }
+
+    /// Moves all heads, and those that are seen on the client too
+    pub(crate) fn shift(&mut self, session: &GeyserSession, by: Shift) {
+        self.skulls = std::mem::take(&mut self.skulls).into_iter().map(|(at, it)| (by.block(at), it)).collect();
+        self.in_range.iter_mut().for_each(|position| *position = by.block(*position));
+        self.last_player_position = self.last_player_position.map(|position| by.vec(position));
+        let mut shown: Vec<_> = self.skulls.iter().filter(|(_, skull)| skull.entity.is_some()).collect();
+        shown.sort_unstable_by_key(|(position, _)| **position);
+        shown.into_iter().for_each(|(position, skull)| skull.update_entity(session, *position));
     }
 
     /// Ported from: `SkullCache.clear`

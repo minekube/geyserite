@@ -1034,6 +1034,26 @@ async fn a_camera_position_can_face_a_position() {
     assert_eq!((set.rot, set.ease), (None, None), "the client turns to the position on its own");
 }
 
+/// Extensions know the places of the server, and the client those of its own 0/0.
+#[tokio::test]
+async fn a_camera_goes_to_the_place_that_the_client_has() {
+    let session = session().await;
+    session.keep_near_origin_for_test(crate::origin::Shift::of_chunks(1000, -1000));
+    let place = |x: f32| ApiVector3f::new(16_000.0 + x, 70.0, -16_000.0 + x);
+    session.send_camera_position(&CameraPosition::new(place(1.0)).with_facing_position(place(4.0))).unwrap();
+    let set = only_sent(&session).set_instruction.unwrap();
+    assert_eq!((set.pos, set.facing), (Some(Vector3f::new(1.0, 70.0, 1.0)), Some(Vector3f::new(4.0, 70.0, 4.0))));
+
+    let path = CameraAnimation::builder(FreePreset::free(), geyserite_api::CameraSplineType::Linear, 1.0).unwrap();
+    let path = [1.0, 2.0, 3.0].into_iter().fold(path, |path, x| path.point(place(x)).unwrap());
+    let path = path.rotation(CameraRotationKeyFrame::default()).unwrap().build().unwrap();
+    let _finished = session.play_animation(&path).unwrap();
+    let packet = only_sent(&session);
+    assert_eq!(packet.set_instruction.unwrap().pos, Some(Vector3f::new(3.0, 70.0, 3.0)));
+    let curve = packet.spline_instruction.unwrap().curve;
+    assert_eq!(curve, [1.0, 2.0, 3.0].map(|x| Vector3f::new(x, 70.0, x)));
+}
+
 #[tokio::test]
 async fn a_camera_position_drops_the_entity_looked_at() {
     let session = session().await;
