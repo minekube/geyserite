@@ -38,7 +38,6 @@ const IGNORED_PACKETS: &[&str] = &[
     // Only the answer to a question that we never ask
     "ClientboundTagQueryPacket",
     // Bedrock has nothing like these
-    "ClientboundTabListPacket",
     "ClientboundPostEffectsPacket",
     "ClientboundPlaceGhostRecipePacket",
     "ClientboundRecipeBookSettingsPacket",

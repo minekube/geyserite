@@ -140,7 +140,7 @@ pub fn should_limit_player_list_entries(session: &GeyserSession) -> bool {
 }
 
 /// Get XUID for a player (for Xbox profile pictures)
-fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
+pub(crate) fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     // Try to find the player's session to get their XUID
     if let Some(player_session) = crate::skin::provider::connection_by_uuid(&player_uuid) {
         if let Some(xuid) = player_session.xuid() {

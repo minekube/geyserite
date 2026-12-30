@@ -19,6 +19,7 @@ use geyserite_protocol_java::packets::clientbound::ClientboundTrackedWaypointPac
 use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypointData;
 use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
 use geyserite_protocol_java::packets::clientbound::*;
+use geyserite_protocol_java::packets::ClientboundTabListPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::{JavaProtocolError, MINECRAFT_CODEC};
 
@@ -196,6 +197,7 @@ static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
     add::<ClientboundClearDialogPacket>(&mut handlers, JavaPacketHandler::handle_clear_dialog);
     add::<ClientboundShowDialogGamePacket>(&mut handlers, JavaPacketHandler::handle_show_dialog_game);
     add::<ClientboundServerLinksPacket>(&mut handlers, JavaPacketHandler::handle_server_links);
+    add::<ClientboundTabListPacket>(&mut handlers, JavaPacketHandler::handle_tab_list);
     add::<ClientboundCookieRequestPacket>(&mut handlers, JavaPacketHandler::handle_cookie_request);
     add::<ClientboundStoreCookiePacket>(&mut handlers, JavaPacketHandler::handle_store_cookie);
     add::<JavaWireTrackedWaypointPacket>(&mut handlers, JavaPacketHandler::handle_tracked_waypoint);
@@ -1134,6 +1136,15 @@ impl JavaPacketHandler {
         }
     }
 
+    /// The texts above and below the player list, which only the one in [`crate::extras`] shows
+    fn handle_tab_list(&self, data: &mut Bytes) {
+        let Some(list) = &self.session.extras().player_list else { return };
+        match read::<ClientboundTabListPacket>(data) {
+            Ok(pkt) => list.set_texts(pkt),
+            Err(e) => log_failure(&self.session, "TabList", &e),
+        }
+    }
+
     fn handle_cookie_request(&self, data: &mut Bytes) {
         match read::<ClientboundCookieRequestPacket>(data) {
             Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
@@ -1193,7 +1204,7 @@ mod dispatch_tests {
         JavaPacketHandler::new(session.clone()).handle_packet(RawPacket::new(id, Bytes::from_static(&[3, 5])));
         assert_eq!(session.last_chunk_position(), Some((3, 5)));
 
-        assert_eq!(HANDLERS.iter().flatten().count(), 116);
+        assert_eq!(HANDLERS.iter().flatten().count(), 117);
     }
 
     #[tokio::test]

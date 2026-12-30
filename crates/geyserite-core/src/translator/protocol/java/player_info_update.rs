@@ -20,6 +20,9 @@ pub struct JavaPlayerInfoUpdateTranslator;
 
 impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerInfoUpdatePacket) {
+        if let Some(list) = &session.extras().player_list {
+            list.update(&packet);
+        }
         if packet.actions.has_add_player() {
             for entry in &packet.entries {
                 add_player(session, entry);

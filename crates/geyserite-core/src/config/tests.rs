@@ -321,14 +321,22 @@ fn an_unknown_action_is_an_error_that_says_what_there_is() {
     let config = load("extras: { actions: { pick-block: Swap-Offhand, sneak-drop: disabled } }").unwrap();
     let expected =
         ActionsConfig { pick_block: Action::SwapOffhand, sneak_drop: Action::Disabled, ..ActionsConfig::default() };
-    assert_eq!(config.extras, ExtrasConfig { actions: expected });
+    assert_eq!(config.extras, ExtrasConfig { actions: expected, ..ExtrasConfig::default() });
 
     let error = load("extras: { actions: { pick-block: jump } }").unwrap_err().to_string();
     assert_eq!(
         error,
         "unknown variant `jump`, expected one of `default`, `disabled`, `swap-offhand`, `reconnect`, \
-         `toggle-tooltips`, `advancements`, `statistics`, `open-inventory`"
+         `toggle-tooltips`, `menu`, `advancements`, `statistics`, `player-list`, `open-inventory`"
     );
+
+    let error = load("extras: { actions: { emote: menu } }").unwrap_err().to_string();
+    assert!(error.contains("set extras.menu to true"), "{error}");
+    assert!(load("extras: { actions: { emote: menu }, menu: true }").unwrap().extras.menu);
+    // Both can also come from somewhere else than the file
+    let variables = environment(&[("GEYSER_EXTRAS_MENU", "true")]);
+    let file = files.write("config.yml", "extras: { actions: { emote: menu } }");
+    assert!(ConfigLoader::new(file).environment(variables).load().unwrap().extras.menu);
 }
 
 #[test]

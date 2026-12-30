@@ -57,6 +57,9 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
 
         // Now clear the player entities from cache
         session.entity_cache().read().clear_players();
+        if let Some(list) = &session.extras().player_list {
+            list.clear();
+        }
 
         // The server has sent its registries by now
         session.java_registry_cache().freeze();

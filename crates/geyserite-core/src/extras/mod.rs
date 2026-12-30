@@ -3,21 +3,33 @@
 //! No Java counterpart: the single files name the extensions they come from
 
 pub mod actions;
+pub mod menu;
+pub mod player_list;
 
-use crate::config::{ActionsConfig, ExtrasConfig};
+use crate::config::{Action, ActionsConfig, ExtrasConfig};
 
 /// What a session keeps for them. Changes of the config are for who joins after them.
 pub struct Extras {
     pub(crate) actions: ActionsConfig,
+    pub(crate) menu: bool,
+    pub(crate) player_list: Option<player_list::PlayerList>,
     inventory_press: actions::InventoryPress,
 }
 
 impl Extras {
     pub(crate) fn new(config: &ExtrasConfig) -> Self {
-        Self { actions: config.actions, inventory_press: Default::default() }
+        let has_player_list = config.menu || config.actions.all().contains(&Action::PlayerList);
+        Self {
+            actions: config.actions,
+            menu: config.menu,
+            player_list: has_player_list.then(Default::default),
+            inventory_press: Default::default(),
+        }
     }
 }
 
+#[cfg(test)]
+mod menu_tests;
 #[cfg(test)]
 pub(crate) mod testing {
     use std::sync::Arc;

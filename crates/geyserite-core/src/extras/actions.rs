@@ -11,8 +11,10 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 
+use super::{menu, player_list};
 use crate::command::{show_statistics, toggle_tooltips};
 use crate::config::Action;
+use crate::network::JoinAddress;
 use crate::session::GeyserSession;
 use crate::translator::inventory::PlayerInventoryTranslator;
 use crate::translator::protocol::bedrock::interact::open_inventory;
@@ -38,8 +40,10 @@ pub(crate) fn run(session: &GeyserSession, action: Action) -> bool {
         Action::SwapOffhand => session.request_offhand_swap(),
         Action::Reconnect => reconnect(session),
         Action::ToggleTooltips => toggle_tooltips(session),
+        Action::Menu => menu::open(session),
         Action::Advancements => session.advancements_cache().show(session),
         Action::Statistics => show_statistics(session),
+        Action::PlayerList => player_list::open(session),
         Action::OpenInventory => open_inventory(session),
     }
     true
@@ -47,15 +51,15 @@ pub(crate) fn run(session: &GeyserSession, action: Action) -> bool {
 
 /// Lets the player join again, at the address they have joined with
 fn reconnect(session: &GeyserSession) {
-    if let Some(address) = session.join_address().filter(|address| can_join(&address.host)) {
+    if let Some(address) = address_to_reconnect(session) {
         session.transfer(&address.host, address.port);
     }
 }
 
 /// Who joined a friend or a game in the local network has the number of a NetherNet server instead,
 /// where the client can't be sent.
-fn can_join(host: &str) -> bool {
-    !host.bytes().all(|byte| byte.is_ascii_digit())
+pub(super) fn address_to_reconnect(session: &GeyserSession) -> Option<JoinAddress> {
+    session.join_address().filter(|address| !address.host.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// The player wants to open the inventory. The client waits until it is told to.

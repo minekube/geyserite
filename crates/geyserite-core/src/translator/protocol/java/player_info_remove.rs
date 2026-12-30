@@ -24,6 +24,9 @@ pub struct JavaPlayerInfoRemoveTranslator;
 
 impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemoveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerInfoRemovePacket) {
+        if let Some(list) = &session.extras().player_list {
+            list.remove(&packet.profile_ids);
+        }
         // Collect UUIDs to remove from tab list
         let mut tab_list_uuids = Vec::new();
 

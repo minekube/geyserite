@@ -351,7 +351,8 @@ metrics-uuid: 00000000-0000-0000-0000-000000000000
 # Only Geyserite has these. All of them are off, see docs/extras.md for what they do.
 extras:
   # What buttons of Bedrock players do, as some keys of Java Edition don't exist there. Each can be "default" for what it
-  # always does, "disabled", "swap-offhand", "reconnect", "toggle-tooltips", "advancements", "statistics" or "open-inventory".
+  # always does, "disabled", "swap-offhand", "reconnect", "toggle-tooltips", "menu", "advancements", "statistics",
+  # "player-list" or "open-inventory".
   actions:
     # Any emote. Others still see it, unless this is "disabled" or emotes-enabled is off.
     emote: default
@@ -367,6 +368,10 @@ extras:
 
     # Dropping an item from the hotbar while sneaking. If this isn't "default", the item stays.
     sneak-drop: default
+
+  # A menu with the off hand, a reconnect, the settings, advancements, statistics, the player list and the links of the server.
+  # Players open it with /geyser menu, and with the action "menu" from above.
+  menu: false
 
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:

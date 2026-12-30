@@ -10,7 +10,7 @@ use serde_yaml::{Mapping, Value};
 use tracing::{error, info, warn};
 
 use super::document::Document;
-use super::{environment, migrations, GeyserConfig, SECRETS};
+use super::{environment, migrations, Action, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
 /// What Java writes for a new Standalone configuration, and `extras` and `telemetry`, which only Geyserite has.
@@ -120,6 +120,10 @@ impl ConfigLoader {
         // An override can name it as well
         migrations::move_raknet_only(&mut current);
         config = read(&current.root, &defaults)?;
+        if config.extras.actions.all().contains(&Action::Menu) && !config.extras.menu {
+            let message = "extras.actions: \"menu\" does nothing without the menu, so set extras.menu to true as well";
+            return Err(ConfigError::Invalid(message.to_owned()));
+        }
         Ok(config)
     }
 

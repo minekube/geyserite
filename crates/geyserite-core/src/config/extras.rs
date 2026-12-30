@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub struct ExtrasConfig {
     /// What buttons do
     pub actions: ActionsConfig,
+    /// Whether there is a menu, which also is a command
+    pub menu: bool,
 }
 
 /// What each button does, see [`crate::extras::actions`]
@@ -23,6 +25,12 @@ pub struct ActionsConfig {
     pub sneak_drop: Action,
 }
 
+impl ActionsConfig {
+    pub(crate) fn all(&self) -> [Action; 5] {
+        [self.emote, self.double_inventory, self.sneak_inventory, self.pick_block, self.sneak_drop]
+    }
+}
+
 /// What a button can do instead
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -35,7 +43,10 @@ pub enum Action {
     SwapOffhand,
     Reconnect,
     ToggleTooltips,
+    /// Only if there is a menu
+    Menu,
     Advancements,
     Statistics,
+    PlayerList,
     OpenInventory,
 }

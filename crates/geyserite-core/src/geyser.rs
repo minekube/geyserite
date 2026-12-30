@@ -245,8 +245,10 @@ impl Geyser {
         }
         let started_at = Instant::now();
         self.initialize().await;
+        let mut own_commands = self.bootstrap.commands();
+        own_commands.extend(crate::extras::menu::commands(&self.config().extras));
         let commands = CommandRegistry::new(
-            self.bootstrap.commands(),
+            own_commands,
             &self.extension_manager.extensions(),
             &self.event_bus,
             &self.config_folder,
