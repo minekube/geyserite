@@ -211,9 +211,9 @@ saved-user-logins:
 # User is allowed to disconnect from the server during this period.
 pending-authentication-timeout: 120
 
-# Whether to alert the console and operators that a new Geyser version is available that supports a Bedrock version
-# that this Geyser version does not support. It's recommended to keep this option enabled, as many Bedrock platforms
-# auto-update.
+# Whether to alert the console and operators that there is a Bedrock version which this version of Geyserite does not
+# support yet, with a link to the releases of Geyserite. It's recommended to keep this option enabled, as many Bedrock
+# platforms auto-update.
 notify-on-new-bedrock-update: true
 
 # Advanced configuration options. These usually do not need modifications.

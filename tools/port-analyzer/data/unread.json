@@ -4525,7 +4525,6 @@
  ],
  "core/src/main/java/org/geysermc/geyser/util/VersionCheckUtils.java": [
   "checkForGeyserUpdate: call content",
-  "checkForGeyserUpdate: constant Constants.GEYSER_DOWNLOAD_LOCATION",
   "checkForGeyserUpdate: constant NamedTextColor.BLUE",
   "checkForGeyserUpdate: constant NamedTextColor.GREEN",
   "checkForGeyserUpdate: constant State.TRUE",

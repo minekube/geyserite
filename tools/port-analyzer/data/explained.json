@@ -1407,11 +1407,44 @@
   "java": "6cd9e9fbee489a1f"
  },
  {
+  "class": "VersionCommand",
+  "member": "execute",
+  "kind": "text",
+  "value": [
+   "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest",
+   "geyser.commands.version.outdated"
+  ],
+  "reason": "command/defaults/version.rs compares versions with the latest release of Geyserite, as our builds have other numbers than those of Geyser",
+  "java": "89f5916eee2782f8"
+ },
+ {
+  "class": "LoginPacketHandler",
+  "member": "setCorrectCodec",
+  "kind": "text",
+  "value": "geyser.version.new.on_disconnect",
+  "reason": "network/login_packet_handler.rs has its own text with the releases of Geyserite, which may not support the new version yet",
+  "java": "c6bf0e736f6111cd"
+ },
+ {
+  "class": "VersionCheckUtils",
+  "member": "checkForGeyserUpdate",
+  "kind": "call",
+  "value": [
+   "getPlayerLocaleString",
+   "locale"
+  ],
+  "reason": "the text is always in English, see the one for geyser.version.new",
+  "java": "337e149f13c600c6"
+ },
+ {
   "class": "VersionCheckUtils",
   "member": "checkForGeyserUpdate",
   "kind": "text",
-  "value": "\\{1\\}",
-  "reason": "util/version_check_utils.rs replaces it with the link in the same colors",
+  "value": [
+   "\\{1\\}",
+   "geyser.version.new"
+  ],
+  "reason": "util/version_check_utils.rs has its own text with the releases of Geyserite, which may not support the new version yet",
   "java": "337e149f13c600c6"
  },
  {

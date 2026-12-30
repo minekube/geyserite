@@ -11,9 +11,9 @@ use tracing::error;
 
 use super::{WebError, WebUtils};
 use crate::command::GeyserCommandSource;
-use crate::constants::GEYSER_DOWNLOAD_LOCATION;
+use crate::constants::{GEYSERITE_DOWNLOAD_LOCATION, NAME};
 use crate::network::protocol::is_supported;
-use crate::text::{GeyserLocale, GREEN};
+use crate::text::GREEN;
 
 const URL: &str = "https://api.geysermc.org/v2/versions/geyser";
 
@@ -47,8 +47,7 @@ impl VersionCheckUtils {
                     let missing = !is_supported(protocol.id);
                     *LATEST_BEDROCK_RELEASE.lock() = missing.then_some(protocol.id);
                     if missing {
-                        let source = recipient();
-                        source.send_message(&message(&source.locale(), &protocol.name));
+                        recipient().send_message(&message(&protocol.name));
                     }
                 }
                 Err(WebError::Connection(_)) => {
@@ -65,10 +64,13 @@ impl VersionCheckUtils {
     }
 }
 
-fn message(locale: &str, version: &str) -> String {
-    let link = format!("§9§n{GEYSER_DOWNLOAD_LOCATION}§r{GREEN}");
-    let text = GeyserLocale::get_player_locale_string("geyser.version.new", locale, &[version, &link]);
-    format!("{GREEN}{text}")
+/// Only in English: the text of Java promises an update. But the api knows what Geyser supports, and Geyserite may
+/// follow later.
+fn message(version: &str) -> String {
+    format!(
+        "{GREEN}Bedrock {version} is out, but this version of {NAME} doesn't support it. \
+         Look for a newer one here: §9§n{GEYSERITE_DOWNLOAD_LOCATION}"
+    )
 }
 
 #[cfg(test)]
@@ -77,8 +79,10 @@ mod tests {
 
     #[test]
     fn names_the_version_and_the_link() {
-        let text = message("en_US", "26.60");
-        assert!(text.starts_with(GREEN) && text.contains("26.60"), "{text}");
-        assert!(text.contains("§9§nhttps://geysermc.org/download"), "{text}");
+        assert_eq!(
+            message("26.80"),
+            "§aBedrock 26.80 is out, but this version of Geyserite doesn't support it. \
+             Look for a newer one here: §9§nhttps://github.com/minekube/geyserite/releases/latest"
+        );
     }
 }

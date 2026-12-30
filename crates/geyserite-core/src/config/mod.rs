@@ -106,7 +106,7 @@ pub struct GeyserConfig {
     /// Timeout in seconds for pending Microsoft authentication tasks
     #[serde(rename = "pending-authentication-timeout", default = "default_pending_auth_timeout")]
     pub pending_authentication_timeout: i32,
-    /// Whether to alert console/operators about new Geyser versions supporting newer Bedrock versions
+    /// Whether to alert console/operators about Bedrock versions that this version does not support yet
     #[serde(rename = "notify-on-new-bedrock-update", default = "default_true")]
     pub notify_on_new_bedrock_update: bool,
     /// Advanced options
