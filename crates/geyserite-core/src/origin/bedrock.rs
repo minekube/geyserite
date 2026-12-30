@@ -82,10 +82,10 @@ no_positions! {
 }
 
 macro_rules! block {
-    ($($packet:ident { $x:ident, $z:ident }),* $(,)?) => {
+    ($($packet:ident { $x:ident, $y:ident, $z:ident }),* $(,)?) => {
         $(impl ClientPositions for $packet {
             fn shift(&mut self, by: Shift) {
-                (self.$x, _, self.$z) = by.block((self.$x, 0, self.$z));
+                (self.$x, self.$y, self.$z) = by.block((self.$x, self.$y, self.$z));
             }
 
             fn place(&self) -> Option<[f64; 2]> {
@@ -96,10 +96,10 @@ macro_rules! block {
 }
 
 block! {
-    ServerboundBlockPickRequestPacket { x, z },
-    ServerboundToggleCrafterSlotRequestPacket { x, z },
-    ServerboundLecternUpdatePacket { block_x, block_z },
-    ServerboundCommandBlockUpdatePacket { block_x, block_z },
+    ServerboundBlockPickRequestPacket { x, y, z },
+    ServerboundToggleCrafterSlotRequestPacket { x, y, z },
+    ServerboundLecternUpdatePacket { block_x, block_y, block_z },
+    ServerboundCommandBlockUpdatePacket { block_x, block_y, block_z },
 }
 
 impl ClientPositions for PlayerActionPacket {
@@ -166,7 +166,7 @@ impl ClientPositions for BlockEntityDataPacket {
         move_block(by, &mut self.block_position);
         let tag: Result<nbtx::Value, _> = nbtx::from_net_bytes(&mut self.data.as_slice());
         let Ok(nbtx::Value::Compound(mut tag)) = tag else { return };
-        for (key, value) in [("x", self.block_position.x), ("z", self.block_position.z)] {
+        for (key, value) in [("x", self.block_position.x), ("y", self.block_position.y), ("z", self.block_position.z)] {
             tag.insert(key.to_string(), nbtx::Value::Int(value));
         }
         if let Ok(data) = nbtx::to_net_bytes(&nbtx::Value::Compound(tag)) {

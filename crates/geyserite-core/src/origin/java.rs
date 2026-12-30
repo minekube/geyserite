@@ -92,7 +92,7 @@ positions! {
     ClientboundBlockUpdatePacket => |it, by| by.move_block(&mut it.entry.position),
         remembers |it, world| world.block_changed(&it.entry);
     ClientboundSectionBlocksUpdatePacket => |it, by| {
-        (it.section_x, it.section_z) = by.chunk((it.section_x, it.section_z));
+        (it.section_x, it.section_y, it.section_z) = by.section((it.section_x, it.section_y, it.section_z));
         it.entries.iter_mut().for_each(|entry| by.move_block(&mut entry.position));
     }, remembers |it, world| it.entries.iter().for_each(|entry| world.block_changed(entry));
     ClientboundBlockEntityDataPacket => |it, by| by.move_block(&mut it.position),
@@ -100,9 +100,11 @@ positions! {
     ClientboundBlockEventPacket => |it, by| by.move_block(&mut it.position);
     ClientboundBlockDestructionPacket => |it, by| by.move_block(&mut it.position);
     ClientboundOpenSignEditorPacket => |it, by| by.move_block(&mut it.position);
-    // The block entities in it are relative to the chunk
-    ClientboundLevelChunkWithLightPacket => |it, by| (it.x, it.z) = by.chunk((it.x, it.z)),
-        remembers |it, world| world.chunk_loaded(it);
+    // The block entities in it are relative to the chunk, but not to the height of anything
+    ClientboundLevelChunkWithLightPacket => |it, by| {
+        (it.x, it.z) = by.chunk((it.x, it.z));
+        it.block_entities.iter_mut().for_each(|block_entity| shift_height(by, &mut block_entity.y));
+    }, remembers |it, world| world.chunk_loaded(it);
     ClientboundForgetLevelChunkPacket => |it, by| (it.x, it.z) = by.chunk((it.x, it.z)),
         remembers |it, world| world.chunk_forgotten((it.x, it.z));
     ClientboundSetChunkCacheCenterPacket => |it, by| (it.chunk_x, it.chunk_z) = by.chunk((it.chunk_x, it.chunk_z));
@@ -130,6 +132,12 @@ positions! {
 
 no_positions! {
     ClientboundAddEntityMotionPacket, ClientboundAnimatePacket, ClientboundAwardStatsPacket, ClientboundBlockChangedAckPacket, ClientboundBossEventPacket, ClientboundChangeDifficultyPacket, ClientboundChunkBatchFinishedPacket, ClientboundClearDialogPacket, ClientboundClearTitlesPacket, ClientboundCommandsPacket, ClientboundContainerClosePacket, ClientboundContainerSetContentPacket, ClientboundContainerSetDataPacket, ClientboundContainerSetSlotPacket, ClientboundCookieRequestPacket, ClientboundCooldownPacket, ClientboundCustomPayloadPacket, ClientboundDisconnectPacket, ClientboundDisguisedChatPacket, ClientboundEntityEventPacket, ClientboundGameEventPacket, ClientboundGameRuleValuesPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket, ClientboundMapItemDataPacket, ClientboundMerchantOffersPacket, ClientboundMountScreenOpenPacket, ClientboundMoveEntityPosPacket, ClientboundMoveEntityPosRotPacket, ClientboundMoveEntityRotPacket, ClientboundOpenBookPacket, ClientboundOpenScreenPacket, ClientboundPingPacket, ClientboundPlayerAbilitiesPacket, ClientboundPlayerChatPacket, ClientboundPlayerCombatKillPacket, ClientboundPlayerInfoRemovePacket, ClientboundPlayerInfoUpdatePacket, ClientboundPlayerRotationPacket, ClientboundRecipeBookAddPacket, ClientboundRecipeBookRemovePacket, ClientboundRemoveMobEffectPacket, ClientboundResetScorePacket, ClientboundResourcePackPushPacket, ClientboundRotateHeadPacket, ClientboundSelectAdvancementsTabPacket, ClientboundServerLinksPacket, ClientboundSetActionBarTextPacket, ClientboundSetBorderLerpSizePacket, ClientboundSetBorderSizePacket, ClientboundSetBorderWarningDelayPacket, ClientboundSetBorderWarningDistancePacket, ClientboundSetCameraPacket, ClientboundSetChunkCacheRadiusPacket, ClientboundSetCursorItemPacket, ClientboundSetDisplayObjectivePacket, ClientboundSetEntityLinkPacket, ClientboundSetEntityMotionPacket, ClientboundSetEquipmentPacket, ClientboundSetExperiencePacket, ClientboundSetHealthPacket, ClientboundSetHeldSlotPacket, ClientboundSetObjectivePacket, ClientboundSetPassengersPacket, ClientboundSetPlayerInventoryPacket, ClientboundSetPlayerTeamPacket, ClientboundSetScorePacket, ClientboundSetSubtitleTextPacket, ClientboundSetTimePacket, ClientboundSetTitleTextPacket, ClientboundSetTitlesAnimationPacket, ClientboundShowDialogGamePacket, ClientboundSoundEntityPacket, ClientboundStartConfigurationPacket, ClientboundStopSoundPacket, ClientboundStoreCookiePacket, ClientboundSwingAnimationPacket, ClientboundSystemChatPacket, ClientboundTabListPacket, ClientboundTakeItemEntityPacket, ClientboundTickingStatePacket, ClientboundTickingStepPacket, ClientboundTransferPacket, ClientboundUpdateAdvancementsPacket, ClientboundUpdateAttributesPacket, ClientboundUpdateMobEffectPacket, ClientboundUpdateRecipesPacket, ClientboundUpdateTagsPacket,
+}
+
+/// The height of a block, as chunks have it
+pub(super) fn shift_height(by: Shift, y: &mut i16) {
+    let (_, new, _) = by.block((0, i32::from(*y), 0));
+    *y = new as i16;
 }
 
 /// Only the axes that aren't relative to where it is now

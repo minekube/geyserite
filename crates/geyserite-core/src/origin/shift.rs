@@ -5,25 +5,35 @@ use geyserite_protocol_java::packets::clientbound::BlockPos;
 use crate::entity::Vec3f;
 use crate::level::physics::BoundingBox;
 
-/// What is added to a position, always whole chunks
+/// What is added to a position, always whole chunks and whole sections
 ///
-/// Everything goes through these methods with a whole position. If the height is moved too one day, only this type and
-/// [`super::choice`] have to know.
+/// Everything goes through these methods with a whole position, so nobody else has to know which axes are moved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Shift {
     chunk_x: i32,
+    section_y: i32,
     chunk_z: i32,
 }
 
 impl Shift {
-    pub const NONE: Self = Self { chunk_x: 0, chunk_z: 0 };
+    pub const NONE: Self = Self::of_chunks(0, 0);
 
+    /// One that leaves the height as it is
     pub const fn of_chunks(chunk_x: i32, chunk_z: i32) -> Self {
-        Self { chunk_x, chunk_z }
+        Self { chunk_x, section_y: 0, chunk_z }
+    }
+
+    pub const fn with_sections(self, section_y: i32) -> Self {
+        Self { section_y, ..self }
     }
 
     pub fn chunks(self) -> (i32, i32) {
         (self.chunk_x, self.chunk_z)
+    }
+
+    /// How many sections up
+    pub fn sections(self) -> i32 {
+        self.section_y
     }
 
     pub fn is_none(self) -> bool {
@@ -33,16 +43,18 @@ impl Shift {
     /// The way back
     pub fn inverse(self) -> Self {
         Self::of_chunks(self.chunk_x.wrapping_neg(), self.chunk_z.wrapping_neg())
+            .with_sections(self.section_y.wrapping_neg())
     }
 
     /// Both, one after the other
     pub fn then(self, other: Self) -> Self {
         Self::of_chunks(self.chunk_x.wrapping_add(other.chunk_x), self.chunk_z.wrapping_add(other.chunk_z))
+            .with_sections(self.section_y.wrapping_add(other.section_y))
     }
 
     /// In blocks
     fn blocks(self) -> [i32; 3] {
-        [self.chunk_x.wrapping_mul(16), 0, self.chunk_z.wrapping_mul(16)]
+        [self.chunk_x, self.section_y, self.chunk_z].map(|it| it.wrapping_mul(16))
     }
 
     // A server can send any number, so what doesn't fit wraps around instead of ending the session
@@ -54,6 +66,16 @@ impl Shift {
 
     pub fn chunk(self, (x, z): (i32, i32)) -> (i32, i32) {
         (x.wrapping_add(self.chunk_x), z.wrapping_add(self.chunk_z))
+    }
+
+    pub fn section(self, (x, y, z): (i32, i32, i32)) -> (i32, i32, i32) {
+        let (x, z) = self.chunk((x, z));
+        (x, self.height(y), z)
+    }
+
+    /// The same for the height of a section alone
+    pub fn height(self, section_y: i32) -> i32 {
+        section_y.wrapping_add(self.section_y)
     }
 
     pub fn point(self, [x, y, z]: [f64; 3]) -> [f64; 3] {

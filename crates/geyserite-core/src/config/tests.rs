@@ -97,6 +97,7 @@ fn extras_are_off_until_somebody_turns_them_on() {
     let files = Files::new();
     assert_eq!(load(files.new_file()).extras, ExtrasConfig::default());
     assert!(!ExtrasConfig::default().fix_distance_jitter);
+    assert!(!ExtrasConfig::default().show_tall_worlds);
 
     // A file from before there were any stays as it is
     let file = files.new_file();
@@ -108,8 +109,12 @@ fn extras_are_off_until_somebody_turns_them_on() {
     assert_eq!(load(file.clone()).extras, ExtrasConfig::default());
     assert_eq!(fs::read_to_string(&file).unwrap(), old);
 
-    fs::write(&file, old + "\nextras:\n  fix-distance-jitter: true\n").unwrap();
-    assert!(load(file).extras.fix_distance_jitter);
+    fs::write(&file, old.clone() + "\nextras:\n  fix-distance-jitter: true\n").unwrap();
+    let extras = load(file.clone()).extras;
+    assert!(extras.fix_distance_jitter && !extras.show_tall_worlds);
+    fs::write(&file, old + "\nextras:\n  show-tall-worlds: true\n").unwrap();
+    let extras = load(file).extras;
+    assert!(extras.show_tall_worlds && !extras.fix_distance_jitter);
 }
 
 #[test]

@@ -1,15 +1,22 @@
-//! Keeps the client near the 0/0 of its world, for `extras.fix-distance-jitter`
+//! Lets the client think that it is somewhere else, for `extras.fix-distance-jitter` and `extras.show-tall-worlds`
 //!
 //! The client has 32 bits for each coordinate, so far away from 0/0 everything jitters (MCPE-101723). With the option
 //! it thinks that it is near 0/0: the session has an offset of whole chunks, and what the client knows is where it is
 //! in the world of the server minus this offset.
 //!
+//! It also can only show some heights of a world, at most those from -512 to 512. In a world that is taller, the offset
+//! has a height too, of whole sections. So the heights that the client sees go up and down with the player.
+//!
 //! The border between both is on the side of the Java server, see [`java`] and [`serverbound`], as only its packets
 //! have 64 bits. Everything in the session is where the client has it, and so is what we send to the client. That
 //! nothing was forgotten there is written down in [`table`].
 //!
-//! If the player gets too far away from the 0/0 of the client, the offset moves. Everything the session knows moves
-//! with it, and the client gets the world again. When that is, and where to, is in [`choice`].
+//! If the player gets too far away from the 0/0 of the client, or near the end of the heights that it sees, the offset
+//! moves. Everything the session knows moves with it, and the client gets the world again. When that is, and where to,
+//! is in [`choice`].
+//!
+//! Every move also goes to another x or z, even if only the height has to change. So nothing in the world of the client
+//! has to be replaced by something else, and what it sent before it knew of the move can be told from what it sent after.
 //!
 //! No Java counterpart. That the border has to be on this side was learned from MyHauteur, which moves the height.
 
@@ -39,10 +46,13 @@ use parking_lot::Mutex;
 pub use java::JavaPositions;
 pub use shift::Shift;
 
+use self::choice::{Heights, Need};
 use self::coordinates::Coordinates;
 use self::world::World;
+use crate::config::ExtrasConfig;
 use crate::entity::class::{Cx, TextDisplayEntity};
 use crate::entity::{BedrockAttribute, Entity, Vec3f};
+use crate::level::{BedrockDimension, JavaDimension};
 use crate::network::java_packet::{self, JavaPacketError};
 use crate::session::cache::LodestonePos;
 use crate::session::GeyserSession;
@@ -63,22 +73,32 @@ const MAX_UNSENT: usize = 512 << 10;
 const RESEND_AFTER: u32 = 20;
 /// The client itself can only cause a move this many ticks after its last one, which is five seconds. In a vehicle it
 /// can claim to be anywhere, and every move costs much more than the packet that causes it. Nobody is fast enough to
-/// need two of them earlier.
+/// need two of them earlier, except for somebody who falls, see [`State::has_time_to_get_to`].
 const MOVE_INTERVAL: u32 = 100;
+/// The most blocks that somebody goes up or down in a tick. A fall ends at 3.92, and nothing else is faster for long.
+const MAX_SPEED: f64 = 5.0;
+/// After a move that comes before the [`MOVE_INTERVAL`] is over, the chunks that don't come at once wait for so many
+/// ticks. A client that lies all the time doesn't get more of them than one that goes back and forth.
+const PAUSE: u32 = 10;
 
 /// What an entity knows about others. The client may forget it if they aren't there at that moment.
 const OTHER_ENTITIES: [u32; 3] = [entity_data_id::LEASH_HOLDER, entity_data_id::TARGET_EID, entity_data_id::OWNER_EID];
 
-/// The offset of a session. There only is one with the option.
-#[derive(Default)]
+/// The offset of a session. There only is one with one of the options.
 pub struct Origin {
-    /// Both numbers of the [`Shift`], so that nobody can see one of them alone
+    /// All numbers of the [`Shift`], so that nobody can see one of them alone
     offset: AtomicU64,
+    /// With `extras.fix-distance-jitter`
+    keeps_near: bool,
+    /// With `extras.show-tall-worlds`
+    shows_tall_worlds: bool,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
+    /// Only if this world is taller than what the client can show
+    heights: Option<Heights>,
     world: World,
     /// Where the client may still think it is, as it doesn't know of the last moves yet. The oldest one first.
     before: Vec<Before>,
@@ -86,6 +106,10 @@ struct State {
     old_inputs: u32,
     /// How many ticks the client can't cause another move
     rests_for: u32,
+    /// Where the player was after the last move or teleport, at the height of the server
+    was_at_height: f64,
+    /// How many ticks the chunks still wait
+    pauses_for: u32,
     /// How many ticks a vehicle can't fall through the ground
     holds_for: u32,
     /// How many inputs came from below the ground since the last move
@@ -117,16 +141,63 @@ struct Before {
     position: [f64; 2],
 }
 
+impl State {
+    /// Whether the player can have got to this height since the last move. Whoever falls needs the next move long before
+    /// the [`MOVE_INTERVAL`] is over, but a client that only claims to be there has to wait.
+    fn has_time_to_get_to(&self, height: f64) -> bool {
+        let ticks = MOVE_INTERVAL - self.rests_for;
+        (height - self.was_at_height).abs() <= MAX_SPEED * f64::from(ticks)
+    }
+}
+
+/// How many bits of the offset are for x and for z. The others are for the height.
+const CHUNK_BITS: u32 = 24;
+
 impl Origin {
-    /// What is subtracted from every position of the server
-    pub fn offset(&self) -> Shift {
-        let bits = self.offset.load(Ordering::Acquire);
-        Shift::of_chunks((bits >> 32) as i32, bits as i32)
+    /// Nothing without one of the options
+    pub fn new(config: &ExtrasConfig) -> Option<Self> {
+        let (keeps_near, shows_tall_worlds) = (config.fix_distance_jitter, config.show_tall_worlds);
+        let mut state = State::default();
+        state.world.keeps_chunks = keeps_near;
+        let origin = Self { offset: AtomicU64::new(0), keeps_near, shows_tall_worlds, state: Mutex::new(state) };
+        (keeps_near || shows_tall_worlds).then_some(origin)
     }
 
+    /// What is subtracted from every position of the server
+    pub fn offset(&self) -> Shift {
+        let bits = self.offset.load(Ordering::Acquire) as i64;
+        // The sign has to come along
+        let number = |start: u32, length: u32| (bits << (u64::BITS - start - length) >> (u64::BITS - length)) as i32;
+        Shift::of_chunks(number(0, CHUNK_BITS), number(CHUNK_BITS, CHUNK_BITS))
+            .with_sections(number(2 * CHUNK_BITS, u64::BITS - 2 * CHUNK_BITS))
+    }
+
+    /// A world is far smaller than what fits into it, and [`choice`] never gives more
     pub(crate) fn set_offset(&self, offset: Shift) {
         let (x, z) = offset.chunks();
-        self.offset.store(u64::from(x as u32) << 32 | u64::from(z as u32), Ordering::Release);
+        let number = |number: i32| u64::from(number as u32) & ((1 << CHUNK_BITS) - 1);
+        let bits = number(x) | number(z) << CHUNK_BITS | (offset.sections() as u64) << (2 * CHUNK_BITS);
+        self.offset.store(bits, Ordering::Release);
+        debug_assert_eq!(self.offset(), offset);
+    }
+
+    /// The player is in this world now. Whether the client can't show all of it.
+    pub fn enter_world(&self, world: &JavaDimension, client: BedrockDimension) -> bool {
+        let heights = Heights::new(world, client).filter(|_| self.shows_tall_worlds);
+        let mut state = self.state.lock();
+        state.heights = heights;
+        state.world.keeps_chunks = self.keeps_near || heights.is_some();
+        heights.is_some()
+    }
+
+    fn heights(&self) -> Option<Heights> {
+        self.state.lock().heights
+    }
+
+    /// Whether the client can have a block at this height, where the client has it. Without the options it gets all of
+    /// them, as in Geyser.
+    pub fn shows(&self, y: i32) -> bool {
+        self.heights().is_none_or(|heights| heights.shows(y))
     }
 
     /// From the world of the server to the one of the client
@@ -145,6 +216,7 @@ impl Origin {
     /// The player goes to another world
     pub fn forget_world(&self) {
         let mut state = self.state.lock();
+        state.heights = None;
         state.world.clear();
         state.before.clear();
         state.waiting = Vec::new();
@@ -241,6 +313,8 @@ pub fn teleport(
     }
     packet.shift(origin.to_client());
     translate(packet);
+    let [_, height, _] = origin.offset().point(player.position().to_f64());
+    origin.state.lock().was_at_height = height;
     if new.is_some() {
         show_world(session, origin);
     }
@@ -257,54 +331,97 @@ fn offset_for_teleport(
     let target = |element, value: f64, real: f64| if packet.relatives.contains(element) { value + real } else { value };
     let real = [
         target(PositionElement::X, packet.position.x, real[0]),
+        target(PositionElement::Y, packet.position.y, real[1]),
         target(PositionElement::Z, packet.position.z, real[2]),
     ];
+    let heights = origin.heights();
     if !session.is_spawned() {
-        // The client has nothing yet, so every place is free
-        return choice::choose(real, &[]).filter(|new| *new != offset);
+        // After a death in the same world the client still has it, and only other heights are something else there
+        let has_other_heights = heights.is_some_and(|it| it.best(real[1]) != offset.sections());
+        let is_taken = has_other_heights && !session.chunk_cache().read().is_empty();
+        // Otherwise it has nothing yet, so every place is free
+        let taken: &[_] = if is_taken { &[[from[0], from[2]]] } else { &[] };
+        return choose_from(origin, real, taken);
     }
-    let [x, _, z] = origin.to_client().point([real[0], 0.0, real[1]]);
+    let [x, _, z] = origin.to_client().point(real);
     let (from, to) = ([from[0], from[2]], [x, z]);
-    if !choice::is_too_far(to) && !choice::is_worth_it(offset, from, to) {
-        return None;
+    let is_far = origin.keeps_near && (choice::is_too_far(to) || choice::is_worth_it(offset, from, to));
+    let is_out = heights.is_some_and(|it| it.need(offset.sections(), real[1]) != Need::No);
+    // The client needs all chunks again anyway
+    let could_go_home = !origin.keeps_near
+        && !offset.is_none()
+        && choice::distance(from, to) >= choice::SEPARATION
+        && heights.is_none_or(|it| it.best(real[1]) == 0);
+    if is_far || is_out || could_go_home {
+        choose(session, origin, real)
+    } else {
+        None
     }
-    choose(session, origin, real)
 }
 
 /// Another offset for a player at this position of the server
-fn choose(session: &GeyserSession, origin: &Origin, real: [f64; 2]) -> Option<Shift> {
+fn choose(session: &GeyserSession, origin: &Origin, real: [f64; 3]) -> Option<Shift> {
     let mut taken: Vec<_> = origin.state.lock().before.iter().map(|before| before.position).collect();
     let position = session.player_entity().position().to_f64();
     taken.push([position[0], position[2]]);
-    choice::choose(real, &taken).filter(|new| *new != origin.offset())
+    let new = choose_from(origin, real, &taken);
+    let needs_heights = || origin.heights().is_some_and(|it| it.need(origin.offset().sections(), real[1]) != Need::No);
+    if new.is_some() || !needs_heights() {
+        return new;
+    }
+    // Without the right heights there would be nothing to stand on. That is worse than a packet from before so many moves
+    // at a wrong place, so the oldest ones don't count anymore.
+    let (forgotten, new) = (1..taken.len()).find_map(|it| Some((it, choose_from(origin, real, &taken[it..])?)))?;
+    origin.state.lock().before.drain(..forgotten);
+    Some(new)
+}
+
+fn choose_from(origin: &Origin, [x, y, z]: [f64; 3], taken: &[[f64; 2]]) -> Option<Shift> {
+    let sections = origin.heights().map_or(0, |heights| heights.best(y));
+    let choose = if origin.keeps_near { choice::choose } else { choice::choose_beside };
+    // Whoever comes back to the usual heights should find their real x and z free, to have everything as usual again. That
+    // is where they are or at the spawn.
+    let beside = (sections != 0).then(|| choose([x, z], &[taken, &[[x, z], [0.0, 0.0]]].concat())).flatten();
+    let place = beside.or_else(|| choose([x, z], taken))?;
+    Some(place.with_sections(sections)).filter(|new| *new != origin.offset())
 }
 
 /// Called after every input of the client
 fn after_input(session: &GeyserSession, origin: &Origin) {
     let player = session.player_entity();
     let position = player.position().to_f64();
-    if !choice::is_too_far([position[0], position[2]]) || !can_move(session, origin) {
+    let offset = origin.offset();
+    let real = offset.point(position);
+    let is_too_far = origin.keeps_near && choice::is_too_far([position[0], position[2]]);
+    let needs_heights = origin.heights().map_or(Need::No, |it| it.need(offset.sections(), real[1]));
+    if !is_too_far && needs_heights == Need::No || !can_move(session, origin, needs_heights, real[1]) {
         return;
     }
-    let real = origin.offset().point(position);
-    let Some(new) = choose(session, origin, [real[0], real[2]]) else { return };
+    let Some(new) = choose(session, origin, real) else { return };
     move_offset(session, origin, new);
-    origin.state.lock().rests_for = MOVE_INTERVAL;
+    {
+        let mut state = origin.state.lock();
+        state.pauses_for = if state.rests_for > 0 { PAUSE } else { 0 };
+        state.rests_for = MOVE_INTERVAL;
+        state.was_at_height = real[1];
+    }
     show_player(session);
     show_world(session, origin);
 }
 
-/// Whether nothing would end that the player is doing. A few blocks more don't matter.
-fn can_move(session: &GeyserSession, origin: &Origin) -> bool {
+/// Whether nothing would end that the player is doing. A few blocks more don't matter, unless they are about to leave the
+/// heights that the client has. Then it closes what is open.
+fn can_move(session: &GeyserSession, origin: &Origin, needs_heights: Need, height: f64) -> bool {
     let is_settled = {
         let state = origin.state.lock();
-        state.before.is_empty() && state.rests_for == 0
+        let is_in_time = state.rests_for == 0 || needs_heights != Need::No && state.has_time_to_get_to(height);
+        state.before.is_empty() && is_in_time
     };
+    let has_nothing_open = || session.open_inventory().is_none() && !session.is_closing_inventory();
     is_settled
         && session.is_spawned()
         && session.unconfirmed_teleport().is_none()
-        && session.open_inventory().is_none()
-        && !session.is_closing_inventory()
+        && (needs_heights == Need::Now || has_nothing_open())
         && session.player_entity().bed_position().is_none()
         && !crate::entity::spectate::EntitySpectateHelper::is_spectating(session)
 }
@@ -327,7 +444,7 @@ fn move_offset(session: &GeyserSession, origin: &Origin, new: Shift) {
         state.world.shift(by);
     }
     origin.set_offset(new);
-    tracing::debug!("The client gets another 0/0");
+    tracing::debug!("The client gets another 0/0, with its heights {} blocks up", new.sections() * 16);
 
     session.shift_positions(by);
     let entities = session.entity_cache().read().all_entities();
@@ -475,16 +592,20 @@ fn show_world(session: &GeyserSession, origin: &Origin) {
 
 /// Sends the next chunks that wait
 fn send_chunks(session: &GeyserSession, origin: &Origin, most: usize) {
+    let shown = session.bedrock_dimension_type();
     for _ in 0..most {
         let Some(position) = origin.state.lock().waiting.pop() else { return };
-        let (chunk, min_y) = {
+        let (chunk, all) = {
             let cache = session.chunk_cache().read();
-            (cache.chunk(position), cache.chunk_min_y())
+            let min_y = cache.chunk_min_y();
+            (cache.chunk(position), min_y..min_y + cache.chunk_height_y() as i32)
         };
         // The server can have taken it back
         let Some(chunk) = chunk else { continue };
-        let packet = origin.state.lock().world.chunk(position, &chunk, min_y);
-        JavaLevelChunkWithLightTranslator.translate(session, packet);
+        let first = all.start.max(shown.min_y >> 4);
+        let sections = first..all.end.min(shown.max_y() >> 4).max(first);
+        let packet = origin.state.lock().world.chunk(position, &chunk, all.start, sections.clone());
+        JavaLevelChunkWithLightTranslator::show_again(session, packet, sections);
     }
 }
 
@@ -495,7 +616,9 @@ pub fn tick(session: &GeyserSession, origin: &Origin) {
         state.rests_for = state.rests_for.saturating_sub(1);
         state.holds_for = state.holds_for.saturating_sub(1);
         state.ticks = state.ticks.wrapping_add(1);
-        !state.waiting.is_empty()
+        let is_paused = state.pauses_for > 0;
+        state.pauses_for = state.pauses_for.saturating_sub(1);
+        !is_paused && !state.waiting.is_empty()
     };
     if is_waiting && session.upstream().read().unsent_bytes() < MAX_UNSENT {
         send_chunks(session, origin, CHUNKS_PER_TICK);

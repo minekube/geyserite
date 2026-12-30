@@ -387,6 +387,9 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
             // https://bugs.mojang.com/browse/MCPE-96035
             continue;
         }
+        if !session.shows_height(end.1) {
+            continue;
+        }
         let moving_block = mappings.bedrock_moving_block.runtime_id as u32;
         session.send_packet(&UpdateBlockPacket::with_flag_all(end.0, end.1, end.2, moving_block));
         update_block_entity(session, &moving_block_tag(&mappings, end, state, piston), end);

@@ -149,7 +149,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             send_block(session, state, position);
         }
 
-        if standard_blocks.is_empty() {
+        if standard_blocks.is_empty() || !session.shows_height(packet.section_y << 4) {
             return;
         }
 

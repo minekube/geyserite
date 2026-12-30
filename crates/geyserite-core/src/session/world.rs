@@ -73,9 +73,16 @@ impl GeyserSession {
         self.dimension_type()?.default_clock.clone()
     }
 
-    /// The lowest block of the current dimension
+    /// The lowest block of the current dimension, where the client has it
     pub fn dimension_min_y(&self) -> i32 {
-        self.dimension_type().map_or(BedrockDimension::OVERWORLD.min_y, |dimension| dimension.min_y)
+        let min_y = self.dimension_type().map_or(BedrockDimension::OVERWORLD.min_y, |dimension| dimension.min_y);
+        self.origin().map_or(min_y, |origin| origin.to_client().height(min_y >> 4) << 4)
+    }
+
+    /// Whether the client can have a block at this height. Only looked at with `extras.show-tall-worlds`: Geyser sends
+    /// all of them, and there the client never sees anything that it couldn't have.
+    pub fn shows_height(&self, y: i32) -> bool {
+        self.origin().is_none_or(|origin| origin.shows(y))
     }
 
     pub fn world_name(&self) -> String {

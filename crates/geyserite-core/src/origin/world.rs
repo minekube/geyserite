@@ -1,8 +1,9 @@
 //! What the client has to get again after its 0/0 moved, and the session doesn't keep otherwise
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use geyserite_protocol_java::data::chunk::{BitStorage, DataPalette};
 use geyserite_protocol_java::data::{BlockEntityInfo, BlockEntityType, PaletteType};
 use geyserite_protocol_java::packet::write_varint;
@@ -13,7 +14,7 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 use hashbrown::HashMap;
 
-use super::java::shift_metadata;
+use super::java::{shift_height, shift_metadata};
 use super::Shift;
 use crate::level::block::BlockState;
 use crate::level::chunk::{PackedChunk, SectionBlocks, BLOCK_STORAGE_SIZE};
@@ -22,6 +23,9 @@ use crate::level::chunk::{PackedChunk, SectionBlocks, BLOCK_STORAGE_SIZE};
 #[derive(Default)]
 pub struct World {
     chunks: HashMap<(i32, i32), ChunkExtras>,
+    /// Whether the offset can move in this world. Otherwise nothing comes again, and only the few things that the
+    /// server tells once for each world are remembered.
+    pub keeps_chunks: bool,
     pub spawn: Option<ClientboundSetDefaultSpawnPositionPacket>,
     pub last_death: Option<GlobalPos>,
     /// The metadata that has a position, by the id of the entity and of the metadata
@@ -31,18 +35,49 @@ pub struct World {
 /// What a chunk has besides its blocks, which are in the chunk cache
 #[derive(Default)]
 struct ChunkExtras {
-    /// The biomes of all sections as the server has sent them, mostly two bytes for each
+    /// The biomes of all sections as the server has sent them, mostly two bytes for each. Before them is how many sections
+    /// on top of each other have them, as those of a tall world mostly are the same.
     biomes: Box<[u8]>,
     /// Only those with data, by their place as in [`BlockEntityInfo`]. The others follow from the blocks.
     block_entities: HashMap<(u8, i16, u8), BlockEntityInfo>,
 }
 
+impl ChunkExtras {
+    fn shift(mut self, by: Shift) -> Self {
+        if by.sections() != 0 {
+            let block_entities = std::mem::take(&mut self.block_entities).into_values().map(|mut it| {
+                shift_height(by, &mut it.y);
+                ((it.x, it.y, it.z), it)
+            });
+            self.block_entities = block_entities.collect();
+        }
+        self
+    }
+}
+
 impl World {
+    #[cfg(test)]
+    pub fn has_chunks(&self) -> bool {
+        !self.chunks.is_empty()
+    }
+
     pub fn chunk_loaded(&mut self, packet: &ClientboundLevelChunkWithLightPacket) {
-        let mut biomes = Vec::new();
+        if !self.keeps_chunks {
+            return;
+        }
+        let mut biomes: Vec<u8> = Vec::new();
+        let mut last: Option<(Bytes, usize)> = None;
         let mut data = Bytes::copy_from_slice(&packet.chunk_data);
         while let Some(section) = next_biomes(&mut data) {
-            biomes.extend_from_slice(&section);
+            match &last {
+                Some((below, count)) if *below == section && biomes[*count] < u8::MAX => biomes[*count] += 1,
+                _ => {
+                    let count = biomes.len();
+                    biomes.push(1);
+                    biomes.extend_from_slice(&section);
+                    last = Some((section, count));
+                }
+            }
         }
         let with_data = packet.block_entities.iter().filter(|it| it.nbt.is_some());
         let block_entities = with_data.map(|it| ((it.x, it.y, it.z), it.clone())).collect();
@@ -77,6 +112,9 @@ impl World {
 
     pub fn metadata_changed(&mut self, packet: &ClientboundSetEntityDataPacket) {
         use EntityMetadataValue as Value;
+        if !self.keeps_chunks {
+            return;
+        }
         for entry in &packet.metadata {
             match &entry.value {
                 Value::BlockPos(_) | Value::OptionalBlockPos(Some(_)) | Value::OptionalGlobalPos(Some(_)) => {
@@ -105,7 +143,8 @@ impl World {
     }
 
     pub fn shift(&mut self, by: Shift) {
-        self.chunks = std::mem::take(&mut self.chunks).into_iter().map(|(at, it)| (by.chunk(at), it)).collect();
+        let chunks = std::mem::take(&mut self.chunks).into_iter();
+        self.chunks = chunks.map(|(at, extras)| (by.chunk(at), extras.shift(by))).collect();
         for position in self.spawn.iter_mut().map(|it| &mut it.global_pos).chain(&mut self.last_death) {
             by.move_block(&mut position.position);
         }
@@ -121,15 +160,23 @@ impl World {
         self.metadata.iter().filter(|(_, entries)| !entries.is_empty()).map(packet).collect()
     }
 
-    /// The packet with which the server would send this chunk now. `min_y` is the lowest section.
-    pub fn chunk(&self, (x, z): (i32, i32), blocks: &PackedChunk, min_y: i32) -> ClientboundLevelChunkWithLightPacket {
+    /// The packet with which the server would send these sections of a chunk now. `min_y` is the lowest one that the chunk
+    /// has.
+    pub fn chunk(
+        &self,
+        (x, z): (i32, i32),
+        blocks: &PackedChunk,
+        min_y: i32,
+        sections: Range<i32>,
+    ) -> ClientboundLevelChunkWithLightPacket {
         let extras = self.chunks.get(&(x, z));
-        let mut biomes = Bytes::copy_from_slice(extras.map_or(&[], |it| &it.biomes));
         let mut data = BytesMut::new();
         let mut block_entities = Vec::new();
-        for (section_y, blocks) in (min_y..).zip(blocks.sections()) {
+        let below = (sections.start - min_y) as usize;
+        let mut biomes = each_biomes(extras.map_or(&[], |it| &it.biomes)).skip(below);
+        for (section_y, blocks) in sections.clone().zip(blocks.sections(below, sections.len())) {
             write_blocks(&mut data, &blocks);
-            match take_palette(&mut biomes, PaletteType::Biome) {
+            match biomes.next() {
                 Some(biomes) => data.put_slice(&biomes),
                 None => data.put_slice(&[0, 0]),
             }
@@ -155,6 +202,16 @@ fn next_biomes(data: &mut Bytes) -> Option<Bytes> {
     _ = data.split_to(COUNTS);
     take_palette(data, PaletteType::BlockState)?;
     take_palette(data, PaletteType::Biome)
+}
+
+/// The biomes of every section, from [`ChunkExtras`]
+fn each_biomes(stored: &[u8]) -> impl Iterator<Item = Bytes> {
+    let mut stored = Bytes::copy_from_slice(stored);
+    let same = move || {
+        let count = stored.try_get_u8().ok()?;
+        Some(std::iter::repeat_n(take_palette(&mut stored, PaletteType::Biome)?, count.into()))
+    };
+    std::iter::from_fn(same).flatten()
 }
 
 /// The bytes of a palette and what follows it

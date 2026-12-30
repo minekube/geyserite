@@ -34,6 +34,10 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
         let Some(block_entity_type) = BlockEntityType::from_id(packet.block_entity_type) else {
             return;
         };
+        if !session.shows_height(y) {
+            // It comes with its chunk when the client can see it
+            return;
+        }
         let nbt = packet.nbt.as_ref().and_then(as_compound);
         // The state makes up for some inconsistencies between Java block states and Bedrock block
         // entity data

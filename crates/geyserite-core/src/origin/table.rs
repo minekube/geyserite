@@ -1,7 +1,7 @@
 //! What is done with the positions of every packet, for both sides
 //!
 //! `every_packet_is_decided` fails for a packet that is not in here. If it has a position, somebody has to look at what
-//! happens to it when `extras.fix-distance-jitter` is on:
+//! happens to it when `extras.fix-distance-jitter` or `extras.show-tall-worlds` is on:
 //!
 //! - From the Java server: [`super::JavaPositions`] says it, or else the packet can't be read at all.
 //! - To the Java server: `places!` in [`super::serverbound`]
@@ -47,11 +47,11 @@ const BEDROCK: &[(&str, Use, &str)] = &[
     ("MovePlayer", Kept, "the player. Nobody reads it from the client"),
     ("AddPainting", Kept, "the painting"),
     ("SetEntityData", Kept, "the bed, the end of the beam of a guardian or a crystal, and other blocks in the metadata"),
-    ("LevelChunk", Kept, "the chunk, x and z in the NBT of its block entities"),
+    ("LevelChunk", Kept, "the chunk, the positions in the NBT of its block entities"),
     ("NetworkChunkPublisherUpdate", Kept, "the player"),
     ("UpdateBlock", Kept, "the block"),
     ("UpdateSubChunkBlocks", Kept, "the section, the blocks"),
-    ("BlockEntityData", Kept, "the block, x and z in the NBT. Read when a sign was written"),
+    ("BlockEntityData", Kept, "the block, the position in the NBT. Read when a sign was written"),
     ("SetSpawnPosition", Kept, "the spawn"),
     ("PositionTrackingDBServerBroadcast", Kept, "the lodestone in the NBT"),
     ("LocatorBar", Kept, "the waypoints"),
