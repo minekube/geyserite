@@ -24,6 +24,7 @@ connects it to the server. So Bedrock players need no memory of the Java heap, a
 
 - tells the program the address and the port of the server, and connects it to [Floodgate](https://geysermc.org/wiki/floodgate/) if that is installed
 - writes its log lines into the log of the server
+- says there after the start if a newer version is out. To get it, replace the jar and restart the server
 - starts it again if it crashes, with longer and longer pauses. After ten crashes in a row it gives up and says so
 - stops it with the server. Nothing stays behind and keeps the port, even if the server is killed or crashes
 
