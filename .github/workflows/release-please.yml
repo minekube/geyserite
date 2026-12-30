@@ -61,3 +61,14 @@ jobs:
       tag: ${{ needs.release-please.outputs.tag }}
     secrets:
       HANGAR_API_KEY: ${{ secrets.HANGAR_API_KEY }}
+
+  modrinth:
+    name: Modrinth
+    needs: [release-please, release]
+    uses: ./.github/workflows/modrinth.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}

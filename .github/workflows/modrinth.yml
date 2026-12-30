@@ -1,0 +1,87 @@
+name: Modrinth
+
+# Uploads the plugins of a release to https://modrinth.com/plugin/geyserite. release-please.yml calls this after each
+# release, by hand it works for a release that is not there yet. Without the secret it does nothing.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      MODRINTH_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release
+        required: true
+        type: string
+
+concurrency: modrinth
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      TAG: ${{ inputs.tag }}
+      MODRINTH: https://api.modrinth.com/v2
+      # The id and not the name, which somebody else could take if it ever gets free
+      PROJECT: uSg3fLeG
+    steps:
+      - name: Upload the plugins for Paper, Velocity and Fabric
+        run: |
+          if [[ -z "$MODRINTH_TOKEN" ]]; then
+            echo "::notice::There is no secret MODRINTH_TOKEN, so nothing goes to Modrinth"
+            exit 0
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'geyserite-*.jar' --pattern SHA256SUMS
+          sha256sum --check --ignore-missing --strict SHA256SUMS
+
+          # Without the token on the command line, where every program could read it
+          modrinth() {
+            curl -sS --fail-with-body -K - -A "minekube/geyserite (+https://github.com/minekube/geyserite)" "$@" \
+              <<<"header = \"Authorization: $MODRINTH_TOKEN\""
+          }
+          games=$(curl -fsS --retry 3 "$MODRINTH/tag/game_version" | jq -c '[.[] | select(.version_type == "release") | .version]')
+          notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          there=$(modrinth "$MODRINTH/project/$PROJECT/version" | jq -c '[.[].version_number]')
+
+          # A version of its own for each, as Modrinth checks a file against all platforms of its version
+          upload() {
+            local platform=$1 title=$2 loaders=$3 oldest=$4 dependencies=$5 version="${TAG#v}+$1"
+            if jq -e --arg version "$version" 'index($version)' <<<"$there" > /dev/null; then
+              echo "$version is there already"
+              return
+            fi
+            # Modrinth has the newest version of the game first. The plugin runs on all from the given one on
+            jq -n --arg project "$PROJECT" --arg version "$version" --arg name "$TAG for $title" --arg notes "$notes" \
+              --arg oldest "$oldest" --argjson games "$games" --argjson loaders "$loaders" --argjson dependencies "$dependencies" '{
+              project_id: $project,
+              version_number: $version,
+              name: $name,
+              changelog: $notes,
+              game_versions: $games[:($games | index($oldest) // error("Modrinth has no version " + $oldest)) + 1],
+              loaders: $loaders,
+              dependencies: $dependencies,
+              version_type: "release",
+              featured: false,
+              environment: "dedicated_server_only",
+              file_parts: ["file"],
+              primary_file: "file"
+            }' > "$platform.json"
+            modrinth "$MODRINTH/version" \
+              -F "data=<$platform.json;type=application/json" \
+              -F "file=@geyserite-$platform.jar;type=application/java-archive" | jq '{id, version_number, loaders, game_versions}'
+          }
+          fabric_api='[{"project_id": "P7dR8mSH", "dependency_type": "required"}]'
+          upload paper "Paper and Folia" '["paper", "folia"]' 1.20.6 '[]'
+          upload velocity Velocity '["velocity"]' 1.20.6 '[]'
+          upload fabric Fabric '["fabric"]' 26.4.1 "$fabric_api"
