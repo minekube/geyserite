@@ -210,6 +210,16 @@ it with `--features deadlock-detection`, as the workflows do.
 | `GEYSERITE_FUZZ_ROUNDS` | How many inputs each packet gets |
 | `GEYSERITE_FUZZ_SEED` | Which inputs those are |
 
+## Far away from 0/0
+
+```bash
+cargo test -p geyserite-test-harness --test far   # some seconds
+```
+
+The same client plays the same game at x = 1,000,000 twice, without and with `extras.fix-distance-jitter`, on the small Java server.
+Both times it has to see the same blocks and entities, and the server has to get the same positions. It walks over the border where its
+0/0 moves. Needs no Docker.
+
 ## Floodgate
 
 ```bash

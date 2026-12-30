@@ -89,6 +89,12 @@ name = "hostile"
 path = "tests/hostile/main.rs"
 test = false
 
+# Needs the proxy, which would be built once more for it
+[[test]]
+name = "far"
+path = "tests/far/main.rs"
+test = false
+
 [[test]]
 name = "compare"
 path = "tests/compare/main.rs"
