@@ -5,7 +5,8 @@ use bytes::BytesMut;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundPlayerInfoRemovePacket, ClientboundPlayerInfoUpdatePacket, ClientboundServerLinksPacket,
-    PlayerListEntry, PlayerListEntryAction, ServerLinkEntry, ServerLinkType,
+    ClientboundSetPlayerTeamPacket, NameTagVisibility, PlayerListEntry, PlayerListEntryAction, ServerLinkEntry,
+    ServerLinkType, TeamAction, TeamColor,
 };
 use geyserite_protocol_java::packets::serverbound::{
     GameMode, ServerboundClientCommandPacket, ServerboundPlayerActionPacket,
@@ -25,6 +26,9 @@ use crate::network::java_handler::JavaPacketHandler;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::protocol::bedrock::modal_form_response::BedrockModalFormResponseTranslator;
+use crate::translator::protocol::java::finish_configuration::{
+    ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
+};
 use crate::translator::PacketTranslator;
 
 struct Player {
@@ -184,10 +188,60 @@ const ALL: u8 = PlayerListEntryAction::ADD_PLAYER
     | PlayerListEntryAction::UPDATE_DISPLAY_NAME
     | PlayerListEntryAction::UPDATE_LIST_ORDER;
 
-/// The names and the pings, without the colors
-fn listed(form: &Value) -> Vec<String> {
+/// The names, and below them the pings, without the gray and the ends of colors
+fn rows(form: &Value) -> Vec<(String, String)> {
     let texts = buttons(form).into_iter().map(|text| text.replace("§r", "").replace("§8", ""));
-    texts.map(|text| text.split('\n').next().unwrap().to_string()).collect()
+    texts.map(|text| text.split_once('\n').map(|(name, ping)| (name.to_owned(), ping.to_owned())).unwrap()).collect()
+}
+
+fn listed(form: &Value) -> Vec<String> {
+    rows(form).into_iter().map(|(name, _)| name).collect()
+}
+
+fn team(name: &str, prefix: &str, color: Option<TeamColor>, player: &str) -> ClientboundSetPlayerTeamPacket {
+    ClientboundSetPlayerTeamPacket {
+        team_name: name.to_owned(),
+        action: TeamAction::Create,
+        display_name: Some(r#""a team""#.to_owned()),
+        player_prefix: Some(format!(r#""{prefix}""#)),
+        player_suffix: None,
+        friendly_fire: false,
+        see_friendly_invisibles: false,
+        name_tag_visibility: Some(NameTagVisibility::Always),
+        collision_rule: None,
+        color,
+        players: vec![player.to_owned()],
+    }
+}
+
+#[tokio::test]
+async fn the_player_list_has_teams_and_pings() {
+    // Tests don't have the texts of the game
+    MinecraftLocale::load_locale_from_string("qx_qx", r#"{"multiplayer.status.ping": "%s ms"}"#).unwrap();
+    let mut player = Player::new(MENU).await;
+    player.session.set_language_for_test("qx_QX");
+    let laggy = PlayerListEntry { latency: 345, ..entry(101, "Amy") };
+    player.receive(update(ALL, vec![laggy, entry(102, "Bob"), entry(103, "Zed")]));
+    player.receive(team("a_admins", "[Admin] ", Some(TeamColor::Red), "Zed"));
+    player.receive(team("b_guests", "", None, "Amy"));
+
+    let list = player.open(Action::PlayerList);
+    let expected = [("Bob", "20 ms"), ("§c[Admin] §cZed§c", "20 ms"), ("Amy", "345 ms")];
+    assert_eq!(rows(&list), expected.map(|(name, ping)| (name.to_owned(), ping.to_owned())));
+}
+
+#[tokio::test]
+async fn the_player_list_of_the_last_server_is_gone() {
+    let mut player = Player::new(MENU).await;
+    player.receive(update(ALL, vec![entry(101, "carl")]));
+    let text = r#"{"text":"The last server"}"#.to_owned();
+    player.receive(ClientboundTabListPacket { header: text.clone(), footer: text });
+    assert_eq!(listed(&player.open(Action::PlayerList)), ["carl"]);
+
+    JavaFinishConfigurationTranslator.translate(&player.session, ClientboundFinishConfigurationPacket);
+    let list = player.open(Action::PlayerList);
+    assert!(listed(&list).is_empty());
+    assert_eq!(list["content"].as_str().unwrap().replace("§r", "").trim(), "");
 }
 
 #[tokio::test]

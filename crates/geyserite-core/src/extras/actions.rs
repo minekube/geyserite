@@ -113,7 +113,8 @@ mod tests {
 
     use bedrock_protocol_rs::packet::{
         ContainerOpenPacket, EmotePacket, InventoryActionData, InventoryContentPacket, InventorySource,
-        InventorySourceFlag, InventoryTransactionPacket, ItemData, ModalFormRequestPacket, TextPacket, TransferPacket,
+        InventorySourceFlag, InventoryTransactionPacket, ItemData, ModalFormRequestPacket, PlayerActionType,
+        PlayerAuthInputData, PlayerAuthInputPacket, PlayerBlockActionData, TextPacket, TransferPacket,
     };
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
@@ -186,6 +187,18 @@ mod tests {
         BedrockInventoryTransactionTranslator.translate(session, packet);
     }
 
+    /// With the button for a single item, which isn't in the inventory
+    fn drop_one(session: &GeyserSession) {
+        let mut packet = PlayerAuthInputPacket::default();
+        packet.input_data.insert(PlayerAuthInputData::PerformBlockActions);
+        packet.player_actions.push(PlayerBlockActionData {
+            action: PlayerActionType::DropItem,
+            block_position: (0, 0, 0),
+            face: 0,
+        });
+        session.block_break_handler().handle_player_auth_input_packet(session, &packet);
+    }
+
     // What the server gets
 
     fn sent(session: &GeyserSession) -> Vec<(i32, Bytes)> {
@@ -215,6 +228,9 @@ mod tests {
             drop_item(&session);
             assert_eq!(sent(&session), [player_action(PlayerActionStatus::DropItemStack)]);
             assert!(session.player_inventory().read().item_in_hand().is_empty());
+
+            drop_one(&session);
+            assert_eq!(sent(&session), [player_action(PlayerActionStatus::DropItem)]);
         }
         emote(&session);
         assert!(sent(&session).is_empty());
@@ -259,6 +275,10 @@ mod tests {
         drop_item(&session);
         assert_eq!(sent(&session), [swap()]);
         assert_eq!(session.player_inventory().read().item_in_hand().amount(), 5);
+        assert!(!session.take_sent::<InventoryContentPacket>().is_empty());
+
+        drop_one(&session);
+        assert_eq!(sent(&session), [swap()]);
         assert!(!session.take_sent::<InventoryContentPacket>().is_empty());
     }
 
