@@ -133,7 +133,7 @@ fn to_sections(config: &mut Document) {
         // Geyser refers to an extension instead. Here it is an option again
         let workaround = as_text(&workaround);
         if matches!(workaround.as_deref(), Some("no-emotes" | "emotes-and-offhand")) {
-            config.set(&["gameplay", "emote-offhand-swap"], true);
+            config.set(&["extras", "actions", "emote"], "swap-offhand");
         }
         if workaround.as_deref() == Some("no-emotes") {
             config.set(&["gameplay", "emotes-enabled"], false);

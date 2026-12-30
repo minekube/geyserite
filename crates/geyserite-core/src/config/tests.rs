@@ -73,7 +73,7 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the section
-/// for telemetry, the option `emote-offhand-swap`, and with comments
+/// for extras and the one for telemetry, and with comments
 /// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
@@ -138,7 +138,8 @@ fn migrates_every_option_of_version_4() {
     assert!(!gameplay.force_resource_packs);
     assert!(gameplay.xbox_achievements_enabled);
     assert_eq!(gameplay.unusable_space_block, "minecraft:apple");
-    assert!(gameplay.emotes_enabled && gameplay.emote_offhand_swap);
+    assert!(gameplay.emotes_enabled);
+    assert_eq!(config.extras.actions.emote, Action::SwapOffhand);
 
     let advanced = &config.advanced;
     assert_eq!((advanced.cache_images, advanced.scoreboard_packet_threshold), (10, 10));
@@ -209,11 +210,13 @@ fn migrates_legacy_values() {
     let config = load(files.copy("legacy.yml"));
     assert_eq!(config.advanced.floodgate_key_file, "key.pem");
     assert_eq!(config.gameplay.cooldown_type, CooldownType::Crosshair);
-    assert!(config.gameplay.emotes_enabled && !config.gameplay.emote_offhand_swap);
+    assert!(config.gameplay.emotes_enabled);
+    assert_eq!(config.extras, ExtrasConfig::default());
 
     let config = load(files.copy("no-emotes-no-skulls.yml"));
     assert_eq!(config.gameplay.max_visible_custom_skulls, 0);
-    assert!(!config.gameplay.emotes_enabled && config.gameplay.emote_offhand_swap);
+    assert!(!config.gameplay.emotes_enabled);
+    assert_eq!(config.extras.actions.emote, Action::SwapOffhand);
 }
 
 #[test]
@@ -309,6 +312,23 @@ fn refuses_invalid_files() {
         let files = Files::new();
         assert!(ConfigLoader::new(files.write("config.yml", option)).load().is_err(), "{option}");
     }
+}
+
+#[test]
+fn an_unknown_action_is_an_error_that_says_what_there_is() {
+    let files = Files::new();
+    let load = |text: &str| ConfigLoader::new(files.write("config.yml", text)).load();
+    let config = load("extras: { actions: { pick-block: Swap-Offhand, sneak-drop: disabled } }").unwrap();
+    let expected =
+        ActionsConfig { pick_block: Action::SwapOffhand, sneak_drop: Action::Disabled, ..ActionsConfig::default() };
+    assert_eq!(config.extras, ExtrasConfig { actions: expected });
+
+    let error = load("extras: { actions: { pick-block: jump } }").unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "unknown variant `jump`, expected one of `default`, `disabled`, `swap-offhand`, `reconnect`, \
+         `toggle-tooltips`, `advancements`, `statistics`, `open-inventory`"
+    );
 }
 
 #[test]

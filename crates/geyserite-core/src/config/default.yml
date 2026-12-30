@@ -147,11 +147,6 @@ gameplay:
   # Whether to show Bedrock Edition emotes to other Bedrock Edition players.
   emotes-enabled: true
 
-  # Whether an emote of a Bedrock player swaps the items in their main hand and their off hand,
-  # as Bedrock only lets a few items into the off hand. This works even if emotes aren't shown to others.
-  # Only Geyserite has this option. For Geyser there is an extension.
-  emote-offhand-swap: false
-
   # Whether to remove legacy text formatting codes sent by Bedrock players.
   # Unlike on Java Edition, typing section signs for legacy color codes is possible on Bedrock Edition.
   # See https://minecraft.wiki/w/Formatting_codes for further information.
@@ -353,6 +348,26 @@ enable-metrics: false
 metrics-uuid: 00000000-0000-0000-0000-000000000000
 
 # Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
+# Only Geyserite has these. All of them are off, see docs/extras.md for what they do.
+extras:
+  # What buttons of Bedrock players do, as some keys of Java Edition don't exist there. Each can be "default" for what it
+  # always does, "disabled", "swap-offhand", "reconnect", "toggle-tooltips", "advancements", "statistics" or "open-inventory".
+  actions:
+    # Any emote. Others still see it, unless this is "disabled" or emotes-enabled is off.
+    emote: default
+
+    # Opening the inventory twice quickly. If this isn't "default", the inventory opens a fifth of a second later.
+    double-inventory: default
+
+    # Opening the inventory while sneaking.
+    sneak-inventory: default
+
+    # Picking a block or an entity. Most phones have no button for it.
+    pick-block: default
+
+    # Dropping an item from the hotbar while sneaking. If this isn't "default", the item stays.
+    sneak-drop: default
+
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:
   # The address of the collector, for OTLP over HTTP, such as "http://127.0.0.1:4318". Nothing is sent if this is empty.

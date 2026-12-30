@@ -5,6 +5,7 @@
 //!
 //! Handles entity pick requests (middle-click on entity in creative)
 
+use crate::extras::actions;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -22,6 +23,9 @@ pub struct BedrockEntityPickRequestTranslator;
 
 impl PacketTranslator<ServerboundEntityPickRequestPacket> for BedrockEntityPickRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundEntityPickRequestPacket) {
+        if actions::run(session, session.extras().actions.pick_block) {
+            return;
+        }
         // Only works in creative mode (instabuild)
         // As of Java Edition 1.19.3, this packet is only accepted in creative
         if !session.instabuild() {

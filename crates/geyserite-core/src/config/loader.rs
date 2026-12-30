@@ -13,7 +13,7 @@ use super::document::Document;
 use super::{environment, migrations, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
-/// What Java writes for a new Standalone configuration, and `telemetry`, which only Geyserite has.
+/// What Java writes for a new Standalone configuration, and `extras` and `telemetry`, which only Geyserite has.
 const DEFAULT_FILE: &str = include_str!("default.yml");
 
 const HEADER: &str = "\
@@ -33,11 +33,16 @@ In most cases, especially with server hosting providers, further hosting-specifi
 --------------------------------";
 
 /// The options with a choice of names, which are read in any case.
-const CHOICES: [&str; 5] = [
+const CHOICES: [&str; 10] = [
     "bedrock.transport",
     "bedrock.signaling.mode",
     "java.auth-type",
     "gameplay.cooldown-type",
+    "extras.actions.emote",
+    "extras.actions.double-inventory",
+    "extras.actions.sneak-inventory",
+    "extras.actions.pick-block",
+    "extras.actions.sneak-drop",
     "telemetry.player-identity",
 ];
 

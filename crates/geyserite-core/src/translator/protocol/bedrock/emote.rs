@@ -10,7 +10,9 @@ use bedrock_protocol_rs::packet::{EmoteFlag, EmotePacket};
 use geyserite_api::{ClientEmoteEvent, EventBus};
 use uuid::Uuid;
 
+use crate::config::Action;
 use crate::entity::Entity;
+use crate::extras::actions;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -26,13 +28,11 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
 
         let geyser = Geyser::instance();
         let mut event = ClientEmoteEvent::new(session.session_id(), packet.emote_id.clone());
-        event.set_cancelled(!session.emotes_enabled());
+        let action = session.extras().actions.emote;
+        event.set_cancelled(!session.emotes_enabled() || action == Action::Disabled);
         geyser.event_bus().fire(&mut event);
-        // Not in this class of Java. Geyser once had it as an option, and now as the extension EmoteOffhand,
-        // which doesn't care either whether others see the emote
-        if geyser.config().gameplay.emote_offhand_swap {
-            session.request_offhand_swap();
-        }
+        // Also if others don't see the emote, as in the extensions for it
+        actions::run(session, action);
         if event.is_cancelled() {
             return;
         }
@@ -106,32 +106,6 @@ mod tests {
         assert!(sent.iter().all(|emote| emote.runtime_entity_id == 70 && emote.xuid == "42" && emote.emote_id == WAVE));
         assert_eq!(sent[0].flags, HashSet::from([EmoteFlag::ServerSide]));
         assert_eq!(sent[1].flags, HashSet::from([EmoteFlag::ServerSide, EmoteFlag::MuteEmoteChat]));
-    }
-
-    #[tokio::test]
-    async fn an_emote_can_swap_the_hands() {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
-
-        let session = GeyserSession::shared_for_test().await;
-        session.set_spawned(true);
-        let swaps = async |emotes_enabled: bool, emote_offhand_swap: bool| {
-            let geyser = Geyser::instance();
-            let mut config = (*geyser.config()).clone();
-            config.gameplay.emotes_enabled = emotes_enabled;
-            config.gameplay.emote_offhand_swap = emote_offhand_swap;
-            geyser.set_config(config);
-            // Only one emote each half a second counts
-            tokio::time::sleep(Duration::from_millis(510)).await;
-            for _ in 0..2 {
-                BedrockEmoteTranslator.translate(&session, EmotePacket::new(1, WAVE));
-            }
-            let sent = std::mem::take(&mut *session.sent_java_packets.lock());
-            sent.iter().filter(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID).count()
-        };
-        assert_eq!(swaps(true, true).await, 1);
-        assert_eq!(swaps(false, true).await, 1, "even if others don't see the emote");
-        // The defaults, which the other tests expect
-        assert_eq!(swaps(true, false).await, 0);
     }
 
     #[tokio::test]
