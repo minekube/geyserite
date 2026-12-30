@@ -1,5 +1,6 @@
 //! A world that is taller than what the client can show, with players who go up and down in it
 
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::chunk::DataPalette;
 
 use super::moving::{chunks, offset, settle, teleports, walked};
@@ -379,6 +380,11 @@ async fn a_client_can_not_have_other_heights_all_the_time() {
     {
         let session = at_height(Client::Tall, 300.0).await;
         session.origin().unwrap().enter_world(&world(TALL.0, TALL.1), client);
+        // Nobody rides through rock
+        for position in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
+            let chunk_data = [0, 0, 0, 0, 0, 0, 0, 1].repeat(SECTIONS);
+            from_server(&session, &ClientboundLevelChunkWithLightPacket { chunk_data, ..chunk(position, false) });
+        }
         from_server(&session, &add_entity(100, EntityType::Minecart, [8.5, 300.0, 8.5]));
         from_server(&session, &ClientboundSetPassengersPacket { entity_id: 100, passenger_ids: vec![1] });
         settle(&session);
@@ -604,9 +610,9 @@ async fn everything_goes_along() {
     assert_eq!(spawn.block_position_y, 65 - 224);
     let crystal = entity(101).geyser_id();
     let beam = session.take_sent::<SetEntityDataPacket>().into_iter().rfind(|it| it.runtime_entity_id == crystal);
-    let beam = beam.unwrap().metadata.entries[&bedrock_protocol_rs::types::entity_data_id::BLOCK_TARGET_POS].clone();
+    let beam = beam.unwrap().metadata.entries[&entity_data_id::BLOCK_TARGET_POS].clone();
     let (x, y, z) = by.block((1, 460, 1));
-    assert_eq!(beam, bedrock_protocol_rs::types::EntityDataValue::Vector3i(x, y, z));
+    assert_eq!(beam, EntityDataValue::Vector3i(x, y, z));
 
     // Things that fall out of the world are gone 64 blocks below it, not below the window
     assert_eq!(session.dimension_min_y(), -64 - 224);
