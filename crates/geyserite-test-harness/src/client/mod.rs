@@ -20,6 +20,8 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
+use bedrock_protocol_rs::types::VarIntWrite;
+use bytes::{Bytes, BytesMut};
 use parking_lot::{Mutex, MutexGuard};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
@@ -217,6 +219,14 @@ impl Client {
 
     pub async fn send<P: VersionedPacket>(&self, packet: &P) -> Result<()> {
         self.shared.connection.send(packet).await.with_context(|| format!("{} can not send", self.name()))
+    }
+
+    /// Sends two packets in one batch, which the proxy reads without a pause between them.
+    pub async fn send_together(&self, first: &impl VersionedPacket, second: &impl VersionedPacket) -> Result<()> {
+        let connection = &self.shared.connection;
+        let version = connection.protocol_version();
+        let packets = [encode(first, version)?, encode(second, version)?];
+        connection.send_raw_batch(&packets).await.with_context(|| format!("{} can not send", self.name()))
     }
 
     /// Waits until the client knows something. `what` completes the sentence "Steve waits until ..."
@@ -463,6 +473,13 @@ impl Drop for LostClient {
             runtime.shutdown_background();
         }
     }
+}
+
+fn encode<P: VersionedPacket>(packet: &P, version: i32) -> Result<Bytes> {
+    let mut bytes = BytesMut::new();
+    bytes.write_unsigned_var_int(P::packet_id());
+    packet.serialize(&mut bytes, version)?;
+    Ok(bytes.freeze())
 }
 
 fn as_packet<P: Any>(packet: &dyn BedrockPacket) -> Option<&P> {

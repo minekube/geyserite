@@ -33,26 +33,49 @@ impl Client {
     }
 
     /// Clicks on a point of a block, which is relative to its lowest corner.
-    pub async fn click_block_at(&self, (x, y, z): (i32, i32, i32), face: i32, at: (f32, f32, f32)) -> Result<()> {
-        let click = {
-            let state = self.state();
-            InventoryTransactionPacket {
-                action_type: 0,
-                trigger_type: TriggerType::PlayerInput,
-                block_position: Vector3i::new(x, y, z),
-                block_face: face,
-                hotbar_slot: state.hotbar_slot.into(),
-                item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
-                player_position: state.position,
-                click_position: Vector3f::new(at.0, at.1, at.2),
-                block_runtime_id: state.block_id(x, y, z).context("the block is not loaded")?,
-                client_interact_prediction: PredictedResult::Success,
-                ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
-            }
-        };
+    pub async fn click_block_at(&self, block: (i32, i32, i32), face: i32, at: (f32, f32, f32)) -> Result<()> {
+        let click = self.click_at(block, face, at)?;
         self.send(&click).await?;
         tokio::time::sleep(BETWEEN_CLICKS).await;
         Ok(())
+    }
+
+    /// Clicks on the top of a block and steps to the side at once. Nothing the server answers to the click
+    /// can come before the step.
+    pub async fn click_block_and_step(&self, (x, y, z): (i32, i32, i32), by: f32) -> Result<()> {
+        let click = self.click_at((x, y, z), TOP, (0.5, 1.0, 0.5))?;
+        let position = {
+            let mut state = self.state();
+            state.position.x += by;
+            (state.position.x, state.position.y, state.position.z)
+        };
+        let input_data = [PlayerAuthInputData::VerticalCollision].into();
+        let step = PlayerAuthInputPacket { position, input_data, ..PlayerAuthInputPacket::new() };
+        self.send_together(&click, &step).await?;
+        tokio::time::sleep(BETWEEN_CLICKS).await;
+        Ok(())
+    }
+
+    fn click_at(
+        &self,
+        (x, y, z): (i32, i32, i32),
+        face: i32,
+        at: (f32, f32, f32),
+    ) -> Result<InventoryTransactionPacket> {
+        let state = self.state();
+        Ok(InventoryTransactionPacket {
+            action_type: 0,
+            trigger_type: TriggerType::PlayerInput,
+            block_position: Vector3i::new(x, y, z),
+            block_face: face,
+            hotbar_slot: state.hotbar_slot.into(),
+            item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
+            player_position: state.position,
+            click_position: Vector3f::new(at.0, at.1, at.2),
+            block_runtime_id: state.block_id(x, y, z).context("the block is not loaded")?,
+            client_interact_prediction: PredictedResult::Success,
+            ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
+        })
     }
 
     /// Uses what is in the hand without looking at something, as for a bow or a potion.
