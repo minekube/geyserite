@@ -1,0 +1,72 @@
+name: Hangar
+
+# Uploads the plugins of a release to https://hangar.papermc.io/minekube/Geyserite, where owners of Paper and Velocity
+# servers look for them. release-please.yml calls this after each release, by hand it works for a release that is not
+# there yet. Without the secret it does nothing.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      HANGAR_API_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release
+        required: true
+        type: string
+
+concurrency: hangar
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API_KEY: ${{ secrets.HANGAR_API_KEY }}
+      TAG: ${{ inputs.tag }}
+      HANGAR: https://hangar.papermc.io/api/v1
+    steps:
+      - name: Upload the plugins for Paper and Velocity
+        run: |
+          if [[ -z "$API_KEY" ]]; then
+            echo "::notice::There is no secret HANGAR_API_KEY, so nothing goes to Hangar"
+            exit 0
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern geyserite-paper.jar --pattern geyserite-velocity.jar --pattern SHA256SUMS
+          sha256sum --check --ignore-missing --strict SHA256SUMS
+
+          # Hangar knows all versions of a server, newest first. The plugin runs on all from the given one on
+          since() {
+            curl -fsS --retry 3 "$HANGAR/platforms/$1/versions" | jq -ce --arg oldest "$2" '
+              [.[] | if .subVersions == [] then .version else .subVersions[] end]
+              | .[:(index($oldest) // error("Hangar has no version " + $oldest)) + 1]'
+          }
+          paper=$(since PAPER 1.20.6)
+          velocity=$(since VELOCITY 3.4)
+          notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          jq -n --arg version "${TAG#v}" --arg notes "$notes" --argjson paper "$paper" --argjson velocity "$velocity" '{
+            version: $version,
+            channel: "Release",
+            description: $notes,
+            files: [{platforms: ["PAPER"]}, {platforms: ["VELOCITY"]}],
+            platformDependencies: {PAPER: $paper, VELOCITY: $velocity},
+            pluginDependencies: {}
+          }' | tee version.json
+
+          token=$(curl -fsS --retry 3 -X POST --url-query "apiKey=$API_KEY" "$HANGAR/authenticate" | jq -re .token)
+          echo "::add-mask::$token"
+          curl -sS --fail-with-body "$HANGAR/projects/Geyserite/upload" \
+            -H "Authorization: HangarAuth $token" \
+            -F "versionUpload=@version.json;type=application/json" \
+            -F "files=@geyserite-paper.jar;type=application/java-archive" \
+            -F "files=@geyserite-velocity.jar;type=application/java-archive"
