@@ -3,6 +3,7 @@
 **For servers**
 
 - [The plugins](plugins.md) for Paper, Folia, Velocity and Fabric
+- [In Gate](https://gate.minekube.com/guide/bedrock), which has Geyserite built in
 - [Running Geyserite](running.md): how players connect, containers, Kubernetes, memory, known problems
 - [Extensions](extensions.md): why those for Geyser don't run, and what to use instead
 - [Looking into a running Geyserite](profiling.md): memory, processor time, and how far a login gets

@@ -16,7 +16,23 @@ server and translates, so everybody plays in the same world. It is GeyserMC's [G
 Rust: the same config and the same game, in one small program that needs no Java.
 
 <p align="center">
-  <a href="#why-geyserite">Why</a> · <a href="#how-it-got-this-small">How it got small</a> · <a href="#quick-start">Quick start</a> · <a href="#what-works">What works</a> · <a href="#geyser-geyserlite-or-geyserite">Which one to take</a> · <a href="benchmarks/RESULTS.md">Benchmarks</a> · <a href="docs/README.md">Docs</a>
+  <a href="https://connect.minekube.com/geyserite/">Website</a> · <a href="https://connect.minekube.com/geyserite/overview">Docs</a> · <a href="#quick-start">Quick start</a> · <a href="#what-works">What works</a> · <a href="benchmarks/RESULTS.md">Benchmarks</a> · <a href="https://connect.minekube.com/changelog/?product=geyserite">Changelog</a> · <a href="https://minekube.com/discord">Discord</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-paper.jar"><img src="docs/images/get-paper.svg" alt="Download the plugin for Paper and Folia" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-velocity.jar"><img src="docs/images/get-velocity.svg" alt="Download the plugin for Velocity" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-fabric.jar"><img src="docs/images/get-fabric.svg" alt="Download the mod for Fabric" width="164"></a>
+  <a href="https://gate.minekube.com/guide/bedrock"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="164"></a>
+  <br>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-arm64"><img src="docs/images/get-linux-arm64.svg" alt="Download the program for Linux on arm64" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-windows-amd64.exe"><img src="docs/images/get-windows.svg" alt="Download the program for Windows" width="164"></a>
+  <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-darwin-arm64"><img src="docs/images/get-macos.svg" alt="Download the program for macOS on Apple processors" width="164"></a>
+</p>
+
+<p align="center">
+  Alpine: <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64-musl">amd64</a>, <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-arm64-musl">arm64</a> · <a href="https://github.com/minekube/geyserite/pkgs/container/geyserite">Container</a> · <a href="https://github.com/minekube/geyserite/releases/latest">All files of the latest release</a> · <a href="https://github.com/minekube/geyserite/releases/latest/download/SHA256SUMS">Checksums</a>
 </p>
 
 ## Why Geyserite
@@ -26,7 +42,7 @@ Letting Bedrock players in shouldn't cost you a bigger server. That is what Geys
 - **It is small**, and [a lot of work](#how-it-got-this-small) went into that. It fits beside the server you already have, or on a very small machine of its own.
   There is no heap size to choose.
 - **It is one file.** Start it on Linux, macOS or Windows, and it is ready in about a second. Or let a [plugin](docs/plugins.md) for Paper, Velocity
-  or Fabric do that.
+  or Fabric do that, or [Gate](https://gate.minekube.com/guide/bedrock), which has it built in.
 - **It is still Geyser.** The rules for the translation come from GeyserMC's source code, not from guesses. Your `config.yml`, Floodgate key, resource
   packs and mapping files work as they are.
 - **It is proven against the original.** Simulated players do the same things through Geyser and through Geyserite, and every packet they get is compared,
@@ -84,10 +100,13 @@ Geyserite, there is a [profiler](docs/profiling.md) in it.
 
 ## Quick start
 
-**As a plugin:** put the jar for Paper, Velocity or Fabric from the [latest release](https://github.com/minekube/geyserite/releases/latest) into `plugins`
-or `mods`, start the server, and open port 19132 for TCP and UDP. That is all, also with Floodgate. [More about the plugins](docs/plugins.md)
+**As a plugin:** put the jar for [Paper](https://github.com/minekube/geyserite/releases/latest/download/geyserite-paper.jar), [Velocity](https://github.com/minekube/geyserite/releases/latest/download/geyserite-velocity.jar) or [Fabric](https://github.com/minekube/geyserite/releases/latest/download/geyserite-fabric.jar)
+into `plugins` or `mods`, start the server, and open port 19132 for TCP and UDP. That is all, also with Floodgate. [More about the plugins](docs/plugins.md)
 
-**On its own:** download the program for your system from the [latest release](https://github.com/minekube/geyserite/releases/latest) and start it in a folder of its own:
+**In [Gate](https://gate.minekube.com/guide/bedrock):** it is built in. Set `bedrock: true` in the config of Gate, which then downloads Geyserite and starts it.
+
+**On its own:** download the program for [Linux](https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64), [Windows](https://github.com/minekube/geyserite/releases/latest/download/geyserite-windows-amd64.exe) or [macOS](https://github.com/minekube/geyserite/releases/latest/download/geyserite-darwin-arm64), or [another file](https://github.com/minekube/geyserite/releases/latest), and start it in a
+folder of its own:
 
 ```bash
 # Or geyserite-linux-arm64, geyserite-darwin-arm64. On Alpine, geyserite-linux-amd64-musl or -arm64-musl.

@@ -15,6 +15,7 @@ Geyserite as a plugin for **Paper**, **Folia**, **Velocity** and **Fabric** serv
 
 Geyserite speaks Java 26.4.1. An older server needs [ViaVersion](https://github.com/ViaVersion/ViaVersion), a newer one ViaBackwards as well. On a
 network, install it on Velocity and not on the servers behind it. For BungeeCord there is no plugin, start [the program](running.md) next to it.
+[Gate](https://gate.minekube.com/guide/bedrock) needs none, it has Geyserite built in.
 
 ## How it works
 
