@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/minekube/geyserite/compare/v0.4.0...v0.4.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* entities and vehicles come along when the 0/0 of a player moves ([#21](https://github.com/minekube/geyserite/issues/21)) ([d2fd0af](https://github.com/minekube/geyserite/commit/d2fd0af10a0b5eae479726a6a04805586a0f0790))
+* let Bedrock players join Fabric servers with Floodgate every time ([#22](https://github.com/minekube/geyserite/issues/22)) ([586e968](https://github.com/minekube/geyserite/commit/586e96830a829878bd792f57b52c2601d9057d0b))
+
 ## [0.4.0](https://github.com/minekube/geyserite/compare/v0.3.1...v0.4.0) (2026-12-30)
 
 
