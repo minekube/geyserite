@@ -55,6 +55,9 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             // The first one steers
             let link = if i == 0 { EntityLinkType::Rider } else { EntityLinkType::Passenger };
             send_entity_link(session, vehicle_id, passenger.geyser_id(), link);
+            if let Some(origin) = session.origin() {
+                origin.sits_as(passenger.geyser_id(), link);
+            }
             new_passengers.push(passenger.geyser_id());
 
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);

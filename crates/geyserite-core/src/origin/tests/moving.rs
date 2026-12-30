@@ -267,7 +267,7 @@ async fn entities_go_along() {
     }
     let beam = session.take_sent::<SetEntityDataPacket>().into_iter().rfind(|it| it.runtime_entity_id == id(111));
     let beam = beam.unwrap().metadata.entries[&entity_data_id::BLOCK_TARGET_POS].clone();
-    assert_eq!(beam, bedrock_protocol_rs::types::EntityDataValue::Vector3i(1, 90, 1));
+    assert_eq!(beam, EntityDataValue::Vector3i(1, 90, 1));
 
     // What the server tells afterwards fits
     from_server(

@@ -1,5 +1,7 @@
 //! The client can't move an entity as far as the 0/0 moves, so it gets all of them again
 
+use geyserite_protocol_java::data::Effect;
+
 use super::super::choice::LIMIT;
 use super::moving::*;
 use super::*;
@@ -66,7 +68,7 @@ async fn they_look_as_before() {
 
     from_server(&session, &ClientboundRemoveEntitiesPacket { entity_ids: vec![100, 101] });
     end_step(&session);
-    assert!(session.origin().unwrap().state.lock().attributes.is_empty());
+    assert!(session.origin().unwrap().state.lock().entities.is_empty());
 }
 
 #[tokio::test]
@@ -121,6 +123,88 @@ async fn what_belongs_to_one_entity_comes_with_it() {
     }
 }
 
+/// The player isn't one of the entities that come again, but others can sit on them
+#[tokio::test]
+async fn who_sits_on_the_player_stays_there() {
+    let session = at_the_border().await;
+    from_server(&session, &add_entity(100, EntityType::TextDisplay, BORDER.point([0.5, 66.0, 8.5])));
+    let text = EntityMetadataValue::Component(r#""Hello""#.to_string());
+    let metadata = vec![EntityMetadataEntry { id: 23, value: text }];
+    from_server(&session, &ClientboundSetEntityDataPacket { entity_id: 100, metadata });
+    // The first one isn't there on the client, so the other doesn't steer
+    from_server(&session, &ClientboundSetPassengersPacket { entity_id: 1, passenger_ids: vec![99, 100] });
+    end_step(&session);
+    let shown = session.take_sent::<DebugDrawerPacket>().pop().expect("the text is shown").shapes;
+    settle(&session);
+    from_client(&session, &input(OLD));
+    assert_eq!(offset(&session), BORDER);
+    let links: Vec<_> = session.take_sent::<SetEntityLinkPacket>().into_iter().map(|it| it.entity_link).collect();
+    let (player, text) = (session.player_entity().geyser_id(), geyser_id(&session, 100));
+    assert_eq!(links, [EntityLinkData::new(player as i64, text as i64, EntityLinkType::Passenger)]);
+    let sent = session.sent_packets.lock().clone();
+    let add = session.take_sent::<AddEntityPacket>().into_iter().find(|it| it.runtime_entity_id == text).unwrap();
+    let again = session.take_sent::<DebugDrawerPacket>();
+    let last = again.last().expect("the text is gone");
+    assert_eq!(last.shapes[0].attached_to_entity_id, shown[0].attached_to_entity_id);
+    assert!(index_of(&session, last, &sent) > index_of(&session, &add, &sent));
+}
+
+#[tokio::test]
+async fn effects_last_as_long_as_before() {
+    let session = at_the_border().await;
+    from_server(&session, &add_entity(100, EntityType::Horse, BORDER.point([4.5, 64.0, 8.5])));
+    let effect = |effect, duration| ClientboundUpdateMobEffectPacket {
+        entity_id: 100,
+        effect,
+        amplifier: 2,
+        duration,
+        ambient: false,
+        show_particles: true,
+        show_icon: true,
+        blend: false,
+    };
+    for (kind, duration) in [
+        (Effect::JumpBoost, 100),
+        (Effect::SlowFalling, -1),
+        (Effect::Speed, 5),
+        (Effect::Speed, 11),
+        (Effect::Poison, 100),
+    ] {
+        from_server(&session, &effect(kind, duration));
+    }
+    from_server(&session, &ClientboundRemoveMobEffectPacket { entity_id: 100, effect: Effect::Poison });
+    let before = session.take_sent::<MobEffectPacket>();
+    // That are 12 ticks
+    settle(&session);
+    from_client(&session, &input(OLD));
+    assert_eq!(offset(&session), BORDER);
+    let after: Vec<_> = session.take_sent::<MobEffectPacket>().iter().map(|it| (it.effect_id, it.duration)).collect();
+    assert_eq!(after, [(before[0].effect_id, 88), (before[1].effect_id, -1)]);
+}
+
+/// The server mostly tells about a vehicle before the player gets on
+#[tokio::test]
+async fn a_vehicle_that_waits_for_its_rider_moves_too() {
+    let session = at_the_border().await;
+    from_server(&session, &add_entity(100, EntityType::Strider, BORDER.point([4.5, 64.0, 8.5])));
+    let attributes = vec![EntityAttribute { attribute_id: 26, value: 0.2, modifiers: Vec::new() }];
+    from_server(&session, &ClientboundUpdateAttributesPacket { entity_id: 100, attributes });
+    settle(&session);
+    from_client(&session, &input(OLD));
+    assert_eq!(offset(&session), BORDER);
+    let strider = session.entity_cache().read().get_entity_by_java_id(100).unwrap();
+    let x = strider
+        .base()
+        .parked_vehicle()
+        .lock()
+        .as_ref()
+        .expect("nothing is known of it")
+        .component()
+        .bounding_box
+        .middle_x();
+    assert_eq!(x, 4.5);
+}
+
 /// The client can move them that far, and would show them without their skin if they came again
 #[tokio::test]
 async fn who_looks_like_a_player_is_teleported() {
@@ -169,7 +253,7 @@ async fn a_vehicle_waits_for_the_ground() {
         again += session.take_sent::<AddEntityPacket>().len();
     }
     let lowest = take_java::<ServerboundMoveVehiclePacket>(&session).iter().map(|it| it.y).fold(f64::MAX, f64::min);
-    assert!(lowest > f64::from(ground) - 0.25, "the server believes {lowest}");
+    assert!(lowest > f64::from(ground) - 0.3, "the server believes {lowest}");
     assert_eq!(again, 1, "the client has to get it back");
 
     // Where there is no ground, or later, it can fall

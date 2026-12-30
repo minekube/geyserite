@@ -133,11 +133,31 @@ async fn a_dragon_moves_along() {
     let session = at_the_border().await;
     from_server(&session, &add_entity(100, EntityType::EnderDragon, BORDER.point([20.5, 80.0, 2.5])));
     settle(&session);
+    let ids = || -> Vec<_> {
+        let cache = session.entity_cache().read();
+        (100..=108).map(|id| cache.get_entity_by_java_id(id).unwrap().geyser_id()).collect()
+    };
+    let before = ids();
     from_client(&session, &input(OLD));
     assert_eq!(offset(&session), BORDER);
-    let id = session.entity_cache().read().get_entity_by_java_id(100).unwrap().geyser_id();
+    assert_eq!(ids(), before);
+    let id = before[0];
     let all: Vec<_> = session.take_sent::<AddEntityPacket>();
     assert!(all.iter().any(|it| it.runtime_entity_id == id && it.position.0 == 20.5), "{all:?}");
     // Each of its parts comes again, and only once
     assert_eq!(all.len(), session.entity_cache().read().all_entities().len());
+
+    // They go on with it, and also go away with it
+    session.take_sent::<RemoveEntityPacket>();
+    let dragon = session.entity_cache().read().get_entity_by_java_id(100).unwrap();
+    dragon.base().set_position(Vec3f::new(24.5, 80.0, 2.5));
+    session.tick();
+    let part = session.entity_cache().read().get_entity_by_java_id(101).unwrap();
+    assert!((part.position().x - 24.5).abs() < 10.0 && part.base().is_valid());
+    from_server(&session, &ClientboundRemoveEntitiesPacket { entity_ids: vec![100] });
+    let mut gone: Vec<_> =
+        session.take_sent::<RemoveEntityPacket>().iter().map(|it| it.unique_entity_id as u64).collect();
+    gone.sort();
+    assert_eq!(gone, before);
+    assert!(session.entity_cache().read().all_entities().is_empty());
 }

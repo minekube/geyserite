@@ -14,8 +14,10 @@ use crate::translator::protocol::bedrock::*;
 
 /// So many ticks after a move, and after each fall, a vehicle can't fall through the ground
 const HOLD_VEHICLE: u32 = 40;
-/// Blocks aren't exactly as high on Bedrock as on Java. A fall is this deep after three ticks.
-const IN_THE_GROUND: f64 = 0.25;
+/// Some blocks are up to a quarter lower on Bedrock than on Java. A fall is this deep after three ticks.
+const IN_THE_GROUND: f64 = 0.3;
+/// Nobody falls that far until the client gets the vehicle back
+const TOO_DEEP: f64 = 32.0;
 /// The client gets the vehicle back after so many inputs from below. Mostly the ground is there by then.
 const CATCH_AFTER: u32 = 5;
 /// Who is still in the ground then may be right about it
@@ -252,7 +254,7 @@ impl Origin {
         let Some(vehicle) = session.player_entity().vehicle_entity(session) else { return };
         let stays_at = vehicle.position().up(vehicle.bedrock_offset());
         let down = f64::from(input.position.1 - stays_at.y);
-        if down >= 0.0 {
+        if !(-TOO_DEEP..0.0).contains(&down) {
             return;
         }
         // From a bit higher, as it already is in the ground a little after the first ticks. Only what is right below the

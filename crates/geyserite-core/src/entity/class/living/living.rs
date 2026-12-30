@@ -295,7 +295,7 @@ impl EntityClass for LivingEntity {
 
     fn show_again(&self, cx: Cx) {
         // Some have others when they appear
-        let attributes = cx.session.origin().map(|origin| origin.attributes(cx.entity.geyser_id()));
+        let known = cx.session.origin().map(|origin| origin.known(cx.entity.geyser_id())).unwrap_or_default();
         self.parent.show_again(cx);
         if !cx.base().is_valid() {
             return;
@@ -305,7 +305,10 @@ impl EntityClass for LivingEntity {
             cx.class().update_main_hand(cx);
             cx.class().update_off_hand(cx);
         }
-        cx.send_attributes(&attributes.unwrap_or_default());
+        cx.send_attributes(&known.attributes);
+        for effect in &known.effects {
+            cx.session.send_packet(effect);
+        }
     }
 
     fn update_armor(&self, cx: Cx) {

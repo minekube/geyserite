@@ -114,8 +114,8 @@ impl EntityClass for EnderDragonEntity {
     }
 
     fn spawn_again(&self, cx: Cx) {
-        // Its parts are entities of their own
-        self.parent.spawn_again(cx);
+        // Its parts are entities of their own, and stay the same
+        self.parent.spawn(cx);
     }
 
     fn despawn(&self, cx: Cx) {

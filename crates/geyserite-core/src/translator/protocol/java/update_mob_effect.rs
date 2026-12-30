@@ -31,7 +31,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             session.change_vehicle(entity, |it| it.set_effect(effect, packet.amplifier));
         }
 
-        session.send_packet(&MobEffectPacket {
+        let effect = MobEffectPacket {
             runtime_entity_id: entity.geyser_id(),
             event,
             effect_id: EffectType::from_java_effect(packet.effect).bedrock_id(),
@@ -40,7 +40,11 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             duration: packet.duration,
             tick: 0,
             ambient: packet.ambient,
-        });
+        };
+        if let Some(origin) = session.origin() {
+            origin.effect_sent(&effect);
+        }
+        session.send_packet(&effect);
 
         // Bedrock expects some attributes to be updated in the same tick as the effect causing them
         let attribute = match packet.effect {

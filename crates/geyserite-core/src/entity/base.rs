@@ -531,6 +531,13 @@ impl EntityBase {
         self.parked_vehicle.get_or_init(Box::default)
     }
 
+    pub fn shift_parked_vehicle(&self, by: crate::origin::Shift) {
+        let Some(parked) = self.parked_vehicle.get() else { return };
+        if let Some(vehicle) = parked.lock().as_mut() {
+            vehicle.shift(by);
+        }
+    }
+
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
     pub fn leash_holder_bedrock_id(&self) -> i64 {
         self.state.read().rare.as_ref().and_then(|rare| rare.leash_holder_bedrock_id).unwrap_or(-1)
