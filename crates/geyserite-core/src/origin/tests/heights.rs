@@ -1,7 +1,10 @@
 //! A world that is taller than what the client can show, with players who go up and down in it
 
+use geyserite_protocol_java::data::chunk::DataPalette;
+
 use super::moving::{chunks, offset, settle, teleports, walked};
 use super::*;
+use crate::level::chunk::PackedChunk;
 
 /// From -64 to 1968, of which the client shows 576 blocks at once
 const TALL: Size = (-64, 2032);
@@ -394,6 +397,130 @@ async fn a_client_can_not_have_other_heights_all_the_time() {
         assert!((most_moves / 2..=most_moves).contains(&moves), "{moves} moves with {client:?}");
         assert!(sent <= most_chunks, "{sent} chunks with {client:?}");
     }
+}
+
+/// Whoever gets other heights again so soon has to wait for the chunks that are not around them.
+#[tokio::test]
+async fn after_a_quick_move_the_other_chunks_wait() {
+    let session = at_height(Client::Tall, 300.0).await;
+    session.origin().unwrap().enter_world(&world(TALL.0, TALL.1), BedrockDimension::THE_NETHER);
+    let mut real = 300.0;
+    let mut climb = || {
+        let before = offset(&session);
+        while offset(&session) == before {
+            real += MAX_SPEED;
+            from_client(&session, &input(seen(&session, [8.5, real, 8.5])));
+            session.tick();
+        }
+        chunks(&session).len()
+    };
+    // The tick after the first move already sends more
+    assert!(climb() > FIRST_CHUNKS);
+    for _ in 0..4 {
+        session.tick();
+    }
+    assert!(!chunks(&session).is_empty());
+    assert_eq!(climb(), FIRST_CHUNKS);
+    for _ in 1..PAUSE {
+        session.tick();
+    }
+    assert_eq!(chunks(&session).len(), 0);
+    session.tick();
+    assert_eq!(chunks(&session).len(), CHUNKS_PER_TICK);
+}
+
+/// It counts from where the teleport was how far somebody can have fallen since then.
+#[tokio::test]
+async fn a_fall_after_a_teleport_never_leaves_the_window() {
+    let session = below_the_end(447.0).await;
+    from_client(&session, &input([8.5, 448.5, 8.5]));
+    assert_eq!(sections(&session), 14);
+    from_client(&session, &input(seen(&session, [8.5, 448.5, 8.5])));
+    from_server(&session, &teleport_to([8.5, 1500.0, 8.5], &[]));
+    confirm(&session);
+    settle(&session);
+    let mut faller = Faller::new(session, [8.5, 1500.0, 8.5], 1);
+    for _ in 0..MOVE_INTERVAL {
+        faller.step(-FALL);
+        assert!(faller.sees_something(), "at {:?} in tick {}", faller.position, faller.tick);
+    }
+    assert!(!faller.moves.is_empty());
+}
+
+/// After a death the client keeps the world, so other heights of it have to be somewhere else.
+#[tokio::test]
+async fn whoever_lives_again_at_another_height_is_at_another_place() {
+    let session = at_height(Client::Tall, 1900.0).await;
+    let before = seen(&session, [8.5, 1900.0, 8.5]);
+    session.set_spawned(false);
+    from_server(&session, &teleport_to([8.5, 700.0, 8.5], &[]));
+    let after = seen(&session, [8.5, 700.0, 8.5]);
+    assert_eq!(teleports(&session).pop(), Some(after));
+    let [before, after] = [before, after].map(|[x, _, z]| [x, z].map(f64::from));
+    assert!(choice::distance(before, after) >= choice::SEPARATION, "{before:?} and {after:?}");
+}
+
+/// Somebody whose real x and z were not free when they came down gets them back later.
+#[tokio::test]
+async fn a_long_teleport_brings_the_usual_place_back() {
+    let session = at_height(Client::Tall, 64.0).await;
+    move_offset(&session, session.origin().unwrap(), Shift::of_chunks(256, 0));
+    confirm(&session);
+    from_server(&session, &teleport_to([500.5, 64.0, 8.5], &[]));
+    assert_ne!(offset(&session), Shift::NONE, "that is too near to load the world again for it");
+    confirm(&session);
+    from_server(&session, &teleport_to([5000.5, 64.0, 8.5], &[]));
+    assert_eq!(offset(&session), Shift::NONE);
+}
+
+/// What the client did before it knew of other heights is still where it did it.
+#[tokio::test]
+async fn clicks_from_before_a_move_keep_their_height() {
+    let session = below_the_end(440.0).await;
+    from_server(&session, &block_update((9, 449, 9), "minecraft:oak_sign"));
+    from_client(&session, &input([8.5, 449.0, 8.5]));
+    assert_eq!(sections(&session), 14);
+    settle(&session);
+
+    let block_position = Vector3i { x: 7, y: 448, z: 9 };
+    from_client(&session, &BlockPickRequestPacket { block_position, add_user_data: false, hotbar_slot: 0 });
+    let picked = take_java::<ServerboundPickItemFromBlockPacket>(&session);
+    assert_eq!(picked.iter().map(|it| (it.x, it.y, it.z)).collect::<Vec<_>>(), [(7, 448, 9)]);
+
+    let text = nbtx::Value::Compound([("Text".to_owned(), nbtx::Value::String("Hi".to_owned()))].into());
+    let sign = [
+        ("id", nbtx::Value::String("Sign".to_owned())),
+        ("x", nbtx::Value::Int(9)),
+        ("y", nbtx::Value::Int(449)),
+        ("z", nbtx::Value::Int(9)),
+        ("FrontText", text),
+    ];
+    let sign = nbtx::Value::Compound(sign.map(|(key, value)| (key.to_owned(), value)).into());
+    let data = nbtx::to_net_bytes(&sign).unwrap();
+    from_client(&session, &BlockEntityDataPacket { block_position: Vector3i { x: 9, y: 449, z: 9 }, data });
+    let signs = take_java::<ServerboundSignUpdatePacket>(&session);
+    let at = signs.iter().map(|it| (it.x, it.y, it.z));
+    assert_eq!(at.collect::<Vec<_>>(), [(9, 449, 9)]);
+}
+
+/// A part of a chunk has the biomes of its own heights.
+#[test]
+fn biomes_are_at_their_height() {
+    let state = |number: usize| state("minecraft:white_wool") + number as i32 % 16;
+    let section = |number: usize| {
+        let mut section = BytesMut::from(&[16, 0, 0, 0, 0][..]);
+        write_varint(&mut section, state(number));
+        // Some that are the same follow each other
+        section.put_slice(&[0, (number / 3 % 4) as u8]);
+        section.to_vec()
+    };
+    let all: Vec<_> = (0..SECTIONS).map(section).collect();
+    let mut world = World::default();
+    world.keeps_chunks = true;
+    world.chunk_loaded(&ClientboundLevelChunkWithLightPacket { chunk_data: all.concat(), ..chunk((0, 0), false) });
+    let blocks: Vec<_> = (0..SECTIONS).map(|it| DataPalette::create_for_block_state(state(it), 1)).collect();
+    let part = world.chunk((0, 0), &PackedChunk::new(&blocks), -4, 30..51);
+    assert_eq!(part.chunk_data, all[34..55].concat());
 }
 
 /// What is open is closed by the client in a teleport, so that waits as long as there is time.
