@@ -395,7 +395,7 @@ extras:
   # Shows Bedrock players the whole height of worlds that are taller than what their client can show, which is at most from
   # -512 to 512. The part that they see then moves up and down with them. Now and then the client has to load the chunks
   # around the player again, and high up the coordinates are shown above the hotbar instead of the usual place.
-  # Nothing changes in worlds that fit.
+  # In worlds that fit, everything looks the same. Erosion isn't used with this option.
   show-tall-worlds: false
 
 # Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.

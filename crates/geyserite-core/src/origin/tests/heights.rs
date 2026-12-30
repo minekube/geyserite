@@ -1,10 +1,10 @@
 //! A world that is taller than what the client can show, with players who go up and down in it
 
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::chunk::DataPalette;
 
 use super::moving::{chunks, offset, settle, teleports, walked};
 use super::*;
+use crate::entity::session_player::PendingBedInteraction;
 use crate::level::chunk::PackedChunk;
 
 /// From -64 to 1968, of which the client shows 576 blocks at once
@@ -72,7 +72,6 @@ async fn at_height(client: Client, y: f64) -> Arc<GeyserSession> {
 async fn below_the_end(y: f64) -> Arc<GeyserSession> {
     let session = at_height(Client::Tall, 100.0).await;
     session.player_entity().set_position(&session, Vec3f::new(8.5, y as f32, 8.5));
-    session.origin().unwrap().state.lock().was_at_height = y;
     assert_eq!(offset(&session), Shift::NONE);
     session
 }
@@ -236,7 +235,7 @@ async fn changes_out_of_sight_are_there_later() {
     };
     // The same chunk as the server would send it to somebody who joins now
     let mut world = World::default();
-    world.keeps_chunks = true;
+    world.is_kept = true;
     world.chunk_loaded(&part(position, first..first + SHOWN));
     let (x, y, z) = by.block(sign);
     world.block_entity_changed(&ClientboundBlockEntityDataPacket {
@@ -291,6 +290,8 @@ struct Faller {
     coming: Vec<(u32, [f32; 3])>,
     tick: u32,
     delay: u32,
+    /// How many ticks of the client one of the server lasts
+    ticks_for: u32,
     /// Where the server had the player
     walked: Vec<f64>,
     moves: Vec<u32>,
@@ -299,7 +300,16 @@ struct Faller {
 impl Faller {
     fn new(session: Arc<GeyserSession>, real: [f64; 3], delay: u32) -> Self {
         let position = session.origin().unwrap().to_client().point(real);
-        Self { session, position, coming: Vec::new(), tick: 0, delay, walked: Vec::new(), moves: Vec::new() }
+        Self {
+            session,
+            position,
+            coming: Vec::new(),
+            tick: 0,
+            delay,
+            ticks_for: 1,
+            walked: Vec::new(),
+            moves: Vec::new(),
+        }
     }
 
     fn step(&mut self, by: f64) {
@@ -315,7 +325,9 @@ impl Faller {
             ..input(self.position.map(|it| it as f32))
         };
         from_client(&self.session, &input);
-        self.session.tick();
+        if self.tick % self.ticks_for == 0 {
+            self.session.tick();
+        }
         if offset(&self.session) != before {
             self.moves.push(self.tick);
         }
@@ -352,87 +364,170 @@ async fn a_long_fall_never_leaves_the_window() {
     }
 }
 
-/// The position in a vehicle is what the client says. For two small packets it could get 25 chunks every time.
-#[tokio::test]
-async fn a_client_can_not_have_other_heights_all_the_time() {
-    let session = at_height(Client::Tall, 440.0).await;
-    from_server(&session, &add_entity(100, EntityType::Minecart, [8.5, 440.0, 8.5]));
-    from_server(&session, &ClientboundSetPassengersPacket { entity_id: 100, passenger_ids: vec![1] });
-    settle(&session);
-    let mut moves = 0;
-    for _ in 0..50 {
-        // Near one end of the window and near the other one, wherever it is
-        for real in [1000.0, 100.0] {
-            let before = offset(&session);
-            from_client(&session, &input(seen(&session, [8.5, real, 8.5])));
-            moves += usize::from(offset(&session) != before);
-        }
-        session.tick();
-    }
-    assert!(moves <= 1, "{moves} moves in 50 ticks");
-
-    // One that goes back and forth as fast as somebody can fall doesn't get much more than one that walks. With the few
-    // heights of the nether it can do that all the time, but then most chunks don't come at all.
-    const TICKS: usize = 2000;
-    let overworld = session.bedrock_dimension_type();
-    for (client, most_moves, most_chunks) in
-        [(overworld, TICKS / 40, TICKS * 2), (BedrockDimension::THE_NETHER, TICKS / 6, TICKS * 4)]
-    {
+/// The position in a vehicle is what the client says, so with two small packets it could get 25 chunks and all entities
+/// again. What that costs is limited, no matter how few heights the client has.
+#[tokio::test(start_paused = true)]
+async fn a_client_that_lies_all_the_time_does_not_cost_much() {
+    const SECONDS: usize = 60;
+    const ENTITIES: usize = 100;
+    const VIEW: usize = 9 * 9;
+    // For a tick or a second between two moves, as the farther chunks come then
+    for (client, ticks) in [(BedrockDimension::OVERWORLD, 1), (BedrockDimension::THE_NETHER, 1), (USUAL_END, 20)] {
         let session = at_height(Client::Tall, 300.0).await;
         session.origin().unwrap().enter_world(&world(TALL.0, TALL.1), client);
-        // Nobody rides through rock
-        for position in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
-            let chunk_data = [0, 0, 0, 0, 0, 0, 0, 1].repeat(SECTIONS);
-            from_server(&session, &ClientboundLevelChunkWithLightPacket { chunk_data, ..chunk(position, false) });
-        }
+        send_air(&session);
         from_server(&session, &add_entity(100, EntityType::Minecart, [8.5, 300.0, 8.5]));
         from_server(&session, &ClientboundSetPassengersPacket { entity_id: 100, passenger_ids: vec![1] });
+        for id in 0..ENTITIES as i32 - 1 {
+            from_server(&session, &add_entity(1000 + id, EntityType::Zombie, [5.5, 300.0, 5.5]));
+        }
         settle(&session);
-        let (mut real, mut speed, mut moves, mut sent) = (300.0, MAX_SPEED, 0, 0);
-        for _ in 0..TICKS {
-            real += speed;
-            let before = offset(&session);
-            from_client(&session, &input(seen(&session, [8.5, real, 8.5])));
-            if offset(&session) != before {
-                moves += 1;
-                speed = -speed;
+        let (mut moves, mut sent, mut shown) = (0, 0, 0);
+        for tick in 0..SECONDS * 20 {
+            if tick % ticks == 0 {
+                let before = offset(&session);
+                let y = if before.sections() > 40 { 300.0 } else { 1500.0 };
+                from_client(&session, &input(seen(&session, [8.5, y, 8.5])));
+                moves += usize::from(offset(&session) != before);
             }
             session.tick();
+            tokio::time::advance(TICK).await;
             sent += chunks(&session).len();
+            shown += session.take_sent::<AddEntityPacket>().len();
         }
-        assert!((most_moves / 2..=most_moves).contains(&moves), "{moves} moves with {client:?}");
-        assert!(sent <= most_chunks, "{sent} chunks with {client:?}");
+        assert!(moves > 20, "{moves} moves, so this proves nothing");
+        // Every five seconds one is free
+        let free = SECONDS / 5 + 1;
+        let work = |chunks: usize, entities: usize| chunks as f64 + entities as f64 / 20.0;
+        let most = 500.0 + 100.0 * SECONDS as f64 + free as f64 * work(VIEW, ENTITIES);
+        assert!(work(sent, shown) <= most, "{moves} moves, {sent} chunks and {shown} entities with {client:?}");
     }
 }
 
-/// Whoever gets other heights again so soon has to wait for the chunks that are not around them.
-#[tokio::test]
-async fn after_a_quick_move_the_other_chunks_wait() {
-    let session = at_height(Client::Tall, 300.0).await;
-    session.origin().unwrap().enter_world(&world(TALL.0, TALL.1), BedrockDimension::THE_NETHER);
-    let mut real = 300.0;
-    let mut climb = || {
-        let before = offset(&session);
-        while offset(&session) == before {
-            real += MAX_SPEED;
-            from_client(&session, &input(seen(&session, [8.5, real, 8.5])));
-            session.tick();
+/// How long a tick is for every client, no matter how many the server has
+const TICK: std::time::Duration = std::time::Duration::from_millis(50);
+const USUAL_END: BedrockDimension = BedrockDimension::THE_END;
+
+fn send_air(session: &Arc<GeyserSession>) {
+    for position in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
+        let chunk_data = [0, 0, 0, 0, 0, 0, 0, 1].repeat(SECTIONS);
+        from_server(session, &ClientboundLevelChunkWithLightPacket { chunk_data, ..chunk(position, false) });
+    }
+}
+
+/// The strongest levitation, on a server that has five ticks in a second. The client doesn't get slower from that. It goes
+/// up and down until the budget from the start would be used up.
+#[tokio::test(start_paused = true)]
+async fn whoever_flies_faster_than_anybody_falls_sees_the_world_too() {
+    const LEVITATION: f64 = 11.6;
+    let session = at_height(Client::Tall, 64.0).await;
+    send_air(&session);
+    settle(&session);
+    let mut flier = Faller::new(session, [8.5, 64.0, 8.5], 3);
+    flier.ticks_for = 4;
+    for (by, end) in [(LEVITATION, 1900.0), (-LEVITATION, 0.0)].repeat(3) {
+        while flier.walked.last().is_none_or(|y| (end - y) * by > 0.0) {
+            tokio::time::advance(TICK).await;
+            flier.step(by);
+            assert!(flier.sees_something(), "at {:?} in tick {}", flier.position, flier.tick);
+            assert!(flier.tick < 2000);
         }
-        chunks(&session).len()
+    }
+    assert!(flier.moves.len() > 500 / FIRST_CHUNKS, "{:?}", flier.moves);
+}
+
+/// Soon after a move a plugin puts the vehicle somewhere else, which nobody can ride to in that time.
+#[tokio::test(start_paused = true)]
+async fn whoever_is_carried_far_up_sees_the_world_there() {
+    let session = at_height(Client::Tall, 300.0).await;
+    send_air(&session);
+    from_server(&session, &add_entity(100, EntityType::Minecart, [8.5, 300.0, 8.5]));
+    from_server(&session, &ClientboundSetPassengersPacket { entity_id: 100, passenger_ids: vec![1] });
+    settle(&session);
+    for (y, first) in [(450.0, 14), (1900.0, 91), (300.0, 0)] {
+        // The client follows its vehicle, and then knows of the move
+        from_client(&session, &input(seen(&session, [8.5, y, 8.5])));
+        assert_eq!(sections(&session), first, "at {y}");
+        from_client(&session, &input(seen(&session, [8.5, y, 8.5])));
+    }
+}
+
+/// While somebody goes to another server, nothing of the old one comes again.
+#[tokio::test]
+async fn nothing_moves_between_two_servers() {
+    let session = below_the_end(440.0).await;
+    from_client(&session, &input([8.5, 449.0, 8.5]));
+    assert_eq!(sections(&session), 14);
+    from_client(&session, &input(seen(&session, [8.5, 449.0, 8.5])));
+    assert!(!session.origin().unwrap().state.lock().waiting.is_empty());
+    from_server(&session, &ClientboundStartConfigurationPacket);
+    // It gets empty ones, so that it sees nothing of the old world
+    chunks(&session);
+    (0..12).for_each(|_| session.tick());
+    assert!(chunks(&session).is_empty());
+
+    let climb = || {
+        let [x, y, z] = seen(&session, [8.5, 720.0, 8.5]);
+        session.player_entity().set_position(&session, Vec3f::new(x, y, z));
+        from_client(&session, &input([x, y + 1.0, z]));
     };
-    // The tick after the first move already sends more
-    assert!(climb() > FIRST_CHUNKS);
-    for _ in 0..4 {
-        session.tick();
-    }
-    assert!(!chunks(&session).is_empty());
-    assert_eq!(climb(), FIRST_CHUNKS);
-    for _ in 1..PAUSE {
-        session.tick();
-    }
-    assert_eq!(chunks(&session).len(), 0);
+    climb();
+    assert_eq!(sections(&session), 14);
+    assert!(chunks(&session).is_empty());
+
+    // In the next world it goes on
+    session.origin().unwrap().enter_world(&world(TALL.0, TALL.1), session.bedrock_dimension_type());
+    climb();
+    assert_ne!(sections(&session), 14);
+}
+
+/// The server tells about the bed with a teleport, which is only known by its position.
+#[tokio::test]
+async fn a_bed_at_the_end_of_the_window_moves_along() {
+    let session = below_the_end(440.0).await;
+    let bed = PendingBedInteraction { head_position: (8, 448, 9), y_offset: 0.6875 };
+    session.player_entity().set_pending_bed_interaction(Some(bed));
+    from_client(&session, &input([8.5, 449.0, 8.5]));
+    let by = session.origin().unwrap().to_client();
+    assert_eq!(by.sections(), -14);
+    let expected = PendingBedInteraction { head_position: by.block(bed.head_position), ..bed };
+    assert_eq!(session.player_entity().pending_bed_interaction(), Some(expected));
+}
+
+/// A server can send the chunks before it tells where the player is. Until then the client has the heights of the last
+/// world.
+#[tokio::test]
+async fn chunks_before_the_position_come_again_with_everything() {
+    let session = at_height(Client::Tall, 1900.0).await;
+    let spawn_info = PlayerSpawnInfo { dimension: 1, ..spawn_info("minecraft:the_nether", None) };
+    from_server(
+        &session,
+        &ClientboundRespawnPacket { spawn_info, keep_metadata: true, keep_attribute_modifiers: true },
+    );
+    // One that the client can show
+    let origin = session.origin().unwrap();
+    assert!(!origin.enter_world(&world(0, 128), BedrockDimension::THE_NETHER));
+    assert_eq!(sections(&session), 91);
+    let full = chunk((0, 0), true);
+    let part = full.chunk_data[4 * 8..full.chunk_data.len() - 4 * 8].to_vec();
+    let nether = ClientboundLevelChunkWithLightPacket { chunk_data: part, ..full };
+    from_server(&session, &nether);
+    let zombie = add_entity(100, EntityType::Zombie, [5.5, 64.0, 5.5]);
+    from_server(&session, &zombie);
+    settle(&session);
+
+    from_server(&session, &teleport_to([8.5, 64.0, 8.5], &[]));
+    assert_eq!(offset(&session), Shift::NONE);
+    let again = chunks(&session).remove(&(0, 0)).unwrap();
+    from_server(&session, &nether);
+    moving::assert_same_chunk(&again, &chunks(&session)[&(0, 0)]);
+
+    // Now nothing moves anymore, so nothing has to be kept
+    confirm(&session);
     session.tick();
-    assert_eq!(chunks(&session).len(), CHUNKS_PER_TICK);
+    from_server(&session, &nether);
+    let state = origin.state.lock();
+    assert!(!state.world.is_kept && !state.world.has_chunks() && state.entities.is_empty());
 }
 
 /// It counts from where the teleport was how far somebody can have fallen since then.
@@ -522,7 +617,7 @@ fn biomes_are_at_their_height() {
     };
     let all: Vec<_> = (0..SECTIONS).map(section).collect();
     let mut world = World::default();
-    world.keeps_chunks = true;
+    world.is_kept = true;
     world.chunk_loaded(&ClientboundLevelChunkWithLightPacket { chunk_data: all.concat(), ..chunk((0, 0), false) });
     let blocks: Vec<_> = (0..SECTIONS).map(|it| DataPalette::create_for_block_state(state(it), 1)).collect();
     let part = world.chunk((0, 0), &PackedChunk::new(&blocks), -4, 30..51);
@@ -669,6 +764,10 @@ async fn above_the_roof_of_the_nether() {
         &session,
         &ClientboundRespawnPacket { spawn_info, keep_metadata: true, keep_attribute_modifiers: true },
     );
+    // Also for who arrives just below the roof
+    from_server(&session, &teleport_to([8.5, 122.0, 8.5], &[]));
+    assert_eq!(offset(&session), Shift::NONE);
+    confirm(&session);
     let go_to = |y: f64| {
         from_server(&session, &teleport_to([8.5, y, 8.5], &[]));
         confirm(&session);
@@ -679,8 +778,7 @@ async fn above_the_roof_of_the_nether() {
     }
     assert_eq!(go_to(128.0), 4);
     assert_eq!(go_to(200.0), 8);
-    assert_eq!(go_to(125.0), 4, "with the roof still in sight");
-    assert_eq!(go_to(90.0), 0);
+    assert_eq!(go_to(125.0), 0);
 }
 
 fn world(min_y: i32, height: i32) -> JavaDimension {

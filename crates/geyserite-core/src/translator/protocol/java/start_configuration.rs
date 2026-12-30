@@ -22,6 +22,9 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         session.custom_biome_cache().start_configuration(session.sent_spawn_packet());
         // The next server may not have Erosion
         session.erosion().reset();
+        if let Some(origin) = session.origin() {
+            origin.leave_world();
+        }
         session.forget_chunk_batches();
         // Not locked meanwhile, as sending needs it too
         let downstream = session.downstream().read().clone();

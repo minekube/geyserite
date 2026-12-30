@@ -167,14 +167,19 @@ The client still has the same number of blocks from top to bottom, but they foll
 gets the heights around the player instead. Geyserite subtracts whole sections of 16 blocks from every height that it sends, and adds them
 to every height that it gets. The Java server and its plugins don't notice.
 
-**In worlds that fit, nothing is different.** In a taller one everything is as without the option until a player is 64 blocks from the end
-of what the client shows. In an overworld from -64 on that is at y = 448, and then the client has the 576 blocks around them. Whoever joins
-in between, above y = 336, has those at once. It is the same as what happens far away from 0/0 with `fix-distance-jitter`: the nearest
-chunks come at once, the others within about a second. Nobody falls or leaves their vehicle, and somebody who falls sees where they fall.
-While a chest or another window is open it waits, but not longer than until 32 blocks are left. Then the window closes.
+**In worlds that fit, everything looks the same.** The only difference is that Geyserite doesn't use the
+[Erosion](https://github.com/GeyserMC/Erosion) plugin on the Java server, as with `fix-distance-jitter`.
 
-It also shows what is above the roof of the nether, where Bedrock otherwise has nothing. With `gameplay.above-bedrock-nether-building` the
-client already sees that, and nothing has to move.
+In a taller world the client gets the same as without the option until a player is 64 blocks from the end of what it shows. In an overworld
+from -64 on that is at y = 448, and then the client has the 576 blocks around them. Whoever joins in between, above y = 336, has those at
+once. It is the same as what happens far away from 0/0 with `fix-distance-jitter`: the nearest chunks come at once, the others within about
+a second. If somebody needs other heights again within five seconds, for example in a long fall, those others can take some seconds longer.
+Nobody falls or leaves their vehicle, and somebody who falls sees where they fall. While a chest or another window is open it waits, but
+not longer than until 32 blocks are left. Then the window closes.
+
+It also shows what is above the roof of the nether, where Bedrock otherwise has nothing. As every nether goes on there, it counts as a world
+that doesn't fit, but nothing moves until somebody is at the roof, from y = 126 on. With `gameplay.above-bedrock-nether-building` the client
+already sees that, and nothing ever has to move.
 
 What players notice:
 

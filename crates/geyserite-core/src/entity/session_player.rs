@@ -23,6 +23,7 @@ use crate::inventory::GeyserItemStack;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
+use crate::origin::Shift;
 use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
 
@@ -91,6 +92,13 @@ impl SessionPlayerEntity {
 
     pub fn pending_bed_interaction(&self) -> Option<PendingBedInteraction> {
         *self.body.pending_bed_interaction.lock()
+    }
+
+    /// Only for [`crate::origin`]
+    pub fn shift_pending_bed_interaction(&self, by: Shift) {
+        if let Some(bed) = self.body.pending_bed_interaction.lock().as_mut() {
+            bed.head_position = by.block(bed.head_position);
+        }
     }
 
     pub fn set_pending_bed_interaction(&self, interaction: Option<PendingBedInteraction>) {

@@ -25,7 +25,7 @@ pub struct World {
     chunks: HashMap<(i32, i32), ChunkExtras>,
     /// Whether the offset can move in this world. Otherwise nothing comes again, and only the few things that the
     /// server tells once for each world are remembered.
-    pub keeps_chunks: bool,
+    pub is_kept: bool,
     pub spawn: Option<ClientboundSetDefaultSpawnPositionPacket>,
     pub last_death: Option<GlobalPos>,
     /// The metadata that has a position, by the id of the entity and of the metadata
@@ -62,7 +62,7 @@ impl World {
     }
 
     pub fn chunk_loaded(&mut self, packet: &ClientboundLevelChunkWithLightPacket) {
-        if !self.keeps_chunks {
+        if !self.is_kept {
             return;
         }
         let mut biomes: Vec<u8> = Vec::new();
@@ -112,7 +112,7 @@ impl World {
 
     pub fn metadata_changed(&mut self, packet: &ClientboundSetEntityDataPacket) {
         use EntityMetadataValue as Value;
-        if !self.keeps_chunks {
+        if !self.is_kept {
             return;
         }
         for entry in &packet.metadata {
@@ -140,6 +140,12 @@ impl World {
     pub fn clear(&mut self) {
         self.chunks = HashMap::new();
         self.metadata.clear();
+    }
+
+    /// The offset doesn't move anymore in this world
+    pub fn stop_keeping(&mut self) {
+        self.is_kept = false;
+        self.clear();
     }
 
     pub fn shift(&mut self, by: Shift) {

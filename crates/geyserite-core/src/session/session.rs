@@ -1431,6 +1431,7 @@ impl GeyserSession {
         self.structure_block_cache().write().shift(by);
         self.block_break_handler().shift(by);
         self.world_cache().shift(by);
+        self.player_entity().shift_pending_bed_interaction(by);
         self.world_border().shift(by);
         self.waypoint_cache().shift(by);
         self.collision_manager().shift(by);

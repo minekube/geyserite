@@ -21,6 +21,7 @@
 //! No Java counterpart. That the border has to be on this side was learned from MyHauteur, which moves the height.
 
 pub(crate) mod bedrock;
+mod budget;
 mod choice;
 mod coordinates;
 mod java;
@@ -46,6 +47,7 @@ use parking_lot::Mutex;
 pub use java::JavaPositions;
 pub use shift::Shift;
 
+use self::budget::Budget;
 use self::choice::{Heights, Need};
 use self::coordinates::Coordinates;
 use self::world::World;
@@ -73,13 +75,8 @@ const MAX_UNSENT: usize = 512 << 10;
 const RESEND_AFTER: u32 = 20;
 /// The client itself can only cause a move this many ticks after its last one, which is five seconds. In a vehicle it
 /// can claim to be anywhere, and every move costs much more than the packet that causes it. Nobody is fast enough to
-/// need two of them earlier, except for somebody who falls, see [`State::has_time_to_get_to`].
+/// need two of them earlier, except for other heights, which have a [`Budget`].
 const MOVE_INTERVAL: u32 = 100;
-/// The most blocks that somebody goes up or down in a tick. A fall ends at 3.92, and nothing else is faster for long.
-const MAX_SPEED: f64 = 5.0;
-/// After a move that comes before the [`MOVE_INTERVAL`] is over, the chunks that don't come at once wait for so many
-/// ticks. A client that lies all the time doesn't get more of them than one that goes back and forth.
-const PAUSE: u32 = 10;
 
 /// What an entity knows about others. The client may forget it if they aren't there at that moment.
 const OTHER_ENTITIES: [u32; 3] = [entity_data_id::LEASH_HOLDER, entity_data_id::TARGET_EID, entity_data_id::OWNER_EID];
@@ -106,10 +103,12 @@ struct State {
     old_inputs: u32,
     /// How many ticks the client can't cause another move
     rests_for: u32,
-    /// Where the player was after the last move or teleport, at the height of the server
-    was_at_height: f64,
-    /// How many ticks the chunks still wait
-    pauses_for: u32,
+    /// What the client can cause before that
+    budget: Budget,
+    /// Whether the last move was such an early one
+    was_early: bool,
+    /// The server sends the player to another world, or to another server behind a proxy. The old one doesn't come again.
+    leaves_world: bool,
     /// How many ticks a vehicle can't fall through the ground
     holds_for: u32,
     /// How many inputs came from below the ground since the last move
@@ -141,15 +140,6 @@ struct Before {
     position: [f64; 2],
 }
 
-impl State {
-    /// Whether the player can have got to this height since the last move. Whoever falls needs the next move long before
-    /// the [`MOVE_INTERVAL`] is over, but a client that only claims to be there has to wait.
-    fn has_time_to_get_to(&self, height: f64) -> bool {
-        let ticks = MOVE_INTERVAL - self.rests_for;
-        (height - self.was_at_height).abs() <= MAX_SPEED * f64::from(ticks)
-    }
-}
-
 /// How many bits of the offset are for x and for z. The others are for the height.
 const CHUNK_BITS: u32 = 24;
 
@@ -158,7 +148,7 @@ impl Origin {
     pub fn new(config: &ExtrasConfig) -> Option<Self> {
         let (keeps_near, shows_tall_worlds) = (config.fix_distance_jitter, config.show_tall_worlds);
         let mut state = State::default();
-        state.world.keeps_chunks = keeps_near;
+        state.world.is_kept = keeps_near;
         let origin = Self { offset: AtomicU64::new(0), keeps_near, shows_tall_worlds, state: Mutex::new(state) };
         (keeps_near || shows_tall_worlds).then_some(origin)
     }
@@ -186,8 +176,15 @@ impl Origin {
         let heights = Heights::new(world, client).filter(|_| self.shows_tall_worlds);
         let mut state = self.state.lock();
         state.heights = heights;
-        state.world.keeps_chunks = self.keeps_near || heights.is_some();
+        state.leaves_world = false;
+        state.world.is_kept = self.can_move_in(&state);
         heights.is_some()
+    }
+
+    /// Whether something in this world can have to come again. As long as there still is an offset, the next teleport can
+    /// end that.
+    fn can_move_in(&self, state: &State) -> bool {
+        self.keeps_near || state.heights.is_some() || !self.offset().is_none()
     }
 
     fn heights(&self) -> Option<Heights> {
@@ -213,6 +210,13 @@ impl Origin {
         packet.remember(&mut self.state.lock().world);
     }
 
+    /// The connection goes back to the configuration, and another world follows
+    pub fn leave_world(&self) {
+        let mut state = self.state.lock();
+        state.leaves_world = true;
+        state.waiting = Vec::new();
+    }
+
     /// The player goes to another world
     pub fn forget_world(&self) {
         let mut state = self.state.lock();
@@ -224,6 +228,9 @@ impl Origin {
 
     pub fn attributes_sent(&self, geyser_id: u64, attributes: &[BedrockAttribute]) {
         let mut state = self.state.lock();
+        if !state.world.is_kept {
+            return;
+        }
         let known = &mut state.entities.entry(geyser_id).or_default().attributes;
         for attribute in attributes {
             match known.iter_mut().find(|known| known.name == attribute.name) {
@@ -235,6 +242,9 @@ impl Origin {
 
     pub fn effect_sent(&self, packet: &MobEffectPacket) {
         let mut state = self.state.lock();
+        if !state.world.is_kept {
+            return;
+        }
         let ticks = state.ticks;
         let known = &mut state.entities.entry(packet.runtime_entity_id).or_default().effects;
         known.retain(|known| known.effect_id != packet.effect_id);
@@ -246,7 +256,10 @@ impl Origin {
     }
 
     pub fn sits_as(&self, passenger: u64, link: EntityLinkType) {
-        self.state.lock().entities.entry(passenger).or_default().link = Some(link);
+        let mut state = self.state.lock();
+        if state.world.is_kept {
+            state.entities.entry(passenger).or_default().link = Some(link);
+        }
     }
 
     /// What the client has to be told again about an entity. The effects have the duration that is left.
@@ -310,11 +323,10 @@ pub fn teleport(
     let new = (!player.is_in_vehicle()).then(|| offset_for_teleport(session, origin, &packet)).flatten();
     if let Some(new) = new {
         move_offset(session, origin, new);
+        origin.state.lock().was_early = false;
     }
     packet.shift(origin.to_client());
     translate(packet);
-    let [_, height, _] = origin.offset().point(player.position().to_f64());
-    origin.state.lock().was_at_height = height;
     if new.is_some() {
         show_world(session, origin);
     }
@@ -394,16 +406,19 @@ fn after_input(session: &GeyserSession, origin: &Origin) {
     let real = offset.point(position);
     let is_too_far = origin.keeps_near && choice::is_too_far([position[0], position[2]]);
     let needs_heights = origin.heights().map_or(Need::No, |it| it.need(offset.sections(), real[1]));
-    if !is_too_far && needs_heights == Need::No || !can_move(session, origin, needs_heights, real[1]) {
+    if !is_too_far && needs_heights == Need::No || !can_move(session, origin, needs_heights) {
         return;
     }
     let Some(new) = choose(session, origin, real) else { return };
     move_offset(session, origin, new);
+    let entities = session.entity_cache().read().len();
     {
         let mut state = origin.state.lock();
-        state.pauses_for = if state.rests_for > 0 { PAUSE } else { 0 };
+        state.was_early = state.rests_for > 0;
+        if state.was_early {
+            state.budget.moved(entities);
+        }
         state.rests_for = MOVE_INTERVAL;
-        state.was_at_height = real[1];
     }
     show_player(session);
     show_world(session, origin);
@@ -411,11 +426,12 @@ fn after_input(session: &GeyserSession, origin: &Origin) {
 
 /// Whether nothing would end that the player is doing. A few blocks more don't matter, unless they are about to leave the
 /// heights that the client has. Then it closes what is open.
-fn can_move(session: &GeyserSession, origin: &Origin, needs_heights: Need, height: f64) -> bool {
+fn can_move(session: &GeyserSession, origin: &Origin, needs_heights: Need) -> bool {
+    let entities = session.entity_cache().read().len();
     let is_settled = {
-        let state = origin.state.lock();
-        let is_in_time = state.rests_for == 0 || needs_heights != Need::No && state.has_time_to_get_to(height);
-        state.before.is_empty() && is_in_time
+        let mut state = origin.state.lock();
+        let is_in_time = state.rests_for == 0 || needs_heights != Need::No && state.budget.has_enough_for(entities);
+        state.before.is_empty() && !state.leaves_world && is_in_time
     };
     let has_nothing_open = || session.open_inventory().is_none() && !session.is_closing_inventory();
     is_settled
@@ -611,17 +627,28 @@ fn send_chunks(session: &GeyserSession, origin: &Origin, most: usize) {
 
 /// Called every tick
 pub fn tick(session: &GeyserSession, origin: &Origin) {
-    let is_waiting = {
+    let most = {
         let mut state = origin.state.lock();
         state.rests_for = state.rests_for.saturating_sub(1);
         state.holds_for = state.holds_for.saturating_sub(1);
         state.ticks = state.ticks.wrapping_add(1);
-        let is_paused = state.pauses_for > 0;
-        state.pauses_for = state.pauses_for.saturating_sub(1);
-        !is_paused && !state.waiting.is_empty()
+        let is_done = state.waiting.is_empty() && state.before.is_empty();
+        if is_done && state.world.is_kept && !origin.can_move_in(&state) {
+            state.world.stop_keeping();
+            state.entities = HashMap::new();
+        }
+        state.waiting.len().min(CHUNKS_PER_TICK)
     };
-    if is_waiting && session.upstream().read().unsent_bytes() < MAX_UNSENT {
-        send_chunks(session, origin, CHUNKS_PER_TICK);
+    if most > 0 && session.upstream().read().unsent_bytes() < MAX_UNSENT {
+        let most = {
+            let mut state = origin.state.lock();
+            if state.was_early {
+                state.budget.take_chunks(most)
+            } else {
+                most
+            }
+        };
+        send_chunks(session, origin, most);
     }
     coordinates::tick(session, origin);
 }

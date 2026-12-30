@@ -144,7 +144,9 @@ impl Heights {
     pub fn best(&self, real: f64) -> i32 {
         let half = (self.top - self.bottom) / 2.0;
         let way = (half - self.margin()) / 2.0;
-        let is_below_top = self.highest == 0 || real <= self.top - self.upper_margin(0) - way;
+        // The usual nether ends at its roof, so nobody below that ever needs other heights
+        let way_to_top = if self.has_roof { 0.0 } else { way };
+        let is_below_top = self.highest == 0 || real <= self.top - self.upper_margin(0) - way_to_top;
         let is_above_bottom = self.lowest == 0 || real >= self.bottom + self.margin() + way;
         if is_below_top && is_above_bottom {
             return 0;

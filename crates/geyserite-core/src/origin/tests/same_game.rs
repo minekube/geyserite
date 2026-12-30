@@ -468,6 +468,7 @@ async fn in_most_worlds_the_heights_change_nothing() {
         let is_tall = size.1 > 1024;
         let state = with.origin().unwrap().state.lock();
         assert_eq!((state.heights.is_some(), state.world.has_chunks()), (is_tall, is_tall), "{size:?}");
+        assert_eq!(!state.entities.is_empty(), is_tall, "{size:?}");
     }
 }
 
