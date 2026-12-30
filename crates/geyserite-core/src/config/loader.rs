@@ -162,7 +162,9 @@ impl ConfigLoader {
 
 /// The config in a file. What isn't there is as in `defaults`.
 fn read(root: &Value, defaults: &Value) -> Result<GeyserConfig, ConfigError> {
-    let config: GeyserConfig = serde_yaml::from_value(fit(root, defaults, "")?)?;
+    let fitted = fit(root, defaults, "")?;
+    let config: GeyserConfig =
+        serde_yaml::from_value(fitted.clone()).map_err(|error| name_option(fitted, defaults, error))?;
     let level = config.advanced.bedrock.compression_level;
     if !(-1..=9).contains(&level) {
         return Err(ConfigError::Invalid(format!(
@@ -170,6 +172,23 @@ fn read(root: &Value, defaults: &Value) -> Result<GeyserConfig, ConfigError> {
         )));
     }
     Ok(config)
+}
+
+/// Says which option has a value that doesn't exist, as the error only knows the value.
+fn name_option(root: Value, defaults: &Value, error: serde_yaml::Error) -> ConfigError {
+    let message = error.to_string();
+    let is_wrong = |path: &&&str| {
+        let path: Vec<&str> = path.split('.').collect();
+        let default = path.iter().try_fold(defaults, |section, name| section.get(*name));
+        let mut without = Document::default().with_root(root.clone());
+        without.set(&path, default.cloned().unwrap_or_default());
+        let result = serde_yaml::from_value::<GeyserConfig>(without.root);
+        result.err().is_none_or(|other| other.to_string() != message)
+    };
+    match CHOICES.iter().find(is_wrong) {
+        Some(path) => ConfigError::Invalid(format!("{path}: {message}")),
+        None => error.into(),
+    }
 }
 
 /// The options that `defaults` has, each converted to the type it has there. As with Configurate, a

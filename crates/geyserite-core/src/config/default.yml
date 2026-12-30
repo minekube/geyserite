@@ -347,7 +347,6 @@ enable-metrics: false
 # The bstats metrics uuid. Do not touch!
 metrics-uuid: 00000000-0000-0000-0000-000000000000
 
-# Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
 # Only Geyserite has these. All of them are off, see docs/extras.md for what they do.
 extras:
   # What buttons of Bedrock players do, as some keys of Java Edition don't exist there. Each can be "default" for what it
@@ -387,6 +386,7 @@ extras:
     ears-urls:
       - https://api.minecraftcapes.net/profile/{uuid}/ears
 
+# Sends metrics, the steps of each login and what each session used to an OpenTelemetry collector.
 # Only Geyserite has this. See docs/telemetry.md for what is sent.
 telemetry:
   # The address of the collector, for OTLP over HTTP, such as "http://127.0.0.1:4318". Nothing is sent if this is empty.
