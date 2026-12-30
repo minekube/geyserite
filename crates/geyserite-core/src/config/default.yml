@@ -213,7 +213,7 @@ pending-authentication-timeout: 120
 
 # Whether to alert the console and operators that there is a Bedrock version which this version of Geyserite does not
 # support yet, with a link to the releases of Geyserite. It's recommended to keep this option enabled, as many Bedrock
-# platforms auto-update.
+# platforms auto-update. The console also hears about a newer version of Geyserite after the start.
 notify-on-new-bedrock-update: true
 
 # Advanced configuration options. These usually do not need modifications.
