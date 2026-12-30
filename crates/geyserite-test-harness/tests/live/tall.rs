@@ -224,7 +224,7 @@ pub async fn climb_and_fall(live: &Live) -> Result<()> {
     let in_world = |state: &ClientState| state.height_of(0).has(state.feet().y.floor() as i32);
     let mut last = f64::from(GROUND);
     // Above the end of the world the client has nothing, as without the option
-    while last < f64::from(END - 50) {
+    loop {
         for _ in 0..10 {
             let ticks = client.state().ticks;
             // The client goes on where a teleport put it
@@ -235,6 +235,9 @@ pub async fn climb_and_fall(live: &Live) -> Result<()> {
         let now = live.position("Steve").await?[1];
         ensure!(now > last && now < last + 80.0, "they flew from {last} to {now}");
         last = now;
+        if now > f64::from(END - 50) {
+            break;
+        }
     }
     steve.offset().await?;
     let mut fell_to = live.position("Steve").await?[1];

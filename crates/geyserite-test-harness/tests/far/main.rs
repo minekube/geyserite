@@ -289,8 +289,8 @@ async fn play_with<T>(
         is_original: false,
         answers_at_once: false,
     };
-    let client = Client::join(Player::new("Alex"), &player).await?;
-    let result = game(&java, &client).await;
+    let client = Box::pin(Client::join(Player::new("Alex"), &player)).await?;
+    let result = Box::pin(game(&java, &client)).await;
     let problems = client.state().problems();
     client.leave().await;
     proxy.save_log(&directory.join("proxy.log"))?;
