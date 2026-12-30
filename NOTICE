@@ -97,6 +97,12 @@ Copyright 2021 Suruloon Studios
     crates/rak-rs began as a copy of it and has been changed. The license is crates/rak-rs/LICENSE.md.
 
 
+MyHauteur, https://github.com/MaxLananas/MyHauteur, MIT license, the same text as in LICENSE
+Copyright (c) 2026 MaxLananas
+
+    None of its code is here. crates/geyserite-core/src/origin has the idea from it to move positions on the side of the Java server.
+
+
 nbtx, https://github.com/bedrock-crustaceans/nbtx, Apache License 2.0
 
     crates/bedrock/nbtx is a changed copy of it. The license is in that folder.
