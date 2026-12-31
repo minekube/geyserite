@@ -98,6 +98,8 @@ class FloodgateFirstTest {
             }
         });
         FloodgateFirst.install(server);
+        // Until its thread has added both, connections go past them
+        server.eventLoop().submit(() -> {}).syncUninterruptibly();
     }
 
     private void joins(String... expected) throws Exception {
