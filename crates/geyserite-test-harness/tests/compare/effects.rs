@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use geyserite_protocol_java::data::{builtin_sound_count, builtin_sound_name};
 
 use crate::stage::{Stage, GROUND};
@@ -25,8 +25,8 @@ pub async fn every_particle(stage: &Stage<'_>) -> Result<()> {
     let mappings = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/mappings/particles.json");
     let particles: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&std::fs::read(mappings)?)?;
     let mut commands = Vec::new();
-    for particle in particles.keys().map(|name| name.to_lowercase()) {
-        let options = match &*particle {
+    for particle in particles.keys().map(|name| name.trim_start_matches("minecraft:")) {
+        let options = match particle {
             "block" | "block_crumble" | "block_marker" | "dust_pillar" | "falling_dust" => {
                 "{block_state:\"minecraft:stone\"}"
             }
@@ -34,7 +34,10 @@ pub async fn every_particle(stage: &Stage<'_>) -> Result<()> {
             "dust_color_transition" => "{from_color:[1.0,0.0,0.0],to_color:[0.0,0.0,1.0],scale:1.0}",
             "effect" | "instant_effect" => "{color:[0.2,0.4,0.6],power:1.0}",
             "entity_effect" | "flash" | "tinted_leaves" => "{color:[0.2,0.4,0.6,1.0]}",
+            "current_down" => "{radius:1.0}",
             "dragon_breath" => "{power:1.0}",
+            "geyser" | "geyser_plume" => "{water_blocks:3}",
+            "geyser_base" | "geyser_poof" => "{water_blocks:3,burst_impulse_base:0.5}",
             "item" => "{item:\"minecraft:diamond\"}",
             "sculk_charge" => "{roll:0.5}",
             "shriek" => "{delay:5}",
@@ -45,8 +48,17 @@ pub async fn every_particle(stage: &Stage<'_>) -> Result<()> {
         commands.push(format!("particle minecraft:{particle}{options} 1.5 {GROUND} 2.5"));
         commands.push(format!("particle minecraft:{particle}{options} 1.5 {GROUND} 2.5 0.0 0.0 0.0 0.1 3 force"));
     }
+    let mut refused = Vec::new();
     for commands in commands.chunks(20) {
-        stage.step(&steve, &commands[0], commands).await?;
+        for command in commands {
+            // Otherwise nothing is compared, and nothing differs
+            let answer = stage.command(command).await?;
+            if !answer.starts_with("Displaying particle") {
+                refused.push(answer);
+            }
+        }
+        stage.end_step(&steve, &commands[0]).await?;
     }
+    ensure!(refused.is_empty(), "the server refused: {refused:#?}");
     stage.leave(steve).await
 }

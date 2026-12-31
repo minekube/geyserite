@@ -1,8 +1,8 @@
 # Porting: where we are
 
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
-Geyserite ports Geyser Standalone completely up to `1e292fe20d4a38bf5230cb49df1ebfa85af50a12` (2.13.0, Java 26.4, Bedrock up to
+Geyserite ports Geyser Standalone completely up to `2dd80243a92db52f0255fc763478f1555e2d096a` (2.13.0, Java 26.4, Bedrock up to
 26.45). The pins in `upstream/` say the same. Only Standalone, `core/` and the parts of `api/` that it needs are in scope, no
 other platforms.
 
@@ -11,7 +11,8 @@ other platforms.
 - `bun run sync:check`: every file that Geyser and its libraries changed is ported, or has a reason why it isn't.
 - `cargo test --workspace`, with the answers of the Java Geyser of this commit in `crates/geyserite-core/tests/oracle/`.
 - A round with the real client (Bedrock 26.45) on Paper 26.4.1, next to Java Geyser `d34130ba1`, on 27 December 2026. It found
-  no difference that counts as a bug. The one commit since then only has new item tags for recipes, and no real client saw them yet.
+  no difference that counts as a bug. The two commits since then changed item tags for recipes, and the particles of dust,
+  enchanting tables, critical hits and totems. No real client saw them yet.
 
 What differs on purpose is in `known.tsv` next to those answers, with the reason, and what has no answer in `silent.tsv`.
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use geyserite_test_harness::compare::Finding;
 
 /// The packet, a part of the path of the field, the end of this path, and why it may differ
-const KNOWN: [(&str, &str, &str, &str); 23] = [
+const KNOWN: [(&str, &str, &str, &str); 25] = [
     ("ServerToClientHandshake", "", ".jwt", "has a new key for each player"),
     ("StartGame", "", ".world_template_id", "is random"),
     ("StartGame", "", ".vanilla_block_data.block_id", HASH_MAP),
@@ -27,6 +27,13 @@ const KNOWN: [(&str, &str, &str, &str); 23] = [
         ".molang_variables_json",
         "the notes of a jukebox have random colors",
     ),
+    (
+        "SpawnParticleEffect",
+        "sculk_sensor_redstone_particle",
+        ".molang_variables_json",
+        "each dust has a random brightness",
+    ),
+    ("LevelChunk", "\"JigsawBlock\"", ".target_pool", "the Java Geyser never finds the pool, see jigsaw.rs"),
     ("Blocks", ".data.display_item.", "", "a vault shows random items"),
     ("PlaySound", "ambient.weather.", ".pitch", "the pitch of thunder is random"),
     ("PlaySound", "chest", ".pitch", LID),

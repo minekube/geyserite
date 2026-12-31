@@ -127,6 +127,7 @@
   "BreezeEntity": ["compared"],
   "BrewingContainer": ["compared, partly"],
   "BrewingInventoryTranslator": ["compared, partly"],
+  "BuiltInParticleMapping": ["compared, partly"],
   "BundleCache": ["compared, partly"],
   "BundleInventoryTranslator": ["compared, partly"],
   "CamelEntity": ["compared, partly"],

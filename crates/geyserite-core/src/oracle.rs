@@ -12,9 +12,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::codec::packet_name;
+use bedrock_protocol_rs::packet::{SpawnParticleEffectPacket, VersionedPacket};
 use bedrock_protocol_rs::types::{ContainerSlotType, VarIntRead};
 use bedrock_protocol_rs::Connection;
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use geyserite_protocol_java::data::read_data_component_patch;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
@@ -25,6 +26,7 @@ use geyserite_protocol_java::packets::clientbound::{
 use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
+use regex::Regex;
 
 use crate::inventory::GeyserItemStack;
 use crate::level::block::block_state_values::is_waterlogged;
@@ -34,7 +36,7 @@ use crate::network::handler::{PacketHandler, PacketResult};
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::registry::java::JavaRegistries;
-use crate::registry::BlockRegistries;
+use crate::registry::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 use crate::session::GeyserSession;
 use crate::translator::inventory::init_registry;
 use crate::translator::item::ItemTranslator;
@@ -299,7 +301,7 @@ fn command(session: &GeyserSession, name: &str) {
 
 #[tokio::test]
 async fn texts() {
-    let _session = session(crate::network::DEFAULT_BEDROCK_PROTOCOL).await;
+    let _session = session(DEFAULT_BEDROCK_PROTOCOL).await;
     let mut report = Report::new("texts");
     for line in read("texts").lines() {
         let [question, input, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
@@ -437,6 +439,9 @@ async fn items() {
 /// The bytes without the hash of an item, which is another one after each start of Java. It has a different number of
 /// bytes in the data of block entities and trades.
 fn without_hash(name: &str, packet: &[u8]) -> Vec<u8> {
+    if name == "SpawnParticleEffectPacket" {
+        return without_brightness(packet);
+    }
     const NAME: &[u8] = b"GeyserHash";
     let is_var_int = ["BlockEntityDataPacket", "UpdateTradePacket"].contains(&name);
     let (mut bytes, mut rest) = (Vec::with_capacity(packet.len()), packet);
@@ -449,6 +454,21 @@ fn without_hash(name: &str, packet: &[u8]) -> Vec<u8> {
     }
     bytes.extend(rest);
     bytes
+}
+
+/// Dust has a random brightness, whose number of digits is random as well. Only whether a part of the color is zero
+/// stays. `Oracle.java` does the same with the answers of Java.
+fn without_brightness(packet: &[u8]) -> Vec<u8> {
+    let (mut bytes, version) = (Bytes::copy_from_slice(packet), DEFAULT_BEDROCK_PROTOCOL);
+    let Ok(mut particle) = SpawnParticleEffectPacket::deserialize(&mut bytes, version) else { return packet.to_vec() };
+    let Some(molang) = particle.molang_variables_json.as_mut().filter(|it| it.contains("geyseropt_from_color")) else {
+        return packet.to_vec();
+    };
+    let part = Regex::new(r#"("\.[rgb]","value":\{"type":"float","value":)0\.\d*[1-9]\d*"#).unwrap();
+    *molang = part.replace_all(molang, "${1}1.0").into_owned();
+    let mut written = BytesMut::new();
+    particle.serialize(&mut written, version).unwrap();
+    written.into()
 }
 
 fn sorted(bytes: &[u8]) -> Vec<u8> {
