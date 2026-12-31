@@ -161,6 +161,9 @@ impl ItemFrameEntity {
 }
 
 fn send_block(cx: Cx, (x, y, z): (i32, i32, i32), definition_runtime_id: u32) {
+    if !cx.session.shows_height(y) {
+        return;
+    }
     cx.session.send_packet(&UpdateBlockPacket {
         block_position_x: x,
         block_position_y: y,

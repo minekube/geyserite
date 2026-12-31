@@ -81,6 +81,10 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
         // Skull is gone
         session.skull_cache().write().remove_skull(session, position);
     }
+    if !session.shows_height(position.1) {
+        // It comes with its chunk when the client can see it
+        return;
+    }
 
     // Prevent moving_piston from being placed. It's used for extending piston heads, but it isn't
     // needed on Bedrock and causes pistons to flicker.

@@ -92,6 +92,10 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
         let block_id = packet.block_id;
         let raw_type = packet.raw_type;
         let raw_value = packet.raw_value;
+        // Pistons move blocks, which the client can see later
+        if !session.shows_height(y) && block_id != PISTON && block_id != STICKY_PISTON {
+            return;
+        }
 
         // Interpret event based on block ID (matching MCProtocolLib logic)
         if block_id == NOTE_BLOCK {

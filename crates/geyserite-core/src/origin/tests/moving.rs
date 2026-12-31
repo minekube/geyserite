@@ -44,7 +44,7 @@ pub(super) fn walked(session: &GeyserSession) -> Vec<[f64; 3]> {
 }
 
 /// Where the client is told to go
-fn teleports(session: &GeyserSession) -> Vec<[f32; 3]> {
+pub(super) fn teleports(session: &GeyserSession) -> Vec<[f32; 3]> {
     let own = session.player_entity().geyser_id();
     let packets = session.take_sent::<MovePlayerPacket>().into_iter().filter(|it| it.runtime_entity_id == own);
     packets.map(|it| [it.position.x, it.position.y - crate::entity::player::PLAYER_OFFSET, it.position.z]).collect()
@@ -150,7 +150,7 @@ async fn blocks_that_changed_come_again_too() {
     from_server(&session, &ClientboundBlockUpdatePacket { entry: gone });
     let blocks = session.chunk_cache().read().chunk((0, 0)).unwrap();
     let min_y = session.chunk_cache().read().chunk_min_y();
-    let again = session.origin().unwrap().state.lock().world.chunk((0, 0), &blocks, min_y);
+    let again = session.origin().unwrap().state.lock().world.chunk((0, 0), &blocks, min_y, min_y..min_y + 24);
     let left: Vec<_> = again.block_entities.iter().map(|it| it.x).collect();
     assert_eq!(left, [6, 9]);
 }

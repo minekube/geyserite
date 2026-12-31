@@ -13,6 +13,9 @@ pub struct ExtrasConfig {
     pub cosmetics: CosmeticsConfig,
     /// Whether clients stay near the 0/0 of their world, see [`crate::origin`]. Not from an extension
     pub fix_distance_jitter: bool,
+    /// Whether the heights that clients see follow the player in worlds that are taller, see [`crate::origin`]. The
+    /// extension Hauteur does the same
+    pub show_tall_worlds: bool,
 }
 
 /// Capes and ears of players on Java Edition from other websites than Mojang's

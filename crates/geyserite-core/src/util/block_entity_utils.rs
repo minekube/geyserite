@@ -14,6 +14,9 @@ pub fn update_block_entity(session: &GeyserSession, block_entity: &nbtx::Value, 
     use bedrock_protocol_rs::packet::BlockEntityDataPacket;
     use bedrock_protocol_rs::types::Vector3i;
 
+    if !session.shows_height(position.1) {
+        return;
+    }
     // Serialize the NBT value to network bytes
     let nbt_bytes = match nbtx::to_net_bytes(block_entity) {
         Ok(bytes) => bytes,

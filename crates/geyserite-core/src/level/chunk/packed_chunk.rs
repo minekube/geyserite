@@ -90,10 +90,10 @@ impl PackedChunk {
         Self(StoredBytes::new(&data))
     }
 
-    /// The blocks of all sections, or nothing if a broken disk has lost them
-    pub fn sections(&self) -> Vec<SectionBlocks> {
+    /// The blocks of `count` sections from this one on, or nothing if a broken disk has lost them
+    pub fn sections(&self, first: usize, count: usize) -> Vec<SectionBlocks> {
         let Some(data) = self.0.read() else { return Vec::new() };
-        let blocks = sections(&data).map(|section| match section {
+        let blocks = sections(&data).skip(first).take(count).map(|section| match section {
             Section::Uniform(state) => SectionBlocks::Uniform(state),
             Section::Mixed(section) => {
                 let (palette, ids) = read_mixed(section);

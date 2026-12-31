@@ -64,8 +64,11 @@ jobs:
       - name: Run the scenarios
         run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live
 
-      - name: Play far away from 0/0
+      - name: Play far away from 0/0 and high up
         run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test far
+
+      - name: Run the scenarios in a tall world
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live -- --tall
 
       - name: Run twenty players for three minutes
         if: inputs.load

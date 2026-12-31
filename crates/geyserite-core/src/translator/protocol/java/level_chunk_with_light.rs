@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java
 
+use std::ops::Range;
+
 use bedrock_protocol_rs::packet::LevelChunkPacket;
 use bytes::{BufMut, Bytes, BytesMut};
 use hashbrown::HashMap;
@@ -33,6 +35,18 @@ const SAME_BIOMES: u8 = (127 << 1) | 1;
 
 pub struct JavaLevelChunkWithLightTranslator;
 
+impl JavaLevelChunkWithLightTranslator {
+    /// Sends these sections of a chunk to the client that the session has already. No Java counterpart, see
+    /// [`crate::origin`].
+    pub(crate) fn show_again(
+        session: &GeyserSession,
+        packet: ClientboundLevelChunkWithLightPacket,
+        sections: Range<i32>,
+    ) {
+        send_chunk(session, packet, Some(sections));
+    }
+}
+
 impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWithLightTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLevelChunkWithLightPacket) {
         if session.is_spawned() {
@@ -40,51 +54,59 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
             let [x, y, z] = [position.x, position.y, position.z].map(|it| it.floor() as i32);
             update_chunk_position(session, x, y, z);
         }
+        send_chunk(session, packet, None);
+    }
+}
 
-        let (x, z) = (packet.x, packet.z);
-        let Some(mappings) = session.block_mappings() else {
-            tracing::warn!("Received the chunk {x} {z} without knowing the blocks of the client");
+/// `stored` are the sections in the packet if they are a part of what is in the cache
+fn send_chunk(session: &GeyserSession, packet: ClientboundLevelChunkWithLightPacket, stored: Option<Range<i32>>) {
+    let (x, z) = (packet.x, packet.z);
+    let Some(mappings) = session.block_mappings() else {
+        tracing::warn!("Received the chunk {x} {z} without knowing the blocks of the client");
+        return;
+    };
+    match translate_chunk(session, &mappings, packet, stored) {
+        Ok(chunk) => {
+            session.send_packet(&chunk);
+            session.telemetry().translated_chunk(session);
+        }
+        Err(error) => {
+            tracing::error!("Error while encoding the chunk {x} {z}: {error}");
             return;
-        };
-        match translate_chunk(session, &mappings, packet) {
-            Ok(chunk) => {
-                session.send_packet(&chunk);
-                session.telemetry().translated_chunk(session);
-            }
-            Err(error) => {
-                tracing::error!("Error while encoding the chunk {x} {z}: {error}");
-                return;
-            }
         }
+    }
 
-        // The new blocks have replaced the item frames
-        let item_frames: Vec<_> = session
-            .item_frame_cache()
-            .read()
-            .keys()
-            .filter(|(frame_x, _, frame_z)| (frame_x >> 4, frame_z >> 4) == (x, z))
-            .copied()
-            .collect();
-        for position in item_frames {
-            refresh_item_frame(session, position);
-        }
+    // The new blocks have replaced the item frames
+    let item_frames: Vec<_> = session
+        .item_frame_cache()
+        .read()
+        .keys()
+        .filter(|(frame_x, _, frame_z)| (frame_x >> 4, frame_z >> 4) == (x, z))
+        .copied()
+        .collect();
+    for position in item_frames {
+        refresh_item_frame(session, position);
     }
 }
 
 /// The most sections that a chunk has in Java, where a dimension is at most 4064 blocks high
 const MAX_CHUNK_SIZE: usize = 4064 >> 4;
 
-/// Stores a chunk in the cache and builds the packet with it
+/// Stores a chunk in the cache if it isn't `stored`, and builds the packet with it
 fn translate_chunk(
     session: &GeyserSession,
     mappings: &BlockMappings,
     packet: ClientboundLevelChunkWithLightPacket,
+    stored: Option<Range<i32>>,
 ) -> Result<LevelChunkPacket, geyserite_protocol_java::JavaProtocolError> {
     // Ensure that, if the player is using lower world heights, the position is not offset
-    let (y_offset, chunk_size) = {
-        let cache = session.chunk_cache().read();
-        (cache.chunk_min_y(), cache.chunk_height_y())
-    };
+    let (y_offset, chunk_size) = stored.as_ref().map_or_else(
+        || {
+            let cache = session.chunk_cache().read();
+            (cache.chunk_min_y(), cache.chunk_height_y())
+        },
+        |sections| (sections.start, sections.len()),
+    );
     let bedrock_dimension = session.bedrock_dimension_type();
     let bedrock_y_offset = bedrock_dimension.min_y >> 4;
     let bedrock_size = (bedrock_dimension.height >> 4) as usize;
@@ -120,6 +142,9 @@ fn translate_chunk(
     TextBudget::CHUNK.run(|| {
         for block_entity in &packet.block_entities {
             let y = i32::from(block_entity.y);
+            if !session.shows_height(y) {
+                continue;
+            }
             let java_section = usize::try_from((y >> 4) - y_offset).ok();
             let state = java_section
                 .and_then(|index| java_blocks.get(index))
@@ -137,7 +162,7 @@ fn translate_chunk(
     });
 
     // With Erosion we ask the server for blocks instead
-    if !session.erosion().is_active() {
+    if stored.is_none() && !session.erosion().is_active() {
         let packed = PackedChunk::from_network(&chunk_data, &java_blocks);
         session.chunk_cache().write().add_to_cache(packet.x, packet.z, packed);
     }
@@ -414,7 +439,7 @@ mod tests {
         let bed = state("black_bed", &[]).java_id();
         let packet = chunk(section(&[0, stone, bed], &[((1, 3, 2), 1), ((5, 0, 0), 2)]), vec![]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap();
 
         let block = |x, y, z| session.chunk_cache().read().get_block_at(x, y, z);
         assert_eq!([block(33, 67, -46), block(37, 64, -48), block(33, 68, -46)], [stone, bed, 0]);
@@ -432,7 +457,7 @@ mod tests {
         let stone = state("stone", &[]).java_id();
         let packet = chunk(section(&[0, stone], &[((1, 3, 2), 1)]), vec![]);
 
-        translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap();
         assert_eq!(session.chunk_cache().read().get_block_at(33, 67, -46), 0);
     }
 
@@ -441,7 +466,7 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let mut packet = chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]);
         packet.chunk_data.pop();
-        assert!(translate_chunk(&session, &BlockMappings::default(), packet).is_err());
+        assert!(translate_chunk(&session, &BlockMappings::default(), packet, None).is_err());
         assert!(session.chunk_cache().read().is_empty());
     }
 
@@ -467,7 +492,7 @@ mod tests {
         let entity = |x| BlockEntityInfo { x, z: 0, y: 64, block_entity_type: Some(BlockEntityType::Chest), nbt: None };
         let packet = chunk(section(&[0, chest], &[((1, 0, 0), 1)]), vec![entity(1), entity(2)]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap();
 
         // The tags are at the end
         let ends = (0..bedrock.data.len()).rev().filter(|index| bedrock.data[*index] == 10);
@@ -503,7 +528,7 @@ mod tests {
             let blocks: Vec<_> = positions.clone().map(|(x, z)| ((x, 0, z), 1)).collect();
             let entities = positions.map(|(x, z)| entity(x as u8, z as u8)).collect();
             let packet = chunk(section(&[0, command_block], &blocks), entities);
-            translate_chunk(&session, &BlockMappings::default(), packet).unwrap().data.len()
+            translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap().data.len()
         };
         let (one, hundred) = (size(1), size(100));
         assert!((100_000..2_000_000).contains(&hundred) && one * 100 > 2_000_000, "{one} and {hundred}");
@@ -521,7 +546,7 @@ mod tests {
         assert!(session.custom_biome_cache().update(&custom_biomes, registries.registry(JavaRegistries::BIOME)));
 
         let packet = chunk(vec![0; 8], vec![]);
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap();
 
         // Without blocks there are only the biomes, one for each section, and the border blocks
         let mut biome = BytesMut::new();
@@ -548,7 +573,7 @@ mod tests {
         let heads = section(&[0, head], &[((3, 5, 5), 1), ((4, 5, 5), 1)]);
         let packet = chunk(heads, vec![block_entity]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet, None).unwrap();
 
         let defined = defined_head(&session, "d5d5cafe", 6);
         assert_eq!(session.skull_cache().read().defined_block((35, 69, -43)), Some(defined));

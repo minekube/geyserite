@@ -45,6 +45,7 @@ console tells it with `/e2e` what to show to a player, and `/e2e answers` says w
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `forms::` | Statistics, advancements, settings and game rules on every page, forms and packets of a plugin through Floodgate |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
+| `tall::` | With `--tall`, see [Tall worlds](#tall-worlds) |
 
 In every scenario each packet of the proxy has to be known, to decode completely, and to be written
 again by our codec with the same bytes. It also has to make sense: no packet is about an entity that
@@ -219,6 +220,22 @@ cargo test -p geyserite-test-harness --test far   # some seconds
 The same client plays the same game at x = 1,000,000 twice, without and with `extras.fix-distance-jitter`, on the small Java server.
 Both times it has to see the same blocks and entities, and the server has to get the same positions. It walks over the border where its
 0/0 moves. Needs no Docker.
+
+## Tall worlds
+
+```bash
+cargo test -p geyserite-test-harness --test far            # some seconds, with the test above
+cargo test -p geyserite-test-harness --test live -- --tall # two minutes, needs Docker
+```
+
+With `extras.show-tall-worlds`, on servers whose overworld goes from -64 to 1968. The first one compares the small Java server at the
+ground with the same game at the top, and lets somebody fall down for a kilometer. The second one starts another Paper server with a data
+pack, `fixtures/tall`: building and a chest at the top with two players, flying up and falling down through the whole world, riding over
+the border where the client gets other heights, teleports, death, the nether above its roof, and joining again at the top. With
+`GEYSER_EXTRAS_FIX_DISTANCE_JITTER=true` in the environment both options are on. `GEYSERITE_TALL_PAPER_NAME`, `GEYSERITE_TALL_PAPER_PORT`
+and `GEYSERITE_TALL_RCON_PORT` are for this server what the variables of the live scenarios are for theirs, with the ports 25584 and 25585.
+
+The client is not a real one, so none of this proves how it looks.
 
 ## Floodgate
 

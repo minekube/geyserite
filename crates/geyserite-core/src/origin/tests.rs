@@ -26,6 +26,7 @@ use crate::network::{JavaPacketHandler, PacketHandler};
 use crate::registry::java::JavaRegistries;
 
 mod again;
+mod heights;
 mod left_behind;
 mod moving;
 mod numbers;
@@ -40,14 +41,33 @@ enum Client {
     AsUsual,
     /// With `extras.fix-distance-jitter`
     NearOrigin,
+    /// With `extras.show-tall-worlds`
+    Tall,
+    /// With both
+    NearOriginAndTall,
 }
 
+/// The lowest block of the overworld and how many there are
+type Size = (i32, i32);
+const USUAL: Size = (-64, 384);
+
 async fn new_session(client: Client) -> Arc<GeyserSession> {
+    new_session_in(client, USUAL).await
+}
+
+async fn new_session_in(client: Client, (min_y, height): Size) -> Arc<GeyserSession> {
     let session = GeyserSession::shared_for_test().await;
-    if client == Client::NearOrigin {
-        session.keep_near_origin_for_test(Shift::NONE);
+    let extras = ExtrasConfig {
+        fix_distance_jitter: matches!(client, Client::NearOrigin | Client::NearOriginAndTall),
+        show_tall_worlds: matches!(client, Client::Tall | Client::NearOriginAndTall),
+        ..Default::default()
+    };
+    if client != Client::AsUsual {
+        session.use_origin_for_test(&extras, Shift::NONE);
     }
-    let dimensions = [("minecraft:overworld", None), ("minecraft:the_nether", None)];
+    let size = [("min_y", min_y), ("height", height)].map(|(key, it)| (key.to_owned(), nbtx::Value::Int(it)));
+    let overworld = (min_y != USUAL.0 || height != USUAL.1).then(|| nbtx::Value::Compound(size.into()));
+    let dimensions = [("minecraft:overworld", overworld), ("minecraft:the_nether", None)];
     session.java_registry_cache().set_for_test(&[
         (JavaRegistries::DIMENSION_TYPE.name, &dimensions),
         (JavaRegistries::PAINTING_VARIANT.name, &[("alban", None)]),

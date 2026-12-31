@@ -5,13 +5,14 @@ use super::*;
 
 #[test]
 fn a_shift_can_be_taken_back() {
-    let by = Shift::of_chunks(-62_500, 125_000);
-    let [point, moved] = [[1_000_008.5, 64.0, -2_000_007.25], [8.5, 64.0, -7.25]];
+    let by = Shift::of_chunks(-62_500, 125_000).with_sections(-91);
+    let [point, moved] = [[1_000_008.5, 1520.0, -2_000_007.25], [8.5, 64.0, -7.25]];
     assert_eq!((by.point(point), by.inverse().point(moved)), (moved, point));
-    let [block, moved] = [(1_000_008, 64, -2_000_008), (8, 64, -8)];
+    let [block, moved] = [(1_000_008, 1520, -2_000_008), (8, 64, -8)];
     assert_eq!((by.block(block), by.inverse().block(moved)), (moved, block));
     assert_eq!((by.chunk((62_500, -125_001)), by.inverse().chunk((0, -1))), ((0, -1), (62_500, -125_001)));
-    assert_eq!(by.vec(Vec3f::new(1_000_008.5, 64.0, -2_000_007.0)), Vec3f::new(8.5, 64.0, -7.0));
+    assert_eq!(by.section((62_500, 95, -125_001)), (0, 4, -1));
+    assert_eq!(by.vec(Vec3f::new(1_000_008.5, 1520.0, -2_000_007.0)), Vec3f::new(8.5, 64.0, -7.0));
 
     let other = Shift::of_chunks(3, -4);
     assert_eq!(by.then(other).block(block), other.block(by.block(block)));
@@ -83,9 +84,10 @@ fn another_place_is_far_from_the_ones_before() {
 fn packets_for_the_server_are_moved() {
     let mut tested = BTreeSet::new();
     let mut check = |id: i32, packet: &dyn Fn([f64; 3]) -> BytesMut| {
-        let (near, real) = ([8.25, 64.5, -7.75], FAR.point([8.25, 64.5, -7.75]));
+        let far = FAR.with_sections(91);
+        let (near, real) = ([8.25, 64.5, -7.75], far.point([8.25, 64.5, -7.75]));
         let mut moved = RawPacket::new(id, packet(near).freeze());
-        serverbound::shift(&mut moved, FAR);
+        serverbound::shift(&mut moved, far);
         assert_eq!(moved.data, packet(real), "packet {id}");
         assert!(tested.insert(id));
     };

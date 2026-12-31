@@ -566,6 +566,10 @@ impl Shared {
             input.input_data.insert(Input::HandleTeleport);
         } else if state.vehicle.is_some() {
             // The vehicle takes the player along
+            let place = state.entities.values().find(|it| Some(it.unique_id) == state.vehicle).map(|it| it.position);
+            if let Some(place) = place {
+                state.position = bedrock_protocol_rs::types::Vector3f::new(place.x, place.y + EYES, place.z);
+            }
             if let Some(body) = &mut state.body {
                 body.ticks = body.ticks.saturating_sub(1);
             }

@@ -350,6 +350,7 @@ impl ChunkCache {
     }
 
     pub(crate) fn shift(&mut self, by: Shift) {
+        self.min_y = by.height(self.chunk_min_y()) << 4;
         self.chunks.iter_mut().for_each(|chunk| chunk.position = by.chunk(chunk.position));
         self.chunks.sort_unstable_by_key(|chunk| chunk.position);
         self.changes = std::mem::take(&mut self.changes).into_iter().map(|(at, it)| (by.chunk(at), it)).collect();

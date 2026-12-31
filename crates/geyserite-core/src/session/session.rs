@@ -367,7 +367,7 @@ pub struct GeyserSession {
     book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
-    /// Only there with `extras.fix-distance-jitter`
+    /// Only there with `extras.fix-distance-jitter` or `extras.show-tall-worlds`
     origin: OnceLock<Box<Origin>>,
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
@@ -613,8 +613,8 @@ impl GeyserSession {
         let gameplay = Geyser::try_instance().map(|geyser| geyser.config().gameplay.clone()).unwrap_or_default();
         let config = Geyser::current_config();
         let origin = OnceLock::new();
-        if config.extras.fix_distance_jitter {
-            origin.get_or_init(Box::<Origin>::default);
+        if let Some(it) = Origin::new(&config.extras) {
+            origin.get_or_init(|| Box::new(it));
         }
         let extras = Extras::new(config);
         let share = Arc::new(Share::of_all());
@@ -1401,7 +1401,13 @@ impl GeyserSession {
     /// As with `extras.fix-distance-jitter`, for a player who has this offset already
     #[cfg(test)]
     pub(crate) fn keep_near_origin_for_test(&self, offset: Shift) {
-        self.origin.get_or_init(Box::default).set_offset(offset);
+        let config = crate::config::ExtrasConfig { fix_distance_jitter: true, ..Default::default() };
+        self.use_origin_for_test(&config, offset);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn use_origin_for_test(&self, config: &crate::config::ExtrasConfig, offset: Shift) {
+        self.origin.get_or_init(|| Box::new(Origin::new(config).unwrap())).set_offset(offset);
     }
 
     /// Moves every position that the session knows. The entities and the player have their own.
@@ -1425,6 +1431,7 @@ impl GeyserSession {
         self.structure_block_cache().write().shift(by);
         self.block_break_handler().shift(by);
         self.world_cache().shift(by);
+        self.player_entity().shift_pending_bed_interaction(by);
         self.world_border().shift(by);
         self.waypoint_cache().shift(by);
         self.collision_manager().shift(by);

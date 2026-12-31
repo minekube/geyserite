@@ -207,7 +207,8 @@ pub fn load_dimension(session: &GeyserSession) {
     let (min_y, max_y) = (dimension.min_y, dimension.min_y + dimension.height);
 
     let bedrock = session.bedrock_dimension_type();
-    let fits = min_y >= bedrock.min_y && !(bedrock.do_upper_height_warn && max_y > bedrock.max_y());
+    let shows_all = session.origin().is_some_and(|origin| origin.enter_world(&dimension, bedrock));
+    let fits = shows_all || min_y >= bedrock.min_y && !(bedrock.do_upper_height_warn && max_y > bedrock.max_y());
     if !fits && *SHOW_CHUNK_HEIGHT_WARNING_LOGS {
         tracing::warn!(
             "{}",
@@ -219,7 +220,7 @@ pub fn load_dimension(session: &GeyserSession) {
     }
 
     let mut chunks = session.chunk_cache().write();
-    chunks.set_min_y(min_y);
+    chunks.set_min_y(session.dimension_min_y());
     chunks.set_height_y(dimension.height);
 }
 

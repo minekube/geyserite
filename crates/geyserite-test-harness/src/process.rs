@@ -40,6 +40,13 @@ impl PaperServer {
         port: ("GEYSERITE_LIVE_PAPER_PORT", 25580),
         console: ("GEYSERITE_LIVE_RCON_PORT", 25581),
     };
+    /// Its overworld has 2,032 blocks from bottom to top
+    pub const TALL: Self = Self {
+        service: "paper-tall",
+        container: ("GEYSERITE_TALL_PAPER_NAME", "geyserite-tall-paper"),
+        port: ("GEYSERITE_TALL_PAPER_PORT", 25584),
+        console: ("GEYSERITE_TALL_RCON_PORT", 25585),
+    };
     /// Its world shows every block there is
     pub const COMPARE: Self = Self {
         service: "paper-compare",

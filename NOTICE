@@ -100,7 +100,8 @@ Copyright 2021 Suruloon Studios
 MyHauteur, https://github.com/MaxLananas/MyHauteur, MIT license, the same text as in LICENSE
 Copyright (c) 2026 MaxLananas
 
-    None of its code is here. crates/geyserite-core/src/origin has the idea from it to move positions on the side of the Java server.
+    None of its code is here. crates/geyserite-core/src/origin has two ideas from it: to move positions on the side of the Java server,
+    and that the heights which the client sees stand still until the player gets near their end, and then have them in the middle again.
 
 
 nbtx, https://github.com/bedrock-crustaceans/nbtx, Apache License 2.0
