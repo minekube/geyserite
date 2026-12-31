@@ -57,7 +57,13 @@ class FloodgateFirstTest {
 
     @Test
     void floodgateSeesTheFirstPacket() throws Exception {
-        floodgate(connection -> connection.pipeline().addBefore("minecraft", "floodgate", new Reader("floodgate")));
+        // Like Floodgate, which so comes after everything that Minecraft adds, however long that takes
+        floodgate(connection -> connection.pipeline().addLast(new ChannelInitializer<>() {
+            @Override
+            protected void initChannel(Channel ready) {
+                ready.pipeline().addBefore("minecraft", "floodgate", new Reader("floodgate"));
+            }
+        }));
         joins("floodgate 1", "minecraft 1", "floodgate 2", "minecraft 2");
     }
 
@@ -92,6 +98,8 @@ class FloodgateFirstTest {
             }
         });
         FloodgateFirst.install(server);
+        // Until its thread has added both, connections go past them
+        server.eventLoop().submit(() -> {}).syncUninterruptibly();
     }
 
     private void joins(String... expected) throws Exception {
