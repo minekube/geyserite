@@ -2,6 +2,7 @@
 //!
 //! Ported from:
 //! - org/geysermc/geyser/level/particle/ParticleMapping.java
+//! - org/geysermc/geyser/level/particle/BuiltInParticleMapping.java
 //! - org/geysermc/geyser/level/particle/ParticleColor.java
 //! - org/geysermc/geyser/level/particle/ParticleHelper.java
 //! - org/geysermc/geyser/level/particle/ParticleRandomization.java
@@ -17,7 +18,7 @@ use nbtx::Value;
 use rand::Rng;
 
 use crate::inventory::GeyserItemStack;
-use crate::registry::{particle_mapping, ParticleEventType};
+use crate::registry::{particle_dust_color, particle_mapping, ParticleEventType};
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::nbt_map::Compound;
@@ -143,14 +144,14 @@ pub type ParticleSender<'a> = Box<dyn Fn(&ParticleRandomization) + 'a>;
 pub fn particle_sender<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<ParticleSender<'a>> {
     match particle_mapping(particle.particle_type)? {
         ParticleMapping::Effect { identifier, color } => Some(effect(session, identifier, move |particle| {
-            color.as_ref().map(|color| format!("[{}]", color_variable(&color.variable, color.pick(particle))))
+            color.as_ref().map(|color| format!("[{}]", color_variable(&color.variable, rgb(color.pick(particle)))))
         })),
         ParticleMapping::Event(event) => level_event(session, *event, 0),
         ParticleMapping::BuiltIn => built_in(session, particle),
     }
 }
 
-/// Ported from: `ParticleMapping.builtIn`
+/// Ported from: `BuiltInParticleMapping.getOrThrow`
 fn built_in<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<ParticleSender<'a>> {
     let bedrock_block = |java_block: i32| session.bedrock_block_id(java_block) as i32;
     match (particle.particle_type, &particle.data) {
@@ -180,11 +181,15 @@ fn built_in<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<Parti
             );
             Some(effect(session, identifier, move |_| Some(molang.clone())))
         }
-        (ParticleType::FallingDust, ParticleData::Block(block)) => falling_dust(session, bedrock_block(*block)),
-        (
-            ParticleType::Dust | ParticleType::DustColorTransition,
-            ParticleData::Dust { color, .. } | ParticleData::DustColorTransition { color, .. },
-        ) => falling_dust(session, *color),
+        (ParticleType::FallingDust, ParticleData::Block(block)) => {
+            // White for blocks of mods
+            let color = particle_dust_color(*block).unwrap_or(0xFF_FF_FF);
+            Some(colored_effect(session, "minecraft:falling_dust", color))
+        }
+        (ParticleType::Dust, ParticleData::Dust { color, scale }) => Some(dust(session, [*color; 2], *scale)),
+        (ParticleType::DustColorTransition, ParticleData::DustColorTransition { color, new_color, scale }) => {
+            Some(dust(session, [*color, *new_color], *scale))
+        }
         (ParticleType::Item, ParticleData::Item(item)) => {
             let item = GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components.clone());
             let item = ItemTranslator::translate_to_bedrock(session, &item);
@@ -219,12 +224,34 @@ fn built_in<'a>(session: &'a GeyserSession, particle: &Particle) -> Option<Parti
                 Some(trail_molang(particle.position, target, color, lifetime))
             }))
         }
+        // Without a direction, Bedrock lets it fly the wrong way
+        (ParticleType::Enchant, _) => Some(effect(session, "minecraft:enchanting_table_particle", |_| {
+            Some(format!("[{}]", vector_variable("variable.direction", [0.0; 3])))
+        })),
         _ => None,
     }
 }
 
-fn falling_dust(session: &GeyserSession, data: i32) -> Option<ParticleSender<'_>> {
-    level_event(session, ParticleEventType::Particle(BedrockParticle::FallingDust), data)
+/// Dust that goes from one color to the other. Our resource pack changes the effect of Bedrock, so that it
+/// has these variables.
+///
+/// Ported from: `BuiltInParticleMapping.translateDustParticle`
+fn dust(session: &GeyserSession, colors: [i32; 2], scale: f32) -> ParticleSender<'_> {
+    effect(session, "minecraft:sculk_sensor_redstone_particle", move |_| {
+        Some(dust_molang(colors, scale, &mut rand::thread_rng()))
+    })
+}
+
+/// Each particle is a bit darker than its color, as in the Java client
+fn dust_molang([from, to]: [i32; 2], scale: f32, random: &mut impl Rng) -> String {
+    let brightness = random.gen::<f32>() * 0.4 + 0.6;
+    let mut darker = |color| rgb(color).map(|part| (random.gen::<f32>() * 0.2 + 0.8) * part * brightness);
+    format!(
+        "[{},{},{}]",
+        color_variable("variable.geyseropt_from_color", darker(from)),
+        color_variable("variable.geyseropt_to_color", darker(to)),
+        variable("variable.geyseropt_scale", &float(scale)),
+    )
 }
 
 fn level_event(session: &GeyserSession, event: ParticleEventType, data: i32) -> Option<ParticleSender<'_>> {
@@ -235,7 +262,7 @@ fn level_event(session: &GeyserSession, event: ParticleEventType, data: i32) -> 
 }
 
 fn colored_effect<'a>(session: &'a GeyserSession, identifier: &'static str, color: i32) -> ParticleSender<'a> {
-    effect(session, identifier, move |_| Some(format!("[{}]", color_variable(COLOR, color))))
+    effect(session, identifier, move |_| Some(format!("[{}]", color_variable(COLOR, rgb(color)))))
 }
 
 /// A particle effect of Bedrock, with the variables that `molang` gives for each of them
@@ -275,20 +302,27 @@ fn position_tag(position: Vector3f) -> Value {
     ]))
 }
 
-fn color_variable(name: &str, rgb: i32) -> String {
-    let [red, green, blue] = [16, 8, 0].map(|shift| (rgb >> shift & 0xFF) as f32 / 255.0);
+fn rgb(color: i32) -> [f32; 3] {
+    [16, 8, 0].map(|shift| (color >> shift & 0xFF) as f32 / 255.0)
+}
+
+fn color_variable(name: &str, [red, green, blue]: [f32; 3]) -> String {
     members(name, &[(".r", red), (".g", green), (".b", blue), (".a", 1.0)])
+}
+
+fn vector_variable(name: &str, [x, y, z]: [f32; 3]) -> String {
+    members(name, &[(".x", x), (".y", y), (".z", z)])
 }
 
 /// The particle flies in a direction, so that it reaches the target at the end of its life
 fn trail_molang(position: Vector3f, target: Vector3f, color: i32, lifetime: f32) -> String {
     let [x, y, z] = [target.x - position.x, target.y - position.y, target.z - position.z];
     let distance = (x * x + y * y + z * z).sqrt();
-    let [x, y, z] = [x, y, z].map(|part| if distance > 0.0 { part / distance } else { 0.0 });
+    let direction = [x, y, z].map(|part| if distance > 0.0 { part / distance } else { 0.0 });
     format!(
         "[{},{},{},{}]",
-        members("variable.direction", &[(".x", x), (".y", y), (".z", z)]),
-        color_variable(COLOR, color),
+        vector_variable("variable.direction", direction),
+        color_variable(COLOR, rgb(color)),
         variable("variable.max_lifetime", &float(lifetime)),
         variable("variable.particle_initial_speed", &float(distance / lifetime)),
     )
@@ -352,11 +386,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn dust_has_its_color_and_items_their_id() {
-        let dust = ParticleData::Dust { color: 0x12_34_56, scale: 1.0 };
-        let dust = event(ParticleType::Dust, dust).await;
-        assert_eq!(dust, (Some(BedrockParticle::FallingDust), 0x12_34_56));
-
+    async fn items_have_their_id() {
         let mut item = vec![ParticleType::Item as u8, 5, 1, 0, 0].into();
         let item = Particle::read(&mut item).unwrap();
         let (particle, data) = event(ParticleType::Item, item.data).await;
@@ -407,6 +437,77 @@ mod tests {
             {"name": "variable.active_time", "value": float(0.5)},
         ]);
         assert_eq!(geyser, ("minecraft:geyser_poof".to_string(), molang));
+    }
+
+    #[tokio::test]
+    async fn dust_falls_in_the_color_of_its_block() {
+        let dust = |state| effect(ParticleType::FallingDust, ParticleData::Block(state));
+        let expected =
+            |color| ("minecraft:falling_dust".to_string(), json!([{"name": "variable.color", "value": color}]));
+        // Red sand is -5679071 in the mappings, which is a9 58 21
+        let red_sand = crate::level::block::BlockState::by_identifier("minecraft:red_sand").unwrap().java_id();
+        let part = |value: u8| f64::from(f32::from(value) / 255.0);
+        let (_, molang) = dust(red_sand).await;
+        let shown: Vec<f64> =
+            (0..3).map(|at| molang[0]["value"]["value"][at]["value"]["value"].as_f64().unwrap()).collect();
+        assert!(
+            shown.iter().zip([0xa9, 0x58, 0x21]).all(|(shown, value)| (shown - part(value)).abs() < 1e-6),
+            "{shown:?}"
+        );
+        // Blocks of mods, and what no server should send
+        assert_eq!(dust(1_000_000).await, expected(color(1.0, 1.0, 1.0)));
+        assert_eq!(dust(-1).await, expected(color(1.0, 1.0, 1.0)));
+    }
+
+    #[tokio::test]
+    async fn dust_goes_from_its_first_color_to_the_second() {
+        let colors = |molang: &serde_json::Value| -> [[f64; 3]; 2] {
+            assert_eq!(molang[0]["name"], "variable.geyseropt_from_color");
+            assert_eq!(molang[1]["name"], "variable.geyseropt_to_color");
+            [0, 1]
+                .map(|at| [0, 1, 2].map(|part| molang[at]["value"]["value"][part]["value"]["value"].as_f64().unwrap()))
+        };
+        let transition = ParticleData::DustColorTransition { color: 0xFF_00_00, new_color: 0x00_00_FF, scale: 2.5 };
+        let (identifier, molang) = effect(ParticleType::DustColorTransition, transition).await;
+        assert_eq!(identifier, "minecraft:sculk_sensor_redstone_particle");
+        assert_eq!(molang[2], json!({"name": "variable.geyseropt_scale", "value": float(2.5)}));
+        let [from, to] = colors(&molang);
+        assert_eq!([from[1], from[2], to[0], to[1]], [0.0; 4]);
+        // Between 0.6 * 0.8 and 1
+        assert!([from[0], to[2]].iter().all(|part| (0.479..1.0).contains(part)), "{molang}");
+
+        let (_, molang) = effect(ParticleType::Dust, ParticleData::Dust { color: 0xFF_00, scale: 1.0 }).await;
+        assert!(colors(&molang).iter().all(|[red, green, blue]| *red == 0.0 && *green > 0.47 && *blue == 0.0));
+        assert_eq!(molang[2]["value"], float(1.0));
+    }
+
+    /// The smallest random number is 0, so every part has the factor 0.6 * 0.8
+    #[test]
+    fn dust_is_as_dark_as_in_java() {
+        let mut smallest = rand::rngs::mock::StepRng::new(0, 0);
+        let part = |name: &str, value: f32| variable(name, &super::float((0.0_f32 * 0.2 + 0.8) * value * 0.6));
+        let color = |name: &str, [red, green, blue]: [f32; 3]| {
+            let parts = [part(".r", red), part(".g", green), part(".b", blue), variable(".a", &super::float(1.0))];
+            variable(name, &format!(r#"{{"type":"member_array","value":[{}]}}"#, parts.join(",")))
+        };
+        let expected = format!(
+            "[{},{},{}]",
+            color("variable.geyseropt_from_color", [1.0, 0.2, 0.0]),
+            color("variable.geyseropt_to_color", [0.0, 0.4, 1.0]),
+            r#"{"name":"variable.geyseropt_scale","value":{"type":"float","value":1.5}}"#,
+        );
+        assert_eq!(dust_molang([0xFF_33_00, 0x00_66_FF], 1.5, &mut smallest), expected);
+        // All parts of one particle have the same brightness, but each is a bit different
+        let molang = dust_molang([0xFF_FF_FF; 2], 1.0, &mut rand::thread_rng());
+        assert!(molang.matches(r#""value":1.0"#).count() == 3, "{molang}");
+    }
+
+    #[tokio::test]
+    async fn enchanting_has_no_direction_of_its_own() {
+        let direction = members(vec![(".x", 0.0), (".y", 0.0), (".z", 0.0)]);
+        let expected = json!([{"name": "variable.direction", "value": direction}]);
+        let enchant = effect(ParticleType::Enchant, ParticleData::None).await;
+        assert_eq!(enchant, ("minecraft:enchanting_table_particle".to_string(), expected));
     }
 
     #[tokio::test]

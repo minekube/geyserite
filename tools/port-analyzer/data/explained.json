@@ -843,7 +843,7 @@
    "org.geysermc.geyser.translator.sound.SoundTranslator"
   ],
   "reason": "looks for classes with an annotation, a match in Rust",
-  "java": "101da6f97be8c5d8"
+  "java": "e9502028c499c237"
  },
  {
   "class": "BlockRegistryPopulator",
@@ -3189,5 +3189,93 @@
   "value": "geyser.locale.fail.json",
   "reason": "the callers in asset_utils.rs and geyser.rs log it with the error",
   "java": "6cd9e9fbee489a1f"
+ },
+ {
+  "class": "BuiltInParticleMapping",
+  "member": "findSimple",
+  "kind": "constant",
+  "value": "ZERO",
+  "reason": "the direction of enchant is [0.0; 3] in particle.rs, and trail_molang has the same for a distance of 0",
+  "java": "6e2a579485250743"
+ },
+ {
+  "class": "BuiltInParticleMapping",
+  "member": "findSimple",
+  "kind": "method",
+  "value": "findSimple",
+  "reason": "built_in in particle.rs has the particles with and without random numbers in one match",
+  "java": "6e2a579485250743"
+ },
+ {
+  "class": "BuiltInParticleMapping",
+  "member": "createDustColor",
+  "kind": "method",
+  "value": "createDustColor",
+  "reason": "dust_molang in particle.rs, the closure darker",
+  "java": "d7a9afd1f269ee32"
+ },
+ {
+  "class": "ParticleHelper",
+  "member": "RGB_COLOR",
+  "kind": "text",
+  "value": "RGB colour list must be of size 3",
+  "reason": "color_variable takes an array of three",
+  "java": "c2a012e650664c77"
+ },
+ {
+  "class": "ParticleMapping",
+  "member": "BuiltIn.Simple.mapParticle",
+  "kind": "method",
+  "value": "mapParticle",
+  "reason": "particle_sender. A particle without random numbers only reads the position of the ParticleRandomization",
+  "java": "5cd3b8c1b86b7db4"
+ },
+ {
+  "class": "Registries",
+  "member": "PARTICLE_DUST_COLORS",
+  "kind": "text",
+  "value": "mappings/particle_dust_colors.json",
+  "reason": "particle_dust_color.rs reads tables/dust_colors.bin, which a test makes from this file",
+  "java": "8a9d1e99879fb404"
+ },
+ {
+  "class": "Registries",
+  "member": "load",
+  "kind": "constant",
+  "value": "PARTICLE_DUST_COLORS",
+  "reason": "the table in particle_dust_color.rs is read where it is in the program, so nothing is loaded",
+  "java": "9b5e1cf2e6307592"
+ },
+ {
+  "class": "ParticleDustColorLoader",
+  "member": "load",
+  "kind": "method",
+  "value": "load",
+  "reason": "dust_colors_table_fits in particle_dust_color.rs makes the table, and particle_dust_color reads it",
+  "java": "368c93cc7a778f86"
+ },
+ {
+  "class": "BedrockItemBuilder",
+  "member": "createItemNbt",
+  "kind": "call",
+  "value": "getDefinition",
+  "reason": "item_details.rs gets the identifier from the item mappings",
+  "java": "d8597b940fda6a6a"
+ },
+ {
+  "class": "JavaUpdateRecipesTranslator",
+  "member": "getDescriptorFromId",
+  "kind": "method",
+  "value": "getDescriptorFromId",
+  "reason": "descriptor_from_identifier in update_recipes.rs",
+  "java": "7789a9ac854a4c0b"
+ },
+ {
+  "class": "JavaMerchantOffersTranslator",
+  "member": "getItemTag",
+  "kind": "call",
+  "value": "getDefinition",
+  "reason": "item_tag in merchant_offers.rs, the item of Rust has its number itself",
+  "java": "15a4f95411a4e5fd"
  }
 ]

@@ -239,6 +239,7 @@ fn play(session: &Arc<GeyserSession>, at: Shift, seen_at: Shift, more: More) -> 
     // What is over at once
     let particles = [
         (ParticleType::Flame, ParticleData::None),
+        (ParticleType::FallingDust, ParticleData::Block(1)),
         (ParticleType::Trail, ParticleData::Trail { target_x: x, target_y: y, target_z: z, color: 0xFF, duration: 20 }),
         (
             ParticleType::Vibration,

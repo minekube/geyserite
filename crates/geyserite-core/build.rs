@@ -26,6 +26,7 @@ const IN_TABLES: &[&str] = &[
     "mappings/collisions.nbt",
     "mappings/item_data_components.json",
     "mappings/items.json",
+    "mappings/particle_dust_colors.json",
     "mappings/sounds.json",
 ];
 

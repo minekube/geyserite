@@ -68,7 +68,7 @@ the server.
 
 What `looks::` and `events::` expect is in `looks.txt` and `events.txt` next to them. It comes from the
 original Geyser, never from ours. To add an entity, write the line that summons it, and record it with
-the [build of Geyser](https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone)
+the [build of Geyser](https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1360/downloads/standalone)
 that belongs to the ported commit:
 
 ```bash

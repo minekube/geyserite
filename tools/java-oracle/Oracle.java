@@ -102,6 +102,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandData;
+import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.command.CommandRegistry;
 import org.geysermc.geyser.command.standalone.StandaloneCloudCommandManager;
 import org.geysermc.geyser.session.auth.AuthData;
@@ -446,8 +447,27 @@ public class Oracle {
          * different number of bytes in the data of block entities and trades.
          */
         static String withoutHash(String name, String bytes) {
+            if (name.equals("SpawnParticleEffectPacket")) return withoutBrightness(bytes);
             if (name.equals("BlockEntityDataPacket") || name.equals("UpdateTradePacket")) return bytes.replaceAll("(?<=47657973657248617368)([89a-f][0-9a-f])*[0-7][0-9a-f]", "00");
             return bytes.replaceAll("(?<=47657973657248617368)[0-9a-f]{8}", "00000000");
+        }
+
+        static final byte[] DUST = "[{\"name\":\"variable.geyseropt_from_color".getBytes(StandardCharsets.UTF_8);
+
+        /**
+         * Dust has a random brightness, whose number of digits is random as well. Only whether a part of the color is
+         * zero stays. The text with it is the last thing in the packet, after its length.
+         */
+        static String withoutBrightness(String bytes) {
+            int start = bytes.indexOf(ByteBufUtil.hexDump(DUST));
+            if (start < 0) return bytes;
+            String text = new String(ByteBufUtil.decodeHexDump(bytes.substring(start)), StandardCharsets.UTF_8);
+            int digits = 2 * VarInts.sizeOfUnsignedInt(text.length());
+            text = text.replaceAll("(?<part>\"\\.[rgb]\",\"value\":\\{\"type\":\"float\",\"value\":)0\\.\\d*[1-9]\\d*", "${part}1.0");
+            ByteBuf made = Unpooled.buffer();
+            VarInts.writeUnsignedInt(made, text.length());
+            made.writeCharSequence(text, StandardCharsets.UTF_8);
+            return bytes.substring(0, start - digits) + ByteBufUtil.hexDump(made);
         }
     }
 

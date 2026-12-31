@@ -639,8 +639,8 @@ impl JavaBuild {
         match geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION {
             "26.4.1" => Ok(Self {
                 url:
-                    "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
-                sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
+                    "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1360/downloads/standalone",
+                sha256: "dd6c0542cd264ae25817fc12168be30d7cde39d299eaff700c64cf704b8ab8e2",
                 config_version: 12,
                 // It believes that no item exists in 26.70 and 26.71, and gives all of them a name: see
                 // `JavaItemRemapper.identity`
