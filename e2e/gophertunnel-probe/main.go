@@ -263,8 +263,9 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	if hold > 0 {
 		fmt.Printf("--- holding %s to catch late disconnects ---\n", hold)
 		deadline := time.Now().Add(hold)
+		// Once is enough, and it panics if the deadline has just passed.
+		_ = conn.SetReadDeadline(deadline)
 		for time.Now().Before(deadline) {
-			_ = conn.SetReadDeadline(deadline)
 			pk, err := conn.ReadPacket()
 			if err != nil {
 				// The hold elapsing is the success case, not a failure. Test

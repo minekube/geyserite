@@ -2,8 +2,7 @@
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
-    BlockPos, ContainerOpenPacket, ContainerType, EntityLinkType, PlayerAuthInputData, PlayerAuthInputPacket,
-    SetEntityLinkPacket, ToggleCrafterSlotRequestPacket,
+    BlockPos, ContainerOpenPacket, ContainerType, EntityLinkType, SetEntityLinkPacket, ToggleCrafterSlotRequestPacket,
 };
 use bedrock_protocol_rs::types::ContainerSlotType as Type;
 use geyserite_test_harness::client::{chest, own, Client, ClientState, EntityClick, Slot, CURSOR};
@@ -87,18 +86,7 @@ pub async fn six_rows_without_a_block(live: &Live) -> Result<()> {
     live.give(&steve, 0, "minecraft:stone 10").await?;
 
     let since = steve.now();
-    let click = steve.click_block(X, GROUND, 2);
-    let walk = async {
-        let position = {
-            let mut state = steve.state();
-            state.position.x -= 2.5;
-            (state.position.x, state.position.y, state.position.z)
-        };
-        let input_data = [PlayerAuthInputData::VerticalCollision].into();
-        steve.send(&PlayerAuthInputPacket { position, input_data, ..PlayerAuthInputPacket::new() }).await
-    };
-    // The click is sent first, and the answer of the server takes longer than the step
-    tokio::try_join!(click, walk)?;
+    steve.click_block_and_step((X, GROUND, 2), -2.5).await?;
     let open = steve
         .packet::<ContainerOpenPacket>(since, "a window opens", |it| it.container_type == ContainerType::Container)
         .await?;
