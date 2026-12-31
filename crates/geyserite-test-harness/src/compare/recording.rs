@@ -364,9 +364,13 @@ fn tidy(packet: &str, tree: &mut Tree) {
             return;
         }
         "SpawnParticleEffect" => {
+            // Glowing and scraping have one of two colors by chance. The same color at another place
+            // would look like another order.
+            let identifier = tree.get("identifier").and_then(Tree::as_leaf).unwrap_or_default();
+            let is_random = identifier.contains("glow_particle") || identifier.contains("wax_particle");
             // It is JSON, which the Java Geyser writes with spaces
             if let Some(Tree::Leaf(json)) = tree.get_mut("molang_variables_json") {
-                json.retain(|character| character != ' ');
+                json.retain(|character| character != ' ' && !(is_random && character.is_ascii_digit()));
             }
             return;
         }
