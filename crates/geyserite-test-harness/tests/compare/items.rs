@@ -201,6 +201,10 @@ async fn is_open(stage: &Stage<'_>, client: &Client, what: &str) -> Result<()> {
 
 /// Opens what animals and carts have in them.
 pub async fn of_entities(stage: &Stage<'_>) -> Result<()> {
+    stage.keep(SHOP + 200).await?;
+    // Horses would eat grass now and then
+    let ground = GROUND - 1;
+    stage.paper.run(&format!("setblock {} {ground} 1 minecraft:dirt", SHOP + 200)).await?;
     let steve = stage.arrive("Steve", SHOP + 200, 0).await?;
     let offers = "VillagerData:{profession:\"minecraft:librarian\",level:3,type:\"minecraft:snow\"},Xp:80,Offers:{Recipes:[\
         {buy:{id:\"minecraft:wheat\",count:20},sell:{id:\"minecraft:emerald\",count:1},maxUses:16,uses:16},\

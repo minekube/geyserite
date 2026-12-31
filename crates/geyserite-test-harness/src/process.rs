@@ -642,9 +642,7 @@ impl JavaBuild {
                     "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1360/downloads/standalone",
                 sha256: "dd6c0542cd264ae25817fc12168be30d7cde39d299eaff700c64cf704b8ab8e2",
                 config_version: 12,
-                // It believes that no item exists in 26.70 and 26.71, and gives all of them a name: see
-                // `JavaItemRemapper.identity`
-                bedrock: 2225,
+                bedrock: 2259,
                 // Nobody outside has to know about the tests
                 transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
             }),

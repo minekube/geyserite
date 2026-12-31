@@ -429,9 +429,14 @@ async fn items() {
             let (count, damage, block) = (data.count, data.damage, data.block_runtime_id);
             format!("{id} {count} {damage} {block} {} {} {tag}", blocks(&data.can_place), blocks(&data.can_break))
         });
-        // Cloudburst sends nothing else of an item whose name is that of air, and ours is what is sent
-        let java = if java.starts_with("minecraft:air#") { "minecraft:air#0 0 0 0 [] [] -" } else { java };
-        report.compare(if first.is_empty() { "plain".to_string() } else { first.join("+") }, &shown, java, &rust);
+        // Cloudburst only sends the count and the damage of an item whose name is that of air, and ours is what is sent
+        let java = match java.split(' ').collect::<Vec<_>>()[..] {
+            [id, count, damage, ..] if id.starts_with("minecraft:air#") => {
+                format!("minecraft:air#0 {count} {damage} 0 [] [] -")
+            }
+            _ => java.to_string(),
+        };
+        report.compare(if first.is_empty() { "plain".to_string() } else { first.join("+") }, &shown, &java, &rust);
     }
     report.finish();
 }

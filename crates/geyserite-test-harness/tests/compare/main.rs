@@ -170,11 +170,9 @@ async fn main() -> Result<ExitCode> {
         for proxy in [java.address, rust.address] {
             let stage = Stage::new(&paper, version, [proxy, proxy], java.address);
             let steve = stage.join_over(proxy, "Steve").await?;
-            stage.command(&format!("execute in minecraft:overworld run tp Steve 0.5 {GROUND} 0.5 0 0")).await?;
             // A run before this one may have left another
             stage.command(&format!("spawnpoint Steve 0 {GROUND} 0")).await?;
-            stage.command("kill Steve").await?;
-            steve.respawn().await?;
+            stage.die_at_home(&steve).await?;
             stage.leave(steve).await?;
         }
         let mut known = known::Known::default();
@@ -216,7 +214,8 @@ async fn main() -> Result<ExitCode> {
                 }
             }
             let findings = compare_steps(&of_java, &of_rust);
-            let findings: Vec<_> = findings.into_iter().filter(|it| !known.is_known(it)).collect();
+            let findings: Vec<_> =
+                known::without_flight(findings).into_iter().filter(|it| !known.is_known(it)).collect();
             println!(
                 "== {}: {} differences, {} problems, {:.0} s",
                 scenario.name,

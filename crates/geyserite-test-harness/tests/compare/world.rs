@@ -120,7 +120,7 @@ const YARD: i32 = 400;
 
 /// What a player hears and sees of blocks that they or the server change
 pub async fn actions(stage: &Stage<'_>) -> Result<()> {
-    let steve = stage.arrive("Steve", YARD, 0).await?;
+    let steve = stage.arrive("Steve", YARD, -1).await?;
     // The lava at the end reaches them
     stage.protect(&steve).await?;
     // Of an earlier run
@@ -170,7 +170,7 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
         ("sweet_berry_bush[age=3]", ""),
         ("decorated_pot", "stick"),
         ("oak_sign", "red_dye"),
-        ("oak_sapling", "bone_meal"),
+        ("sweet_berry_bush[age=0]", "bone_meal"),
         ("tnt", ""),
         ("vault", ""),
     ] {
@@ -188,9 +188,13 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
         let destroy = [
             format!("setblock {x} {GROUND} {z} minecraft:air destroy"),
             format!("fill {} {GROUND} -6 {} {} 6 minecraft:air strict", YARD - 6, YARD + 6, GROUND + 4),
-            "kill @e[type=!minecraft:player]".to_owned(),
         ];
-        stage.step(&steve, &format!("breaks {block} after {item}"), &destroy).await?;
+        for command in &destroy {
+            stage.command(command).await?;
+        }
+        // How many things fell down is random
+        stage.paper.run("kill @e[type=!minecraft:player]").await?;
+        stage.end_step(&steve, &format!("breaks {block} after {item}")).await?;
     }
 
     let at = |x: i32, y: i32, z: i32| format!("{} {} {}", YARD + x, GROUND + y, z);
@@ -243,10 +247,11 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
     stage.end_step(&steve, "gets blocks").await?;
     for (slot, what) in [(0, "planks"), (1, "a torch")] {
         steve.hold(slot).await?;
-        steve.click_block(YARD + i32::from(slot) - 1, GROUND - 1, 1).await?;
+        // So near that they always get back what they break
+        steve.click_block(YARD + i32::from(slot) - 1, GROUND - 1, 0).await?;
         stage.end_step(&steve, &format!("places {what}")).await?;
     }
-    steve.break_block(YARD - 1, GROUND, 1, 70);
+    steve.break_block(YARD - 1, GROUND, 0, 70);
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     stage.end_step(&steve, "breaks the planks").await?;
     // Last, so that it does not reach them

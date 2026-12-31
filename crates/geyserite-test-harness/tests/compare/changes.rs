@@ -19,6 +19,8 @@ type Life = (&'static str, &'static str, &'static [&'static str]);
 
 /// Goes to a yard that looks the same for both proxies, whatever happened there before.
 async fn arrive(stage: &Stage<'_>) -> Result<Client> {
+    stage.keep(YARD).await?;
+    clear(stage).await?;
     let steve = stage.arrive("Steve", YARD, 0).await?;
     stage.paper.run("gamerule minecraft:mob_griefing false").await?;
     clear(stage).await?;
@@ -34,8 +36,8 @@ async fn clear(stage: &Stage<'_>) -> Result<()> {
     }
     let (low, high) = (YARD - 20, YARD + 20);
     stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:air", GROUND, GROUND + 9)).await?;
-    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:grass_block", GROUND - 1, GROUND - 1)).await?;
-    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:dirt", GROUND - 3, GROUND - 2)).await?;
+    // Horses would eat grass now and then
+    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:dirt", GROUND - 3, GROUND - 1)).await?;
     Ok(())
 }
 
@@ -43,8 +45,15 @@ async fn live(stage: &Stage<'_>, lives: &[Life]) -> Result<()> {
     let steve = arrive(stage).await?;
     for (index, (kind, data, changes)) in lives.iter().enumerate() {
         let x = YARD - 3 + index as i32 % 6;
+        let mut y = GROUND;
+        if *kind == "painting" {
+            // It falls off without a wall behind all of it
+            y += 2;
+            let wall = format!("fill {} {GROUND} 3 {} {} 3 minecraft:stone", x - 4, x + 4, GROUND + 6);
+            stage.paper.run(&wall).await?;
+        }
         let answer = stage
-            .command(&format!("summon minecraft:{kind} {x}.5 {GROUND} 4.5 {{NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:[\"it\"],{data}}}"))
+            .command(&format!("summon minecraft:{kind} {x}.5 {y} 4.5 {{NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:[\"it\"],{data}}}"))
             .await?;
         ensure!(answer.contains("Summoned"), "{kind}: {answer}");
         stage.end_step(&steve, &format!("{kind} {data}")).await?;
@@ -184,7 +193,8 @@ pub async fn mobs(stage: &Stage<'_>) -> Result<()> {
         ("panda", "MainGene:\"normal\",HiddenGene:\"normal\"", &["{MainGene:\"lazy\"}", "{MainGene:\"brown\",HiddenGene:\"brown\"}"]),
         ("enderman", "", &["{carriedBlockState:\"minecraft:grass_block\"}", "{carriedBlockState:\"minecraft:air\"}"]),
         ("bat", "BatFlags:0b", &["{BatFlags:1b}", "{BatFlags:0b}"]),
-        ("copper_golem", "weather_state:\"unaffected\"", &["{weather_state:\"weathered\"}", "{weather_state:\"oxidized\"}"]),
+        // It would become a statue at some time
+        ("copper_golem", "weather_state:\"unaffected\",next_weather_age:-2L", &["{weather_state:\"weathered\"}", "{weather_state:\"oxidized\"}"]),
         ("tropical_fish", "Variant:0", &["{Variant:117506305}"]),
         ("salmon", "type:\"small\"", &["{type:\"large\"}"]),
         ("piglin", "IsBaby:0b,IsImmuneToZombification:1b", &["{IsBaby:1b}", "item replace entity $ weapon.mainhand with minecraft:crossbow"]),
@@ -204,6 +214,8 @@ pub async fn things(stage: &Stage<'_>) -> Result<()> {
         ("item", "Item:{id:\"minecraft:apple\",count:1},NoGravity:1b,PickupDelay:32767", &[
             "{Item:{id:\"minecraft:apple\",count:40}}", "{Item:{id:\"minecraft:diamond_sword\",count:1}}", "{CustomName:\"Mine\",CustomNameVisible:1b}",
         ]),
+        // Which is air for older clients
+        ("item", "Item:{id:\"minecraft:brittle_ice\",count:3},NoGravity:1b,PickupDelay:32767", &[]),
         ("minecart", "", &["{DisplayState:\"minecraft:stone\"}", "{DisplayOffset:10}", "{DisplayState:\"minecraft:air\"}"]),
         ("furnace_minecart", "", &["{Fuel:1000s}", "{Fuel:0s}"]),
         ("tnt_minecart", "", &["{fuse:400}"]),
@@ -259,8 +271,8 @@ pub async fn projectiles(stage: &Stage<'_>) -> Result<()> {
             ensure!(answer.contains("Summoned"), "{kind}: {answer}");
             stage.end_step(&steve, &format!("{what}: starts")).await?;
             for step in ["flies", "flies on", "ends"] {
-                // Five ticks take as long as a step waits anyway
-                stage.step(&steve, &format!("{what}: {step}"), &["tick step 5"]).await?;
+                stage.ticks(5).await?;
+                stage.end_step(&steve, &format!("{what}: {step}")).await?;
             }
             stage.command("tick unfreeze").await?;
             clear(stage).await?;
@@ -342,7 +354,7 @@ pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
     let parrot = format!("summon minecraft:parrot {YARD}.5 {GROUND} 0.5 {{Silent:1b,Variant:2,Owner:{owner}}}");
     stage.command(&parrot).await?;
     // It only sits down after five seconds, and how it moves until then is random
-    for _ in 0..100 {
+    for _ in 0..300 {
         if stage.paper.run("execute if entity @e[type=minecraft:parrot]").await?.contains("failed") {
             break;
         }
@@ -373,5 +385,6 @@ pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
     stage.log_out(steve).await?;
     let steve = stage.join("Steve").await?;
     stage.step(&steve, "no spectator any more", &["gamemode survival Steve"]).await?;
+    stage.die_at_home(&steve).await?;
     stage.leave(steve).await
 }

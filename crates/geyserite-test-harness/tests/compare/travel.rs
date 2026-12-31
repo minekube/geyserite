@@ -18,6 +18,8 @@ const END_PLATFORM: (i32, i32, i32) = (100, 49, 0);
 const NOBODY_ELSE: &str = "kill @e[type=!minecraft:player]";
 /// A player who just came out of a portal can not use another one at once
 const AFTER_PORTAL: Duration = Duration::from_millis(1500);
+/// The weather changes a bit with each of 100 ticks
+const WEATHER: Duration = Duration::from_millis(5500);
 
 fn within(dimension: &str, command: &str) -> String {
     format!("execute in {dimension} run {command}")
@@ -51,8 +53,10 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
 
     let steve = stage.arrive("Steve", 0, 0).await?;
     stage.command("gamemode spectator Steve").await?;
-    // The mobs that came with the land would do something else each time
-    for (dimension, place) in [(NETHER, (x, NETHER_FLOOR, 4)), (END, (END_PLATFORM.0, 80, 0))] {
+    // Brewing stands show bottles that they don't have until somebody was there. And the mobs that came with the land
+    // would do something else each time.
+    let places = [("compare:blocks", (200, 80, 200)), (NETHER, (x, NETHER_FLOOR, 4)), (END, (END_PLATFORM.0, 80, 0))];
+    for (dimension, place) in places {
         stage.visit(&steve, "a place", dimension, place).await?;
         stage.command(NOBODY_ELSE).await?;
     }
@@ -61,6 +65,11 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
         // An earlier scenario built everything
         return stage.leave(steve).await;
     }
+    // The lava of the new land flows for minutes
+    stage.command("gamemode spectator Steve").await?;
+    stage.visit(&steve, "new land", NETHER, (x, NETHER_FLOOR, 4)).await?;
+    stage.sprint(12_000).await?;
+    stage.command(NOBODY_ELSE).await?;
     for (x, z) in [(100, 0), (0, 0)] {
         stage.command("gamemode spectator Steve").await?;
         stage.visit(&steve, "the end", END, (x, 80, z)).await?;
@@ -141,7 +150,10 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
         within(NETHER, &format!("setblock {place} minecraft:air")),
         "kill @e[type=minecraft:zombified_piglin]".to_owned(),
     ];
-    stage.step(&steve, "something happens in the nether", &blocks).await?;
+    // One after the other, as all changes of a tick come together
+    for command in blocks {
+        stage.step(&steve, &format!("in the nether: {command}"), &[command]).await?;
+    }
 
     enter(stage, &steve, NETHER, (NETHER_GATE + 4, NETHER_FLOOR, -4)).await?;
     sleep(AFTER_PORTAL).await;
@@ -184,12 +196,16 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
 pub async fn teleports(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
     let nether = (NETHER_GATE + 4, NETHER_FLOOR, 4);
-    stage
-        .step(&steve, "rain and an effect", &["weather thunder", "effect give Steve minecraft:haste infinite 0"])
-        .await?;
+    for command in ["weather thunder", "effect give Steve minecraft:haste infinite 0"] {
+        stage.command(command).await?;
+    }
+    sleep(WEATHER).await;
+    stage.end_step(&steve, "rain and an effect").await?;
     stage.visit(&steve, "another overworld", "compare:blocks", (200, 80, 200)).await?;
     stage.visit(&steve, "back in the rain", OVERWORLD, (0, GROUND, 0)).await?;
-    stage.step(&steve, "no rain", &["weather clear"]).await?;
+    stage.command("weather clear").await?;
+    sleep(WEATHER).await;
+    stage.end_step(&steve, "no rain").await?;
     stage.visit(&steve, "the nether", NETHER, nether).await?;
     stage.visit(&steve, "from the nether into the end", END, END_PLATFORM).await?;
     stage.visit(&steve, "from the end into the nether", NETHER, nether).await?;

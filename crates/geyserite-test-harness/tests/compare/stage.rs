@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, TextPacket};
 use bedrock_protocol_rs::BedrockPacket;
 use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, Version, Watch};
@@ -86,7 +86,7 @@ impl<'a> Stage<'a> {
         };
         let client = Client::join(Player::new(name), &options).await?;
         // If the scenario before ended while they were dead, they still are
-        if self.paper.run(&format!("data get entity {name} Health")).await?.ends_with(" 0.0f") {
+        if self.is_dead(name).await? {
             client.respawn().await?;
         }
         Ok(client)
@@ -99,6 +99,13 @@ impl<'a> Stage<'a> {
         self.settle(&client).await?;
         self.recording().steps.clear();
         Ok(client)
+    }
+
+    /// Lets the server keep the land around a place, so that it can be changed before anybody comes. Otherwise only
+    /// the first proxy would see how it becomes what it is.
+    pub async fn keep(&self, x: i32) -> Result<()> {
+        self.paper.run(&format!("forceload add {} -20 {} 20", x - 20, x + 20)).await?;
+        Ok(())
     }
 
     /// Lets nobody die of what happens around them.
@@ -172,6 +179,72 @@ impl<'a> Stage<'a> {
         let answer = self.paper.run(command).await.with_context(|| command.to_owned())?;
         self.recording().add_answer(command, &answer);
         Ok(answer)
+    }
+
+    /// Lets time go on by so many ticks while it is frozen, and waits for them however busy the machine is.
+    pub async fn ticks(&self, count: u64) -> Result<()> {
+        let start = self.time().await?;
+        self.paper.run(&format!("tick step {count}")).await?;
+        for _ in 0..200 {
+            if self.time().await? >= start + count {
+                // The players only hear of the last one in the tick after it
+                sleep(Duration::from_millis(150)).await;
+                return Ok(());
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+        bail!("{count} ticks took more than ten seconds")
+    }
+
+    /// Lets the time of many ticks go by as fast as the server can.
+    pub async fn sprint(&self, ticks: u64) -> Result<()> {
+        let end = self.time().await? + ticks;
+        self.paper.run(&format!("tick sprint {ticks}")).await?;
+        for _ in 0..600 {
+            if self.time().await? >= end {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(200)).await;
+        }
+        bail!("{ticks} ticks took more than two minutes")
+    }
+
+    /// In ticks, without those in which it was frozen
+    pub async fn time(&self) -> Result<u64> {
+        let answer = self.paper.run("time query gametime").await?;
+        let digits: String = answer.chars().filter(char::is_ascii_digit).collect();
+        digits.parse().with_context(|| format!("no time in {answer:?}"))
+    }
+
+    /// The client gets to know where the player died last. So whoever dies somewhere else does it here again.
+    pub async fn die_at_home(&self, client: &Client) -> Result<()> {
+        let name = client.name();
+        self.paper.run(&format!("execute in minecraft:overworld run tp {name} 0.5 {GROUND} 0.5 0 0")).await?;
+        // Nothing hurts somebody whose client still loads the world
+        for tries in 1.. {
+            self.paper.run(&format!("kill {name}")).await?;
+            if self.is_dead(name).await? {
+                break;
+            }
+            ensure!(tries < 100, "nothing can kill {name}");
+            sleep(Duration::from_millis(100)).await;
+        }
+        client
+            .until("they know that they are dead", |state| state.attributes.get("minecraft:health") == Some(&0.0))
+            .await?;
+        client.respawn().await?;
+        // Whatever the server gives to somebody who is still dead is lost
+        for _ in 0..100 {
+            if !self.is_dead(name).await? {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+        bail!("{name} is still dead")
+    }
+
+    async fn is_dead(&self, name: &str) -> Result<bool> {
+        Ok(self.paper.run(&format!("data get entity {name} Health")).await?.ends_with(" 0.0f"))
     }
 
     /// Lets somebody leave as they came, so that they join in the same way the next time.
