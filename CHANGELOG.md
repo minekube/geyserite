@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/minekube/geyserite/compare/v0.4.1...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* Bedrock players see and build at every height of a tall world ([#20](https://github.com/minekube/geyserite/issues/20)) ([c0c1332](https://github.com/minekube/geyserite/commit/c0c1332ab54589698618e068eaed1d656f3ace1d))
+* tell the console about a newer version after the start ([#24](https://github.com/minekube/geyserite/issues/24)) ([147c22a](https://github.com/minekube/geyserite/commit/147c22a4bb23c52c21bb83905c62247c9a17870e))
+
 ## [0.4.1](https://github.com/minekube/geyserite/compare/v0.4.0...v0.4.1) (2026-12-30)
 
 
