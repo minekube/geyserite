@@ -137,10 +137,6 @@ services:
     extends: paper-live
     container_name: "${GEYSERITE_COMPARE_PAPER_NAME:-geyserite-compare-paper}"
     profiles: [compare]
-    environment:
-      # Which the Java Geyser of the comparison knows
-      VERSION: "26.2"
-      PAPER_BUILD: "121"
     ports: !override
       - "127.0.0.1:${GEYSERITE_COMPARE_PAPER_PORT:-25582}:25565"
       - "127.0.0.1:${GEYSERITE_COMPARE_RCON_PORT:-25583}:25575"
