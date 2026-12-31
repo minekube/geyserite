@@ -137,6 +137,10 @@ async fn check(setup: &Setup, files: &Files, directory: &Path, own_address: Ipv4
     stage.has_no_errors()
 }
 
+/// How many logins in a row Floodgate can lose, which happens twice on a slow machine. A login that is wrong fails
+/// each time.
+const MOST_LOST_LOGINS: usize = 3;
+
 struct Stage<'a> {
     setup: &'a Setup,
     main: JavaServer,
@@ -178,7 +182,10 @@ impl Stage<'_> {
             answers_at_once: false,
         };
         let mut steve = Client::join(Player::new("Steve"), &options).await;
-        if steve.is_err() && self.floodgate_lost_the_login() {
+        for _ in 0..MOST_LOST_LOGINS {
+            if steve.is_ok() || !self.floodgate_lost_the_login() {
+                break;
+            }
             println!("        Floodgate on Velocity lost a login, Steve joins again");
             steve = Client::join(Player::new("Steve"), &options).await;
         }
