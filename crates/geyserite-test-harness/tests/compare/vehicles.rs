@@ -40,14 +40,41 @@ async fn step(stage: &Stage<'_>, steve: &Client, name: &str, commands: &[String]
 }
 
 async fn enter(stage: &Stage<'_>) -> Result<Client> {
+    stage.keep(YARD).await?;
+    // Horses would eat grass now and then
+    stage.paper.run(&yard("dirt")).await?;
     let steve = stage.arrive("Steve", YARD, 0).await?;
+    // The server pushes whoever stands in each other a bit more with every tick
+    for command in ["team add still", "team modify still collisionRule never", "team join still Steve"] {
+        stage.paper.run(command).await?;
+    }
     step(stage, &steve, "an empty yard", &[NO_ONE_LEFT.to_owned()]).await?;
     Ok(steve)
+}
+
+fn yard(ground: &str) -> String {
+    format!("fill {} {} -8 {} {} 12 minecraft:{ground} strict", YARD - 8, GROUND - 1, YARD + 8, GROUND - 1)
+}
+
+async fn leave(stage: &Stage<'_>, steve: Client) -> Result<()> {
+    stage.paper.run("team remove still").await?;
+    stage.leave(steve).await
 }
 
 /// Gets off and stands in the yard again.
 fn all_off() -> Vec<String> {
     vec![NO_ONE_LEFT.to_owned(), format!("tp Steve {YARD}.5 {GROUND} 0.5 0 0")]
+}
+
+async fn lose(stage: &Stage<'_>, steve: &Client, kind: &str, name: &str) -> Result<()> {
+    for command in all_off() {
+        stage.command(&command).await?;
+    }
+    if kind.contains("nautilus") {
+        // The breath it gives lasts for three seconds
+        sleep(Duration::from_millis(3500)).await;
+    }
+    step(stage, steve, name, &[]).await
 }
 
 const SADDLE: &str = ",equipment:{saddle:{id:\"minecraft:saddle\",count:1}}";
@@ -102,9 +129,9 @@ pub async fn every_vehicle(stage: &Stage<'_>) -> Result<()> {
         }
         step(stage, &steve, &format!("gets off a {kind}"), &["ride Steve dismount".to_owned()]).await?;
         step(stage, &steve, &format!("gets on a {kind} again"), &[mount("Steve", "mount")]).await?;
-        step(stage, &steve, &format!("loses a {kind}"), &all_off()).await?;
+        lose(stage, &steve, kind, &format!("loses a {kind}")).await?;
     }
-    stage.leave(steve).await
+    leave(stage, steve).await
 }
 
 /// Goes from one vehicle to the next without getting off.
@@ -140,7 +167,7 @@ pub async fn changes(stage: &Stage<'_>) -> Result<()> {
     stage.command("tick unfreeze").await?;
     step(stage, &steve, "changes within a tick", &[]).await?;
     step(stage, &steve, "loses all of them", &all_off()).await?;
-    stage.leave(steve).await
+    leave(stage, steve).await
 }
 
 /// More than one in or on the same vehicle, and vehicles that ride others
@@ -149,6 +176,7 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     let alex = stage.join_over(stage.elsewhere, "Alex").await?;
     let alex_waits = format!("tp Alex {}.5 {GROUND} 0.5 0 0", YARD + 2);
     stage.command(&alex_waits).await?;
+    stage.paper.run("team join still Alex").await?;
     stage.settle(&alex).await?;
     stage.end_step(&steve, "Alex is there").await?;
     let harness = ",equipment:{body:{id:\"minecraft:white_harness\",count:1}}";
@@ -262,7 +290,7 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     alex.leave().await;
     sleep(FALL).await;
     stage.end_step(&steve, "Alex left").await?;
-    stage.leave(steve).await
+    leave(stage, steve).await
 }
 
 /// Striders are warm on lava, and so are those who stand on them.
@@ -290,9 +318,9 @@ pub async fn striders(stage: &Stage<'_>) -> Result<()> {
         .await?;
     step(stage, &steve, "Steve on lava", &[go("b", 8.5)]).await?;
     step(stage, &steve, "Steve off lava", &[go("b", 2.5)]).await?;
-    let end = [vec!["ride Steve dismount".to_owned()], all_off(), vec![pool("grass_block")]].concat();
+    let end = [vec!["ride Steve dismount".to_owned()], all_off(), vec![pool("dirt")]].concat();
     step(stage, &steve, "no striders", &end).await?;
-    stage.leave(steve).await
+    leave(stage, steve).await
 }
 
 /// Rides ahead, backwards and to the side, inside of a fence. The client moves the boats and horses on
@@ -358,8 +386,8 @@ pub async fn driving(stage: &Stage<'_>) -> Result<()> {
         }
         steve.stop_input();
         step(stage, &steve, &format!("gets off a {kind_name}"), &["ride Steve dismount".to_owned()]).await?;
-        step(stage, &steve, &format!("no {kind_name}"), &all_off()).await?;
+        lose(stage, &steve, kind, &format!("no {kind_name}")).await?;
     }
     step(stage, &steve, "no fence", &fence("air")).await?;
-    stage.leave(steve).await
+    leave(stage, steve).await
 }

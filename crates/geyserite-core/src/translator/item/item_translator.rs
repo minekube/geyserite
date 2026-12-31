@@ -269,9 +269,13 @@ impl BedrockItemData {
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
     pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
-        // Versions without the block brittle ice get frosted ice, which is no item in Java and so air here
-        if self.is_empty() || self.identifier == "minecraft:air" {
+        if self.is_empty() {
             return bedrock_protocol_rs::packet::ItemData::air();
+        }
+        // Versions without the block brittle ice get frosted ice, which is no item in Java and so air here.
+        // Cloudburst writes how many there are, but nothing else.
+        if self.identifier == "minecraft:air" {
+            return bedrock_protocol_rs::packet::ItemData::new(0, self.count, self.damage as i32);
         }
 
         let mut item = bedrock_protocol_rs::packet::ItemData::new(self.runtime_id, self.count, self.damage as i32);
@@ -936,7 +940,7 @@ mod tests {
         let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::new(ice, 1));
         assert_ne!(item.runtime_id, 0);
         let sent = item.to_item_data();
-        assert_eq!((sent.runtime_id, sent.count, sent.nbt_data.len()), (0, 0, 0));
+        assert_eq!(sent, bedrock_protocol_rs::packet::ItemData::new(0, 1, 0));
     }
 
     #[test]

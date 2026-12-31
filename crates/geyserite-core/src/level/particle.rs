@@ -345,6 +345,8 @@ fn float(value: f32) -> String {
 mod tests {
     use bedrock_protocol_rs::packet::VersionedPacket;
     use geyserite_protocol_java::packets::BlockPos;
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
     use serde_json::json;
 
     use super::*;
@@ -481,25 +483,35 @@ mod tests {
         assert_eq!(molang[2]["value"], float(1.0));
     }
 
-    /// The smallest random number is 0, so every part has the factor 0.6 * 0.8
+    /// In the order of Java: one number for the brightness of the particle, then one for each part of the
+    /// first color and of the second
     #[test]
     fn dust_is_as_dark_as_in_java() {
-        let mut smallest = rand::rngs::mock::StepRng::new(0, 0);
-        let part = |name: &str, value: f32| variable(name, &super::float((0.0_f32 * 0.2 + 0.8) * value * 0.6));
-        let color = |name: &str, [red, green, blue]: [f32; 3]| {
-            let parts = [part(".r", red), part(".g", green), part(".b", blue), variable(".a", &super::float(1.0))];
-            variable(name, &format!(r#"{{"type":"member_array","value":[{}]}}"#, parts.join(",")))
-        };
-        let expected = format!(
-            "[{},{},{}]",
-            color("variable.geyseropt_from_color", [1.0, 0.2, 0.0]),
-            color("variable.geyseropt_to_color", [0.0, 0.4, 1.0]),
-            r#"{"name":"variable.geyseropt_scale","value":{"type":"float","value":1.5}}"#,
-        );
-        assert_eq!(dust_molang([0xFF_33_00, 0x00_66_FF], 1.5, &mut smallest), expected);
-        // All parts of one particle have the same brightness, but each is a bit different
-        let molang = dust_molang([0xFF_FF_FF; 2], 1.0, &mut rand::thread_rng());
-        assert!(molang.matches(r#""value":1.0"#).count() == 3, "{molang}");
+        const PARTS: [[f32; 3]; 2] = [[255.0, 102.0, 51.0], [51.0, 153.0, 204.0]];
+        for seed in 0..20 {
+            let mut random = StdRng::seed_from_u64(seed);
+            let brightness = random.gen::<f32>() * 0.4 + 0.6;
+            let colors = PARTS.map(|color| {
+                color.map(|part| super::float((random.gen::<f32>() * 0.2 + 0.8) * (part / 255.0) * brightness))
+            });
+            let color = |name: &str, [red, green, blue]: &[String; 3]| {
+                let parts = [
+                    variable(".r", red),
+                    variable(".g", green),
+                    variable(".b", blue),
+                    variable(".a", &super::float(1.0)),
+                ];
+                variable(name, &format!(r#"{{"type":"member_array","value":[{}]}}"#, parts.join(",")))
+            };
+            let expected = format!(
+                "[{},{},{}]",
+                color("variable.geyseropt_from_color", &colors[0]),
+                color("variable.geyseropt_to_color", &colors[1]),
+                r#"{"name":"variable.geyseropt_scale","value":{"type":"float","value":1.5}}"#,
+            );
+            let dust = dust_molang([0xFF_66_33, 0x33_99_CC], 1.5, &mut StdRng::seed_from_u64(seed));
+            assert_eq!(dust, expected, "{seed}");
+        }
     }
 
     #[tokio::test]

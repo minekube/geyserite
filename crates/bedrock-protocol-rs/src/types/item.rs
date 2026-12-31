@@ -323,6 +323,21 @@ mod tests {
         check::<NetworkItemStack>(2168, &[0xFE, 0xFF, 1, 0, 5, 1, 14, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F]);
     }
 
+    /// Such as an item that the client doesn't know. Java writes it although its id is that of air.
+    #[test]
+    fn air_can_have_a_count_and_a_net_id() {
+        let air = ItemData { using_net_id: true, net_id: 7, ..ItemData::new(0, 3, 0) };
+        for (version, expected) in
+            [(944, &[0][..]), (1001, &[0, 0, 3, 0, 0, 1, 0, 14, 0, 0]), (2225, &[0, 0, 3, 0, 0, 1, 14, 0, 0])]
+        {
+            let mut buf = BytesMut::new();
+            NetworkItemStack::write(&air, &mut buf, version).unwrap();
+            assert_eq!(buf.as_ref(), expected, "{version}");
+            let expected = if version < 975 { ItemData::AIR } else { air.clone() };
+            assert_eq!(NetworkItemStack::read(&mut buf.freeze(), version).unwrap(), expected, "{version}");
+        }
+    }
+
     #[test]
     fn a_plain_item_changes_with_2168() {
         check::<crate::wire::Own>(1001, &[3, 1, 0, 5, 1, 14, 1]);

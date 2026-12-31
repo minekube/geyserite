@@ -214,7 +214,8 @@ impl GeyserSession {
     /// Like [`Self::item_data`], but doesn't tell the client again what a bundle contains
     fn item_data_without_contents(&self, item: &GeyserItemStack) -> ItemData {
         let mut data = ItemTranslator::translate_to_bedrock(self, item).to_item_data();
-        if !data.is_air() {
+        // Also if the version of the client doesn't have the item, and gets air for it
+        if !item.is_empty() {
             data.net_id = item.net_id();
             data.using_net_id = true;
         }
@@ -1130,6 +1131,26 @@ mod tests {
         assert_eq!(session.player_inventory().read().get_item(9).amount(), 61);
         session.inventory_state().refill_clicks();
         assert_eq!(clicks(&session, drop(3)), Ok(3));
+    }
+
+    /// Brittle ice is air for clients before 26.70. Java counts it all the same, and refers to it by its net id.
+    #[tokio::test]
+    async fn an_item_that_is_air_for_the_client_has_a_net_id() {
+        for (protocol, is_air) in [(2225, true), (2259, false)] {
+            let session = GeyserSession::for_test().await;
+            session.upstream().write().set_protocol_version(protocol);
+            let id = session.item_mappings().get_by_identifier("minecraft:brittle_ice").unwrap().java_id;
+            let mut ice = GeyserItemStack::new(id, 3);
+            ice.set_net_id(7);
+            let shown = session.item_data(&ice);
+            assert_eq!(shown.is_air(), is_air, "{protocol}");
+            assert_eq!((shown.count, shown.using_net_id, shown.net_id), (3, true, 7), "{protocol}");
+            if is_air {
+                assert_eq!(shown, ItemData { using_net_id: true, net_id: 7, ..ItemData::new(0, 3, 0) });
+            }
+            // Nothing at all still has none
+            assert_eq!(session.item_data(&GeyserItemStack::EMPTY), ItemData::AIR);
+        }
     }
 
     #[tokio::test]

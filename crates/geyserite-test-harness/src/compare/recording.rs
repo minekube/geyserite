@@ -109,6 +109,7 @@ impl Recording {
             }
         }
         keep_last_weather(&mut step.packets);
+        keep_last_radius(&mut step.packets);
         keep_first_cooldown(&mut step.packets);
         player.changes.fold(&mut step.packets);
         step.entities = player.states.tree();
@@ -364,13 +365,14 @@ fn tidy(packet: &str, tree: &mut Tree) {
             return;
         }
         "SpawnParticleEffect" => {
-            // Glowing and scraping have one of two colors by chance. The same color at another place
-            // would look like another order.
-            let identifier = tree.get("identifier").and_then(Tree::as_leaf).unwrap_or_default();
-            let is_random = identifier.contains("glow_particle") || identifier.contains("wax_particle");
-            // It is JSON, which the Java Geyser writes with spaces
+            let identifier = tree.get("identifier").and_then(Tree::as_leaf).unwrap_or_default().to_owned();
             if let Some(Tree::Leaf(json)) = tree.get_mut("molang_variables_json") {
-                json.retain(|character| character != ' ' && !(is_random && character.is_ascii_digit()));
+                if is_random_color(&identifier, json) {
+                    // The same color at another place would look like another order
+                    *json = "one of its colors".to_owned();
+                }
+                // It is JSON, which the Java Geyser writes with spaces
+                json.retain(|character| character != ' ');
             }
             return;
         }
@@ -427,6 +429,35 @@ fn tidy(packet: &str, tree: &mut Tree) {
     if let Some(field) = tree.get_mut(field) {
         *field = Tree::List(sorted);
     }
+}
+
+/// Whether a particle has one of the colors that `particles.json` lets both proxies choose from. Other particles
+/// have the same effect with a color that is always the same.
+fn is_random_color(identifier: &str, molang: &str) -> bool {
+    let colors: [u32; 2] = match identifier.trim_matches('"') {
+        "minecraft:glow_particle" => [10_092_492, 1_336_934],
+        "minecraft:wax_particle" => [4_821_890, 7_193_758],
+        _ => return false,
+    };
+    let json = serde_json::from_str::<String>(molang).ok();
+    let Some(variables) = json.and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()) else {
+        return false;
+    };
+    let part = |at: usize| variables[0]["value"]["value"][at]["value"]["value"].as_f64();
+    let color = (0..3).try_fold(0, |color, at| Some(color << 8 | (part(at)? * 255.0).round() as u32));
+    color.is_some_and(|color| colors.contains(&color))
+}
+
+/// The server begins with a small view distance until it knows what the client wants, and tells it once more or less
+/// often depending on when it hears of that. Only the last one counts.
+fn keep_last_radius(packets: &mut Vec<(&'static str, Tree)>) {
+    let is_radius = |(name, _): &(&str, Tree)| *name == "ChunkRadiusUpdated";
+    let last = packets.iter().rposition(is_radius);
+    let mut at = 0;
+    packets.retain(|packet| {
+        at += 1;
+        !is_radius(packet) || Some(at - 1) == last
+    });
 }
 
 fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
@@ -592,5 +623,58 @@ fn compare_cells(
         if java != rust {
             different(cell, java, rust);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn particle(identifier: &str, color: u32) -> Tree {
+        let part = |name: &str, shift: u32| {
+            let value = f32::from((color >> shift) as u8) / 255.0;
+            format!(r#"{{"name": "{name}", "value": {{"type": "float", "value": {value}}}}}"#)
+        };
+        let parts = [part(".r", 16), part(".g", 8), part(".b", 0)].join(", ");
+        let json =
+            format!(r#"[{{"name": "variable.color", "value": {{"type": "member_array", "value": [{parts}]}}}}]"#);
+        let mut tree = Tree::Map(
+            "SpawnParticleEffectPacket".to_owned(),
+            vec![
+                ("identifier".to_owned(), Tree::leaf(format!("{identifier:?}"))),
+                ("molang_variables_json".to_owned(), Tree::leaf(format!("{json:?}"))),
+            ],
+        );
+        tidy("SpawnParticleEffect", &mut tree);
+        tree
+    }
+
+    #[test]
+    fn only_the_last_view_distance_counts() {
+        let of = |radii: &[u32]| {
+            let radius = |it: &u32| ("ChunkRadiusUpdated", Tree::leaf(it.to_string()));
+            let mut packets: Vec<_> = radii.iter().map(radius).collect();
+            packets.insert(1, ("SetTime", Tree::leaf("1".to_owned())));
+            keep_last_radius(&mut packets);
+            packets
+        };
+        assert_eq!(of(&[8, 5, 8, 8]), of(&[8, 5, 5, 8]));
+        assert_ne!(of(&[8, 5, 8]), of(&[8, 8, 5]));
+    }
+
+    #[test]
+    fn only_random_colors_are_the_same() {
+        let (glow, wax) = ("minecraft:glow_particle", "minecraft:wax_particle");
+        // glow and scrape
+        assert_eq!(particle(glow, 10_092_492), particle(glow, 1_336_934));
+        assert_eq!(particle(wax, 4_821_890), particle(wax, 7_193_758));
+        // wax_on and wax_off always have the same one
+        let (on, off) = (particle(wax, 15_240_212), particle(wax, 16_770_559));
+        assert_ne!(on, off);
+        assert_ne!(on, particle(wax, 15_240_213));
+        for other in [on, off, particle(wax, 10_092_492)] {
+            assert_ne!(other, particle(wax, 4_821_890));
+        }
+        assert_ne!(particle("minecraft:falling_dust", 4_821_890), particle("minecraft:falling_dust", 7_193_758));
     }
 }

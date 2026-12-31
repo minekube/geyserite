@@ -169,9 +169,7 @@ or set the scores.
 finding: the Java source of the pin decides who is right. Three examples of each kind are printed,
 `--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
 
-The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every item a custom name on
-26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item_table.rs`), so
-there every packet with an item differs.
+The players use Bedrock 26.71, the newest version, unless told otherwise.
 
 The packets are only kept in memory and the players are made up, see
 [what a trace may contain](../crates/geyserite-debug/README.md#what-a-trace-may-contain). The report has

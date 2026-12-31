@@ -32,7 +32,8 @@ fn hold(item: &str) -> String {
 /// Takes everything away without a sound, and repairs the ground after explosions.
 fn empty() -> Vec<String> {
     vec![
-        format!("fill {} {} minecraft:air strict", at(-8, 0, -8), at(8, 5, 8)),
+        // As far as water flows
+        format!("fill {} {} minecraft:air strict", at(-8, 0, -8), at(8, 5, 11)),
         format!("fill {} {} minecraft:dirt strict", at(-8, -3, -8), at(8, -2, 8)),
         format!("fill {} {} minecraft:grass_block strict", at(-8, -1, -8), at(8, -1, 8)),
         "kill @e[type=!minecraft:player]".to_owned(),
@@ -42,8 +43,7 @@ fn empty() -> Vec<String> {
 
 async fn enter(stage: &Stage<'_>) -> Result<Client> {
     // Something of a scenario that failed may still be there
-    let (from, to) = (YARD - 8, YARD + 8);
-    stage.paper.run(&format!("forceload add {from} -8 {to} 8")).await?;
+    stage.keep(YARD).await?;
     for command in empty() {
         stage.paper.run(&command).await?;
     }
@@ -266,7 +266,8 @@ pub async fn bells(stage: &Stage<'_>) -> Result<()> {
         ("at a wall", "bell[attachment=single_wall,facing=west]"),
     ] {
         // Bells fall down without a block to hang on
-        stage.command(&format!("fill {} {} minecraft:stone", at(-1, 0, Z), at(1, 2, Z))).await?;
+        let wall = format!("fill {} {} minecraft:stone", at(-1, 0, Z), at(1, 2, Z));
+        stage.step(&steve, &format!("a wall for a bell {name}"), &[wall]).await?;
         stage.step(&steve, &format!("puts a bell {name}"), &[put(0, 1, Z, bell)]).await?;
         steve.click_block_at((YARD, GROUND + 1, Z), NORTH, (0.5, 0.5, 0.0)).await?;
         stage.end_step(&steve, &format!("rings a bell {name}")).await?;
@@ -281,9 +282,13 @@ pub async fn beacon(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     let pyramid =
         [format!("fill {} {} minecraft:iron_block", at(-1, 0, Z), at(1, 0, Z + 2)), put(0, 1, Z + 1, "beacon")];
+    // It looks at its pyramid and makes a sound every 80 ticks, which can be part of any step
+    stage.command("tick freeze").await?;
+    stage.ticks(80 - stage.time().await? % 80).await?;
     stage.step(&steve, "puts a beacon", &pyramid).await?;
-    // It looks at its pyramid every four seconds
-    sleep(Duration::from_secs(5)).await;
+    for _ in 0..2 {
+        stage.ticks(80).await?;
+    }
     stage.end_step(&steve, "the beacon shines").await?;
     stage.step(&steve, "takes an emerald", &[hold("emerald 3")]).await?;
     steve.click_block(YARD, GROUND + 1, Z + 1).await?;
@@ -296,9 +301,10 @@ pub async fn beacon(stage: &Stage<'_>) -> Result<()> {
         .order(|it| it.action(ItemStackRequestAction::BeaconPayment { primary_effect: 3, secondary_effect: 0 }))
         .await?;
     stage.end_step(&steve, "chooses an effect").await?;
-    sleep(Duration::from_secs(5)).await;
+    stage.ticks(80).await?;
     stage.end_step(&steve, "the beacon works").await?;
     stage.step(&steve, "breaks the beacon", &[format!("setblock {} minecraft:air destroy", at(0, 1, Z + 1))]).await?;
+    stage.command("tick unfreeze").await?;
     stage.step(&steve, "no effect", &["effect clear Steve"]).await?;
     go_home(stage, steve).await
 }
@@ -393,6 +399,8 @@ pub async fn beds(stage: &Stage<'_>) -> Result<()> {
     stage.end_step(&steve, "gets up").await?;
 
     let alex = come(stage, "Alex", 1).await?;
+    // Everybody reads about the first time in a bed
+    stage.paper.run("advancement revoke Alex everything").await?;
     stage.end_step(&steve, "Alex is there").await?;
     alex.click_block(YARD, GROUND, Z).await?;
     stage.end_step(&steve, "Alex goes to bed").await?;
@@ -463,18 +471,28 @@ pub async fn fills(stage: &Stage<'_>) -> Result<()> {
             vec!["written_book[written_book_content={title:\"T\",author:\"A\",pages:[\"one\",\"two\"]}]"],
         ),
         ("dirt", vec!["iron_shovel", "iron_hoe"]),
-        ("grass_block", vec!["bone_meal"]),
+        // What grows out of grass is random
+        ("sweet_berry_bush[age=0]", vec!["bone_meal"]),
         ("stripped_oak_log", vec!["iron_axe"]),
         ("exposed_copper", vec!["honeycomb", "iron_axe", "iron_axe"]),
         ("tnt", vec!["flint_and_steel"]),
     ] {
-        stage.step(&steve, &format!("puts {block} for {}", items[0]), &[put(0, 0, Z, block)]).await?;
+        stage.command(&put(0, 0, Z, block)).await?;
+        if block.contains("waterlogged") {
+            // The water flows for seven blocks
+            sleep(Duration::from_millis(2500)).await;
+        }
+        stage.end_step(&steve, &format!("puts {block} for {}", items[0])).await?;
         for (count, item) in (1..).zip(items) {
             stage.step(&steve, &format!("takes {item} for {block}"), &[hold(item)]).await?;
-            click(stage, &steve, &format!("uses {item} on {block}, the click {count}")).await?;
+            steve.hold(0).await?;
+            steve.click_block(YARD, GROUND, Z).await?;
+            if (block, count) == ("composter", 7) {
+                // It is full, and ready a second later
+                sleep(Duration::from_millis(1500)).await;
+            }
+            stage.end_step(&steve, &format!("uses {item} on {block}, the click {count}")).await?;
         }
-        // Compost is ready a second later
-        sleep(Duration::from_millis(1100)).await;
         stage.step(&steve, &format!("empty hands for {block}"), &["clear Steve"]).await?;
         // It would explode
         if block != "respawn_anchor" {
@@ -523,15 +541,15 @@ pub async fn brewing(stage: &Stage<'_>) -> Result<()> {
             // Nothing burns yet, so both proxies see the same moment
             stage.command("tick freeze").await?;
             stage.step(&steve, &step("fills"), &filling).await?;
-            stage.command("tick unfreeze").await?;
-            sleep(Duration::from_millis(300)).await;
+            stage.ticks(6).await?;
             stage.command(&format!("data merge block {} {time}", at(0, 0, Z))).await?;
-            sleep(Duration::from_millis(1500)).await;
+            stage.ticks(30).await?;
             stage.end_step(&steve, &step("it is done in")).await?;
             if is_open {
                 steve.close_container().await?;
             }
             stage.step(&steve, &step("takes away"), &empty()).await?;
+            stage.command("tick unfreeze").await?;
         }
     }
     go_home(stage, steve).await
@@ -564,7 +582,8 @@ pub async fn touched(stage: &Stage<'_>) -> Result<()> {
         stage.step(&steve, &format!("puts {name}"), &blocks).await?;
         let anvil = format!("summon minecraft:armor_stand {}.5 {} {Z}.5", YARD, GROUND + 2);
         stage.command(&anvil).await?;
-        sleep(Duration::from_millis(1000)).await;
+        // A dripleaf holds it for a second
+        sleep(Duration::from_millis(1700)).await;
         stage.end_step(&steve, &format!("something falls on {name}")).await?;
         stage.command("kill @e[type=minecraft:armor_stand]").await?;
         sleep(Duration::from_millis(1700)).await;

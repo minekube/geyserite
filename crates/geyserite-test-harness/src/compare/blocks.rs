@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::Tree;
 
@@ -13,6 +13,8 @@ const AIR: &str = "minecraft:air[]";
 pub struct Blocks {
     /// The blocks with water in them
     wet: HashSet<String>,
+    /// The last event of each block
+    events: HashMap<String, String>,
 }
 
 #[derive(Default)]
@@ -90,7 +92,16 @@ impl Blocks {
             _ => true,
         });
         if !blocks.is_empty() {
-            let blocks = blocks.into_iter().map(|(at, changes)| (at, changes.tree())).collect();
+            let mut tree = |(at, mut changes): (String, Changes)| {
+                if let Some((all, last)) = changes.all.get_mut("event") {
+                    // The one from before this step may be told once more before the next one
+                    if let Some(before) = self.events.insert(at.clone(), last.to_string()) {
+                        all.remove(&before);
+                    }
+                }
+                (at, changes.tree())
+            };
+            let blocks = blocks.into_iter().map(&mut tree).collect();
             packets.push(("Blocks", Tree::Map(String::new(), blocks)));
         }
     }
@@ -207,6 +218,17 @@ mod tests {
         };
         assert_eq!(fold(vec![event(1), event(1)]), fold(vec![event(1)]));
         assert_ne!(fold(vec![event(1), event(0)]), fold(vec![event(0)]));
+
+        let closes = |packets: Vec<(&'static str, Tree)>| {
+            let mut blocks = Blocks::default();
+            blocks.fold(&mut vec![event(1)]);
+            let mut packets = packets;
+            blocks.fold(&mut packets);
+            packets
+        };
+        assert_eq!(closes(vec![event(1), event(0)]), closes(vec![event(0)]));
+        assert_ne!(closes(vec![event(2), event(0)]), closes(vec![event(0)]));
+        assert_ne!(closes(vec![event(1)]), closes(vec![]));
     }
 
     #[test]

@@ -9,6 +9,9 @@ use crate::stage::{Stage, GROUND};
 /// a second with fewer is over.
 const BUSY_SCOREBOARD: Duration = Duration::from_millis(2500);
 
+/// Rain and thunder need five seconds to go away
+const WEATHER: Duration = Duration::from_millis(5500);
+
 /// What the server shows on top of the world
 pub async fn screens(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
@@ -86,7 +89,12 @@ pub async fn screens(stage: &Stage<'_>) -> Result<()> {
         ("no dialog", vec!["dialog clear Steve".to_owned()]),
     ] {
         for command in &commands {
-            stage.command(command).await?;
+            if command.starts_with("msg ") {
+                // Paper sometimes answers it too late for the console
+                stage.paper.run(command).await?;
+            } else {
+                stage.command(command).await?;
+            }
         }
         if name == "many scores" {
             sleep(BUSY_SCOREBOARD).await;
@@ -99,6 +107,8 @@ pub async fn screens(stage: &Stage<'_>) -> Result<()> {
 /// What happens to the player
 pub async fn conditions(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
+    // As it is at the end
+    stage.paper.run("worldborder center 0 0").await?;
     let effects = [
         "speed",
         "slowness",
@@ -212,7 +222,13 @@ pub async fn conditions(stage: &Stage<'_>) -> Result<()> {
         ("back", vec!["execute in minecraft:overworld run tp Steve 0.5 -60 0.5 0 0"]),
         ("death", vec!["clear Steve", "gamerule minecraft:show_death_messages true", "kill Steve"]),
     ] {
-        stage.step(&steve, name, &commands).await?;
+        for command in &commands {
+            stage.command(command).await?;
+        }
+        if name == "clear" {
+            sleep(WEATHER).await;
+        }
+        stage.end_step(&steve, name).await?;
     }
     steve.respawn().await?;
     stage.all_chunks(&steve).await;
@@ -235,6 +251,11 @@ pub async fn others(stage: &Stage<'_>) -> Result<()> {
                 vec![format!("item replace entity {name} armor.chest with minecraft:diamond_chestplate")],
             ),
             ("takes torches", vec![format!("item replace entity {name} weapon.mainhand with minecraft:torch 4")]),
+            // Which is air for older clients
+            (
+                "takes brittle ice",
+                vec![format!("item replace entity {name} weapon.mainhand with minecraft:brittle_ice 3")],
+            ),
             ("takes a shield", vec![format!("item replace entity {name} weapon.offhand with minecraft:shield")]),
             (
                 "glows",
