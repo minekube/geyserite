@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/minekube/geyserite/compare/v0.5.0...v0.5.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* dust, falling dust, enchanting tables, critical hits and totems look as in the newest Geyser ([#27](https://github.com/minekube/geyserite/issues/27)) ([aeb9ac6](https://github.com/minekube/geyserite/commit/aeb9ac6d1c98b6ed0f0699136e3d400b18c42971))
+
 ## [0.5.0](https://github.com/minekube/geyserite/compare/v0.4.1...v0.5.0) (2026-12-31)
 
 
