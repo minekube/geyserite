@@ -3277,5 +3277,101 @@
   "value": "getDefinition",
   "reason": "item_tag in merchant_offers.rs, the item of Rust has its number itself",
   "java": "15a4f95411a4e5fd"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "member": "translate",
+  "kind": "call",
+  "value": [
+   "getBedrockAir",
+   "getBedrockBlockId",
+   "forBitsCeil"
+  ],
+  "reason": "translate_blocks and translate_global_blocks in level_chunk_with_light.rs: bedrock_air, bedrock_id and for_bits_ceil",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": [
+   "WATERLOGGED",
+   "V1"
+  ],
+  "reason": "translate_blocks in level_chunk_with_light.rs: is_waterlogged and the second layer",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "member": "translate",
+  "kind": "call",
+  "value": [
+   "blockEntityType",
+   "translateSkull"
+  ],
+  "reason": "translate_chunk in level_chunk_with_light.rs hands the block entities to translate_skull",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "JavaLevelChunkWithLightTranslator",
+  "member": "translate",
+  "kind": "constant",
+  "value": [
+   "SKULL"
+  ],
+  "reason": "translate_chunk in level_chunk_with_light.rs compares with BlockEntityType::Skull",
+  "java": "5077b2d8af20969c"
+ },
+ {
+  "class": "DimensionUtils",
+  "member": "switchDimension",
+  "kind": "call",
+  "value": [
+   "setEvent"
+  ],
+  "reason": "MobEffectPacket::remove sets the event",
+  "java": "6ff4333eeb185c2c"
+ },
+ {
+  "class": "PlayerEntity",
+  "member": "setParrot",
+  "kind": "number",
+  "value": [
+   "500"
+  ],
+  "reason": "LINK_DELAY in class/player.rs",
+  "java": "35d45e7eea694c76"
+ },
+ {
+  "class": "ResourcePackLoader",
+  "member": "cleanupRemotePacks",
+  "kind": "text",
+  "value": [
+   "cache"
+  ],
+  "reason": "the caller in resource_pack_loader.rs gives it the folder",
+  "java": "f7aa93501bda1516"
+ },
+ {
+  "class": "SkinManager",
+  "member": "requestAndHandleSkinAndCape",
+  "kind": "call",
+  "value": [
+   "sendSkinPacket"
+  ],
+  "reason": "show in cosmetics.rs sends it, with the capes and ears of the extras if they are on",
+  "java": "bfe9665645166266"
+ },
+ {
+  "class": "ConfigLoader",
+  "member": "HEADER",
+  "reason": "HEADER in loader.rs names Geyserite and its own pages",
+  "java": "1fb7ec2b4ad96f75"
+ },
+ {
+  "class": "ConnectionTestCommand",
+  "member": "sendLinks",
+  "reason": "connection_test.rs sends both lines itself, and the second one leads to the issues of Geyserite instead of Geyser's Discord",
+  "java": "94c71571d967556a"
  }
 ]

@@ -2,6 +2,8 @@
 //!
 //! They are moved in the finished bytes, as many places in the session send packets, and all of them end in
 //! `send_raw_java`. The test `every_packet_is_decided` has a list of all others.
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use std::sync::LazyLock;
 

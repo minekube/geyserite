@@ -2,6 +2,8 @@
 //!
 //! The client can only show where it thinks it is. While that is wrong, its own display is hidden, and the action bar
 //! has the right ones. Everything else that is shown there comes first.
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use bedrock_protocol_rs::packet::SetTitlePacket;
 

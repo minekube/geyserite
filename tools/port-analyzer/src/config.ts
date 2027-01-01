@@ -166,6 +166,9 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
 export const LIBRARIES_WITHOUT_SUBMODULE = [
   /^org\/geysermc\/api\//, // base-api, once a part of Geyser
   /^org\/cloudburstmc\/nbt\/(?:NbtMap|NbtMapBuilder)\.java$/,
+  // Extensions under the MIT licence, whose features are in `extras`. NOTICE names them
+  /^dev\/letsgoaway\/geyserextras\/core\//,
+  /^org\/geysermc\/extension\/thirdpartycosmetics\//,
 ];
 
 // =============================================================================

@@ -1,4 +1,6 @@
 //! Where the client's 0/0 is and which heights it sees, and when that moves
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use super::Shift;
 use crate::level::{BedrockDimension, JavaDimension};

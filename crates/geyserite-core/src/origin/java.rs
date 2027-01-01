@@ -4,6 +4,8 @@
 //! `every_packet_is_decided` has a list of what nobody reads yet.
 //!
 //! What is relative stays as it is, and so do positions in items: the player reads them, and the server gets them back.
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use geyserite_protocol_java::data::{Particle, ParticleData, PositionSource};
 use geyserite_protocol_java::packets::clientbound::*;
@@ -25,6 +27,7 @@ pub trait JavaPositions {
 macro_rules! no_positions {
     ($($packet:ident),* $(,)?) => {
         $(impl JavaPositions for $packet {
+            /// No Java counterpart, and nothing to move
             #[inline(always)]
             fn shift(&mut self, _shift: Shift) {}
         })*
