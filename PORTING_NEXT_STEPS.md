@@ -9,8 +9,7 @@ other platforms.
 ## What shows it
 
 - `bun run sync:check`: every file that Geyser and its libraries changed is ported, or has a reason why it isn't.
-- `cargo test --workspace`, with the answers of the Java Geyser `2dd80243a` in `crates/geyserite-core/tests/oracle/`. Only its
-  NeoForge mod has changed since.
+- `cargo test --workspace`, with the answers of the Java Geyser of this commit in `crates/geyserite-core/tests/oracle/`.
 - A round with the real client (Bedrock 26.45) on Paper 26.4.1, next to Java Geyser `d34130ba1`, on 27 December 2026. It found
   no difference that counts as a bug. The two commits since then changed item tags for recipes, and the particles of dust,
   enchanting tables, critical hits and totems. No real client saw them yet.
