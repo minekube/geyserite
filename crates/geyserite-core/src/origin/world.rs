@@ -1,4 +1,6 @@
 //! What the client has to get again after its 0/0 moved, and the session doesn't keep otherwise
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use std::collections::BTreeMap;
 use std::ops::Range;

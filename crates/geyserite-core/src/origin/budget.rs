@@ -1,4 +1,6 @@
 //! How much work a client can cause by saying where it is
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use std::time::Duration;
 

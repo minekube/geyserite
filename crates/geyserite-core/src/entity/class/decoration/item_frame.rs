@@ -77,9 +77,8 @@ impl EntityClass for ItemFrameEntity {
         self.block.set(by.block(self.block.get()));
     }
 
-    fn show_again(&self, _cx: Cx) {
-        // It comes with its chunk
-    }
+    /// Nothing, as it comes with its chunk. No Java counterpart: there the 0/0 of a player never moves
+    fn show_again(&self, _cx: Cx) {}
 
     fn set_direction(&self, _cx: Cx, direction: Direction) {
         self.direction.set(direction);

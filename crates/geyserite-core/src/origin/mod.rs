@@ -19,6 +19,8 @@
 //! has to be replaced by something else, and what it sent before it knew of the move can be told from what it sent after.
 //!
 //! No Java counterpart. That the border has to be on this side was learned from MyHauteur, which moves the height.
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 pub(crate) mod bedrock;
 mod budget;

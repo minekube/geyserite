@@ -2,6 +2,8 @@
 //!
 //! They already are where the session has everything, except for those that the client sent before it knew that its
 //! 0/0 moved. Every packet that we read has to say here what is a position in it.
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{Vector3f, Vector3i};
@@ -57,6 +59,7 @@ impl Origin {
 macro_rules! no_positions {
     ($($packet:ident),* $(,)?) => {
         $(impl ClientPositions for $packet {
+            /// No Java counterpart, and nothing to move
             #[inline(always)]
             fn shift(&mut self, _by: Shift) {}
 

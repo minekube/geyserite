@@ -1,4 +1,6 @@
 //! How far positions are moved
+//!
+//! No Java counterpart: Geyser always shows the client the real positions.
 
 use geyserite_protocol_java::packets::clientbound::BlockPos;
 

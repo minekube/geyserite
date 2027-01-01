@@ -57,6 +57,6 @@ there are more ways to look at it:
 
 Geyser and its libraries are submodules in [`upstream`](../upstream). For a new version, the difference between the old
 and the new Java source is ported file by file, and the submodule only moves when all of it is there and tested. Code and submodules are
-at Geyser 2dd80243a now, and [PORTING_NEXT_STEPS.md](../PORTING_NEXT_STEPS.md) says what is open.
+at Geyser 790631a06 now, and [PORTING_NEXT_STEPS.md](../PORTING_NEXT_STEPS.md) says what is open.
 
-The supported versions are those of Geyser 2.13.0 at commit [2dd80243a](https://github.com/GeyserMC/Geyser/tree/2dd80243a92db52f0255fc763478f1555e2d096a).
+The supported versions are those of Geyser 2.13.0 at commit [790631a06](https://github.com/GeyserMC/Geyser/tree/790631a065dc7b0d0e4a835d376bbf21311547f3).

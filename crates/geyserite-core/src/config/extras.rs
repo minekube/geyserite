@@ -1,4 +1,6 @@
-//! The options for what extensions of Geyser do. No Java counterpart: Geyser has extensions for them, with their own files
+//! The options for what extensions of Geyser do
+//!
+//! No Java counterpart: Geyser has extensions for them, with their own files
 
 use serde::{Deserialize, Serialize};
 
