@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.2](https://github.com/minekube/geyserite/compare/v0.5.1...v0.5.2) (2027-01-02)
+
+
+### Ported from Geyser
+
+* entities - ambient effects are shown as ambient (Geyser df81d4070) ([#36](https://github.com/minekube/geyserite/issues/36)) ([5732348](https://github.com/minekube/geyserite/commit/5732348dfd45174a996a29b339e1a1bc26fbd63c))
+* upstream - the pin stands at Geyser 790631a06 ([#32](https://github.com/minekube/geyserite/issues/32)) ([0a7db0e](https://github.com/minekube/geyserite/commit/0a7db0ead90921410a94a969436fc101b0aa3839))
+* upstream - the pin stands at Geyser f7a31d183 ([#35](https://github.com/minekube/geyserite/issues/35)) ([d0da20d](https://github.com/minekube/geyserite/commit/d0da20da0d8db6adc23393747a6e5548f15d174f))
+
 ## [0.5.1](https://github.com/minekube/geyserite/compare/v0.5.0...v0.5.1) (2026-12-31)
 
 
