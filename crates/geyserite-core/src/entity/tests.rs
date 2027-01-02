@@ -11,7 +11,9 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
 use geyserite_protocol_java::data::component::{
     DataComponentValue, FireworkExplosion, Fireworks, SwingAnimation, SwingAnimationType,
 };
-use geyserite_protocol_java::data::{DataComponentType, DataComponents, EntityType, ItemStackTemplate};
+use geyserite_protocol_java::data::{
+    DataComponentType, DataComponents, EntityType, ItemStackTemplate, Particle, ParticleData, ParticleType,
+};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, ClientboundEntityEventPacket, ClientboundEntityPositionSyncPacket,
     ClientboundMountScreenOpenPacket, ClientboundRemoveEntitiesPacket, ClientboundSwingAnimationPacket, Direction,
@@ -29,6 +31,7 @@ use super::*;
 use crate::entity::class::{Cx, PlayerClass};
 use crate::inventory::GeyserItemStack;
 use crate::level::block::JavaBlock;
+use crate::level::effect_type::EffectType;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
     BedrockInteractTranslator, InteractAction, ServerboundInteractPacket,
@@ -814,6 +817,34 @@ async fn a_mob_with_less_than_half_a_heart_is_alive() {
     assert_eq!(health(7.0), 7.0);
     assert_eq!(health(0.2), 1.0);
     assert_eq!(health(0.0), 0.0);
+}
+
+#[tokio::test]
+async fn effects_from_a_beacon_are_shown_as_ambient() {
+    const PARTICLES: u8 = 10;
+    const SPEED: i32 = 0x33EBFF;
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let color = |alpha: u32, rgb: i32| {
+        Particle::with_data(ParticleType::EntityEffect, ParticleData::Color((alpha << 24) as i32 | rgb))
+    };
+    let visible = |particles| {
+        session.take_sent::<SetEntityDataPacket>();
+        set_data(&session, 5, PARTICLES, EntityMetadataValue::Particles(particles));
+        let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap();
+        sent.metadata.get(entity_data_id::VISIBLE_MOB_EFFECTS).cloned()
+    };
+    let infested = || Particle::new(ParticleType::Infested);
+    let speed = EffectType::Speed.bedrock_id() as i64;
+    let other = EffectType::Infested.bedrock_id() as i64;
+
+    assert_eq!(visible(vec![color(255, SPEED)]), Some(EntityDataValue::Long(speed << 1)));
+    assert_eq!(visible(vec![color(38, SPEED)]), Some(EntityDataValue::Long(speed << 1 | 1)));
+    assert_eq!(visible(vec![color(37, SPEED)]), Some(EntityDataValue::Long(speed << 1)));
+    // Each effect has its own bit
+    let mixed = vec![color(38, SPEED), infested(), color(255, SPEED)];
+    let expected = (speed << 1 | 1) << 14 | (other << 1) << 7 | speed << 1;
+    assert_eq!(visible(mixed), Some(EntityDataValue::Long(expected)));
 }
 
 #[tokio::test]

@@ -1,1 +1,5 @@
-{}
+{
+ "Geyser": {
+  "core/src/main/java/org/geysermc/geyser/entity/type/LivingEntity.java": "1564cc65c65b98d218ec4b1999b0376ae7a8de35"
+ }
+}
