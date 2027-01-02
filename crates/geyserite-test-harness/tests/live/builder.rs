@@ -126,8 +126,11 @@ pub async fn structure_block(live: &Live) -> Result<()> {
     live.command(&format!("setblock {} {GROUND} 6 minecraft:diamond_block", X + 1)).await?;
     live.command(&format!("setblock {X} {GROUND} 3 minecraft:structure_block[mode=save]")).await?;
     live.command(&format!("setblock {} {GROUND} 3 minecraft:structure_block[mode=load]", X + 6)).await?;
+    // Blocks that change in the same tick come in any order
     steve
-        .until("the last block is there", |state| state.block(X + 6, GROUND, 3) == Some("minecraft:structure_block"))
+        .until("both structure blocks are there", |state| {
+            [X, X + 6].into_iter().all(|x| state.block(x, GROUND, 3) == Some("minecraft:structure_block"))
+        })
         .await?;
     opens(&steve, X, ContainerType::StructureEditor).await?;
 

@@ -150,7 +150,12 @@ pub async fn bed(live: &Live) -> Result<()> {
     for (part, z) in [("foot", 2), ("head", 3)] {
         live.command(&format!("setblock {X} {GROUND} {z} minecraft:white_bed[facing=south,part={part}]")).await?;
     }
-    steve.until("they see the bed", |state| state.block(X, GROUND, 3) == Some("minecraft:bed")).await?;
+    // Both halves, as blocks that change in the same tick come in any order
+    steve
+        .until("they see the bed", |state| {
+            [2, 3].into_iter().all(|z| state.block(X, GROUND, z) == Some("minecraft:bed"))
+        })
+        .await?;
     let since = steve.now();
     steve.press(Keys::NONE, 5).await?;
     steve.click_block(X, GROUND, 2).await?;
