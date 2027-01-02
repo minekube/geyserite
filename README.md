@@ -35,6 +35,8 @@ Rust: the same config and the same game, in one small program that needs no Java
   Alpine: <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-amd64-musl">amd64</a>, <a href="https://github.com/minekube/geyserite/releases/latest/download/geyserite-linux-arm64-musl">arm64</a> · <a href="https://github.com/minekube/geyserite/pkgs/container/geyserite">Container</a> · <a href="https://github.com/minekube/geyserite/releases/latest">All files of the latest release</a> · <a href="https://github.com/minekube/geyserite/releases/latest/download/SHA256SUMS">Checksums</a>
 </p>
 
+https://github.com/user-attachments/assets/21112180-5a61-4a42-8406-830671fca9fc
+
 ## Why Geyserite
 
 Letting Bedrock players in shouldn't cost you a bigger server. That is what Geyserite is for.
