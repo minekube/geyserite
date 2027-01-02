@@ -2795,7 +2795,7 @@
   ],
   "kind": "number",
   "reason": "64 blocks, MAX_LERP_DISTANCE_SQUARED",
-  "java": "367232c4843627bb"
+  "java": "f4ea57aae5045058"
  },
  {
   "class": "TextDisplayEntity",

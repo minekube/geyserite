@@ -377,12 +377,18 @@ impl LivingEntity {
     pub fn set_particles(&self, cx: Cx, particles: Vec<Particle>) {
         // Bedrock shows at most this many
         const MAX_EFFECTS: usize = 8;
+        // Java gives the particles of ambient effects 15 % opacity
+        const AMBIENT_ALPHA: u32 = 38;
         let effects: Vec<u64> = particles
             .iter()
             .filter_map(|particle| {
-                Some(match particle.particle_type {
+                let mut ambient = false;
+                let effect = match particle.particle_type {
                     ParticleType::EntityEffect => match particle.data {
-                        ParticleData::Color(color) => EffectType::from_color(color),
+                        ParticleData::Color(color) => {
+                            ambient = (color as u32) >> 24 == AMBIENT_ALPHA;
+                            EffectType::from_color(color)
+                        }
                         _ => return None,
                     },
                     ParticleType::Infested => EffectType::Infested,
@@ -392,16 +398,16 @@ impl LivingEntity {
                     ParticleType::TrialOmen => EffectType::TrialOmen,
                     ParticleType::RaidOmen => EffectType::RaidOmen,
                     _ => return None,
-                })
+                };
+                // The lowest bit tells if the effect is ambient
+                Some((effect.bedrock_id() as u64 & 0x3f) << 1 | u64::from(ambient))
             })
-            .map(|effect| effect.bedrock_id() as u64)
             .take(MAX_EFFECTS)
             .collect();
         if effects.is_empty() && !particles.is_empty() {
             return;
         }
-        // The lowest bit tells if the effect is ambient, which Java doesn't send
-        let visible = effects.iter().fold(0, |visible, effect| visible << 7 | (effect & 0x3f) << 1);
+        let visible = effects.iter().fold(0, |visible, effect| visible << 7 | effect);
         cx.put(entity_data_id::VISIBLE_MOB_EFFECTS, EntityDataValue::Long(visible as i64));
     }
 

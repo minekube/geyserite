@@ -1,7 +1,7 @@
 {
-  "commit": "f7a31d1830a56288fab7212f9fc395f459caef4f",
-  "url": "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1362/downloads/standalone",
-  "sha256": "f36d3608f61b5ca395e4d8bbabe8904506a5c648e9f9bb4979a22d525a7315e2",
+  "commit": "df81d40706adbce1b931942e1689ae3785a3be9b",
+  "url": "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1363/downloads/standalone",
+  "sha256": "f41e4d6687513696feb116ac2799616d13f7aacc94ecb1f0052c4b56babf5264",
   "java": "26.4.1",
   "bedrock": ["924", "944", "975", "1001", "2168_hotfix4", "2169", "2193", "2225", "2259"]
 }

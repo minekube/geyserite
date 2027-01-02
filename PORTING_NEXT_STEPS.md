@@ -2,7 +2,7 @@
 
 Last updated: 2027-01-02
 
-Geyserite ports Geyser Standalone completely up to `f7a31d1830a56288fab7212f9fc395f459caef4f` (2.13.0, Java 26.4, Bedrock up to
+Geyserite ports Geyser Standalone completely up to `df81d40706adbce1b931942e1689ae3785a3be9b` (2.13.0, Java 26.4, Bedrock up to
 26.45). The pins in `upstream/` say the same. Only Standalone, `core/` and the parts of `api/` that it needs are in scope, no
 other platforms.
 
