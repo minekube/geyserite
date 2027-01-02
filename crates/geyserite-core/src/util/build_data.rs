@@ -39,7 +39,7 @@ pub fn commit() -> &'static str {
 /// The Geyser this is a port of, in the words of the `git.properties` in its jar. Whoever ships the
 /// program can read them from its file, so they have to stay one text.
 pub const GEYSER_GIT_PROPERTIES: &str =
-    "git.commit.id=790631a065dc7b0d0e4a835d376bbf21311547f3\ngit.build.version=2.13.0-SNAPSHOT\n";
+    "git.commit.id=f7a31d1830a56288fab7212f9fc395f459caef4f\ngit.build.version=2.13.0-SNAPSHOT\n";
 
 /// The version with the commit, such as `git-main-2f3d7e8`.
 pub fn git_version() -> String {
