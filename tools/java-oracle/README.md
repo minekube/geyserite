@@ -10,7 +10,7 @@ bun run oracle items --many 10  # one topic, with ten times as many random quest
 bun run oracle packets --seed 7 # other random questions
 ```
 
-It needs Java 25 or newer and Rust. The first run downloads the build of Geyser named in `geyser.json` and checks its
+It needs Java 26 or newer and Rust. The first run downloads the build of Geyser named in `geyser.json` and checks its
 checksum. Nothing is started: no server, no network, no Mojang files. The registries of Geyser are loaded and one session
 per Bedrock version is made, whose packets are kept instead of sent.
 
